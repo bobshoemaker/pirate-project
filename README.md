@@ -22,6 +22,7 @@ Then visit `http://localhost:8000`.
 | W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail). The crew trims them to the wind for you |
 | Q / E, or drag | Swing the camera around the ship |
 | Space | Fire both broadsides |
+| F | Drop or weigh the anchor |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
 
@@ -30,6 +31,10 @@ On a touch screen the same actions are on-screen buttons.
 ## Wind
 
 The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 55 degrees of it the sails shake and flap and you make only about a third of your speed, but you always keep moving, so you can still get home upwind. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
+
+## Anchor
+
+Press F (or the anchor button on a touch screen) to let go the anchor. The anchor leaves its cathead and the cable runs out over about a second and a half. Once it bites, the ship is brought up short, then drifts back on the cable until it is taut and swings round to lie head to wind, whatever sails are set. Press F again to weigh: the crew heaves the cable in at the capstan over about three seconds, drawing the ship up to the anchor, and once it breaks out you are free to sail.
 
 ## How it is put together
 

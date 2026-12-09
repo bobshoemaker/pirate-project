@@ -2,6 +2,8 @@
 // laid out `cols` to a row, ground slice first. res is voxels per art pixel.
 // tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),
 // G how far along the sail it is (0-255) or which row of the furled bundle.
+// Kind 5 is the anchor on its cathead, 6 its cable (G how far down it). hawse is where
+// the cable meets the water: art px forward of the hull's centre, and across (+x in a slice).
 // Rigs (parent set) turn about their mast: along is the mast's distance forward of
 // the hull's centre in art px, zBase the slice they start at, sails each square
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
@@ -14,6 +16,10 @@ export default {
     "count": 116,
     "cols": 55,
     "res": 2,
+    "hawse": [
+      30.5,
+      8.75
+    ],
     "tags": "assets/ship_t.png"
   },
   "ship_fore": {
@@ -131,6 +137,10 @@ export default {
     "count": 116,
     "cols": 55,
     "res": 2,
+    "hawse": [
+      30.5,
+      8.75
+    ],
     "tags": "assets/merchant_t.png"
   },
   "merchant_fore": {

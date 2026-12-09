@@ -214,6 +214,7 @@ export class Renderer {
     gl.uniform1i(u.uHasTags, t.tags ? 1 : 0);
     const dep = s.deploy || [1, 1];
     gl.uniform2f(u.uDeploy, dep[0], dep[1]);
+    gl.uniform1f(u.uAnchor, s.anchorOut || 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.uniform2f(u.uSize, t.w, t.h);

@@ -22,6 +22,9 @@
   #wind { top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
   #windArrow { width: 22px; height: 22px; display: block; }
   #pos { color: #e8b84a; }
+  #pos:empty { display: none; }
+  #anchor { color: #f3e9cf; background: #9c3427; padding: 0 6px; }
+  #anchor:empty { display: none; }
   #keys { bottom: 12px; left: 12px; }
   #keys b { display: inline-block; min-width: 4.6em; color: #e8b84a; font-weight: 400; }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
@@ -39,7 +42,7 @@
 <body>
 <canvas id="game" aria-label="A pirate ship sailing on the ocean"></canvas>
 
-<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
+<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
 
 <div id="wind" class="panel" aria-label="Wind direction and point of sail"><span>Wind</span><svg id="windArrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-9 0H7M2-5l6 5-6 5" fill="none" stroke="#f3e9cf" stroke-width="3" stroke-linecap="square"/></svg><span id="pos">Beam reach</span></div>
 
@@ -48,6 +51,7 @@
   <div><b>W / S</b>raise or lower sails (they trim to the wind)</div>
   <div><b>Q / E</b>swing the camera (or drag)</div>
   <div><b>Space</b>fire the cannons</div>
+  <div><b>F</b>drop or weigh anchor</div>
   <div><b>Wheel</b>zoom</div>
   <div><b>V</b>3D or pixel water</div>
 </div>
@@ -62,7 +66,8 @@
   <div class="group">
     <button data-tap="sailDown" aria-label="Lower sails">▼</button>
     <button data-tap="sailUp" aria-label="Raise sails">▲</button>
-    <button data-tap="fire" class="wide">Fire</button>
+    <button data-tap="fire">Fire</button>
+    <button data-tap="anchor" aria-label="Drop or weigh anchor">⚓</button>
   </div>
 </div>
 

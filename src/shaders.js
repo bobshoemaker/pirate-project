@@ -50,6 +50,7 @@ uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the n
 uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
+uniform float uAnchor;   // 0 anchor stowed on its cathead .. 1 let go with all its cable out
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
@@ -164,7 +165,11 @@ void main() {
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
       sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
     }
-    if (kind > 0) {
+    if (kind == 5) {
+      if (uAnchor > 0.04) discard;
+    } else if (kind == 6) {
+      if (uAnchor < 0.04 || tg.y / 255.0 > uAnchor) discard;
+    } else if (kind > 0) {
       float d = (kind == 1 || kind == 3) ? uDeploy.x : uDeploy.y;
       if (uRipple == 1) {
         // the sails on one mast are let fall one after another, not all at once

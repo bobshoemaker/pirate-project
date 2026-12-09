@@ -761,7 +761,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
         y = zy - 3 - i
         x = cx + 0.5
         line((x, y, 13 * R), (x, y, 13 * R), C["spar"])
-        top = int(round(25 * R - i * 0.55))
+        top = int(round(19 * R + i * 6 * R / (n - 1)))                # the gaff peaks up aft, as a real one does
         frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
         for z in range(13 * R + 1, top + 1):
             seam = (z - 13 * R) % 6 == 0
@@ -776,8 +776,9 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
         line((x - 2, y, 13 * R + 2), (x - 2, y, 13 * R + 2), C["sail"], tag=(B + 2, 1))
         line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
 
-    # the ensign flies from the gaff's peak (the game makes it wave)
-    gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), int(round(25 * R - (n - 1) * 0.55)) + 1
+    # the ensign flies from the gaff's peak (the game makes it wave), high enough that
+    # it clears the poop, the stern lanterns and the rail however far the boom swings out
+    gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), 25 * R + 1
     for i in range(16):
         y = gy - 1 - i
         wave = 0.0

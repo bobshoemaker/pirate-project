@@ -113,16 +113,16 @@ export default {
     "normals": "assets/ship_spanker_n.png",
     "w": 14,
     "h": 103,
-    "count": 27,
-    "cols": 27,
+    "count": 26,
+    "cols": 26,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
-    "zBase": 25,
+    "zBase": 26,
     "sails": [
       [
-        26,
-        1
+        25,
+        0
       ]
     ],
     "reach": 31,
@@ -247,16 +247,16 @@ export default {
     "normals": "assets/merchant_spanker_n.png",
     "w": 14,
     "h": 103,
-    "count": 27,
-    "cols": 27,
+    "count": 26,
+    "cols": 26,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
-    "zBase": 25,
+    "zBase": 26,
     "sails": [
       [
-        26,
-        1
+        25,
+        0
       ]
     ],
     "reach": 31,

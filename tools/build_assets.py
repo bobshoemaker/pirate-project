@@ -754,31 +754,34 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
     end_rig("mizzen", zy, "square", sails_of([
         (37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, A, dict(patch=(4, 8)))], zy))
 
-    # spanker: fore-and-aft sail on the mizzen, swung out to leeward in the game
+    # spanker: fore-and-aft sail on the mizzen, swung out to leeward in the game. Its boom
+    # rides above the stern lanterns and taffrail (they reach 20 art px) so it can swing
+    # across the poop; the gaff starts under the mizzen top and peaks up aft.
     begin_rig()
     n = 14 * R
+    BOOM, THROAT, PEAK = 21 * R, 25 * R, 34 * R
     for i in range(n):
         y = zy - 3 - i
         x = cx + 0.5
-        line((x, y, 13 * R), (x, y, 13 * R), C["spar"])
-        top = int(round(19 * R + i * 6 * R / (n - 1)))                # the gaff peaks up aft, as a real one does
+        line((x, y, BOOM), (x, y, BOOM), C["spar"])
+        top = int(round(THROAT + i * (PEAK - THROAT) / (n - 1)))    # the gaff peaks up aft, as a real one does
         frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
-        for z in range(13 * R + 1, top + 1):
-            seam = (z - 13 * R) % 6 == 0
+        for z in range(BOOM + 1, top + 1):
+            seam = (z - BOOM) % 6 == 0
             col = C["sail_b"] if seam else C["sail"]
-            if i >= n - 1 or z == top or z == 13 * R + 1:
+            if i >= n - 1 or z == top or z == BOOM + 1:
                 col = shade(C["sail_c"], 0.97)
-            if P["stripes"] and ((z - 13 * R) // 5) % 2 == 0:
+            if P["stripes"] and ((z - BOOM) // 5) % 2 == 0:
                 col = C["sail_b"]
             line((x, y, z), (x, y, z), col, tag=(B, frac))
         # furled, it lies along the boom beside where the set sail hangs
-        line((x - 2, y, 13 * R + 1), (x - 2, y, 13 * R + 1), C["sail_c"], tag=(B + 2, 0))
-        line((x - 2, y, 13 * R + 2), (x - 2, y, 13 * R + 2), C["sail"], tag=(B + 2, 1))
+        line((x - 2, y, BOOM + 1), (x - 2, y, BOOM + 1), C["sail_c"], tag=(B + 2, 0))
+        line((x - 2, y, BOOM + 2), (x - 2, y, BOOM + 2), C["sail"], tag=(B + 2, 1))
         line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
 
     # the ensign flies from the gaff's peak (the game makes it wave), high enough that
     # it clears the poop, the stern lanterns and the rail however far the boom swings out
-    gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), 25 * R + 1
+    gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), PEAK + 1
     for i in range(16):
         y = gy - 1 - i
         wave = 0.0
@@ -792,11 +795,14 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
             else:
                 col = C["flag"] if (r_ // 3) % 2 == 0 else C["flag_b"]
             line((gx + wave, y, z), (gx + wave, y, z), col)
-    end_rig("spanker", zy, "foreaft", [(25 * R + 1, 13 * R)], reach=n + 3)
+    end_rig("spanker", zy, "foreaft", [(PEAK + 1, BOOM)], reach=n + 3)
 
-    # jib and fore-topmast staysail, from the jib boom up to the foremast
-    for (ya_, yb_, zl0, zl1, zh0, zh1) in ((fy + 6, bow + 22, 13 * R, 16.5 * R, 39 * R, 16.5 * R),
-                                          (fy + 4, bow + 8, 12 * R, 15 * R, 27 * R, 15 * R)):
+    # jib and fore-topmast staysail, from the jib boom back towards the foremast. Their
+    # after edges stop well short of it: the fore sails hang ahead of the mast and belly
+    # out further (up to 17 voxels with the ripple), and would otherwise cut through them.
+    HEAD_CLEAR = 9 * R
+    for (ya_, yb_, zl0, zl1, zh0, zh1) in ((fy + HEAD_CLEAR, bow + 22, 13 * R, 16.5 * R, 33 * R, 16.5 * R),
+                                          (fy + HEAD_CLEAR, bow + 8, 12 * R, 15 * R, 23 * R, 15 * R)):
         for y in range(ya_, yb_ + 1):
             t = (y - ya_) / (yb_ - ya_)
             frac = round((1 - t) * 255)                                  # hoisted from the tack, up the stay

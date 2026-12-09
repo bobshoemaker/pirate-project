@@ -25,6 +25,8 @@ Then visit `http://localhost:8000`.
 | F | Drop or weigh the anchor |
 | R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
+| X | Fire the bow and stern chase guns, if fitted |
+| Y | Shipyard: change class, guns and upgrades (not in a fight) |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
 
@@ -40,6 +42,42 @@ Press F (or the anchor button on a touch screen) to let go the anchor. It drops 
 
 
 **Anchor turn.** Under way, hold A or D and press R. The anchor on that side is let go on a short cable, bites at once and holds the bow, and the ship's way swings her stern round it: about 170 degrees from full speed, about 120 from half. Then the cable is cut and the anchor is left on the bottom. It is the fastest way to bring your broadside round on a ship chasing you, but it costs most of your speed and an anchor, and a ship carries only two.
+
+## Ships and upgrades
+
+Press Y to open the shipyard. Pick a class, its guns and its upgrades, and see what they do to her numbers before you fit out. The game pauses while it is open, and you can't refit in the middle of a fight, with a fire aboard or while sinking. Your choice is saved in the browser.
+
+| Class | Hull | Crew | Guns a side | Tonnage | Upgrade slots (hull, rig, guns, crew, hold) | At risk | Best for |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Sloop | 45 | 20 | 3 light | 10 | 1, 1, 1, 1, 1 | 1,800 | Scouting and running: fore-and-aft rigged, so she points about 45° off the wind (square-riggers manage 55°), and turns half again as fast as a frigate |
+| Brig | 70 | 35 | 4 medium | 18 | 2, 1, 1, 2, 1 | 4,300 | The all-rounder |
+| Frigate | 100 | 60 | 5 medium | 26 | 2, 2, 2, 2, 1 | 9,000 | Hunting: the most guns and the crew to work them, but costly to lose |
+
+The merchantman is a fourth class, the trader: a deep hold and a stout hull (110), a small crew, slow, with three light guns a side.
+
+**Guns.** Every class can carry any battery; the guns are what weigh most.
+
+| Battery | Weight a gun | Punch | Reload | Notes |
+| --- | --- | --- | --- | --- |
+| Light | 1.2 | 70% | 80% | Quick and light, little use against a stout hull |
+| Medium | 2 | 100% | 100% | The standard |
+| Heavy | 3 | 135% | 125% | Smash hulls and masts, slow and heavy |
+| Carronades | 1.4 | 160% | 100% | Terrible up close, lose their punch fast with range |
+| Long guns | 2.6 | 90% | 110% | Keep their punch at range, tighter spread |
+
+**Upgrades** fill slots and most weigh something:
+
+- Hull: doubled oak planking (+30% hull, more glancing hits, heavy), copper sheathing (6% faster), a reinforced stern (halves the extra harm of raking), watertight bulkheads (40% less water in), chain pumps (60% faster, hard to smash), a lined magazine (fewer fires, slower to spread).
+- Rigging: heavy canvas (sails take 30% less), studding sails (12% faster off the wind, slower to set), spare spars (rig a jury mast at sea once the wreck of a fallen one is cut away), chain slings (yards rarely shot away, masts stand a quarter more), tight rigging (points 5° higher).
+- Guns: chase guns (X fires a long gun ahead and one astern), swivel guns (fire on their own into an enemy's crew within about 60 px), gunlocks (15% faster, tighter broadsides).
+- Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (repairs faster and further: rudder to 85%, pumps to 90%), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
+- Hold: an extra hold and a strongbox. They do nothing until there is loot to carry.
+
+**Tonnage.** Guns and upgrades together must fit her tonnage, and the more of it is used the slower she sails and turns and the deeper she sits. A frigate with heavy guns and a full set of upgrades is about 5% slower than a bare one.
+
+**Losing her.** A ship that sinks is lost with everything fitted to her; the "at risk" figure is what she is worth. For now the yard simply fits out another the same. Once there is money and loot that will be the cost.
+
+A loadout is just `{ cls, battery, upgrades }` (see `src/ships.js`), so it is easy to save or send over the network; `computeStats()` turns it into the numbers the game uses.
 
 ## Damage
 
@@ -86,21 +124,25 @@ What one hit does on average at 40 px (at 110 px everything is about a third les
 - **Fire.** Hands busy fighting it don't work the ship. A full crew puts out a small fire in about 15 seconds. A big fire, or one in a ship that has lost most of her people, keeps growing. If it reaches the magazine she blows up.
 - **Crew.** Fewer hands means slower everything: reloads, sails, pumps, repairs, firefighting and the capstan.
 
-**Repairs at sea.** The carpenter can fish the rudder up to 60% and patch the pumps up to 70%. Masts, hull and canvas wait for port.
+**Repairs at sea.** The carpenter can fish the rudder up to 60% and patch the pumps up to 70% (further with a carpenter's crew). Masts, hull and canvas wait for port, unless she carries spare spars or a sailmaker.
+
+Hull is shown as a share of her strength, so the same ball takes a bigger share of a sloop's hull than a frigate's, and floods her hold faster. Grape and splinters kill fewer of a small or thinned-out crew, because there are fewer people on deck to hit.
 
 The hit feed (top right) shows what your shots did in gold and what the enemy's did to you in red.
 
-**The merchantman** sails in circles until you fire on her. Then she runs off downwind and fires back with her three guns a side whenever you are on her beam: grape up close, otherwise round shot, or chain now and then to slow you down. Sink her and another comes over the horizon; get sunk and you are given a fresh ship.
+**The merchantman** sails in circles until you fire on her. Then she runs off downwind and fires back with her three light guns a side whenever you are on her beam: often grape up close, otherwise round shot, or chain now and then to slow you down. Sink her and another comes over the horizon; get sunk and you are given a fresh ship.
 
 ## How it is put together
 
 - `index.html`: the page and the small HUD.
 - `src/main.js`: ship handling, wake, cannons, world layout, input.
 - `src/damage.js`: the hit model, which rolls what each shot does where it lands.
+- `src/ships.js`: ship classes, gun batteries and upgrades, and `computeStats()`, which turns a loadout into the numbers the game uses.
+- `src/shipyard.js`: the shipyard screen.
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), and `manifest.js`.
-- `tools/build_assets.py`: sculpts the ship, islands and rocks as voxels and writes the strips.
+- `tools/build_assets.py`: sculpts the ships, islands and rocks as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder.
 
 ## Rebuilding or adding art
 
@@ -110,7 +152,7 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
-Each ship is a hull plus five rigs: the yards and square sails of each mast, the spanker (with the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, and the slices of its sails, which the shader uses to send ripples through the cloth.
+There are four ship classes (frigate, brig, sloop and trader), each a spec in `tools/build_assets.py` built by the same code. Each ship is a hull plus its rigs: the yards and square sails of each mast, the fore-and-aft sail on a gaff (the spanker, or the sloop's mainsail, with the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, `mast` (which mast carries it), `drive` (its share of her speed), `delay` and `braceRate` (when it starts setting sail and how fast its yards swing), and the slices of its sails, which the shader uses to send ripples through the cloth. A hull has `hull`: its length, beam, rail heights along it, gun ports and masthead height, which the game uses for hits, guns, wake and collisions.
 
 Every sail is built both set and furled. A third image (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about two seconds, staggered so each mast, and each sail on a mast, starts at a different moment. Sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
 

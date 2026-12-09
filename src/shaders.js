@@ -317,7 +317,7 @@ uniform vec2 uCam;
 uniform vec2 uCamRot;
 uniform float uSquash;
 uniform float uTime;
-uniform vec2 uWind;
+uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
 uniform sampler2D uMask;     // R shadow, G foam, B shallows
 uniform sampler2D uSprites;
 out vec4 o;
@@ -336,11 +336,18 @@ const vec3 SHAL3  = vec3(0.360, 0.800, 0.760);
 const vec3 SHADE  = vec3(0.030, 0.090, 0.200);
 const vec3 INK    = vec3(0.070, 0.075, 0.125);
 
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+// Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
+// art px across, where the usual fract(sin(...)) hashes run out of float
+// precision and turn blocky, striped or constant.
+uvec2 pcg2d(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  return v;
 }
+float hash(vec2 p) { return float(pcg2d(floatBitsToUint(p)).x) * (1.0 / 4294967296.0); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -360,7 +367,7 @@ float bayer(ivec2 p) {
 // Little arc-shaped wavelets that drift with the wind, swell up and die away.
 // Returns 1 on the bright crest line and -1 on the dark trough just behind it.
 float wavelets(vec2 w, float t, vec2 cell, float speed, float density, float seed) {
-  vec2 wp = vec2(dot(w, uWind) - t * speed, dot(w, vec2(-uWind.y, uWind.x)));
+  vec2 wp = vec2(dot(w, uSwell) - t * speed, dot(w, vec2(-uSwell.y, uSwell.x)));
   vec2 g = wp / cell;
   g.y += floor(g.x) * 0.37;                        // stagger the rows
   vec2 id = floor(g);
@@ -387,7 +394,7 @@ void main() {
   float dth = bayer(ip);
 
   // ---- open water: slow swell bands, dithered where they meet
-  float swell = fbm(w * 0.0042 + uWind * t * 0.012);
+  float swell = fbm(w * 0.0042 + uSwell * t * 0.012);
   float lvl = swell * 5.2 - 1.15 + (dth - 0.5) * 0.55;
   vec3 col = lvl < 0.7 ? DEEP0 : lvl < 1.45 ? DEEP1 : lvl < 2.2 ? MID : LIGHT;
 
@@ -412,7 +419,7 @@ void main() {
   }
 
   // ---- drifting cloud shadows
-  float cloud = fbm((w + uWind * t * 7.0) * 0.0021 + 40.0);
+  float cloud = fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0);
   float inCloud = step(0.565, cloud + (dth - 0.5) * 0.05);
 
   // ---- shallows around land: the footprint rings wobble like lapping water
@@ -481,7 +488,7 @@ uniform vec2 uCam;
 uniform vec2 uCamRot;
 uniform float uSquash;
 uniform float uTime;
-uniform vec2 uWind;
+uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
 uniform vec2 uSun;       // horizontal direction to the sun
 uniform int uDetail;     // swell octaves; lowered on slow machines
 uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
@@ -493,11 +500,18 @@ const float WAVE_SCALE = 0.05;    // world art px to wave space
 const float WAVE_HEIGHT = 3.2;    // art px from trough to crest
 const float LEAN = 0.88;          // how far a point one unit up shifts on the ground plane (cos/sin of the camera pitch)
 
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+// Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
+// art px across, where the usual fract(sin(...)) hashes run out of float
+// precision and turn blocky, striped or constant.
+uvec2 pcg2d(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  return v;
 }
+float hash(vec2 p) { return float(pcg2d(floatBitsToUint(p)).x) * (1.0 / 4294967296.0); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -510,10 +524,7 @@ float fbm(vec2 p) {
   return s;
 }
 // Gradient noise: smooth slopes, so lighting it never turns to grit.
-vec2 hash2(vec2 p) {
-  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-  return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
-}
+vec2 hash2(vec2 p) { return vec2(pcg2d(floatBitsToUint(p))) * (2.0 / 4294967296.0) - 1.0; }
 float gnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -526,7 +537,7 @@ float gnoise(vec2 p) {
 float waves(vec2 p, int n) {
   float iter = 0.0, f = 1.0, tm = 1.3, wt = 1.0, sv = 0.0, sw = 0.0;
   for (int i = 0; i < n; i++) {
-    vec2 d = normalize(vec2(sin(iter), cos(iter)) + uWind * 0.6);
+    vec2 d = normalize(vec2(sin(iter), cos(iter)) + uSwell * 0.6);
     float x = dot(d, p) * f - uTime * tm;
     float wv = exp(sin(x) - 1.0);
     float dx = -wv * cos(x);
@@ -539,7 +550,7 @@ float waves(vec2 p, int n) {
 
 // Wind ripples riding on the swell, stretched across the wind.
 float ripples(vec2 p, float t, float fine) {
-  vec2 a = vec2(dot(p, uWind) * 1.7, dot(p, vec2(-uWind.y, uWind.x)));
+  vec2 a = vec2(dot(p, uSwell) * 1.7, dot(p, vec2(-uSwell.y, uSwell.x)));
   float r = gnoise(a * 0.30 - vec2(t * 0.55, 0.0));
   r += 0.50 * gnoise(a.yx * 0.62 + vec2(t * 0.25, -t * 0.60) + 7.3);
   r += 0.26 * fine * gnoise(a * 1.35 - vec2(t * 0.90, t * 0.30) + 3.1);
@@ -549,7 +560,7 @@ float ripples(vec2 p, float t, float fine) {
 vec3 skyColor(vec3 r, vec2 w) {
   float up = clamp(r.z, 0.0, 1.0);
   vec3 sky = mix(vec3(0.66, 0.82, 0.95), vec3(0.16, 0.42, 0.86), pow(up, 0.55));
-  vec2 cp = (w + r.xy / max(r.z, 0.25) * 420.0) * 0.0016 + uWind * uTime * 0.006;
+  vec2 cp = (w + r.xy / max(r.z, 0.25) * 420.0) * 0.0016 + uSwell * uTime * 0.006;
   float cl = smoothstep(0.50, 0.78, fbm(cp));
   return mix(sky, vec3(1.0, 0.99, 0.97), cl * 0.75);
 }
@@ -562,7 +573,7 @@ void main() {
   float t = uTime;
 
   // Real seas are patchy: livelier in places, glassier in others.
-  float calm = mix(0.50, 1.20, smoothstep(0.30, 0.70, fbm(w * 0.0045 + uWind * t * 0.012 + 5.0)));
+  float calm = mix(0.50, 1.20, smoothstep(0.30, 0.70, fbm(w * 0.0045 + uSwell * t * 0.012 + 5.0)));
 
   // ---- find the point on the wave surface this pixel actually looks at.
   // Crests stand up towards the camera, so they hide the troughs behind them.
@@ -615,7 +626,7 @@ void main() {
   vec3 scatter = vec3(0.180, 0.800, 0.690);
   vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.18 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.22);
   body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.30;      // the lit and shaded faces of each ripple
-  float cloud = smoothstep(0.50, 0.72, fbm((w + uWind * t * 7.0) * 0.0021 + 40.0));
+  float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0));
   body *= 1.0 - cloud * 0.20;
 
   // ---- shallows: you can see the sand, with caustics rippling over it
@@ -725,11 +736,18 @@ uniform vec2 uSun;
 uniform float uTime;
 out vec4 o;
 
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+// Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
+// art px across, where the usual fract(sin(...)) hashes run out of float
+// precision and turn blocky, striped or constant.
+uvec2 pcg2d(uvec2 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  return v;
 }
+float hash(vec2 p) { return float(pcg2d(floatBitsToUint(p)).x) * (1.0 / 4294967296.0); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);

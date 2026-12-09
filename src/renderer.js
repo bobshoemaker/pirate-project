@@ -1,4 +1,10 @@
 import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS, LAND_FS } from './shaders.js';
+import { WIND_BASE } from './sim/ship.js';
+
+// The water is laid out along the prevailing trade wind, not the wind of the
+// moment: a pattern turned with the wandering wind turns about the map's
+// origin, and tens of thousands of px out that sweeps it across the screen.
+const SWELL = { x: Math.cos(WIND_BASE), y: Math.sin(WIND_BASE) };
 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
@@ -504,7 +510,7 @@ export class Renderer {
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1f(u.uTime, scene.time);
-    gl.uniform2f(u.uWind, scene.wind.x, scene.wind.y);
+    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.targets.mask.tex);
     gl.uniform1i(u.uMask, 0);
@@ -551,7 +557,7 @@ export class Renderer {
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1f(u.uTime, scene.time);
-    gl.uniform2f(u.uWind, scene.wind.x, scene.wind.y);
+    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.uniform2f(u.uSun, sun.x, sun.y);
     gl.uniform1i(u.uDetail, scene.waterDetail || 14);
     const bind = (unit, tex, loc) => {

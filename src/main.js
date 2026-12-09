@@ -25,6 +25,7 @@ import { MapView } from './client/map.js';
 import { Opening } from './client/opening.js';
 import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
+import { BUILDINGS, plotAt, unpackLevels, nextLevel, effect } from './sim/bases.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const SCALES = [2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel
@@ -362,13 +363,31 @@ function nearbyCays(t) {
     tex: tex[c.kind], x: c.x, y: c.y, heading: c.heading, ao: c.kind.startsWith('island') ? 0 : 3,
     shallows: c.kind.startsWith('island'), foamRing: c.kind.startsWith('island') ? 0 : 0.42,
   });
-  // captains' coves: an outpost on the shore, its jetty running out towards the berth
+  // captains' coves: a yard on the shore with each building at the level its captain has built it to
   for (const b of bases.values()) {
     if (Math.abs(b.x - cam.x) > 1400 || Math.abs(b.y - cam.y) > 1400) continue;
-    decor.push(b.stack ||= { tex: tex.base, x: b.x, y: b.y, heading: b.heading, ao: 2, shallows: false, foamRing: 0 });
+    decor.push(...(b.stacks ||= coveStacks(b)));
   }
   return decor;
 }
+
+/** A cove as sprite stacks: the yard, the jetty, every building there is, and scaffolding where work is in hand. */
+function coveStacks(b) {
+  const lv = unpackLevels(b.lv), out = [];
+  const add = (name, plot) => {
+    const t = tex[name];
+    if (!t) return;
+    const [x, y] = plotAt(b, plot);
+    out.push({ tex: t, x, y, heading: b.heading, ao: 2, shallows: false, foamRing: 0 });
+  };
+  add('cove_ground', 'ground');
+  add('cove_jetty', 'jetty');
+  for (const { id } of BUILDINGS) add(`cove_${id}_${lv[id]}`, id);
+  if (b.building) add('cove_scaffold', SCAFFOLD_AT[b.building] || b.building);
+  return out;
+}
+// where the scaffolding goes up while something is built: on its plot, or for the walls, at the gate
+const SCAFFOLD_AT = { palisade: 'gate' };
 
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
@@ -623,7 +642,8 @@ function drawHarbour() {
 function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction].join(':');
+  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
+    worksOpen, profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax].join(':');
   if (key === harbourState) return;
   harbourState = key;
   hud.harbour.hidden = false;
@@ -633,15 +653,17 @@ function drawBase() {
   if (raid) {
     const target = bases.get(raid.id);
     html = `<h2>Raiding ${target ? target.name + '’s' : 'a'} cove</h2><p>Hold her still while the party is ashore. Their battery is firing on you.</p>`;
-    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - raid.left / 20))}%"></i></div><p>${raid.left} s to go</p>`;
+    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - raid.left / (raid.total || 20)))}%"></i></div><p>${raid.left} s to go</p>`;
   } else if (other) {
     const f = FACTIONS[other.faction] || FACTIONS.none;
     const same = (profile.faction === 'crown' || profile.faction === 'pirate') && other.faction === profile.faction;
-    html = `<h2>${other.name}’s cove</h2><p>${f.name}. Their warehouse looks ${other.stores}.</p>`;
+    html = `<h2>${other.name}’s cove</h2><p>${f.name}. Their warehouse looks ${other.stores}.${other.walls ? ` It stands behind ${other.walls}.` : ''}</p>`;
     if (same) html += '<p class="hint">They sail for your side: you may not raid them.</p>';
     else if (other.cool) html += `<p class="hint">Raided lately; the people are watchful for another ${other.cool} min.</p>`;
     html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
-    html += `<p class="hint">Takes ${20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
+    html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
+  } else if (b && worksOpen) {
+    html = drawWorks(b, btn);
   } else if (b) {
     html = `<h2>Your cove</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
     html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
@@ -653,13 +675,35 @@ function drawBase() {
     html += btn('Lock away', { c: 'lock' }, '', !b.warehouse || profile.vault >= profile.vaultMax);
     html += btn('Bring up', { c: 'unlock' }, 'alt', !profile.vault || b.warehouse >= b.max);
     html += '</div>';
-    html += btn('Patch her up', { c: 'patch' }, '', profile.ship.hull >= 70);
+    html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
+    html += `<button data-works>Build at your cove${b.build ? ` · ${BUILDINGS.find((d) => d.id === b.build.id).name.toLowerCase()} ${clock(b.build.left)}` : ''}</button>`;
     html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
-    if (b.log?.length) html += '<p class="hint">' + b.log.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
+    const raids = b.log?.filter((e) => e.by) || [];
+    if (raids.length) html += '<p class="hint">' + raids.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
   } else html = '';
   hud.harbour.innerHTML = html;
 }
+/** The works at her own cove: each building, what it does, and what the next level costs. One job at a time. */
+function drawWorks(b, btn) {
+  let html = `<h2>Works at your cove</h2><p>${profile.gold.toLocaleString('en')} pieces of eight. One job at a time; your people work on while you are at sea.</p>`;
+  for (const d of BUILDINGS) {
+    const n = b.lv[d.id] || 0, next = nextLevel(b.lv, d.id), here = b.build?.id === d.id;
+    html += `<div class="work"><div class="store"><span>${d.name}</span><span>${d.levels[n].name}</span></div>`;
+    html += `<p class="hint">Now ${effect(d.id, n)}${next ? `; next ${effect(d.id, next.n)}` : ''}</p>`;
+    if (here) {
+      html += `<div class="fill"><i style="width:${Math.round(100 * (1 - b.build.left / Math.max(1, b.build.total)))}%"></i></div><p class="hint">${next.name}: ${clock(b.build.left)} to go</p>`;
+    } else if (next) {
+      html += btn(`${next.name} · ${next.cost.toLocaleString('en')} · ${next.mins} min`, { c: 'build', b: d.id }, 'alt', !!b.build || profile.gold < next.cost);
+    } else html += '<p class="hint">Built as far as it goes.</p>';
+    html += '</div>';
+  }
+  html += '<button data-works>Back</button>';
+  return html;
+}
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+let worksOpen = false;
+
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 /** The shipyard opens in a port that will have her, or at her own cove (the server checks the rest). */
@@ -675,6 +719,7 @@ function toggleShipyard() {
 
 hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
+  if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
 });

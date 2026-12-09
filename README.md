@@ -67,15 +67,27 @@ Switching sides costs your standing with the side you left. NPC fights don't mov
 
 **The opening chart.** The game opens on an old chart of the West Indies, painted in the game's own pixels: parchment, hand-coloured coasts, rhumb lines, compass roses, a cartouche and a sea serpent. The coasts are the game's own, inked with a wobble, so they're roughly right rather than exact. A new captain marks the chart where they want to live. The mark snaps to the nearest free cove, and the card says which waters those are, how far it is to the nearest port and who holds it, and how many captains live nearby. Other captains' coves show as dots. "Let the wind decide" leaves the choice to the server. A returning captain sees their own cove marked instead. On a phone the card says the game is best played in a desktop browser, though the touch buttons work. The chart is drawn in `src/client/opening.js`.
 
-**Your cove.** The server gives a new captain the free berth nearest their mark. Each cove is a small outpost on the shore with a berth off it, and belongs to one of seven regions: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays. With no mark (or with `?region=`), the server picks a free berth in the region about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
+**Your cove.** The server gives a new captain the free berth nearest their mark. Each cove is a yard on the shore with a jetty and a berth off it, and belongs to one of seven regions: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays, and berths whose yard would stand on dry land are handed out first. With no mark (or with `?region=`), the server picks a free berth in the region about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
 
 You put to sea from your cove, and a fresh ship waits there when you are sunk. Lie still off it and the cove panel opens:
 
-- **The warehouse** holds up to 3,000 of cargo. Stow your hold there, or take it back aboard to sell in port. It can be raided.
-- **The strongroom** holds only 400, but it belongs to you, not the cove: nobody can touch it, and you keep it if the cove is given up.
-- **Patch her up.** Your own carpenters make her whole aloft and patch the hull up to 70%, for nothing. Only a shipyard does better.
+- **The warehouse** holds 3,000 of cargo to begin with. Stow your hold there, or take it back aboard to sell in port. It can be raided.
+- **The strongroom** holds only 400 to begin with, but it belongs to you, not the cove: nobody can touch it, and you keep it (and how far you built it) if the cove is given up.
+- **Patch her up.** Your own carpenters make her whole aloft and patch the hull up to 70%, for nothing. A better careenage mends her further.
 
-**Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks. The party needs 20 seconds with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse, up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
+**Building up your cove.** "Build at your cove" in the cove panel lists the works. Each building has levels that cost gold and take time. Your people do one job at a time and carry on while you are at sea or logged off, and you are told when it is done. Everyone can see what you have built, because each building is drawn at its level, and scaffolding goes up where work is in hand.
+
+| Building | Starts as | Level 1 | Level 2 |
+| --- | --- | --- | --- |
+| Warehouse | Timber shed: holds 3,000 | Warehouse: 6,000 (600, 3 min) | Warehouses and crane: 10,000 (1,800, 8 min) |
+| Strongroom | Stone strongroom: 400 safe | Vaulted strongroom: 1,000 (800, 4 min) | Treasure tower: 2,000 (2,500, 10 min) |
+| Battery | One gun: 2 shot every 4 s at a raider | Two guns: 2 shot every 2.5 s (700, 4 min) | Four guns: 4 shot every 2.5 s (2,000, 10 min) |
+| Palisade | None: a raid takes 20 s and carries off 40% | Stockade: 30 s, 30% (500, 3 min) | Stone wall and gate: 45 s, 20% (1,500, 8 min) |
+| Careenage | Beach: patches her hull to 70% | Careening beach: 85% (600, 3 min) | Slipway: as good as new (1,800, 8 min) |
+
+Building everything costs about 12,800, some 25 good prizes. The numbers live in `src/sim/bases.js`. `BUILD_SCALE=0.05 npm start`, or `?buildscale=0.05` offline, makes every job twenty times quicker, for testing.
+
+**Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
 **The NPCs.** Forty merchantmen ply between the ports that will trade with them, carrying cargo. Twelve navy frigates patrol the waters round the Crown's ports and hunt pirates. Sixteen pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
@@ -202,6 +214,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
   - `nav.js`: sea routes between any two points, by A* over a grid of open water, pulled tight.
   - `chart.js`: the map's projection and the coastline's signed distance field.
   - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.
+  - `bases.js`: what can be built at a cove (levels, costs, times and effects), and where each building stands in the cove's yard.
   - `factions.js`: the sides, who fires on whom, and who holds a port.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.
   - `protocol.js`: the messages, and the binary snapshot format.
@@ -214,7 +227,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `src/shaders.js`: the sprite-stack shader, the land shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, and `chart.js` (the coastlines).
-- `tools/build_assets.py`: sculpts the ships, islands, rocks and the cove outpost as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth.
+- `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth.
 
 ## What's next for the shared world
 
@@ -223,7 +236,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - **Accounts.** Tokens in local storage are fine for a prototype; a launch needs real sign-in.
 - **A database** in place of the JSON files.
 - **Art for ports and forts**, and flags that show a ship's side.
-- **Coves that grow**: spend gold on a bigger warehouse, a stronger battery or a few guard boats, and let NPC raiders come for poorly defended coves.
+- **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level.
 - **Cove sites are numbered** in the order they are found along the chart. If the chart is ever rebuilt, saved coves need moving to the new sites.
 - **Ships that cost gold**: today the shipyard is free and a lost ship is replaced for nothing. Pricing ships (and what losing one costs) would make the extraction loop bite.
 - **Contracts in port**: escort a convoy, hunt a named pirate, carry dispatches, with rewards in gold and standing.
@@ -243,3 +256,5 @@ Every sail is built both set and furled. A third image (`*_t.png`) tags the sail
 The ships are built at double density: two voxels per art pixel in every direction, so they show twice the detail at the same size on screen. Islands and rocks stay at one voxel per art pixel. `res` in the manifest says which.
 
 Slices are stored as an atlas: slices left to right, ground slice first, wrapping onto new rows after `cols` slices so that no texture is wider than 4096 px. Each slice has its nose pointing down, as in the sprite-stacking tool's strips. A strip carved by that tool (exported with `--normals`) can be used as it is: put both PNGs in `assets/` and add an entry to `assets/manifest.js` with the slice width, height and count, `cols` equal to the count, and `res: 1`.
+
+A cove is drawn as several small stacks, not one: the yard (`cove_ground`), the jetty, `cove_<building>_<level>` for each building at its level, and `cove_scaffold` while one is being built. Each stands on its plot in the cove's own frame (`x` along the shore, `y` out to sea). The plots are listed in `PLOTS`, once in `tools/build_assets.py` and again in `src/sim/bases.js`, and the two must agree. The yard stands back from the water as far as it must to be on dry land. The jetty and the careenage stay at the water's edge.

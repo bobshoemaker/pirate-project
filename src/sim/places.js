@@ -8,6 +8,7 @@
  */
 import manifest from '../../assets/manifest.js';
 import { project, CELL } from './chart.js';
+import { YARD_CORNERS, coveToWorld } from './bases.js';
 
 export const PORTS = [
   // the Crown
@@ -144,8 +145,17 @@ export function placeSites(chart, ports, cays) {
         const bd = chart.dist(bx, by);
         if (bd < 90) continue;
         const [mx, my] = chart.normal(bx, by);
-        // the outpost stands on the shore behind the berth, its jetty running out to sea
-        slots.push({ x: bx, y: by, sx: bx - mx * (bd + 4), sy: by - my * (bd + 4), heading: Math.atan2(my, mx) });
+        // the jetty starts at the water's edge behind the berth; the yard stands
+        // behind that, moved inland until it is all on dry land (or as near as it gets)
+        const jx = bx - mx * (bd + 4), jy = by - my * (bd + 4), heading = Math.atan2(my, mx);
+        let push = 0, most = -1;
+        for (let k = 0; k <= 80; k += 4) {
+          const dry = YARD_CORNERS.filter(([cx, cy]) => chart.dist(...coveToWorld(jx, jy, heading, cx, cy - k)) < -2).length;
+          if (dry > most) { most = dry; push = k; }
+          if (dry === YARD_CORNERS.length) break;
+        }
+        const [sx, sy] = coveToWorld(jx, jy, heading, 0, -push);
+        slots.push({ x: bx, y: by, jx, jy, sx, sy, heading, fits: most === YARD_CORNERS.length });
       }
       if (!slots.length) continue;
       let region = REGIONS[0], rd = Infinity;

@@ -170,7 +170,7 @@ export class Opening {
     if (this._slots) return this._slots;
     const { chart, ports, cays } = this.world;
     const out = [];
-    for (const site of placeSites(chart, ports, cays)) for (const s of site.slots) out.push({ x: s.x, y: s.y, region: site.region });
+    for (const site of placeSites(chart, ports, cays)) for (const s of site.slots) out.push({ x: s.x, y: s.y, region: site.region, fits: s.fits });
     return (this._slots = out);
   }
 
@@ -214,7 +214,8 @@ export class Opening {
     if (wx < 0 || wy < 0 || wx > WORLD_W || wy > WORLD_H) return null;
     const taken = (s) => this.coves.some((c) => Math.hypot(c.x - s.x, c.y - s.y) < 20);
     let best = null, bd = Infinity;
-    for (const s of this.slots) { const d = Math.hypot(s.x - wx, s.y - wy); if (d < bd && !taken(s)) { bd = d; best = s; } }
+    // as the server chooses: a berth whose yard fits on land, unless there's none within fifteen leagues
+    for (const s of this.slots) { const d = Math.hypot(s.x - wx, s.y - wy) + (s.fits ? 0 : 1500); if (d < bd && !taken(s)) { bd = d; best = s; } }
     return best;
   }
 

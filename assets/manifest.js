@@ -731,13 +731,148 @@ export default {
     "cols": 18,
     "res": 1
   },
-  "base": {
-    "file": "assets/base.png",
-    "normals": "assets/base_n.png",
-    "w": 56,
-    "h": 64,
+  "cove_ground": {
+    "file": "assets/cove_ground.png",
+    "normals": "assets/cove_ground_n.png",
+    "w": 112,
+    "h": 68,
     "count": 25,
     "cols": 25,
+    "res": 1
+  },
+  "cove_jetty": {
+    "file": "assets/cove_jetty.png",
+    "normals": "assets/cove_jetty_n.png",
+    "w": 14,
+    "h": 48,
+    "count": 6,
+    "cols": 6,
+    "res": 1
+  },
+  "cove_scaffold": {
+    "file": "assets/cove_scaffold.png",
+    "normals": "assets/cove_scaffold_n.png",
+    "w": 22,
+    "h": 20,
+    "count": 18,
+    "cols": 18,
+    "res": 1
+  },
+  "cove_warehouse_0": {
+    "file": "assets/cove_warehouse_0.png",
+    "normals": "assets/cove_warehouse_0_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 9,
+    "cols": 9,
+    "res": 1
+  },
+  "cove_strongroom_0": {
+    "file": "assets/cove_strongroom_0.png",
+    "normals": "assets/cove_strongroom_0_n.png",
+    "w": 24,
+    "h": 24,
+    "count": 9,
+    "cols": 9,
+    "res": 1
+  },
+  "cove_battery_0": {
+    "file": "assets/cove_battery_0.png",
+    "normals": "assets/cove_battery_0_n.png",
+    "w": 26,
+    "h": 22,
+    "count": 5,
+    "cols": 5,
+    "res": 1
+  },
+  "cove_warehouse_1": {
+    "file": "assets/cove_warehouse_1.png",
+    "normals": "assets/cove_warehouse_1_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 14,
+    "cols": 14,
+    "res": 1
+  },
+  "cove_strongroom_1": {
+    "file": "assets/cove_strongroom_1.png",
+    "normals": "assets/cove_strongroom_1_n.png",
+    "w": 24,
+    "h": 24,
+    "count": 13,
+    "cols": 13,
+    "res": 1
+  },
+  "cove_battery_1": {
+    "file": "assets/cove_battery_1.png",
+    "normals": "assets/cove_battery_1_n.png",
+    "w": 26,
+    "h": 22,
+    "count": 6,
+    "cols": 6,
+    "res": 1
+  },
+  "cove_warehouse_2": {
+    "file": "assets/cove_warehouse_2.png",
+    "normals": "assets/cove_warehouse_2_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 19,
+    "cols": 19,
+    "res": 1
+  },
+  "cove_strongroom_2": {
+    "file": "assets/cove_strongroom_2.png",
+    "normals": "assets/cove_strongroom_2_n.png",
+    "w": 24,
+    "h": 24,
+    "count": 28,
+    "cols": 28,
+    "res": 1
+  },
+  "cove_battery_2": {
+    "file": "assets/cove_battery_2.png",
+    "normals": "assets/cove_battery_2_n.png",
+    "w": 26,
+    "h": 22,
+    "count": 6,
+    "cols": 6,
+    "res": 1
+  },
+  "cove_palisade_1": {
+    "file": "assets/cove_palisade_1.png",
+    "normals": "assets/cove_palisade_1_n.png",
+    "w": 86,
+    "h": 52,
+    "count": 11,
+    "cols": 11,
+    "res": 1
+  },
+  "cove_slipway_1": {
+    "file": "assets/cove_slipway_1.png",
+    "normals": "assets/cove_slipway_1_n.png",
+    "w": 22,
+    "h": 34,
+    "count": 9,
+    "cols": 9,
+    "res": 1
+  },
+  "cove_palisade_2": {
+    "file": "assets/cove_palisade_2.png",
+    "normals": "assets/cove_palisade_2_n.png",
+    "w": 86,
+    "h": 52,
+    "count": 12,
+    "cols": 12,
+    "res": 1
+  },
+  "cove_slipway_2": {
+    "file": "assets/cove_slipway_2.png",
+    "normals": "assets/cove_slipway_2_n.png",
+    "w": 22,
+    "h": 34,
+    "count": 10,
+    "cols": 10,
     "res": 1
   }
 };

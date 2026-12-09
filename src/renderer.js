@@ -374,7 +374,7 @@ export class Renderer {
     gl.uniform1f(u.uTime, scene.time);
     gl.uniform2f(u.uWind, scene.wind.x, scene.wind.y);
     gl.uniform2f(u.uSun, sun.x, sun.y);
-    gl.uniform1i(u.uDetail, scene.waterDetail || 24);
+    gl.uniform1i(u.uDetail, scene.waterDetail || 14);
     const bind = (unit, tex, loc) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, tex);

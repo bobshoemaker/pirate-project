@@ -29,7 +29,7 @@ const held = new Set();
 let touched = false;                    // any input yet? until then the camera drifts on its own
 let zoomSteps = 0;
 let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
-let waterDetail = 24;                   // wave octaves for the 3D water; drops if the frame rate suffers
+let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
 const actions = {
   sailUp: () => { player.sail = Math.min(2, player.sail + 1); },
   sailDown: () => { player.sail = Math.max(0, player.sail - 1); },
@@ -427,7 +427,7 @@ async function boot() {
     // if the 3D water is too heavy for this machine, shed wave detail a step at a time
     if (realWater && raw < 0.5) {
       slow = slow * 0.97 + raw * 0.03;
-      if (slow > 1 / 38 && waterDetail > 12 && now - lastDrop > 2500) { waterDetail -= 6; lastDrop = now; slow = 1 / 60; }
+      if (slow > 1 / 38 && waterDetail > 8 && !window.__lockDetail && now - lastDrop > 2500) { waterDetail -= 3; lastDrop = now; slow = 1 / 60; }
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);

@@ -22,12 +22,14 @@ uniform int uMode;       // 0 colour, 1 shadow, 2 flat footprint
 uniform int uFirst;
 uniform int uCount;
 uniform int uMirror;     // 1 draws the stack hanging downwards, as its reflection in the water
+uniform int uGrid;       // 1: drawing at full screen resolution on the object's own art-pixel grid
 out vec2 vTex;
 flat out int vSlice;
 void main() {
   int slice = uMirror == 1 ? uCount - 1 - gl_InstanceID : uFirst + gl_InstanceID;
   float z = float(slice);
-  vec2 l = (aPos - 0.5) * uSize * uScale;
+  vec2 pad = uGrid == 1 ? vec2(3.0) : vec2(0.0);
+  vec2 l = (aPos - 0.5) * (uSize + pad) * uScale;
   vec2 r = vec2(l.x * uRot.x - l.y * uRot.y, l.x * uRot.y + l.y * uRot.x);
   r.y *= uSquash;
   vec2 p = uCenter + r;
@@ -52,12 +54,35 @@ uniform vec2 uView;      // horizontal direction to the camera, in slice space
 uniform vec4 uMaskColor;
 uniform float uAO;       // how many slices near the water get darkened
 uniform float uFlash;    // muzzle-flash glow
+uniform int uGrid;
+uniform float uPix;      // screen pixels per art pixel
+uniform float uTargetH;  // render target height in screen pixels
+uniform vec2 uCenter;
+uniform vec2 uRot;
+uniform vec2 uScale;
+uniform vec2 uShear;
+uniform float uSquash;
+uniform float uSpacing;
+uniform float uLift;
 in vec2 vTex;
 flat in int vSlice;
 out vec4 o;
 
 void main() {
-  ivec2 p = clamp(ivec2(floor(vTex)), ivec2(0), uSizeI - 1);
+  vec2 tex = vTex;
+  if (uGrid == 1) {
+    // Find which of this object's art pixels the screen pixel is in, then
+    // look up the slice texel at that art pixel's centre. The grid is
+    // anchored to the object, so it glides with it instead of snapping.
+    vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+    vec2 c = uCenter + floor(fa - uCenter) + 0.5;
+    float z = float(vSlice);
+    vec2 rel = c - uCenter - vec2(0.0, -(z * uSpacing + uLift)) - uShear * z;
+    rel.y /= uSquash;
+    tex = vec2(rel.x * uRot.x + rel.y * uRot.y, -rel.x * uRot.y + rel.y * uRot.x) / uScale + vec2(uSizeI) * 0.5;
+    if (tex.x < 0.0 || tex.y < 0.0 || tex.x >= float(uSizeI.x) || tex.y >= float(uSizeI.y)) discard;
+  }
+  ivec2 p = clamp(ivec2(floor(tex)), ivec2(0), uSizeI - 1);
   ivec2 tc = ivec2(vSlice * uSizeI.x + p.x, p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
@@ -89,28 +114,47 @@ void main() {
 // Discs: foam blobs, smoke puffs, cannonballs. One instance per disc.
 // ---------------------------------------------------------------------------
 export const DISC_VS = `#version 300 es
+precision highp float;
+precision highp int;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec2 aCenter;
 layout(location=2) in vec2 aRadius;
 layout(location=3) in vec4 aColor;
 uniform vec2 uRes;
+uniform int uGrid;
 out vec2 vLocal;
 out vec4 vColor;
+flat out vec2 vCenter;
+flat out vec2 vRadius;
 void main() {
   vLocal = aPos * 2.0 - 1.0;
-  vec2 p = aCenter + vLocal * aRadius;
+  vec2 p = aCenter + vLocal * (aRadius + (uGrid == 1 ? 1.0 : 0.0));
   vec2 c = p / uRes * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
   vColor = aColor;
+  vCenter = aCenter;
+  vRadius = aRadius;
 }`;
 
 export const DISC_FS = `#version 300 es
 precision highp float;
+precision highp int;
+uniform int uGrid;
+uniform float uPix;
+uniform float uTargetH;
 in vec2 vLocal;
 in vec4 vColor;
+flat in vec2 vCenter;
+flat in vec2 vRadius;
 out vec4 o;
 void main() {
-  if (dot(vLocal, vLocal) > 1.0) discard;
+  vec2 d = vLocal;
+  if (uGrid == 1) {
+    vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+    vec2 c = vCenter + floor(fa - vCenter) + 0.5;
+    d = (c - vCenter) / vRadius;
+  }
+  if (dot(d, d) > 1.0) discard;
   o = vColor;
 }`;
 
@@ -486,18 +530,20 @@ void main() {
   vec2 vq = pa / uRes - 0.5;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
-  // ---- sprite stacks on top, crisp, with their ink outline
-  ivec2 lim = ivec2(uRes) - 1;
-  ivec2 ip = ivec2(floor(pa.x), floor(uRes.y - pa.y));
+  // ---- sprite stacks on top, crisp, with an ink outline one art pixel wide
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
   if (ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y) {
     vec4 sp = texelFetch(uSprites, ip, 0);
     if (sp.a > 0.5) col = sp.rgb;
     else {
-      float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(1, 0), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-1, 0), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, 1), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -1), ivec2(0), lim), 0).a);
+      int k = int(uScale + 0.5);
+      float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
       if (a > 0.5) col = mix(col, vec3(0.05, 0.07, 0.13), 0.78);
+      else if (sp.a > 0.3) col = sp.rgb;                     // smoke and spray (drawn at lower alpha)
     }
   }
   o = vec4(col, 1.0);

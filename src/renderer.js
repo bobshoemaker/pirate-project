@@ -143,12 +143,17 @@ export class Renderer {
     const ch = Math.max(1, Math.round(c.clientHeight * dpr));
     const w = Math.ceil(cw / scale), h = Math.ceil(ch / scale);
     if (c.width === cw && c.height === ch && scale === this.scale && this.targets) return;
+    const canvasChanged = c.width !== cw || c.height !== ch;
     c.width = cw; c.height = ch;
     this.scale = scale;
-    if (this.targets && w === this.w && h === this.h) return;
-    if (this.targets) {
-      for (const t of Object.values(this.targets)) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+    const drop = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); };
+    if (!this.hi || canvasChanged) {
+      // the sprite layer for the 3D water, at the canvas's full resolution
+      if (this.hi) drop(this.hi);
+      this.hi = this._target(cw, ch);
     }
+    if (this.targets && w === this.w && h === this.h) return;
+    if (this.targets) for (const t of Object.values(this.targets)) drop(t);
     this.w = w; this.h = h;
     this.targets = {
       mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h),
@@ -170,7 +175,12 @@ export class Renderer {
     return [dx * cam.cos + dy * cam.sin, (-dx * cam.sin + dy * cam.cos) * SQUASH];
   }
 
-  _stackUniforms(cam, s, sun) {
+  /**
+   * place: 'snap' rounds the stack to whole art pixels (pixel water),
+   * 'grid' anchors its own pixel grid to the nearest screen pixel (3D water),
+   * 'free' leaves it where it is (soft masks and reflections).
+   */
+  _stackUniforms(cam, s, sun, place = 'snap') {
     const gl = this.gl, u = this.stack.u, t = s.tex;
     const turn = s.heading - Math.PI / 2;          // strips are drawn nose-down
     const c = Math.cos(turn), sn = Math.sin(turn);
@@ -183,9 +193,17 @@ export class Renderer {
     gl.uniform2f(u.uSize, t.w, t.h);
     gl.uniform2i(u.uSizeI, t.w, t.h);
     gl.uniform1i(u.uCount, t.count);
-    gl.uniform2f(u.uCenter, Math.round(px), Math.round(py));
+    if (place === 'grid') {
+      // fold the bob into the anchor so the whole object glides, then snap to a screen pixel
+      const k = this.scale, ly = py - (s.lift || 0) * SPACING;
+      gl.uniform2f(u.uCenter, Math.round(px * k) / k, Math.round(ly * k) / k);
+      gl.uniform1f(u.uLift, 0);
+    } else {
+      if (place === 'snap') gl.uniform2f(u.uCenter, Math.round(px), Math.round(py));
+      else gl.uniform2f(u.uCenter, px, py);
+      gl.uniform1f(u.uLift, s.lift || 0);
+    }
     gl.uniform2f(u.uRot, sc, ss);
-    gl.uniform1f(u.uLift, s.lift || 0);
     gl.uniform1f(u.uAO, s.ao || 0);
     gl.uniform1f(u.uFlash, s.flash || 0);
     // sun direction into slice space
@@ -210,22 +228,32 @@ export class Renderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  _drawDiscs(batch) {
+  _drawDiscs(batch, grid = false) {
     if (!batch || !batch.count) return;
-    const gl = this.gl;
+    const gl = this.gl, u = this.disc.u;
     gl.useProgram(this.disc.p);
-    gl.uniform2f(this.disc.u.uRes, this.w, this.h);
+    this._space(u, grid);
     gl.bindVertexArray(this.discVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.discBuf);
     gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * 8), gl.DYNAMIC_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
   }
 
-  _useStack() {
+  /** Set the coordinate uniforms for drawing into the art-pixel buffers, or the full-resolution layer. */
+  _space(u, grid) {
+    const gl = this.gl, k = this.scale;
+    if (grid) gl.uniform2f(u.uRes, this.canvas.width / k, this.canvas.height / k);
+    else gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform1i(u.uGrid, grid ? 1 : 0);
+    gl.uniform1f(u.uPix, k);
+    gl.uniform1f(u.uTargetH, this.canvas.height);
+  }
+
+  _useStack(grid = false) {
     const gl = this.gl, u = this.stack.u;
     gl.useProgram(this.stack.p);
     gl.bindVertexArray(this.quadVao);
-    gl.uniform2f(u.uRes, this.w, this.h);
+    this._space(u, grid);
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1f(u.uSpacing, SPACING);
     gl.uniform1i(u.uTex, 0);
@@ -270,17 +298,18 @@ export class Renderer {
     const rings = scene.realWater
       ? Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12])
       : [[2.05, 0.3], [1.62, 0.55], [1.3, 0.8], [1.12, 1.0]];
+    const maskPlace = scene.realWater ? 'free' : 'snap';
     for (const [k, v] of rings) {
       for (const s of visible) {
         if (!s.shallows) continue;
-        this._stackUniforms(cam, s, sun);
+        this._stackUniforms(cam, s, sun, maskPlace);
         this._drawStack(2, 0, 1, k, k, [0, 0, v, 1]);
       }
     }
 
     gl.colorMask(true, false, false, false);
     for (const s of visible) {
-      this._stackUniforms(cam, s, sun);
+      this._stackUniforms(cam, s, sun, maskPlace);
       this._drawStack(1, 0, s.tex.count, 1, 1, [1, 0, 0, 1]);
     }
     this._drawDiscs(scene.shadows);
@@ -291,22 +320,31 @@ export class Renderer {
     this._useStack();
     for (const s of visible) {
       if (!s.foamRing) continue;
-      this._stackUniforms(cam, s, sun);
+      this._stackUniforms(cam, s, sun, maskPlace);
       this._drawStack(2, 2, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
     }
     this._drawDiscs(scene.foam);
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
 
-    // ---- pass 2: the stacks, whole objects sorted back to front
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
+    // ---- pass 2: the stacks, whole objects sorted back to front.
+    // With 3D water they are drawn at full resolution, each on its own art-pixel
+    // grid, so they move one screen pixel at a time along with the water.
+    const grid = !!scene.realWater;
+    if (grid) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT);
-    this._useStack();
+    this._useStack(grid);
     for (const s of visible) {
-      this._stackUniforms(cam, s, sun);
+      this._stackUniforms(cam, s, sun, grid ? 'grid' : 'snap');
       this._drawStack(0, 0, s.tex.count);
     }
-    this._drawDiscs(scene.air);
+    this._drawDiscs(scene.air, grid);
+    gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };
     if (scene.realWater) this._realWater(scene, visible, shake);
@@ -354,7 +392,7 @@ export class Renderer {
     this._useStack();
     gl.uniform1i(this.stack.u.uMirror, 1);
     for (const s of visible) {
-      this._stackUniforms(cam, s, sun);
+      this._stackUniforms(cam, s, sun, 'free');
       this._drawStack(0, 0, s.tex.count);
     }
     gl.uniform1i(this.stack.u.uMirror, 0);
@@ -381,7 +419,7 @@ export class Renderer {
       gl.uniform1i(loc, unit);
     };
     bind(0, this.targets.mask.tex, u.uMask);
-    bind(1, this.targets.sprites.tex, u.uSprites);
+    bind(1, this.hi.tex, u.uSprites);
     bind(2, this.targets.mirror.tex, u.uRefl);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.activeTexture(gl.TEXTURE0);

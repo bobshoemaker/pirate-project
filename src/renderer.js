@@ -214,7 +214,9 @@ export class Renderer {
     gl.uniform1i(u.uHasTags, t.tags ? 1 : 0);
     const dep = s.deploy || [1, 1];
     gl.uniform2f(u.uDeploy, dep[0], dep[1]);
-    gl.uniform1f(u.uAnchor, s.anchorOut || 0);
+    const ah = s.anchorHide || [0, 0];
+    gl.uniform2f(u.uAnchor, ah[0], ah[1]);
+    gl.uniform1f(u.uHoles, s.holes || 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.uniform2f(u.uSize, t.w, t.h);
@@ -226,7 +228,8 @@ export class Renderer {
     gl.uniform1f(u.uCell, 1 / res);
     gl.uniform1f(u.uAlpha, res > 1 ? 0.93 : 1.0);
     gl.uniform1f(u.uZBase, t.zBase);
-    gl.uniform1f(u.uDepthLift, (s.lift || 0) * SPACING);
+    const bob = (s.lift || 0) - (s.sunk || 0);       // a sinking ship goes down, losing its lower slices to the sea
+    gl.uniform1f(u.uDepthLift, bob * SPACING);
     gl.uniform1i(u.uRipple, t.ripple);
     const sl = this._sails;
     sl.fill(0);
@@ -245,7 +248,7 @@ export class Renderer {
     };
     if (place === 'grid') {
       // fold the bob into the anchor so the whole object glides, then snap to a screen pixel
-      const k = this.scale, lift = (s.lift || 0) * SPACING;
+      const k = this.scale, lift = bob * SPACING;
       const [gx, gy] = snapTo(k);
       const ly = gy - Math.round(lift * k) / k;
       gl.uniform2f(u.uCenter, gx, ly);
@@ -253,7 +256,7 @@ export class Renderer {
     } else {
       if (place === 'snap') gl.uniform2f(u.uCenter, ...snapTo(1));
       else gl.uniform2f(u.uCenter, px, py);
-      gl.uniform1f(u.uLift, s.lift || 0);
+      gl.uniform1f(u.uLift, bob);
     }
     gl.uniform2f(u.uRot, sc, ss);
     gl.uniform1f(u.uAO, (s.ao || 0) * res);
@@ -270,6 +273,12 @@ export class Renderer {
     gl.uniform2f(u.uShear, shx / res, shy / res);
     const [sdx, sdy] = this.projectDir(cam, -sun.x * SHADOW_LEN, -sun.y * SHADOW_LEN);
     gl.uniform2f(u.uShadow, sdx / res, sdy / res);
+  }
+
+  /** Draw the slices of a stack still above the water (all of them, unless it is sinking). */
+  _drawAfloat(s, mode, mask = null) {
+    const t = s.tex, first = Math.max(0, Math.ceil((s.sunk || 0) * t.res) - t.zBase);
+    if (first < t.count) this._drawStack(mode, first, t.count - first, 1, 1, mask);
   }
 
   _drawStack(mode, first, count, scaleX = 1, scaleY = 1, mask = null) {
@@ -372,7 +381,7 @@ export class Renderer {
     gl.colorMask(true, false, false, false);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, maskPlace);
-      this._drawStack(1, 0, s.tex.count, 1, 1, [1, 0, 0, 1]);
+      this._drawAfloat(s, 1, [1, 0, 0, 1]);
     }
     this._drawDiscs(scene.shadows);
 
@@ -405,7 +414,7 @@ export class Renderer {
     this._useStack(grid);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, grid ? 'grid' : 'snap');
-      this._drawStack(0, 0, s.tex.count);
+      this._drawAfloat(s, 0);
     }
     this._drawDiscs(scene.cable, grid, true);   // anchor cables, depth-tested against the ships
     gl.disable(gl.DEPTH_TEST);
@@ -460,7 +469,7 @@ export class Renderer {
     gl.uniform1i(this.stack.u.uMirror, 1);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, 'free');
-      this._drawStack(0, 0, s.tex.count);
+      this._drawAfloat(s, 0);
     }
     gl.uniform1i(this.stack.u.uMirror, 0);
     gl.disable(gl.DEPTH_TEST);

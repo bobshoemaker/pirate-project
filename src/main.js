@@ -25,6 +25,17 @@ const hud = {
   msg: document.getElementById('msg'),
   water: document.getElementById('water'),
   anchor: document.getElementById('anchor'),
+  hull: document.getElementById('hullBar'),
+  rig: document.getElementById('rigBar'),
+  hold: document.getElementById('waterBar'),
+  crew: document.getElementById('crew'),
+  ammo: document.getElementById('ammo'),
+  anchors: document.getElementById('anchors'),
+  toast: document.getElementById('toast'),
+  foe: document.getElementById('foe'),
+  foeHull: document.getElementById('foeHull'),
+  foeRig: document.getElementById('foeRig'),
+  foeCrew: document.getElementById('foeCrew'),
   windArrow: document.getElementById('windArrow'),
   pos: document.getElementById('pos'),
 };
@@ -42,13 +53,19 @@ const actions = {
   sailDown: () => { player.sail = Math.max(0, player.sail - 1); },
   fire: () => fireBroadsides(player),
   anchor: () => player.toggleAnchor(),
+  anchorTurn: () => player.anchorTurn(player.helm || 1),
+  ammo: () => { player.ammo = AMMO_ORDER[(AMMO_ORDER.indexOf(player.ammo) + 1) % AMMO_ORDER.length]; },
+  ammo1: () => { player.ammo = 'round'; },
+  ammo2: () => { player.ammo = 'chain'; },
+  ammo3: () => { player.ammo = 'grape'; },
   water: () => { realWater = !realWater; hudState = ''; },
 };
 const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   KeyQ: 'camLeft', KeyE: 'camRight',
 };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor' };
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3' };
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -109,6 +126,17 @@ const HEAVE = 8;                         // art px a second the capstan brings i
 const BRAKE = 4;                         // the drag of the cable running out round the bitts
 const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
 const SHIP_INERTIA = 280;                // resistance to being swung round, against a mass of 1
+const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
+const CREW_MAX = 60;
+// what each kind of shot does per hit: hull points, rigging points, crew lost, leak (water a second)
+const AMMO = {
+  round: { name: 'Round shot', speed: 180, vz: [15, 21], n: 1, spread: 10, hull: 5, rig: 4, crew: [0, 1], leak: 0.4, r: 1.2 },
+  chain: { name: 'Chain shot', speed: 150, vz: [33, 40], n: 1, spread: 14, hull: 1, rig: 11, crew: [0, 1], leak: 0.05, r: 1.5 },
+  grape: { name: 'Grapeshot', speed: 155, vz: [15, 21], n: 4, spread: 34, hull: 0.4, rig: 1, crew: [0, 1], leak: 0.02, r: 0.7 },
+};
+const AMMO_ORDER = ['round', 'chain', 'grape'];
+// how much each mast's canvas counts towards her speed
+const RIG_DRIVE = { fore: 0.3, main: 0.4, mizzen: 0.15, spanker: 0.15, pennant: 0 };
 const SAIL_TIME = 2.2;                   // seconds to set or take in a group of sails, every mast included
 const STAGGER = 0.5;                     // each mast starts up to this share of SAIL_TIME after the first
 // when each part of the rig starts on the sails, as a share of the stagger: the
@@ -124,19 +152,24 @@ const approach = (v, to, step) => v + clamp(to - v, -step, step);
 /**
  * How much of the wind's push the ship gets, by how far off the wind it points
  * (0 = straight into it, PI = straight before it). Best on a reach, a little
- * slower dead downwind. Head to wind it still makes slow headway, so a ship can
- * always beat its way home, just at about a third of its speed.
+ * slower dead downwind. Head to wind she still makes slow headway (a quarter of
+ * her speed), so she can always get home; but close hauled, about 55 to 60
+ * degrees off, she makes good a quarter more towards the wind than that, so
+ * tacking upwind in a zig-zag gets there sooner.
  */
+const BEST_UPWIND = 0.98;                // the angle off the wind that makes best way towards it
 function polar(off) {
-  if (off < 0.95) return 0.32 + 0.13 * smoothstep(0.5, 0.95, off);
-  if (off < 1.25) return 0.45 + (0.7 - 0.45) * (off - 0.95) / 0.3;
-  if (off < 1.85) return 0.7 + 0.3 * (off - 1.25) / 0.6;
+  if (off < 0.6) return 0.24;
+  if (off < 0.85) return 0.24 + (0.45 - 0.24) * smoothstep(0.6, 0.85, off);
+  if (off < 1.25) return 0.45 + (0.75 - 0.45) * (off - 0.85) / 0.4;
+  if (off < 1.85) return 0.75 + 0.25 * (off - 1.25) / 0.6;
   if (off < 2.4) return 1;
   return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
 }
 
 function pointOfSail(off) {
-  if (off < 0.95) return 'Head to wind';
+  if (off < 0.8) return 'Head to wind';
+  if (off < 1.12) return 'Close hauled \u2605';  // best way to windward
   if (off < 1.3) return 'Close hauled';
   if (off < 1.95) return 'Beam reach';
   if (off < 2.7) return 'Broad reach';
@@ -164,11 +197,26 @@ class Ship {
     this.anchored = false;                // the order: let go, or weigh
     this.drop = 0;                        // 0 on its cathead .. 1 in the water
     this.cableOut = 0;                    // art px of cable out once the anchor is on the bottom
-    this.anchorOut = 0;                   // 1 whenever the anchor is off its cathead (the hull hides it)
     this.anchorAt = null;                 // where it lies on the bottom
-    this.cathead = tex.meta.cathead || [30, 9, 8.5];   // where the cable leaves the ship: along, across, up
+    this.bower = null;                    // which anchor is in use: 'starboard' or 'port'
+    this.club = null;                     // an anchor turn in progress
+    const cats = tex.meta.catheads || { starboard: [23, -7.75, 8.5], port: [23, 7.75, 8.5] };
+    this.anchors = { starboard: { cat: cats.starboard, lost: false }, port: { cat: cats.port, lost: false } };
+    this.anchorHide = [0, 0];             // which anchors the hull should not draw on their catheads
     this.slip = 0;                        // sideways drift, art px per second
     this.spin = 0;                        // turning not from the rudder, radians per second
+    // damage
+    this.hull = 100;                      // the hull's strength
+    this.crew = CREW_MAX;
+    this.water = 0;                       // in the hold: at 100 she founders
+    this.leak = 0;                        // water a second coming in through shot holes
+    this.sinking = false;
+    this.sunk = 0;                        // art px she has settled or gone down by
+    this.gone = false;                    // under the waves
+    this.ammo = 'round';
+    this.reloadTime = 3;                  // seconds for a full crew to reload a broadside
+    this.guns = [-8.7, -3.7, 1.3, 6.3, 11.3];   // gun ports along each side, art px from the centre
+    this.aggro = false;                   // fired on, so she fights back
     // the yards and sails of each mast, the spanker and the pennant, each
     // drawn as its own stack so it can turn about its mast
     const part = (t) => t.meta.file.replace(/^.*_|\.png$/g, '');
@@ -177,17 +225,55 @@ class Ship {
       delay: (RIG_DELAY[part(t)] ?? 0.5) + Math.random() * 0.08,
       braceRate: (RIG_BRACE_RATE[part(t)] || 0.7) * (0.92 + Math.random() * 0.16),
       brace: 0, x, y, heading, tiltHeading: heading, deploy: [0, 0], flap: 0, phase: this.phase * 3 + i * 1.7,
+      part: part(t), hp: 100, holes: 0,
     }));
   }
 
-  /** Where the anchor cable leaves the ship, in the world (x, y, height). */
-  catheadPoint() {
-    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), [al, ac, up] = this.cathead;
+  get crewFrac() { return this.crew / CREW_MAX; }
+  /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands. */
+  get hands() { return 0.35 + 0.65 * this.crewFrac; }
+  /** How much of her driving canvas is still whole. */
+  get rigging() { return this.rigs.reduce((a, r) => a + (RIG_DRIVE[r.part] || 0) * r.hp / 100, 0); }
+
+  /** Where an anchor's cable leaves the ship, in the world (x, y, height). */
+  catheadPoint(name = this.bower || 'starboard') {
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), [al, ac, up] = this.anchors[name].cat;
     // slice +x is (sin, -cos) of the heading
     return [this.x + fx * al + fy * ac, this.y + fy * al - fx * ac, up + this.lift];
   }
 
-  toggleAnchor() { this.anchored = !this.anchored; }
+  /** The anchor to use: the starboard bower if she still has it. */
+  freeAnchor(prefer = 'starboard') {
+    const other = prefer === 'starboard' ? 'port' : 'starboard';
+    return !this.anchors[prefer].lost ? prefer : (!this.anchors[other].lost ? other : null);
+  }
+
+  toggleAnchor() {
+    if (this.club || this.sinking) return;
+    if (this.anchored) { this.anchored = false; return; }          // weigh
+    if (!this.bower) {
+      this.bower = this.freeAnchor();
+      if (!this.bower) { if (this === player) toast('No anchors left'); return; }
+    }
+    this.anchored = true;
+  }
+
+  /**
+   * Anchor turn: let go an anchor under way on a short cable. It bites at once,
+   * holds the bow, and her way swings the stern round it, the harder the faster
+   * she was going. Then the cable is cut and that anchor is left on the bottom.
+   * The side of the anchor is the way she turns.
+   */
+  anchorTurn(dir) {
+    if (this.anchored || this.bower || this.club || this.sinking) return;
+    if (this.speed < 6) { if (this === player) toast('Need way on for an anchor turn'); return; }
+    const name = this.freeAnchor(dir < 0 ? 'port' : 'starboard');
+    if (!name) { if (this === player) toast('No anchors left'); return; }
+    const power = clamp(this.speed / 40, 0.25, 1);
+    this.bower = name;
+    this.anchored = true;
+    this.club = { side: name === 'starboard' ? 1 : -1, target: 1.0 + 1.4 * power, power, turned: 0, t: 0 };
+  }
 
   cableLength() { return this.cableOut; }
 
@@ -262,6 +348,55 @@ class Ship {
     }
   }
 
+  /** The end of an anchor turn: cut the cable and leave the anchor on the bottom. */
+  cutCable() {
+    const [hx, hy] = this.catheadPoint();
+    splash(hx, hy);
+    this.anchors[this.bower].lost = true;
+    this.spin *= 0.25;                                   // let go of the bow, the swing dies away
+    if (this === player) toast(`${this.bower === 'starboard' ? 'Starboard' : 'Port'} anchor cut away`);
+    this.anchorAt = null; this.anchored = false; this.bower = null; this.club = null;
+    this.drop = 0; this.cableOut = 0;
+  }
+
+  /** Leaks, pumps and the carpenter; a hold full of water and she goes down. */
+  damage(dt) {
+    if (this.gone) return;
+    if (!this.sinking) {
+      const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;   // a shattered hull lets the sea in everywhere
+      this.water += (this.leak + weak) * dt;
+      this.water = Math.max(0, this.water - 1.6 * this.crewFrac * dt);   // the pumps
+      this.leak = Math.max(0, this.leak - 0.012 * this.crewFrac * dt); // the carpenter plugging shot holes
+      if (this.crew <= 0) this.water += 0.5 * dt;                       // no one left to work her
+      if (this.water >= 100) {
+        this.sinking = true; this.water = 100; this.foamRing = 0;
+        if (this === player) toast('She\u2019s going down!');
+        for (let i = 0; i < 3; i++) splash(this.x + rand(-20, 20), this.y + rand(-8, 8));
+      }
+      this.sunk = this.water / 100 * 1.5;                              // she settles as she fills
+    } else {
+      this.sunk += (1.5 + this.sunk * 0.4) * dt;
+      this.speed *= Math.exp(-dt * 1.5);
+      if (Math.random() < dt * 6) foam.push({ x: this.x + rand(-25, 25), y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
+      if (this.sunk > 40) this.gone = true;
+    }
+    for (const r of this.rigs) { r.sunk = this.sunk; r.holes = (1 - r.hp / 100) * 0.55; }
+    this.holes = (1 - this.rigging) * 0.45;                            // the jibs suffer too
+  }
+
+  /** A shot has struck the hull. */
+  hitHull(ammo, z) {
+    this.hull = Math.max(0, this.hull - ammo.hull);
+    this.crew = Math.max(0, this.crew - Math.round(rand(ammo.crew[0], ammo.crew[1] + 0.99) - 0.49));
+    this.leak += z < 4.5 ? ammo.leak : ammo.leak * 0.25;              // low hits, near the waterline, let in the most
+  }
+
+  /** A shot has gone through a mast's canvas and rigging. */
+  hitRig(rig, ammo) {
+    rig.hp = Math.max(0, rig.hp - ammo.rig);
+    if (Math.random() < 0.3) this.crew = Math.max(0, this.crew - 1);  // hands aloft
+  }
+
   /** How far a part of the rig that starts `delay` (share of the stagger) late has got. */
   staggered(delay, out) {
     for (let i = 0; i < 2; i++) out[i] = ease(clamp(this.set[i] * (1 + STAGGER) - delay * STAGGER, 0, 1));
@@ -303,25 +438,25 @@ class Ship {
     // battle sail sets group A, full sail adds group B; each runs out over SAIL_TIME
     const want = [this.sail >= 1 ? 1 : 0, this.sail >= 2 ? 1 : 0];
     for (let i = 0; i < 2; i++) {
-      const step = dt / SAIL_TIME;
+      const step = dt / SAIL_TIME * this.hands;
       this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
       this.sailing[i] = ease(this.set[i]);
     }
     // the anchor falls, its cable is veered out, and weighing heaves it in
     if (this.anchored) {
       if (!this.anchorAt) {
-        this.drop = Math.min(1, this.drop + dt / ANCHOR_FALL);
+        this.drop = Math.min(1, this.drop + dt / (this.club ? ANCHOR_FALL * 0.5 : ANCHOR_FALL));
         if (this.drop >= 1) {
           const [hx, hy] = this.catheadPoint();
           this.anchorAt = { x: hx, y: hy };                 // it hits the water here and goes to the bottom
-          this.cableOut = 2;
+          this.cableOut = this.club ? CLUB_SCOPE : 2;
           splash(hx, hy);
         }
-      } else {
+      } else if (!this.club) {
         this.cableOut = Math.min(SCOPE, this.cableOut + VEER * dt);
       }
     } else if (this.anchorAt) {
-      this.cableOut -= HEAVE * dt;
+      this.cableOut -= HEAVE * this.hands * dt;
       if (this.cableOut <= 2) {
         this.anchorAt = null;                                // broken out: up it comes
         this.cableOut = 0;
@@ -330,14 +465,17 @@ class Ship {
       }
     } else {
       this.drop = Math.max(0, this.drop - dt / ANCHOR_CAT);
+      if (this.drop <= 0) this.bower = null;               // catted and fished: stowed
     }
-    this.anchorOut = this.drop > 0 ? 1 : 0;
     const moored = !!this.anchorAt;
+    const club = this.club && this.anchorAt ? this.club : null;
 
     // the wind only drives the canvas that is set, and only as well as the point of sail allows;
     // at anchor the crew lets the sheets fly and she carries on with what way she has
-    const drive = SAIL_SPEED[1] * this.sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.sailing[1];
-    if (moored) this.speed *= Math.exp(-dt * 0.6);
+    // shot-away canvas drives less, and water in the hold makes her sluggish
+    const drive = (SAIL_SPEED[1] * this.sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.sailing[1])
+      * (0.15 + 0.85 * this.rigging) * (1 - 0.4 * this.water / 100) * (this.sinking ? 0 : 1);
+    if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
       const target = drive * this.maxSpeed * polar(this.off);
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
@@ -349,15 +487,29 @@ class Ship {
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);
     this.spin *= Math.exp(-dt * 0.8);
-    if (moored) this.rideToAnchor(dt);
-    this.heading += this.spin * dt;
+    if (club) {
+      // the anchor holds the bow and she swings round it
+      club.t += dt;
+      this.taut = 1;
+      this.spin = approach(this.spin, club.side * (0.9 + 1.3 * club.power), 5 * dt);
+      const [bx, by] = this.catheadPoint();
+      this.heading += this.spin * dt;
+      club.turned += Math.abs(this.spin * dt);
+      const [ax2, ay2] = this.catheadPoint();
+      this.x += (bx - ax2) * 0.85; this.y += (by - ay2) * 0.85;
+      if (club.turned >= club.target || club.t > 3.5) this.cutCable();
+    } else {
+      if (moored) this.rideToAnchor(dt);
+      this.heading += this.spin * dt;
+    }
     const fx0 = Math.cos(this.heading), fy0 = Math.sin(this.heading);
     this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
     this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
+    this.damage(dt);
 
     // the hull heels out of a turn and rides the swell
     const swell = 0.5 + way * 0.6;
-    const heel = -this.rudder * way * 0.2 - this.spin * 0.25 + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
+    const heel = -this.rudder * way * 0.2 - this.spin * 0.25 + this.water / 100 * 0.09 + (this.sinking ? this.sunk * 0.02 : 0) + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
     this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
     this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
     this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
@@ -365,9 +517,10 @@ class Ship {
     this.flash *= Math.exp(-dt * 14);
     this.trim(dt, t);
     this.reload = Math.max(0, this.reload - dt);
+    this.anchorHide = ['starboard', 'port'].map((n) => (this.anchors[n].lost || (this.bower === n && this.drop > 0) ? 1 : 0));
 
     // wake: foam is left behind on the water, it does not follow the ship
-    this.wake += this.speed * dt;
+    this.wake += (this.sinking ? 0 : this.speed) * dt;
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
     while (this.wake > 2.2) {
       this.wake -= 2.2;
@@ -391,11 +544,11 @@ class Ship {
   }
 }
 
-function fireBroadsides(ship) {
-  if (ship.reload > 0) return;
-  ship.reload = 1.6;
-  for (const side of [-1, 1]) {
-    [-8.7, -3.7, 1.3, 6.3, 11.3].forEach((along, i) => {
+function fireBroadsides(ship, sides = [-1, 1]) {
+  if (ship.reload > 0 || ship.sinking) return;
+  ship.reload = ship.reloadTime / ship.hands;
+  for (const side of sides) {
+    ship.guns.forEach((along, i) => {
       pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
     });
   }
@@ -404,12 +557,15 @@ function fireBroadsides(ship) {
 function shoot(ship, side, along) {
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), rx = -fy, ry = fx;
   const x = ship.x + fx * along + rx * side * 12, y = ship.y + fy * along + ry * side * 12;
-  const spread = rand(-10, 10);
-  balls.push({
-    x, y, z: 5.5,
-    vx: fx * (ship.speed + spread) + rx * side * 170, vy: fy * (ship.speed + spread) + ry * side * 170,
-    vz: rand(22, 28), from: ship,
-  });
+  const ammo = AMMO[ship.ammo];
+  for (let k = 0; k < ammo.n; k++) {
+    const spread = rand(-ammo.spread, ammo.spread), out = ammo.speed * rand(0.94, 1.06);
+    balls.push({
+      x, y, z: 5.5,
+      vx: fx * (ship.speed + spread) + rx * side * out, vy: fy * (ship.speed + spread) + ry * side * out,
+      vz: rand(ammo.vz[0], ammo.vz[1]), from: ship, ammo,
+    });
+  }
   air.push({ x, y, z: 5.5, vx: 0, vy: 0, vz: 0, r0: 3.2, r1: 1.5, life: 0.08, age: 0, col: [1, 0.78, 0.3], g: 0 });
   for (let i = 0; i < 4; i++) {
     const s = rand(12, 55);
@@ -466,6 +622,8 @@ function buildWorld(tex) {
   merchant.maxSpeed = 0.62;
   merchant.speed = SAIL_SPEED[2] * 0.62;
   merchant.helm = 0.17;
+  merchant.reloadTime = 4.5;
+  merchant.guns = [-3.7, 1.3, 6.3];       // a lightly armed trader
   ships.push(player, merchant);
   stacks.push(player, merchant, ...player.rigs, ...merchant.rigs);
   for (const s of ships) s.trim(0, 0);
@@ -510,6 +668,54 @@ function collide(ship) {
   }
 }
 
+/** Put a ship back as new: sound hull, full crew, both anchors. */
+function refit(ship, x, y, heading) {
+  Object.assign(ship, {
+    x, y, heading, speed: 0, slip: 0, spin: 0, rudder: 0, hull: 100, crew: CREW_MAX, water: 0, leak: 0,
+    sinking: false, sunk: 0, gone: false, anchored: false, anchorAt: null, bower: null, club: null, drop: 0,
+    cableOut: 0, aggro: false, foamRing: 0.3, reload: 0,
+  });
+  ship.anchors.starboard.lost = ship.anchors.port.lost = false;
+  for (const r of ship.rigs) r.hp = 100;
+  ship.trim(0, 0);
+}
+
+let respawnAt = { player: 0, merchant: 0 };
+function respawn(dt) {
+  for (const [key, ship] of [['player', player], ['merchant', merchant]]) {
+    if (!ship.sinking) { respawnAt[key] = 0; continue; }
+    respawnAt[key] += dt;
+    if (key === 'player' && respawnAt[key] > 6) {
+      refit(player, -175, -78, 0.42);
+      player.sail = 1; player.set = [1, 0];
+      toast('A fresh ship, a fresh crew');
+    }
+    if (key === 'merchant' && respawnAt[key] > 20) {
+      // a new merchantman comes over the horizon, upwind of the player
+      const a = windAngle + Math.PI + rand(-0.8, 0.8);
+      refit(merchant, player.x + Math.cos(a) * 420, player.y + Math.sin(a) * 420, windAngle + rand(-0.5, 0.5));
+      merchant.sail = 2; merchant.set = [1, 1]; merchant.helm = 0.17;
+    }
+  }
+}
+
+/**
+ * The merchantman sails in circles until fired on. Then she runs off downwind
+ * and fires back whenever the player is on her beam and in range.
+ */
+function steerMerchant(dt) {
+  const m = merchant;
+  if (m.sinking || !m.aggro || player.sinking) { if (!m.aggro) m.helm = 0.17; return; }
+  m.helm = clamp(wrap(windAngle + 0.6 - m.heading) * 2, -1, 1);
+  const fx = Math.cos(m.heading), fy = Math.sin(m.heading);
+  const dx = player.x - m.x, dy = player.y - m.y, d = Math.hypot(dx, dy);
+  const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+  if (d < 150 && Math.abs(al) < 28) {
+    m.ammo = d < 70 ? 'grape' : 'round';
+    fireBroadsides(m, [Math.sign(ac)]);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Update
 // ---------------------------------------------------------------------------
@@ -521,7 +727,9 @@ function update(dt, t) {
   cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
   cam.angle += cam.spin * dt;
 
-  for (const s of ships) { s.update(dt, t); collide(s); }
+  for (const s of ships) { if (!s.gone) { s.update(dt, t); if (!s.sinking) collide(s); } }
+  steerMerchant(dt);
+  respawn(dt);
   cam.x = player.x; cam.y = player.y;
 
   for (let i = pending.length - 1; i >= 0; i--) {
@@ -534,14 +742,28 @@ function update(dt, t) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GRAVITY * dt;
     let hit = false;
     for (const s of ships) {
-      if (s === b.from || b.z > 11) continue;
+      if (s === b.from || s.gone) continue;
       const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
       const dx = b.x - s.x, dy = b.y - s.y;
-      if (Math.abs(dx * fx + dy * fy) < 30 && Math.abs(-dx * fy + dy * fx) < 9) {
+      const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;     // along the ship, and across it
+      const top = (al < -18 ? 12 : 8) - s.sunk;                   // the poop stands higher
+      if (Math.abs(al) < 30 && Math.abs(ac) < 9 && b.z < top) {
+        s.hitHull(b.ammo, b.z);
         burst(b.x, b.y, b.z, [[0.44, 0.28, 0.17], [0.78, 0.63, 0.42], [0.3, 0.2, 0.13]], 9, 40);
         s.kick += Math.sign(-(b.vx * -fy + b.vy * fx)) * 0.05;
         s.flash = 0.5;
         hit = true;
+      } else if (b.z >= top && b.z < 34 - s.sunk && Math.abs(ac) < 13) {
+        const rig = s.rigs.find((r) => (r.kind === 'square' && Math.abs(al - r.along) < 7)
+          || (r.kind === 'foreaft' && al < r.along - 2 && al > r.along - 28 && Math.abs(ac) < 6));
+        if (rig) {
+          s.hitRig(rig, b.ammo);
+          burst(b.x, b.y, b.z, [[0.96, 0.93, 0.84], [0.86, 0.8, 0.66], [0.45, 0.3, 0.2]], 7, 18);
+          hit = true;
+        }
+      }
+      if (hit) {
+        if (b.from === player && s !== player) s.aggro = true;
         break;
       }
     }
@@ -598,7 +820,8 @@ function draw(renderer, t) {
   }
   for (const b of balls) {
     const [x, y] = renderer.project(cam, b.x, b.y, b.z);
-    airBatch.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 1.2, 1.2, 0.1, 0.1, 0.13, 0.6);
+    const br = b.ammo.r;
+    airBatch.add(Math.round(x) + 0.5, Math.round(y) + 0.5, br, br, 0.1, 0.1, 0.13, 0.6);
     const [sx, sy] = renderer.project(cam, b.x - SUN.x * b.z * SHADOW_LEN, b.y - SUN.y * b.z * SHADOW_LEN);
     shadowBatch.add(sx, sy, 1.6, 1.6 * SQUASH, 1, 0, 0, 1);
   }
@@ -638,6 +861,43 @@ function draw(renderer, t) {
     foam: foamBatch, shadows: shadowBatch, air: airBatch, cable: cableBatch,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
+}
+
+let toastTimer = 0;
+function toast(text) {
+  hud.toast.textContent = text;
+  hud.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { hud.toast.hidden = true; }, 2600);
+}
+
+const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
+let damageState = '', foeState = '';
+function drawDamage(renderer) {
+  const p = player;
+  const st = [p.hull, p.rigging * 100, p.water, p.crew, p.ammo, p.anchors.starboard.lost, p.anchors.port.lost].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
+  if (st !== damageState) {
+    damageState = st;
+    bar(hud.hull, p.hull); bar(hud.rig, p.rigging * 100); bar(hud.hold, p.water);
+    hud.hold.closest('#damage').classList.toggle('warn', p.water > 1);
+    hud.crew.textContent = p.crew;
+    hud.ammo.textContent = AMMO[p.ammo].name;
+    hud.anchors.textContent = '\u2693'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
+  }
+  // the merchantman's state floats over her once there is a fight
+  const m = merchant;
+  const show = (m.aggro || m.hull < 100) && !m.gone;
+  hud.foe.hidden = !show;
+  if (!show) return;
+  const [x, y] = renderer.project(cam, m.x, m.y, 66 - Math.min(m.sunk, 66));
+  const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
+  hud.foe.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
+  const fs = [m.hull, m.rigging * 100, m.crew].map(Math.round).join(':');
+  if (fs !== foeState) {
+    foeState = fs;
+    bar(hud.foeHull, m.hull); bar(hud.foeRig, m.rigging * 100);
+    hud.foeCrew.textContent = m.sinking ? 'Sinking' : m.crew + ' crew';
+  }
 }
 
 let hudState = '', arrowDeg = null;
@@ -711,10 +971,11 @@ async function boot() {
     update(dt, t);
     draw(renderer, t);
     drawHud();
+    drawDamage(renderer);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  window.__game = { player, merchant, cam, renderer, ships, held, actions, wind: () => windAngle };   // handy in the console
+  window.__game = { player, merchant, cam, renderer, ships, held, actions, wind: () => windAngle, step: update, polar };   // handy in the console
 }
 
 boot().catch((err) => {

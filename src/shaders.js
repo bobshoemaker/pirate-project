@@ -50,7 +50,8 @@ uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the n
 uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
-uniform float uAnchor;   // 0 anchor stowed on its cathead, above 0 let go
+uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
+uniform float uHoles;    // share of the canvas shot away
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
@@ -165,9 +166,16 @@ void main() {
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
       sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
     }
-    if (kind == 5) {
-      if (uAnchor > 0.0) discard;              // let go: the game draws it falling, and its cable
+    if (kind == 5 || kind == 7) {
+      if ((kind == 5 ? uAnchor.x : uAnchor.y) > 0.0) discard;   // let go: the game draws it, and its cable
     } else if (kind > 0) {
+      if (uHoles > 0.0) {
+        // shot holes, a few voxels across, that open up as the canvas is shot through
+        ivec3 q = ivec3(p / 3, vSlice / 3);
+        uint h = uint(q.x) * 73856093u ^ uint(q.y) * 19349663u ^ uint(q.z) * 83492791u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        if (float(h & 1023u) / 1023.0 < uHoles) discard;
+      }
       float d = (kind == 1 || kind == 3) ? uDeploy.x : uDeploy.y;
       if (uRipple == 1) {
         // the sails on one mast are let fall one after another, not all at once

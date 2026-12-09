@@ -23,6 +23,8 @@ Then visit `http://localhost:8000`.
 | Q / E, or drag | Swing the camera around the ship |
 | Space | Fire both broadsides |
 | F | Drop or weigh the anchor |
+| R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
+| C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
 
@@ -30,12 +32,31 @@ On a touch screen the same actions are on-screen buttons.
 
 ## Wind
 
-The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 55 degrees of it the sails shake and flap and you make only about a third of your speed, but you always keep moving, so you can still get home upwind. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
+The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 45 degrees of it the sails shake and flap and you make only a quarter of your speed, but you always keep moving, so you can still get home upwind. Faster, though, is to tack: sail a zig-zag about 55 degrees off the wind (the HUD shows a star on that point of sail). That makes about 27% more progress towards the wind than pointing straight at it, enough to beat it even after the time lost turning. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
 
 ## Anchor
 
 Press F (or the anchor button on a touch screen) to let go the anchor. It drops from its cathead into the water and the ship carries on with the way she has, running the cable out against a brake, until all 34 px of it is out. Then the cable fetches up: it pulls on the bow like a stiff, damped spring, so the ship is snubbed to a stop and swung round by the bow, and surges and swings a little before settling. The wind on her after rig weathervanes her until she lies head to wind, downwind of the anchor. The cable is drawn live from the cathead to wherever the anchor lies: it hangs slack below the bow, or runs out straight towards the anchor when it takes the strain. Press F again to weigh: the capstan heaves the cable in, drawing the ship up to the anchor until it breaks out and is catted back up.
 
+
+**Anchor turn.** Under way, hold A or D and press R. The anchor on that side is let go on a short cable, bites at once and holds the bow, and the ship's way swings her stern round it: about 170 degrees from full speed, about 120 from half. Then the cable is cut and the anchor is left on the bottom. It is the fastest way to bring your broadside round on a ship chasing you, but it costs most of your speed and an anchor, and a ship carries only two.
+
+## Damage
+
+Ships have three things to lose, and a kind of shot for each:
+
+| | Round shot | Chain shot | Grapeshot |
+| --- | --- | --- | --- |
+| Hull | heavy, and leaks if it hits low | light | very light |
+| Rigging | some | heavy | light |
+| Crew | a few | a few | several (four balls a gun) |
+| Flies | flat, about 130 px | high, into the rigging | flat and short |
+
+- **Hull.** Low hits near the waterline open leaks. Water fills the hold. The pumps keep up with small leaks, and the carpenter slowly plugs holes, both faster with more crew. Water makes her sluggish and sit lower. A shattered hull (below a quarter) lets the sea in everywhere. When the hold is full she sinks.
+- **Rigging.** Each mast's canvas is damaged on its own; shot holes open in the sails, and her speed falls with the canvas she has left (the main counts most).
+- **Crew.** Fewer hands means slower reloads, sail handling, pumping and heaving in the anchor.
+
+The merchantman sails in circles until you fire on her. Then she runs off downwind and fires back with her three guns a side whenever you are on her beam. Sink her and another comes over the horizon; get sunk and you are given a fresh ship.
 ## How it is put together
 
 - `index.html`: the page and the small HUD.

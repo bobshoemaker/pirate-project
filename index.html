@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pirate Project: Ship Prototype</title>
+<meta name="claude:search" content="A browser prototype of a pixel-art pirate ship sailing an open ocean. You steer a three-masted ship, raise and lower its sails, swing the camera around it and fire its cannons. The ship, islands and rocks are drawn with sprite stacking, so they look 3D as they turn, over animated stylised water with wakes and foam. A top-down sailing game demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #0f3966; overflow: hidden; }
+  body { font-family: "Silkscreen", ui-monospace, "Courier New", monospace; color: #f3e9cf; -webkit-user-select: none; user-select: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; cursor: grab; }
+  #game:active { cursor: grabbing; }
+  .panel { position: fixed; background: rgba(11, 26, 48, 0.78); border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; padding: 8px 10px; font-size: 11px; line-height: 1.7; letter-spacing: 0.02em; pointer-events: none; }
+  #status { top: 12px; left: 12px; display: flex; gap: 14px; align-items: center; }
+  #pips { display: flex; gap: 3px; }
+  #pips i { width: 6px; height: 12px; border: 2px solid #e8b84a; box-sizing: border-box; }
+  #pips i.on { background: #e8b84a; }
+  #speed { color: #e8b84a; min-width: 4.5em; text-align: right; }
+  #keys { bottom: 12px; left: 12px; }
+  #keys b { display: inline-block; min-width: 4.6em; color: #e8b84a; font-weight: 400; }
+  #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
+  #touch { position: fixed; inset: auto 0 0 0; padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: none; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
+  #touch .group { display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; pointer-events: auto; }
+  #touch button { font: inherit; font-size: 18px; height: 52px; color: #f3e9cf; background: rgba(11, 26, 48, 0.78); border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; border-radius: 0; padding: 0; touch-action: none; }
+  #touch button:active { background: #e8b84a; color: #121320; }
+  #touch button.wide { grid-column: span 2; font-size: 12px; }
+  @media (pointer: coarse) {
+    #touch { display: flex; }
+    #keys { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="A pirate ship sailing on the ocean"></canvas>
+
+<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span></div>
+
+<div id="keys" class="panel">
+  <div><b>A / D</b>steer</div>
+  <div><b>W / S</b>raise or lower sails</div>
+  <div><b>Q / E</b>swing the camera (or drag)</div>
+  <div><b>Space</b>fire the cannons</div>
+  <div><b>Wheel</b>zoom</div>
+</div>
+
+<div id="touch">
+  <div class="group">
+    <button data-hold="left" aria-label="Steer left">◀</button>
+    <button data-hold="right" aria-label="Steer right">▶</button>
+    <button data-hold="camLeft" aria-label="Swing camera left">⟲</button>
+    <button data-hold="camRight" aria-label="Swing camera right">⟳</button>
+  </div>
+  <div class="group">
+    <button data-tap="sailDown" aria-label="Lower sails">▼</button>
+    <button data-tap="sailUp" aria-label="Raise sails">▲</button>
+    <button data-tap="fire" class="wide">Fire</button>
+  </div>
+</div>
+
+<div id="msg" class="panel">Rigging the ship…</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

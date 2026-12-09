@@ -1,0 +1,436 @@
+import manifest from '../assets/manifest.js';
+import { Renderer, DiscBatch, SQUASH } from './renderer.js';
+
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const norm = (x, y) => { const l = Math.hypot(x, y); return { x: x / l, y: y / l }; };
+
+// World units are art pixels. x is right and y is down when the camera angle is 0.
+const SUN = norm(-0.93, 0.37);          // horizontal direction towards the sun
+const WIND = norm(0.42, 0.91);          // the way the wind (and the waves) travel
+const SHADOW_LEN = 0.62;
+const SAIL_SPEED = [0, 24, 50];         // art px per second at each sail setting
+const GRAVITY = 70;
+
+const canvas = document.getElementById('game');
+const hud = {
+  sails: document.getElementById('sails'),
+  pips: [...document.querySelectorAll('#pips i')],
+  speed: document.getElementById('speed'),
+  msg: document.getElementById('msg'),
+};
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+const held = new Set();
+let touched = false;                    // any input yet? until then the camera drifts on its own
+let zoomSteps = 0;
+const actions = {
+  sailUp: () => { player.sail = Math.min(2, player.sail + 1); },
+  sailDown: () => { player.sail = Math.max(0, player.sail - 1); },
+  fire: () => fireBroadsides(player),
+};
+const KEYMAP = {
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  KeyQ: 'camLeft', KeyE: 'camRight',
+};
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire' };
+
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); touched = true; e.preventDefault(); }
+  if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); touched = true; e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); });
+window.addEventListener('blur', () => held.clear());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), -2, 4);
+}, { passive: false });
+
+// drag anywhere on the sea to swing the camera
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 0) { cam.angle -= dx * 0.006; drag.x = e.clientX; touched = true; }
+});
+const endDrag = (e) => { if (drag && drag.id === e.pointerId) drag = null; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+for (const b of document.querySelectorAll('[data-hold]')) {
+  const name = b.dataset.hold;
+  const on = (e) => { e.preventDefault(); held.add(name); touched = true; };
+  const off = () => held.delete(name);
+  b.addEventListener('pointerdown', on);
+  b.addEventListener('pointerup', off);
+  b.addEventListener('pointerleave', off);
+  b.addEventListener('pointercancel', off);
+}
+for (const b of document.querySelectorAll('[data-tap]')) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); actions[b.dataset.tap](); touched = true; });
+}
+
+// ---------------------------------------------------------------------------
+// World
+// ---------------------------------------------------------------------------
+const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
+const stacks = [];          // everything drawn as a sprite stack
+const obstacles = [];       // islands and rocks: { x, y, r }
+const ships = [];
+const foam = [];            // blobs on the water surface
+const air = [];             // smoke, spray, splinters
+const balls = [];
+const pending = [];         // cannon shots waiting on their fuse
+let player, merchant;
+let shake = 0;
+
+class Ship {
+  constructor(texs, x, y, heading) {
+    this.texs = texs;
+    this.x = x; this.y = y; this.heading = heading;
+    this.speed = 0; this.sail = 0; this.rudder = 0; this.helm = 0;
+    this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0;
+    this.phase = Math.random() * 10;
+    this.wake = 0; this.reload = 0; this.flash = 0;
+    this.ao = 5; this.foamRing = 0.3;
+    this.maxSpeed = 1;
+  }
+  get tex() { return this.texs[Math.min(this.sail, this.texs.length - 1)]; }
+
+  update(dt, t) {
+    const target = SAIL_SPEED[this.sail] * this.maxSpeed;
+    this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
+    this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
+    const way = this.speed / SAIL_SPEED[2];
+    this.heading += this.rudder * (0.16 + 0.5 * way) * dt;
+    this.speed *= 1 - 0.1 * Math.abs(this.rudder) * dt;
+    this.x += Math.cos(this.heading) * this.speed * dt;
+    this.y += Math.sin(this.heading) * this.speed * dt;
+
+    // the hull heels out of a turn and rides the swell
+    const swell = 0.5 + way * 0.6;
+    const heel = -this.rudder * way * 0.2 + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
+    this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
+    this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
+    this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
+    this.kick *= Math.exp(-dt * 5);
+    this.flash *= Math.exp(-dt * 14);
+    this.reload = Math.max(0, this.reload - dt);
+
+    // wake: foam is left behind on the water, it does not follow the ship
+    this.wake += this.speed * dt;
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
+    while (this.wake > 2.2) {
+      this.wake -= 2.2;
+      const j = rand(-3.5, 3.5);
+      foam.push({
+        x: this.x - fx * 29 + rx * j, y: this.y - fy * 29 + ry * j,
+        vx: rx * rand(-2.5, 2.5), vy: ry * rand(-2.5, 2.5),
+        r0: 2.4, r1: 7, life: 3.2 + way * 2.8, age: 0, k: 0.25 + way * 0.15,
+      });
+      for (const side of [-1, 1]) {
+        const out = (5 + this.speed * 0.2) * rand(0.55, 1.3);
+        foam.push({
+          x: this.x + fx * 25 + rx * side * 2, y: this.y + fy * 25 + ry * side * 2,
+          vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
+          r0: 1.6, r1: 3.6, life: 1.5 + way * 1.5, age: 0, k: 0.36 + way * 0.3, drag: 0.7,
+        });
+      }
+    }
+  }
+}
+
+function fireBroadsides(ship) {
+  if (ship.reload > 0) return;
+  ship.reload = 1.6;
+  for (const side of [-1, 1]) {
+    [-8.7, -3.7, 1.3, 6.3, 11.3].forEach((along, i) => {
+      pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
+    });
+  }
+}
+
+function shoot(ship, side, along) {
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), rx = -fy, ry = fx;
+  const x = ship.x + fx * along + rx * side * 12, y = ship.y + fy * along + ry * side * 12;
+  const spread = rand(-10, 10);
+  balls.push({
+    x, y, z: 5.5,
+    vx: fx * (ship.speed + spread) + rx * side * 170, vy: fy * (ship.speed + spread) + ry * side * 170,
+    vz: rand(22, 28), from: ship,
+  });
+  air.push({ x, y, z: 5.5, vx: 0, vy: 0, vz: 0, r0: 3.2, r1: 1.5, life: 0.08, age: 0, col: [1, 0.78, 0.3], g: 0 });
+  for (let i = 0; i < 4; i++) {
+    const s = rand(12, 55);
+    air.push({
+      x: x + rx * side * rand(0, 3), y: y + ry * side * rand(0, 3), z: 5.5 + rand(-1, 1.5),
+      vx: rx * side * s + WIND.x * 6 + rand(-6, 6), vy: ry * side * s + WIND.y * 6 + rand(-6, 6), vz: rand(1, 7),
+      r0: rand(1.5, 2.4), r1: rand(3.2, 5), life: rand(0.8, 1.6), age: 0, g: 0, drag: 2.2, smoke: true,
+    });
+  }
+  ship.flash = 1;
+  ship.kick -= side * 0.012;
+  if (ship === player) shake = 0.16;
+}
+
+function splash(x, y) {
+  for (let i = 0; i < 7; i++) {
+    const a = rand(0, TAU), s = rand(3, 9);
+    foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.5, r1: 4.5, life: rand(1, 1.8), age: 0, k: 1, drag: 1.2 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = rand(0, TAU), s = rand(2, 12);
+    air.push({
+      x, y, z: 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(22, 42),
+      r0: rand(0.8, 1.4), r1: 0.7, life: 1.4, age: 0, col: i % 2 ? [0.93, 0.98, 0.96] : [0.64, 0.87, 0.9], g: GRAVITY, water: true,
+    });
+  }
+}
+
+function burst(x, y, z, cols, n, up) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), s = rand(8, 34);
+    air.push({
+      x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(up * 0.4, up),
+      r0: rand(0.8, 1.5), r1: 0.7, life: 1.2, age: 0, col: cols[i % cols.length], g: GRAVITY, water: true,
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    air.push({
+      x, y, z: z + 1, vx: rand(-8, 8) + WIND.x * 6, vy: rand(-8, 8) + WIND.y * 6, vz: rand(3, 9),
+      r0: 2, r1: rand(3.5, 5.5), life: rand(0.7, 1.3), age: 0, g: 0, drag: 2, smoke: true,
+    });
+  }
+}
+
+function buildWorld(tex) {
+  player = new Ship([tex.ship_s0, tex.ship_s1, tex.ship_s2], -175, -78, 0.42);
+  player.sail = 1;
+  player.speed = SAIL_SPEED[1];
+  merchant = new Ship([tex.merchant], -520, -250, 0.3);
+  merchant.sail = 2;
+  merchant.maxSpeed = 0.62;
+  merchant.speed = SAIL_SPEED[2] * 0.62;
+  merchant.helm = 0.17;
+  ships.push(player, merchant);
+  stacks.push(player, merchant);
+
+  const place = (name, x, y, heading) => {
+    const t = tex[name], land = name.startsWith('island');
+    stacks.push({ tex: t, x, y, heading, ao: land ? 0 : 3, shallows: land, foamRing: land ? 0 : 0.42 });
+    obstacles.push({ x, y, r: t.w / 2 * (land ? 0.8 : 0.55) });
+  };
+  place('island_a', 150, -118, 1.1);
+  place('rocks_1', 60, 128, 0.4);
+  place('rocks_0', -205, 80, 2.0);
+  place('island_c', -330, 260, 3.0);
+  place('rocks_2', 330, 70, 5.0);
+
+  // a scattering of islands further out, the same every time
+  let seed = 1337;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const kinds = ['island_a', 'island_b', 'island_b', 'island_c', 'island_c', 'rocks_0', 'rocks_1', 'rocks_2'];
+  for (let i = 0, tries = 0; i < 70 && tries < 4000; tries++) {
+    const a = rnd() * TAU, d = 420 + rnd() * 3200;
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < 300)) continue;
+    place(kinds[Math.floor(rnd() * kinds.length)], x, y, rnd() * TAU);
+    i++;
+  }
+}
+
+function collide(ship) {
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
+  for (const off of [-22, 0, 22]) {
+    const px = ship.x + fx * off, py = ship.y + fy * off;
+    for (const o of obstacles) {
+      const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy), min = o.r + 8;
+      if (d < min && d > 0.001) {
+        ship.x += dx / d * (min - d);
+        ship.y += dy / d * (min - d);
+        ship.speed *= 0.9;
+        ship.heading += Math.sign(fx * dy - fy * dx || 1) * off * 0.0006;   // slide off rather than stick
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+function update(dt, t) {
+  player.helm = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+  const want = (held.has('camRight') ? 1 : 0) - (held.has('camLeft') ? 1 : 0) + (touched ? 0 : 0.07);
+  cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
+  cam.angle += cam.spin * dt;
+
+  for (const s of ships) { s.update(dt, t); collide(s); }
+  cam.x = player.x; cam.y = player.y;
+
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const p = pending[i];
+    if ((p.t -= dt) <= 0) { shoot(p.ship, p.side, p.along); pending.splice(i, 1); }
+  }
+
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GRAVITY * dt;
+    let hit = false;
+    for (const s of ships) {
+      if (s === b.from || b.z > 11) continue;
+      const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+      const dx = b.x - s.x, dy = b.y - s.y;
+      if (Math.abs(dx * fx + dy * fy) < 30 && Math.abs(-dx * fy + dy * fx) < 9) {
+        burst(b.x, b.y, b.z, [[0.44, 0.28, 0.17], [0.78, 0.63, 0.42], [0.3, 0.2, 0.13]], 9, 40);
+        s.kick += Math.sign(-(b.vx * -fy + b.vy * fx)) * 0.05;
+        s.flash = 0.5;
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      for (const o of obstacles) {
+        if (b.z < 9 && Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95) {
+          burst(b.x, b.y, b.z, [[0.92, 0.85, 0.62], [0.55, 0.57, 0.62], [0.3, 0.56, 0.32]], 7, 34);
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit && b.z <= 0) { splash(b.x, b.y); hit = true; }
+    if (hit) balls.splice(i, 1);
+  }
+
+  for (let i = foam.length - 1; i >= 0; i--) {
+    const f = foam[i];
+    f.age += dt;
+    if (f.age >= f.life) { foam[i] = foam[foam.length - 1]; foam.pop(); continue; }
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.drag) { const k = Math.exp(-dt * f.drag); f.vx *= k; f.vy *= k; }
+  }
+  for (let i = air.length - 1; i >= 0; i--) {
+    const p = air[i];
+    p.age += dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= p.g * dt;
+    if (p.drag) { const k = Math.exp(-dt * p.drag); p.vx *= k; p.vy *= k; }
+    if (p.age >= p.life || p.z < 0) {
+      if (p.water && p.z < 0) foam.push({ x: p.x, y: p.y, vx: 0, vy: 0, r0: 1, r1: 2.6, life: 0.8, age: 0, k: 0.8 });
+      air[i] = air[air.length - 1]; air.pop();
+    }
+  }
+  shake = Math.max(0, shake - dt);
+}
+
+// ---------------------------------------------------------------------------
+// Draw
+// ---------------------------------------------------------------------------
+const foamBatch = new DiscBatch(), shadowBatch = new DiscBatch(), airBatch = new DiscBatch();
+const SMOKE = [[0.97, 0.95, 0.9], [0.86, 0.84, 0.8], [0.7, 0.69, 0.68], [0.55, 0.55, 0.57]];
+
+function draw(renderer, t) {
+  foamBatch.clear(); shadowBatch.clear(); airBatch.clear();
+  cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
+  const W = renderer.w, H = renderer.h;
+
+  for (const f of foam) {
+    const [x, y] = renderer.project(cam, f.x, f.y);
+    if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
+    const a = f.age / f.life, r = f.r0 + (f.r1 - f.r0) * Math.sqrt(a);
+    foamBatch.add(x, y, r, r * SQUASH, 0, f.k * Math.pow(1 - a, 1.3), 0, 1);
+  }
+  for (const b of balls) {
+    const [x, y] = renderer.project(cam, b.x, b.y, b.z);
+    airBatch.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 1.2, 1.2, 0.1, 0.1, 0.13, 0.6);
+    const [sx, sy] = renderer.project(cam, b.x - SUN.x * b.z * SHADOW_LEN, b.y - SUN.y * b.z * SHADOW_LEN);
+    shadowBatch.add(sx, sy, 1.6, 1.6 * SQUASH, 1, 0, 0, 1);
+  }
+  for (const p of air) {
+    const [x, y] = renderer.project(cam, p.x, p.y, p.z);
+    const a = p.age / p.life;
+    let r = p.r0 + (p.r1 - p.r0) * Math.sqrt(a);
+    let col = p.col;
+    if (p.smoke) {
+      col = SMOKE[Math.min(3, Math.floor(a * 4.4))];
+      if (a > 0.6) r *= 1 - (a - 0.6) / 0.4 * 0.85;       // puffs shrink away instead of fading
+      const [sx, sy] = renderer.project(cam, p.x - SUN.x * p.z * SHADOW_LEN, p.y - SUN.y * p.z * SHADOW_LEN);
+      if (a < 0.5) shadowBatch.add(sx, sy, r, r * SQUASH, 1, 0, 0, 1);
+    }
+    airBatch.add(x, y, r, r, col[0], col[1], col[2], 0.6);
+    if (p.smoke && r > 1.6) {                             // a lit cap on the sunward side of each puff
+      const hi = SMOKE[Math.max(0, Math.min(3, Math.floor(a * 4.4)) - 1)];
+      airBatch.add(x - r * 0.28, y - r * 0.3, r * 0.62, r * 0.62, hi[0] * 1.03, hi[1] * 1.03, hi[2] * 1.03, 0.6);
+    }
+  }
+
+  const k = shake > 0 ? shake / 0.16 : 0;
+  renderer.render({
+    cam, time: t, sun: SUN, wind: WIND, stacks,
+    foam: foamBatch, shadows: shadowBatch, air: airBatch,
+    shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
+  });
+}
+
+let hudState = '';
+function drawHud() {
+  const knots = Math.round(player.speed / 5);
+  const state = player.sail + ':' + knots;
+  if (state === hudState) return;
+  hudState = state;
+  hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][player.sail];
+  hud.pips.forEach((el, i) => el.classList.toggle('on', i < player.sail));
+  hud.speed.textContent = knots + ' kn';
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load ' + src));
+    img.src = src;
+  });
+}
+
+async function boot() {
+  const renderer = new Renderer(canvas);
+  const names = Object.keys(manifest);
+  const url = (f) => new URL(f, document.baseURI).href;
+  const images = await Promise.all(names.flatMap((n) => [loadImage(url(manifest[n].file)), loadImage(url(manifest[n].normals))]));
+  const tex = {};
+  names.forEach((n, i) => { tex[n] = renderer.texture(images[i * 2], manifest[n], images[i * 2 + 1]); });
+  buildWorld(tex);
+  hud.msg.hidden = true;
+
+  let last = performance.now(), t = 0;
+  // start with a wake already trailing behind the ships
+  for (let i = 0; i < 240; i++) { t += 1 / 30; update(1 / 30, t); }
+  cam.angle = 0; cam.spin = 0;
+
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    t += dt;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const base = clamp(Math.round(canvas.clientHeight * dpr / 250), 2, 10);
+    renderer.resize(clamp(base + zoomSteps, 2, 12));
+    update(dt, t);
+    draw(renderer, t);
+    drawHud();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  window.__game = { player, cam, renderer, ships, held, actions };   // handy in the console
+}
+
+boot().catch((err) => {
+  console.error(err);
+  hud.msg.hidden = false;
+  hud.msg.textContent = err.message;
+});

@@ -1,0 +1,332 @@
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS } from './shaders.js';
+
+export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
+export const SPACING = 1.0;   // art pixels of lift per slice
+const SHADOW_LEN = 0.62;      // art pixels of shadow per slice of height
+
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    throw new Error('Shader failed to compile: ' + gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+function program(gl, vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error('Program failed to link: ' + gl.getProgramInfoLog(p));
+  }
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+
+/** A growable list of discs (screen centre, radii, colour) drawn in one call. */
+export class DiscBatch {
+  constructor(cap = 2048) {
+    this.data = new Float32Array(cap * 8);
+    this.count = 0;
+  }
+  clear() { this.count = 0; }
+  add(x, y, rx, ry, r, g, b, a) {
+    if ((this.count + 1) * 8 > this.data.length) {
+      const d = new Float32Array(this.data.length * 2);
+      d.set(this.data);
+      this.data = d;
+    }
+    const i = this.count++ * 8, d = this.data;
+    d[i] = x; d[i + 1] = y; d[i + 2] = rx; d[i + 3] = ry;
+    d[i + 4] = r; d[i + 5] = g; d[i + 6] = b; d[i + 7] = a;
+  }
+}
+
+export class Renderer {
+  constructor(canvas) {
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('This browser does not support WebGL2.');
+    this.gl = gl;
+    this.canvas = canvas;
+    this.stack = program(gl, STACK_VS, STACK_FS);
+    this.disc = program(gl, DISC_VS, DISC_FS);
+    this.ocean = program(gl, FULL_VS, OCEAN_FS);
+
+    const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+    this.quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+
+    this.quadVao = gl.createVertexArray();
+    gl.bindVertexArray(this.quadVao);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    this.discVao = gl.createVertexArray();
+    gl.bindVertexArray(this.discVao);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.discBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.discBuf);
+    const layout = [[1, 2, 0], [2, 2, 8], [3, 4, 16]];
+    for (const [loc, size, off] of layout) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    gl.bindVertexArray(null);
+
+    this.scale = 4;
+    this.w = 0;
+    this.h = 0;
+    this.targets = null;
+    gl.disable(gl.DEPTH_TEST);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  /** A slice strip: `count` slices of w x h laid left to right, ground first. */
+  texture(image, meta, normalImage) {
+    const gl = this.gl;
+    if (image.width !== meta.w * meta.count || image.height !== meta.h) {
+      throw new Error(`Strip ${meta.file} is ${image.width}x${image.height}, expected ${meta.w * meta.count}x${meta.h}`);
+    }
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    if (image.width > max) throw new Error(`Strip ${meta.file} is wider than this GPU allows (${max}px)`);
+    if (normalImage.width !== image.width || normalImage.height !== image.height) {
+      throw new Error(`Normals for ${meta.file} do not match its slices`);
+    }
+    const upload = (img) => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    };
+    return {
+      tex: upload(image), nrm: upload(normalImage),
+      w: meta.w, h: meta.h, count: meta.count, radius: Math.hypot(meta.w, meta.h) / 2,
+    };
+  }
+
+  _target(w, h) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fbo };
+  }
+
+  /** Match the canvas to its CSS size and rebuild the art-pixel buffers. */
+  resize(scale) {
+    const gl = this.gl, c = this.canvas;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const cw = Math.max(1, Math.round(c.clientWidth * dpr));
+    const ch = Math.max(1, Math.round(c.clientHeight * dpr));
+    const w = Math.ceil(cw / scale), h = Math.ceil(ch / scale);
+    if (c.width === cw && c.height === ch && scale === this.scale && this.targets) return;
+    c.width = cw; c.height = ch;
+    this.scale = scale;
+    if (this.targets && w === this.w && h === this.h) return;
+    if (this.targets) {
+      for (const t of Object.values(this.targets)) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+    }
+    this.w = w; this.h = h;
+    this.targets = { mask: this._target(w, h), sprites: this._target(w, h), scene: this._target(w, h) };
+  }
+
+  /** World (x, y, height) to art-pixel screen coordinates. */
+  project(cam, x, y, z = 0) {
+    const dx = x - cam.x, dy = y - cam.y;
+    return [
+      this.w / 2 + dx * cam.cos + dy * cam.sin,
+      this.h / 2 + (-dx * cam.sin + dy * cam.cos) * SQUASH - z * SPACING,
+    ];
+  }
+
+  /** A world-space direction to a screen-space one. */
+  projectDir(cam, dx, dy) {
+    return [dx * cam.cos + dy * cam.sin, (-dx * cam.sin + dy * cam.cos) * SQUASH];
+  }
+
+  _stackUniforms(cam, s, sun) {
+    const gl = this.gl, u = this.stack.u, t = s.tex;
+    const turn = s.heading - Math.PI / 2;          // strips are drawn nose-down
+    const c = Math.cos(turn), sn = Math.sin(turn);
+    const sc = Math.cos(turn - cam.angle), ss = Math.sin(turn - cam.angle);
+    const [px, py] = this.project(cam, s.x, s.y);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t.nrm);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.uniform2f(u.uSize, t.w, t.h);
+    gl.uniform2i(u.uSizeI, t.w, t.h);
+    gl.uniform1i(u.uCount, t.count);
+    gl.uniform2f(u.uCenter, Math.round(px), Math.round(py));
+    gl.uniform2f(u.uRot, sc, ss);
+    gl.uniform1f(u.uLift, s.lift || 0);
+    gl.uniform1f(u.uAO, s.ao || 0);
+    gl.uniform1f(u.uFlash, s.flash || 0);
+    // sun direction into slice space
+    gl.uniform2f(u.uLight, sun.x * c + sun.y * sn, -sun.x * sn + sun.y * c);
+    const vx = -cam.sin, vy = cam.cos;             // the camera looks from screen-down
+    gl.uniform2f(u.uView, vx * c + vy * sn, -vx * sn + vy * c);
+    // roll leans the stack sideways, pitch leans it fore and aft
+    const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+    const roll = s.roll || 0, pitch = s.pitch || 0;
+    const [shx, shy] = this.projectDir(cam, -fy * roll + fx * pitch, fx * roll + fy * pitch);
+    gl.uniform2f(u.uShear, shx, shy);
+    const [sdx, sdy] = this.projectDir(cam, -sun.x * SHADOW_LEN, -sun.y * SHADOW_LEN);
+    gl.uniform2f(u.uShadow, sdx, sdy);
+  }
+
+  _drawStack(mode, first, count, scaleX = 1, scaleY = 1, mask = null) {
+    const gl = this.gl, u = this.stack.u;
+    gl.uniform1i(u.uMode, mode);
+    gl.uniform1i(u.uFirst, first);
+    gl.uniform2f(u.uScale, scaleX, scaleY);
+    if (mask) gl.uniform4f(u.uMaskColor, mask[0], mask[1], mask[2], mask[3]);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  }
+
+  _drawDiscs(batch) {
+    if (!batch || !batch.count) return;
+    const gl = this.gl;
+    gl.useProgram(this.disc.p);
+    gl.uniform2f(this.disc.u.uRes, this.w, this.h);
+    gl.bindVertexArray(this.discVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.discBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * 8), gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
+  }
+
+  _useStack() {
+    const gl = this.gl, u = this.stack.u;
+    gl.useProgram(this.stack.p);
+    gl.bindVertexArray(this.quadVao);
+    gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uSpacing, SPACING);
+    gl.uniform1i(u.uTex, 0);
+    gl.uniform1i(u.uNrm, 1);
+  }
+
+  /**
+   * scene: { cam, time, sun, wind, stacks, foam, shadows, air }
+   * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows }]
+   * foam / shadows / air: DiscBatch in art-pixel screen coordinates
+   */
+  render(scene) {
+    const gl = this.gl, { cam, sun } = scene;
+    const W = this.w, H = this.h;
+    cam.cos = Math.cos(cam.angle);
+    cam.sin = Math.sin(cam.angle);
+
+    // keep only what can reach the screen, nearest the camera last
+    const visible = [];
+    for (const s of scene.stacks) {
+      const [px, py] = this.project(cam, s.x, s.y);
+      const pad = s.tex.radius * (s.shallows ? 2.1 : 1.2) + s.tex.count * 1.5;
+      if (px < -pad || py < -pad || px > W + pad || py > H + pad + s.tex.count) continue;
+      s._sy = py;
+      visible.push(s);
+    }
+    visible.sort((a, b) => a._sy - b._sy);
+
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+
+    // ---- pass 1: water masks (R shadow, G foam, B shallows)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.mask.fbo);
+    gl.colorMask(true, true, true, true);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this._useStack();
+
+    gl.colorMask(false, false, true, false);
+    const rings = [[2.05, 0.3], [1.62, 0.55], [1.3, 0.8], [1.12, 1.0]];
+    for (const [k, v] of rings) {
+      for (const s of visible) {
+        if (!s.shallows) continue;
+        this._stackUniforms(cam, s, sun);
+        this._drawStack(2, 0, 1, k, k, [0, 0, v, 1]);
+      }
+    }
+
+    gl.colorMask(true, false, false, false);
+    for (const s of visible) {
+      this._stackUniforms(cam, s, sun);
+      this._drawStack(1, 0, s.tex.count, 1, 1, [1, 0, 0, 1]);
+    }
+    this._drawDiscs(scene.shadows);
+
+    gl.colorMask(false, true, false, false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    this._useStack();
+    for (const s of visible) {
+      if (!s.foamRing) continue;
+      this._stackUniforms(cam, s, sun);
+      this._drawStack(2, 2, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
+    }
+    this._drawDiscs(scene.foam);
+    gl.disable(gl.BLEND);
+    gl.colorMask(true, true, true, true);
+
+    // ---- pass 2: the stacks, whole objects sorted back to front
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this._useStack();
+    for (const s of visible) {
+      this._stackUniforms(cam, s, sun);
+      this._drawStack(0, 0, s.tex.count);
+    }
+    this._drawDiscs(scene.air);
+
+    // ---- pass 3: ocean + composite
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.scene.fbo);
+    gl.useProgram(this.ocean.p);
+    gl.bindVertexArray(this.quadVao);
+    const u = this.ocean.u;
+    gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform2f(u.uWind, scene.wind.x, scene.wind.y);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.targets.mask.tex);
+    gl.uniform1i(u.uMask, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.targets.sprites.tex);
+    gl.uniform1i(u.uSprites, 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.activeTexture(gl.TEXTURE0);
+
+    // ---- scale the art-pixel buffer up to the screen, nearest filtered
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.targets.scene.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    const k = this.scale, ox = (scene.shake?.x || 0) * k, oy = (scene.shake?.y || 0) * k;
+    const top = this.canvas.height;   // keep the buffer's top row on the canvas's top row
+    gl.blitFramebuffer(0, 0, W, H, ox, top - H * k - oy, W * k + ox, top - oy, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+  }
+}

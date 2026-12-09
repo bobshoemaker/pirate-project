@@ -29,7 +29,7 @@ On a touch screen the same actions are on-screen buttons.
 
 ## Wind
 
-The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and close to a standstill if you point within about 55 degrees of the wind ("in irons"), where the sails shake and flap instead of drawing. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
+The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 55 degrees of it the sails shake and flap and you make only about a third of your speed, but you always keep moving, so you can still get home upwind. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
 
 ## How it is put together
 

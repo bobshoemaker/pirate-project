@@ -112,20 +112,21 @@ const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); retu
 const approach = (v, to, step) => v + clamp(to - v, -step, step);
 
 /**
- * How much of the wind's push a square rigger gets, by how far off the wind it
- * points (0 = straight into it, PI = straight before it). It cannot sail closer
- * than about 60 degrees, goes best on a reach and a little slower dead downwind.
+ * How much of the wind's push the ship gets, by how far off the wind it points
+ * (0 = straight into it, PI = straight before it). Best on a reach, a little
+ * slower dead downwind. Head to wind it still makes slow headway, so a ship can
+ * always beat its way home, just at about a third of its speed.
  */
 function polar(off) {
-  if (off < 0.95) return 0.06 + 0.1 * smoothstep(0.6, 0.95, off);
-  if (off < 1.25) return 0.16 + (0.62 - 0.16) * (off - 0.95) / 0.3;
-  if (off < 1.85) return 0.62 + 0.38 * (off - 1.25) / 0.6;
+  if (off < 0.95) return 0.32 + 0.13 * smoothstep(0.5, 0.95, off);
+  if (off < 1.25) return 0.45 + (0.7 - 0.45) * (off - 0.95) / 0.3;
+  if (off < 1.85) return 0.7 + 0.3 * (off - 1.25) / 0.6;
   if (off < 2.4) return 1;
-  return 1 - 0.18 * (off - 2.4) / (Math.PI - 2.4);
+  return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
 }
 
 function pointOfSail(off) {
-  if (off < 0.95) return 'In irons';
+  if (off < 0.95) return 'Head to wind';
   if (off < 1.3) return 'Close hauled';
   if (off < 1.95) return 'Beam reach';
   if (off < 2.7) return 'Broad reach';

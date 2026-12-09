@@ -16,7 +16,7 @@
  * ship, so twenty ships in sight costs some 15 kB/s.
  */
 import { MASTS } from '../damage.js';
-import { CLASSES } from './ship.js';
+import { CLASSES } from '../ships.js';
 
 export const MSG_SNAPSHOT = 1;
 export const SEND_EVERY = 2;              // snapshots go out every second simulation step (15 Hz)

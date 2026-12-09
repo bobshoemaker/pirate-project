@@ -19,7 +19,7 @@ const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
 export function headingFor(ship, tx, ty, wind, ai) {
   const b = Math.atan2(ty - ship.y, tx - ship.x);
   const off = Math.PI - Math.abs(wrap(wind.angle - b));
-  const close = BEST_UPWIND + 0.06;
+  const close = (ship.stats?.bestUpwind ?? BEST_UPWIND) + 0.06;
   if (off >= close) { ai.tack = 0; return b; }
   const from = wind.angle + Math.PI;
   const h1 = from + close, h2 = from - close;
@@ -91,7 +91,7 @@ export function engage(ship, target, env, world, ai) {
     h = b + ai.side * (Math.PI / 2 - bend);
   }
   steer(ship, avoid(ship, h, env, ai));
-  if (d < 165 && Math.abs(al) < 30 && ship.reload <= 0) {
+  if (d < 165 && Math.abs(al) < ship.half && ship.reload <= 0) {
     ship.ammo = d < 75 ? 'grape' : (target.rigging > 0.6 && Math.random() < 0.3 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }
@@ -108,7 +108,7 @@ export function flee(ship, foe, env, world, ai) {
   const dx = foe.x - ship.x, dy = foe.y - ship.y, d = Math.hypot(dx, dy);
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
-  if (d < 150 && Math.abs(al) < 28 && ship.reload <= 0) {
+  if (d < 150 && Math.abs(al) < ship.half - 3 && ship.reload <= 0) {
     ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }

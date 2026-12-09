@@ -9,9 +9,9 @@
 // the hull's centre in art px, zBase the slice they start at, sails each square
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
 export default {
-  "ship": {
-    "file": "assets/ship.png",
-    "normals": "assets/ship_n.png",
+  "frigate": {
+    "file": "assets/frigate.png",
+    "normals": "assets/frigate_n.png",
     "w": 74,
     "h": 180,
     "count": 116,
@@ -34,11 +34,47 @@ export default {
       "main": 13,
       "mizzen": 19
     },
-    "tags": "assets/ship_t.png"
+    "hull": {
+      "length": 62,
+      "beam": 9.7,
+      "rail": [
+        [
+          -30.75,
+          -23.25,
+          13.0
+        ],
+        [
+          -23.25,
+          -12.25,
+          11.0
+        ],
+        [
+          -12.25,
+          18.75,
+          8.0
+        ],
+        [
+          18.75,
+          31.25,
+          10.0
+        ]
+      ],
+      "guns": [
+        -8.25,
+        -3.25,
+        1.25,
+        6.25,
+        11.25
+      ],
+      "bow": 31.0,
+      "stern": -31.0,
+      "masthead": 56
+    },
+    "tags": "assets/frigate_t.png"
   },
-  "ship_fore": {
-    "file": "assets/ship_fore.png",
-    "normals": "assets/ship_fore_n.png",
+  "frigate_fore": {
+    "file": "assets/frigate_fore.png",
+    "normals": "assets/frigate_fore_n.png",
     "w": 58,
     "h": 41,
     "count": 60,
@@ -47,6 +83,10 @@ export default {
     "kind": "square",
     "along": 15.25,
     "zBase": 28,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.8,
     "sails": [
       [
         28,
@@ -57,12 +97,12 @@ export default {
         34
       ]
     ],
-    "parent": "ship",
-    "tags": "assets/ship_fore_t.png"
+    "parent": "frigate",
+    "tags": "assets/frigate_fore_t.png"
   },
-  "ship_main": {
-    "file": "assets/ship_main.png",
-    "normals": "assets/ship_main_n.png",
+  "frigate_main": {
+    "file": "assets/frigate_main.png",
+    "normals": "assets/frigate_main_n.png",
     "w": 62,
     "h": 43,
     "count": 84,
@@ -71,6 +111,10 @@ export default {
     "kind": "square",
     "along": -1.75,
     "zBase": 26,
+    "mast": "main",
+    "drive": 0.4,
+    "delay": 0,
+    "braceRate": 0.7,
     "sails": [
       [
         34,
@@ -85,12 +129,12 @@ export default {
         68
       ]
     ],
-    "parent": "ship",
-    "tags": "assets/ship_main_t.png"
+    "parent": "frigate",
+    "tags": "assets/frigate_main_t.png"
   },
-  "ship_mizzen": {
-    "file": "assets/ship_mizzen.png",
-    "normals": "assets/ship_mizzen_n.png",
+  "frigate_mizzen": {
+    "file": "assets/frigate_mizzen.png",
+    "normals": "assets/frigate_mizzen_n.png",
     "w": 46,
     "h": 37,
     "count": 24,
@@ -99,39 +143,54 @@ export default {
     "kind": "square",
     "along": -18.25,
     "zBase": 52,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.6,
+    "braceRate": 0.62,
     "sails": [
       [
         22,
         0
       ]
     ],
-    "parent": "ship",
-    "tags": "assets/ship_mizzen_t.png"
+    "parent": "frigate",
+    "tags": "assets/frigate_mizzen_t.png"
   },
-  "ship_spanker": {
-    "file": "assets/ship_spanker.png",
-    "normals": "assets/ship_spanker_n.png",
-    "w": 14,
-    "h": 103,
-    "count": 26,
-    "cols": 26,
+  "frigate_spanker": {
+    "file": "assets/frigate_spanker.png",
+    "normals": "assets/frigate_spanker_n.png",
+    "w": 28,
+    "h": 85,
+    "count": 42,
+    "cols": 42,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
-    "zBase": 26,
+    "zBase": 42,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.85,
     "sails": [
       [
-        25,
+        27,
         0
       ]
     ],
-    "reach": 31,
-    "parent": "ship",
-    "tags": "assets/ship_spanker_t.png"
+    "reach": 23,
+    "gaff": [
+      0,
+      8,
+      26,
+      22,
+      31
+    ],
+    "group": 1,
+    "parent": "frigate",
+    "tags": "assets/frigate_spanker_t.png"
   },
-  "ship_pennant": {
-    "file": "assets/ship_pennant.png",
-    "normals": "assets/ship_pennant_n.png",
+  "frigate_pennant": {
+    "file": "assets/frigate_pennant.png",
+    "normals": "assets/frigate_pennant_n.png",
     "w": 10,
     "h": 55,
     "count": 6,
@@ -140,12 +199,293 @@ export default {
     "kind": "flag",
     "along": -1.75,
     "zBase": 114,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
     "reach": 24,
-    "parent": "ship"
+    "parent": "frigate"
   },
-  "merchant": {
-    "file": "assets/merchant.png",
-    "normals": "assets/merchant_n.png",
+  "brig": {
+    "file": "assets/brig.png",
+    "normals": "assets/brig_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 104,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        19.0,
+        -6.75,
+        7.5
+      ],
+      "port": [
+        19.0,
+        6.75,
+        7.5
+      ]
+    },
+    "mastBase": {
+      "fore": 11,
+      "main": 11
+    },
+    "hull": {
+      "length": 52,
+      "beam": 8.6,
+      "rail": [
+        [
+          -25.75,
+          -14.25,
+          9.0
+        ],
+        [
+          -14.25,
+          18.75,
+          7.0
+        ],
+        [
+          18.75,
+          26.25,
+          9.0
+        ]
+      ],
+      "guns": [
+        -8.25,
+        -2.25,
+        3.25,
+        9.25
+      ],
+      "bow": 26.0,
+      "stern": -26.0,
+      "masthead": 50
+    },
+    "tags": "assets/brig_t.png"
+  },
+  "brig_fore": {
+    "file": "assets/brig_fore.png",
+    "normals": "assets/brig_fore_n.png",
+    "w": 54,
+    "h": 39,
+    "count": 56,
+    "cols": 56,
+    "res": 2,
+    "kind": "square",
+    "along": 10.75,
+    "zBase": 24,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        26,
+        0
+      ],
+      [
+        54,
+        32
+      ]
+    ],
+    "parent": "brig",
+    "tags": "assets/brig_fore_t.png"
+  },
+  "brig_main": {
+    "file": "assets/brig_main.png",
+    "normals": "assets/brig_main_n.png",
+    "w": 50,
+    "h": 37,
+    "count": 40,
+    "cols": 40,
+    "res": 2,
+    "kind": "square",
+    "along": -3.25,
+    "zBase": 60,
+    "mast": "main",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        22,
+        0
+      ],
+      [
+        38,
+        26
+      ]
+    ],
+    "parent": "brig",
+    "tags": "assets/brig_main_t.png"
+  },
+  "brig_spanker": {
+    "file": "assets/brig_spanker.png",
+    "normals": "assets/brig_spanker_n.png",
+    "w": 32,
+    "h": 99,
+    "count": 50,
+    "cols": 50,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -3.25,
+    "zBase": 32,
+    "mast": "main",
+    "drive": 0.25,
+    "delay": 0.7,
+    "sails": [
+      [
+        35,
+        0
+      ]
+    ],
+    "reach": 30,
+    "gaff": [
+      0,
+      18,
+      34,
+      29,
+      41
+    ],
+    "group": 1,
+    "parent": "brig",
+    "tags": "assets/brig_spanker_t.png"
+  },
+  "brig_pennant": {
+    "file": "assets/brig_pennant.png",
+    "normals": "assets/brig_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -3.25,
+    "zBase": 102,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "brig"
+  },
+  "sloop": {
+    "file": "assets/sloop.png",
+    "normals": "assets/sloop_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 92,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        15.0,
+        -5.75,
+        5.5
+      ],
+      "port": [
+        15.0,
+        5.75,
+        5.5
+      ]
+    },
+    "mastBase": {
+      "main": 11
+    },
+    "hull": {
+      "length": 40,
+      "beam": 7.0,
+      "rail": [
+        [
+          -19.75,
+          20.25,
+          7.0
+        ]
+      ],
+      "guns": [
+        -5.25,
+        0.25,
+        5.75
+      ],
+      "bow": 20.0,
+      "stern": -20.0,
+      "masthead": 44
+    },
+    "tags": "assets/sloop_t.png"
+  },
+  "sloop_main": {
+    "file": "assets/sloop_main.png",
+    "normals": "assets/sloop_main_n.png",
+    "w": 44,
+    "h": 35,
+    "count": 18,
+    "cols": 18,
+    "res": 2,
+    "kind": "square",
+    "along": 5.25,
+    "zBase": 70,
+    "mast": "main",
+    "drive": 0.2,
+    "delay": 0.6,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        16,
+        0
+      ]
+    ],
+    "parent": "sloop",
+    "tags": "assets/sloop_main_t.png"
+  },
+  "sloop_mainsail": {
+    "file": "assets/sloop_mainsail.png",
+    "normals": "assets/sloop_mainsail_n.png",
+    "w": 32,
+    "h": 105,
+    "count": 70,
+    "cols": 70,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 5.25,
+    "zBase": 18,
+    "mast": "main",
+    "drive": 0.8,
+    "delay": 0,
+    "sails": [
+      [
+        55,
+        0
+      ]
+    ],
+    "reach": 33,
+    "gaff": [
+      0,
+      38,
+      54,
+      32,
+      45
+    ],
+    "group": 0,
+    "parent": "sloop",
+    "tags": "assets/sloop_mainsail_t.png"
+  },
+  "sloop_pennant": {
+    "file": "assets/sloop_pennant.png",
+    "normals": "assets/sloop_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 5.25,
+    "zBase": 90,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "sloop"
+  },
+  "trader": {
+    "file": "assets/trader.png",
+    "normals": "assets/trader_n.png",
     "w": 74,
     "h": 180,
     "count": 116,
@@ -168,11 +508,45 @@ export default {
       "main": 13,
       "mizzen": 19
     },
-    "tags": "assets/merchant_t.png"
+    "hull": {
+      "length": 62,
+      "beam": 10.3,
+      "rail": [
+        [
+          -30.75,
+          -23.25,
+          13.0
+        ],
+        [
+          -23.25,
+          -12.25,
+          11.0
+        ],
+        [
+          -12.25,
+          18.75,
+          8.0
+        ],
+        [
+          18.75,
+          31.25,
+          10.0
+        ]
+      ],
+      "guns": [
+        -5.75,
+        2.25,
+        10.25
+      ],
+      "bow": 31.0,
+      "stern": -31.0,
+      "masthead": 56
+    },
+    "tags": "assets/trader_t.png"
   },
-  "merchant_fore": {
-    "file": "assets/merchant_fore.png",
-    "normals": "assets/merchant_fore_n.png",
+  "trader_fore": {
+    "file": "assets/trader_fore.png",
+    "normals": "assets/trader_fore_n.png",
     "w": 58,
     "h": 41,
     "count": 60,
@@ -181,6 +555,10 @@ export default {
     "kind": "square",
     "along": 15.25,
     "zBase": 28,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.8,
     "sails": [
       [
         28,
@@ -191,12 +569,12 @@ export default {
         34
       ]
     ],
-    "parent": "merchant",
-    "tags": "assets/merchant_fore_t.png"
+    "parent": "trader",
+    "tags": "assets/trader_fore_t.png"
   },
-  "merchant_main": {
-    "file": "assets/merchant_main.png",
-    "normals": "assets/merchant_main_n.png",
+  "trader_main": {
+    "file": "assets/trader_main.png",
+    "normals": "assets/trader_main_n.png",
     "w": 62,
     "h": 43,
     "count": 84,
@@ -205,6 +583,10 @@ export default {
     "kind": "square",
     "along": -1.75,
     "zBase": 26,
+    "mast": "main",
+    "drive": 0.4,
+    "delay": 0,
+    "braceRate": 0.7,
     "sails": [
       [
         34,
@@ -219,12 +601,12 @@ export default {
         68
       ]
     ],
-    "parent": "merchant",
-    "tags": "assets/merchant_main_t.png"
+    "parent": "trader",
+    "tags": "assets/trader_main_t.png"
   },
-  "merchant_mizzen": {
-    "file": "assets/merchant_mizzen.png",
-    "normals": "assets/merchant_mizzen_n.png",
+  "trader_mizzen": {
+    "file": "assets/trader_mizzen.png",
+    "normals": "assets/trader_mizzen_n.png",
     "w": 46,
     "h": 37,
     "count": 24,
@@ -233,39 +615,54 @@ export default {
     "kind": "square",
     "along": -18.25,
     "zBase": 52,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.6,
+    "braceRate": 0.62,
     "sails": [
       [
         22,
         0
       ]
     ],
-    "parent": "merchant",
-    "tags": "assets/merchant_mizzen_t.png"
+    "parent": "trader",
+    "tags": "assets/trader_mizzen_t.png"
   },
-  "merchant_spanker": {
-    "file": "assets/merchant_spanker.png",
-    "normals": "assets/merchant_spanker_n.png",
-    "w": 14,
-    "h": 103,
-    "count": 26,
-    "cols": 26,
+  "trader_spanker": {
+    "file": "assets/trader_spanker.png",
+    "normals": "assets/trader_spanker_n.png",
+    "w": 28,
+    "h": 85,
+    "count": 42,
+    "cols": 42,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
-    "zBase": 26,
+    "zBase": 42,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.85,
     "sails": [
       [
-        25,
+        27,
         0
       ]
     ],
-    "reach": 31,
-    "parent": "merchant",
-    "tags": "assets/merchant_spanker_t.png"
+    "reach": 23,
+    "gaff": [
+      0,
+      8,
+      26,
+      22,
+      31
+    ],
+    "group": 1,
+    "parent": "trader",
+    "tags": "assets/trader_spanker_t.png"
   },
-  "merchant_pennant": {
-    "file": "assets/merchant_pennant.png",
-    "normals": "assets/merchant_pennant_n.png",
+  "trader_pennant": {
+    "file": "assets/trader_pennant.png",
+    "normals": "assets/trader_pennant_n.png",
     "w": 10,
     "h": 55,
     "count": 6,
@@ -274,8 +671,11 @@ export default {
     "kind": "flag",
     "along": -1.75,
     "zBase": 114,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
     "reach": 24,
-    "parent": "merchant"
+    "parent": "trader"
   },
   "island_a": {
     "file": "assets/island_a.png",

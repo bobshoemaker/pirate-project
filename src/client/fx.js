@@ -57,7 +57,7 @@ export const LAND_BITS = [[0.92, 0.85, 0.62], [0.55, 0.57, 0.62], [0.3, 0.56, 0.
  */
 export function muzzle(ev, rx, ry, wind, dx = 0, dy = 0) {
   const x = ev.x + dx, y = ev.y + dy, z = ev.z;
-  for (const [id, vx, vy, vz] of ev.balls) balls.set(id, { x, y, z, vx, vy, vz, ammo: AMMO[ev.ammo] });
+  for (const [id, vx, vy, vz] of ev.balls) balls.set(id, { x, y, z, vx, vy, vz, g: ev.g || GRAVITY, ammo: AMMO[ev.ammo] });
   air.push({ x, y, z, vx: 0, vy: 0, vz: 0, r0: 3.2, r1: 1.5, life: 0.08, age: 0, col: [1, 0.78, 0.3], g: 0 });
   for (let i = 0; i < 4; i++) {
     const s = rand(12, 55);
@@ -70,10 +70,23 @@ export function muzzle(ev, rx, ry, wind, dx = 0, dy = 0) {
   }
 }
 
+/** Swivels or muskets going off along a ship's rail towards her enemy: little puffs of smoke. */
+export function volley(view, foe, n, wind) {
+  const a = Math.atan2(foe.y - view.y, foe.x - view.x), half = view.ship.half;
+  for (let i = 0; i < n; i++) {
+    const al = rand(-0.6, 0.6) * half;
+    air.push({
+      x: view.x + Math.cos(view.heading) * al + Math.cos(a) * 9, y: view.y + Math.sin(view.heading) * al + Math.sin(a) * 9, z: 9,
+      vx: Math.cos(a) * 14 + wind.x * 5, vy: Math.sin(a) * 14 + wind.y * 5, vz: rand(1, 4),
+      r0: 1, r1: rand(2, 3), life: rand(0.6, 1), age: 0, g: 0, drag: 2.2, smoke: true,
+    });
+  }
+}
+
 /** Smoke and flames from a ship on fire. */
 export function flames(ship, view, dt, wind) {
   if (Math.random() >= dt * (2 + 10 * ship.fire)) return;
-  const fx = Math.cos(view.heading), fy = Math.sin(view.heading), al = rand(-20, 15), ac = rand(-5, 5);
+  const fx = Math.cos(view.heading), fy = Math.sin(view.heading), al = rand(-0.65, 0.5) * ship.half, ac = rand(-5, 5);
   const x = view.x + fx * al - fy * ac, y = view.y + fy * al + fx * ac;
   air.push({ x, y, z: 7, vx: wind.x * 8, vy: wind.y * 8, vz: rand(6, 12), r0: rand(1.2, 2), r1: rand(4, 7), life: rand(1.5, 2.5), age: 0, g: 0, drag: 0.6, smoke: true });
   if (Math.random() < 0.5) air.push({ x, y, z: 6, vx: 0, vy: 0, vz: rand(4, 10), r0: 1.4, r1: 0.4, life: 0.5, age: 0, g: 0, col: [1, 0.55 + Math.random() * 0.3, 0.15] });
@@ -81,7 +94,7 @@ export function flames(ship, view, dt, wind) {
 
 export function update(dt) {
   for (const [id, b] of balls) {
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GRAVITY * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= b.g * dt;
     // the server says where each ball lands; this is only in case that word never comes
     if (b.z < -3) balls.delete(id);
   }

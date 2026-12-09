@@ -4,16 +4,15 @@
  * (src/sim/ship.js): for the player's own ship that is the one her browser
  * predicts; for every other ship it is filled in from the server's snapshots.
  */
-import { MASTS, MAST_OF } from '../damage.js';
+import manifest from '../../assets/manifest.js';
+import { MASTS } from '../damage.js';
 import { clamp, wrap, approach, smoothstep, ease, SAIL_SPEED } from '../sim/ship.js';
 import { foam, flames, rand } from './fx.js';
 
 const STAGGER = 0.5;                     // each mast starts up to this share of the sail time after the first
-// when each part of the rig starts on the sails, as a share of the stagger: the
-// main goes first, then the fore, the jibs (on the hull) and the mizzen
-const RIG_DELAY = { main: 0, fore: 0.25, hull: 0.45, mizzen: 0.6, spanker: 0.85, pennant: 0 };
-// how fast each mast's yards swing round, so they never move in lockstep
-const RIG_BRACE_RATE = { fore: 0.8, main: 0.7, mizzen: 0.62 };
+// when each part of the rig starts on the sails, as a share of the stagger, comes
+// with the art (rig.delay: the main goes first on a frigate); the jibs on the hull start here
+const JIB_DELAY = 0.45;
 
 export class ShipView {
   /** ship: a sim Ship; tex: the renderer's textures by manifest name. */
@@ -31,13 +30,16 @@ export class ShipView {
     this.anchorHide = [0, 0];
     this.mastCut = [0, 0, 0];
     this.holes = 0; this.sunk = 0;
-    this.rigs = ship.rigs.map((r, i) => ({
-      tex: tex[r.name], kind: r.kind, along: r.along, anchor: this, ao: 0,
-      delay: (RIG_DELAY[r.part] ?? 0.5) + Math.random() * 0.08,
-      braceRate: (RIG_BRACE_RATE[r.part] || 0.7) * (0.92 + Math.random() * 0.16),
-      brace: 0, x: ship.x, y: ship.y, heading: ship.heading, tiltHeading: ship.heading, deploy: [0, 0], flap: 0,
-      phase: this.phase * 3 + i * 1.7, part: r.part, sim: r,
-    }));
+    this.rigs = ship.rigs.map((r, i) => {
+      const m = manifest[r.name];
+      return {
+        tex: tex[r.name], kind: r.kind, along: r.along, anchor: this, ao: 0,
+        delay: (m.delay ?? 0.5) + Math.random() * 0.08,
+        braceRate: (m.braceRate || 0.7) * (0.92 + Math.random() * 0.16),
+        brace: 0, x: ship.x, y: ship.y, heading: ship.heading, tiltHeading: ship.heading, deploy: [0, 0], flap: 0,
+        phase: this.phase * 3 + i * 1.7, part: r.part, sim: r, group: r.group, belly: 0,
+      };
+    });
   }
 
   get stacks() { return [this, ...this.rigs]; }
@@ -71,10 +73,10 @@ export class ShipView {
     this.boom = approach(this.boom, this.boomSide * out, 1.7 * dt);
 
     const gust = 0.5 + 0.5 * Math.sin(t * 0.7 + this.phase) * Math.sin(t * 0.23 + this.phase * 2);
-    this.flap = smoothstep(1.05, 0.6, off);
+    this.flap = smoothstep(s.stats.luff[0], s.stats.luff[1], off);
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
-    this.staggered(RIG_DELAY.hull, this.deploy);
-    if (s.felled.fore) this.deploy[0] = this.deploy[1] = 0;   // the jibs' stays went with the foremast
+    this.staggered(JIB_DELAY, this.deploy);
+    if (s.felled[s.jibMast]) this.deploy[0] = this.deploy[1] = 0;   // the jibs' stays went with the foremast
     for (const r of this.rigs) {
       r.x = this.x + fx * r.along; r.y = this.y + fy * r.along;
       this.staggered(r.delay, r.deploy);
@@ -83,6 +85,12 @@ export class ShipView {
       const give = 0.03 * Math.sin(t * 1.1 + r.phase) * (0.4 + gust);
       r.heading = this.heading + (r.kind === 'square' ? r.brace + give : r.kind === 'foreaft' ? this.boom + give * 0.6 : 0);
       if (r.kind === 'flag') r.heading = wind.angle + Math.PI;   // the pennant streams downwind
+      if (r.kind === 'foreaft') {
+        // the wind fills the sail out to leeward (the side of the slice's +x it blows towards),
+        // less as she comes up into it; it fills over on the other side as she gybes or tacks
+        const lee = wind.x * Math.sin(r.heading) - wind.y * Math.cos(r.heading) > 0 ? 1 : -1;
+        r.belly = approach(r.belly, -lee * (1 - this.flap) * r.deploy[r.group], 2.2 * dt);
+      }
       r.tiltHeading = this.heading;
       r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;
       r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);
@@ -117,7 +125,7 @@ export class ShipView {
 
     if (s.fire > 0 && !s.sinking) flames(s, this, dt, wind);
     if (s.sinking && Math.random() < dt * 6 && s.sunk < 30) {
-      foam.push({ x: this.x + rand(-25, 25), y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
+      foam.push({ x: this.x + rand(-0.8, 0.8) * s.half, y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
     }
     // the water stirs where the cable goes in
     if (s.anchorAt && (this.stir += dt) > 0.4) {
@@ -135,14 +143,14 @@ export class ShipView {
         // two churning streams off the stern that spread into a V
         const j = side * rand(1.5, 5.5), drift = side * rand(1.5, 5) * (0.5 + way);
         foam.push({
-          x: this.x - fx * 29 + rx * j, y: this.y - fy * 29 + ry * j,
+          x: this.x + fx * (s.info.stern + 2) + rx * j, y: this.y + fy * (s.info.stern + 2) + ry * j,
           vx: rx * drift, vy: ry * drift,
           r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: 0.20 + way * 0.20, drag: 0.25,
         });
         // the bow wave peeling away down each side
         const out = (6 + s.speed * 0.24) * rand(0.55, 1.3);
         foam.push({
-          x: this.x + fx * 25 + rx * side * 2, y: this.y + fy * 25 + ry * side * 2,
+          x: this.x + fx * (s.info.bow - 6) + rx * side * 2, y: this.y + fy * (s.info.bow - 6) + ry * side * 2,
           vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
           r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: 0.34 + way * 0.34, drag: 0.6,
         });
@@ -204,6 +212,6 @@ export function applyRemote(ship, a, b, f) {
   ship.club = b.club ? {} : null;
   ship.wreck = b.wreck;
   ship.anchors.starboard.lost = b.lost[0]; ship.anchors.port.lost = b.lost[1];
-  MASTS.forEach((m, i) => { ship.felled[m] = b.felled[i]; });
-  ship.rigs.forEach((r, i) => { r.hp = b.rigHp[i] ?? 100; r.felled = !!ship.felled[MAST_OF[r.part]]; });
+  MASTS.forEach((m, i) => { if (m in ship.felled) ship.felled[m] = b.felled[i]; });
+  ship.rigs.forEach((r, i) => { r.hp = b.rigHp[i] ?? 100; r.felled = !!ship.felled[r.mast]; });
 }

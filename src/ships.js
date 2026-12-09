@@ -1,0 +1,240 @@
+/**
+ * Ship classes, gun batteries and upgrades, and the stats a loadout gives.
+ *
+ * A loadout is { cls, battery, upgrades: [ids] }: small, so it is easy to save
+ * and to send over the network. computeStats() turns it into the numbers the
+ * game uses. Everything is a multiplier on the frigate (1 = as the frigate),
+ * except where a field says otherwise.
+ *
+ * Three budgets keep upgrades as trade-offs, not straight power:
+ *   - tonnage: guns and many upgrades weigh something; the more of her
+ *     tonnage is used, the slower she sails and turns, and the lower she sits
+ *   - slots: each class has so many upgrade slots of each kind
+ *   - crew: specialists take crew slots, and every hand lost costs upkeep
+ */
+
+export const CLASSES = {
+  sloop: {
+    name: 'Sloop', art: 'sloop', rig: 'foreaft',
+    blurb: 'Scout and runner. Points far closer to the wind than any square-rigger and turns on a coin, but a few broadsides finish her.',
+    hull: 45, crew: 20, speed: 1.0, turn: 1.5, inertia: 0.45, reload: 2.4,
+    hold: 10, tonnage: 10, value: 1500,
+    battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
+  },
+  brig: {
+    name: 'Brig', art: 'brig', rig: 'square',
+    blurb: 'The all-rounder. Two masts, four guns a side, room for a few upgrades in every department.',
+    hull: 70, crew: 35, speed: 1.0, turn: 1.2, inertia: 0.7, reload: 2.8,
+    hold: 25, tonnage: 18, value: 3500,
+    battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 1 },
+  },
+  frigate: {
+    name: 'Frigate', art: 'frigate', rig: 'square',
+    blurb: 'The hunter. Fastest of all before the wind, five guns a side and the crew to work them, but she is costly to lose.',
+    hull: 100, crew: 60, speed: 1.0, turn: 1.0, inertia: 1.0, reload: 3,
+    hold: 30, tonnage: 26, value: 8000,
+    battery: 'medium', slots: { hull: 2, rig: 2, guns: 2, crew: 2, hold: 1 },
+  },
+  trader: {
+    name: 'Trader', art: 'trader', rig: 'square', npc: true,
+    blurb: 'A merchantman: a deep hold, a stout hull and a small crew; slow and lightly armed.',
+    hull: 110, crew: 30, speed: 0.66, turn: 0.8, inertia: 1.2, reload: 4.5,
+    hold: 120, tonnage: 14, value: 5000,
+    battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 3 },
+  },
+};
+export const PLAYABLE = ['sloop', 'brig', 'frigate'];
+
+/**
+ * The guns themselves. weight is per gun (one each side). power scales what a
+ * hit does; falloff how fast it loses punch with range; speed the ball's flight.
+ */
+export const BATTERY = {
+  light: { name: 'Light guns', weight: 1.2, power: 0.7, reload: 0.8, speed: 1.0, spread: 1.0, falloff: 1.0, value: 100,
+    desc: 'Quick to load and light, but they do little to a stout hull.' },
+  medium: { name: 'Medium guns', weight: 2.0, power: 1.0, reload: 1.0, speed: 1.0, spread: 1.0, falloff: 1.0, value: 200,
+    desc: 'The standard.' },
+  heavy: { name: 'Heavy guns', weight: 3.0, power: 1.35, reload: 1.25, speed: 1.0, spread: 1.0, falloff: 0.9, value: 350,
+    desc: 'Smash hulls and masts; slow to load and heavy to carry.' },
+  carronade: { name: 'Carronades', weight: 1.4, power: 1.6, reload: 1.0, speed: 0.85, spread: 1.2, falloff: 2.2, value: 250,
+    desc: 'Short, light guns that hit terribly hard up close and do little at range.' },
+  long: { name: 'Long guns', weight: 2.6, power: 0.9, reload: 1.1, speed: 1.2, spread: 0.6, falloff: 0.6, value: 300,
+    desc: 'Reach and accuracy: they keep their punch at range.' },
+};
+
+/**
+ * Upgrades by slot. mods multiply the stat of the same name (add, for fields
+ * listed in ADDITIVE). Hold upgrades take effect once there is loot to carry.
+ */
+export const UPGRADES = {
+  // hull
+  oak: { slot: 'hull', name: 'Doubled oak planking', weight: 5, value: 900,
+    desc: 'A third more hull, and more balls glance off; heavy.', mods: { hull: 1.3, pen: 0.85, speed: 0.97 } },
+  copper: { slot: 'hull', name: 'Copper sheathing', weight: 1, value: 1200,
+    desc: 'A clean bottom: 6% faster.', mods: { speed: 1.06 } },
+  stern: { slot: 'hull', name: 'Reinforced stern', weight: 2, value: 600,
+    desc: 'Raking shots through the stern do half the extra harm.', mods: { rakeResist: 0.5 } },
+  bulkheads: { slot: 'hull', name: 'Watertight bulkheads', weight: 2, value: 700,
+    desc: 'Shot holes let in 40% less water.', mods: { leak: 0.6 } },
+  pumps: { slot: 'hull', name: 'Chain pumps', weight: 1, value: 500,
+    desc: 'Pump 60% faster, and they are hard to smash.', mods: { pump: 1.6, pumpCrit: 0.5 } },
+  magazine: { slot: 'hull', name: 'Lined magazine', weight: 1, value: 500,
+    desc: 'Fires start half as often and spread slower.', mods: { fireStart: 0.5, fireRate: 0.6 } },
+  // rig
+  canvas: { slot: 'rig', name: 'Heavy canvas', weight: 1, value: 500,
+    desc: 'Sails take 30% less from shot; a touch slower.', mods: { rigDamage: 0.7, speed: 0.97 } },
+  studding: { slot: 'rig', name: 'Studding sails', weight: 1, value: 600,
+    desc: '12% faster with the wind abaft the beam; more canvas to handle.', mods: { downwind: 1.12, sailTime: 1.2 } },
+  spars: { slot: 'rig', name: 'Spare spars', weight: 3, value: 700,
+    desc: 'Rig a jury mast at sea after one is shot away.', mods: { jury: 1 } },
+  slings: { slot: 'rig', name: 'Chain slings', weight: 1, value: 400,
+    desc: 'Yards are rarely shot away, and masts stand a quarter more.', mods: { yardCrit: 0.3, mastDamage: 0.75 } },
+  tight: { slot: 'rig', name: 'Tight rigging', weight: 0, value: 800,
+    desc: 'Points 5° closer to the wind.', mods: { upwind: 0.09 } },
+  // guns
+  chasers: { slot: 'guns', name: 'Chase guns', weight: 3, value: 800,
+    desc: 'A long gun in the bow and one in the stern (X): fight while you run.', mods: { chasers: 1 } },
+  swivels: { slot: 'guns', name: 'Swivel guns', weight: 1, value: 400,
+    desc: 'Small guns on the rail that sweep an enemy’s deck when she comes close.', mods: { swivels: 1 } },
+  locks: { slot: 'guns', name: 'Gunlocks', weight: 0.5, value: 600,
+    desc: 'Flintlocks for the guns: 15% faster and tighter broadsides.', mods: { reload: 0.85, spread: 0.7 } },
+  // crew
+  quarters: { slot: 'crew', name: 'Extra quarters', weight: 2, value: 400,
+    desc: 'Room for a quarter more crew.', mods: { crew: 1.25 } },
+  gunners: { slot: 'crew', name: 'Master gunner', weight: 0, value: 700,
+    desc: 'Reloads 18% faster.', mods: { reload: 0.82 } },
+  carpenter: { slot: 'crew', name: 'Carpenter’s crew', weight: 0, value: 600,
+    desc: 'Repairs 70% faster, and further: rudder to 85%, pumps to 90%.', mods: { repair: 1.7, plug: 1.6, rudderCap: 25, pumpsCap: 20 } },
+  sailmaker: { slot: 'crew', name: 'Sailmaker', weight: 0, value: 600,
+    desc: 'Patches shot-through canvas at sea, up to 70%.', mods: { sailmaker: 1 } },
+  surgeon: { slot: 'crew', name: 'Surgeon', weight: 0, value: 700,
+    desc: 'Two in five casualties are only wounded, and return to duty.', mods: { surgeon: 0.4 } },
+  marines: { slot: 'crew', name: 'Marines', weight: 1, value: 800,
+    desc: 'Musket fire into an enemy’s crew at close range.', mods: { marines: 1 } },
+  bosun: { slot: 'crew', name: 'Bosun', weight: 0, value: 500,
+    desc: 'Sails set and come in a third faster; the capstan too.', mods: { handling: 1.35 } },
+  // hold
+  hold: { slot: 'hold', name: 'Extra hold', weight: 0, value: 400,
+    desc: 'Half as much room again for cargo (once there is loot to carry).', mods: { hold: 1.5 } },
+  strongbox: { slot: 'hold', name: 'Strongbox', weight: 0.5, value: 900,
+    desc: 'A little loot survives if she sinks (once there is loot to carry).', mods: { secure: 2 } },
+};
+export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
+export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Crew', hold: 'Hold' };
+const ADDITIVE = new Set(['upwind', 'rudderCap', 'pumpsCap', 'jury', 'chasers', 'swivels', 'marines', 'sailmaker', 'surgeon', 'secure']);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/**
+ * How much of the wind's push she gets by how far off the wind she points
+ * (0 straight into it, PI straight before it). Square-riggers are fastest on a
+ * broad reach and make poor way to windward; fore-and-aft rigs point far
+ * higher, about 45 degrees off, but are slower running dead before it.
+ * Head to wind either still crawls, so she can always get home.
+ */
+export const POLARS = {
+  square(off) {
+    if (off < 0.6) return 0.24;
+    if (off < 0.85) return 0.24 + (0.45 - 0.24) * smoothstep(0.6, 0.85, off);
+    if (off < 1.25) return 0.45 + (0.75 - 0.45) * (off - 0.85) / 0.4;
+    if (off < 1.85) return 0.75 + 0.25 * (off - 1.25) / 0.6;
+    if (off < 2.4) return 1;
+    return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
+  },
+  foreaft(off) {
+    if (off < 0.42) return 0.26;
+    if (off < 0.65) return 0.26 + (0.55 - 0.26) * smoothstep(0.42, 0.65, off);
+    if (off < 1.1) return 0.55 + (0.85 - 0.55) * (off - 0.65) / 0.45;
+    if (off < 1.8) return 0.85 + 0.15 * (off - 1.1) / 0.7;
+    if (off < 2.4) return 1 - 0.05 * (off - 1.8) / 0.6;
+    return 0.95 - 0.23 * (off - 2.4) / (Math.PI - 2.4);
+  },
+};
+// where the sails start to shake as she comes up into the wind: [fully drawing, fully luffing]
+export const LUFF = { square: [1.05, 0.6], foreaft: [0.62, 0.3] };
+
+export function defaultLoadout(cls = 'frigate') {
+  return { cls, battery: CLASSES[cls].battery, upgrades: [] };
+}
+
+/** Guns a side for a class, from its art (the ports it has). */
+export function gunCount(cls, manifest) {
+  return manifest[CLASSES[cls].art].hull.guns.length;
+}
+
+/**
+ * The numbers a loadout gives, and whether it is allowed (slots, duplicates,
+ * tonnage). guns is how many guns a side the class carries (from its art).
+ */
+export function computeStats(loadout, guns) {
+  const C = CLASSES[loadout.cls];
+  const B = BATTERY[loadout.battery] || BATTERY[C.battery];
+  const st = {
+    cls: loadout.cls, name: C.name, rig: C.rig,
+    hull: C.hull, crew: C.crew, speed: C.speed, turn: C.turn, inertia: C.inertia,
+    reload: C.reload * B.reload, power: B.power, ballSpeed: B.speed, spread: B.spread, falloff: B.falloff,
+    upwind: 0, downwind: 1, sailTime: 1, handling: 1,
+    pump: 1, pumpCrit: 1, leak: 1, pen: 1, rakeResist: 1, fireRate: 1, fireStart: 1,
+    rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0,
+    surgeon: 0, sailmaker: 0, repair: 1, plug: 1, rudderCap: 60, pumpsCap: 70,
+    hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
+    weight: B.weight * guns, value: C.value + B.value * guns,
+  };
+  const problems = [];
+  const used = {};
+  const seen = new Set();
+  for (const id of loadout.upgrades) {
+    const u = UPGRADES[id];
+    if (!u) { problems.push(`Unknown upgrade ${id}`); continue; }
+    if (seen.has(id)) problems.push(`${u.name} is fitted twice`);
+    seen.add(id);
+    used[u.slot] = (used[u.slot] || 0) + 1;
+    st.weight += u.weight;
+    st.value += u.value;
+    for (const [k, v] of Object.entries(u.mods)) st[k] = ADDITIVE.has(k) ? st[k] + v : st[k] * v;
+  }
+  for (const s of SLOTS) if ((used[s] || 0) > (C.slots[s] || 0)) problems.push(`Too many ${s} upgrades`);
+  st.load = st.weight / st.tonnage;
+  if (st.load > 1.0001) problems.push(`Over her tonnage (${st.weight.toFixed(1)} of ${st.tonnage})`);
+  // a laden ship sails and turns a little worse, and sits lower in the water
+  const lf = clamp(st.load, 0, 1);
+  st.speed *= 1.04 - 0.12 * lf;
+  st.turn *= 1.04 - 0.15 * lf;
+  st.draft = 0.8 * lf;
+  st.hullMax = Math.round(st.hull);
+  st.crewMax = Math.round(st.crew);
+  st.rudderCap = Math.min(100, st.rudderCap);
+  st.pumpsCap = Math.min(100, st.pumpsCap);
+  st.used = used;
+  st.problems = problems;
+  st.ok = problems.length === 0;
+  // her polar with any upgrades, and the angle that makes best way to windward
+  const base = POLARS[C.rig];
+  st.polar = (off) => {
+    const v = base(Math.max(0, off + st.upwind * (1 - smoothstep(1.4, 1.9, off))));
+    return off > 1.9 ? v * (1 + (st.downwind - 1) * smoothstep(1.9, 2.3, off)) : v;
+  };
+  let best = 0, bestOff = 1;
+  for (let o = 0.2; o < 1.7; o += 0.01) { const vmg = st.polar(o) * Math.cos(o); if (vmg > best) { best = vmg; bestOff = o; } }
+  st.bestUpwind = bestOff;
+  st.vmg = best;
+  st.luff = LUFF[C.rig].map((v) => v - st.upwind);
+  return st;
+}
+
+/** Is this a loadout a player may sail (well formed, a playable class, known parts)? */
+export function validLoadout(l) {
+  return !!l && typeof l === 'object' && PLAYABLE.includes(l.cls) && !!BATTERY[l.battery]
+    && Array.isArray(l.upgrades) && l.upgrades.every((id) => typeof id === 'string' && !!UPGRADES[id]);
+}
+
+/**
+ * The same loadout moved to another class: the battery is kept, and upgrades
+ * are kept in order while each slot has room.
+ */
+export function moveLoadout(l, cls) {
+  const room = { ...CLASSES[cls].slots };
+  const upgrades = l.upgrades.filter((id) => (room[UPGRADES[id].slot] -= 1) >= 0);
+  return { cls, battery: l.battery, upgrades };
+}

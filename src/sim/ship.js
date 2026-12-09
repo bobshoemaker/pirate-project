@@ -6,7 +6,8 @@
  * World units are art pixels; x is east and y is south on the chart.
  */
 import manifest from '../../assets/manifest.js';
-import { MASTS, MAST_OF } from '../damage.js';
+import { MASTS } from '../damage.js';
+import { CLASSES, computeStats, defaultLoadout } from '../ships.js';
 
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,52 +26,37 @@ const VEER = 9;                          // art px a second the crew pays it out
 const HEAVE = 8;                         // art px a second the capstan brings it in at
 const BRAKE = 4;                         // the drag of the cable running out round the bitts
 const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
-const SHIP_INERTIA = 280;                // resistance to being swung round, against a mass of 1
+const SHIP_INERTIA = 280;                // the frigate's resistance to being swung round, against a mass of 1
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
-// how much each mast's canvas counts towards her speed
-export const RIG_DRIVE = { fore: 0.3, main: 0.4, mizzen: 0.15, spanker: 0.15, pennant: 0 };
 export const SAIL_TIME = 2.2;            // seconds to set or take in a group of sails, every mast included
+export const CARGO_PER_HOLD = 24;        // pieces of eight of cargo per unit of a class's hold (ships.js)
 
 /**
- * The kinds of ship. `tex` is the hull in the asset manifest (its rigs come
- * with it); the rest is how she is armed, manned and handled.
+ * The rigs of a hull in the manifest: what can be shot through, which mast
+ * carries it, where it stands and how much of her speed its canvas gives.
  */
-export const CLASSES = {
-  sloop:    { name: 'Brig',          tex: 'ship',     guns: [-8.7, -3.7, 1.3, 6.3, 11.3], crew: 60, maxSpeed: 1,    reloadTime: 3,   hold: 600 },
-  frigate:  { name: 'Navy brig',     tex: 'ship',     guns: [-8.7, -3.7, 1.3, 6.3, 11.3], crew: 80, maxSpeed: 0.96, reloadTime: 2.6, hold: 300 },
-  raider:   { name: 'Pirate brig',   tex: 'ship',     guns: [-8.7, -3.7, 1.3, 6.3, 11.3], crew: 70, maxSpeed: 0.98, reloadTime: 3,   hold: 600 },
-  merchant: { name: 'Merchantman',   tex: 'merchant', guns: [-3.7, 1.3, 6.3],             crew: 40, maxSpeed: 0.62, reloadTime: 4.5, hold: 1200 },
-};
-
-/** The rigs of a hull in the manifest: what can be shot through, and where it stands. */
-export function rigsOf(tex) {
+export function rigsOf(art) {
   return Object.entries(manifest)
-    .filter(([, m]) => m.parent === tex)
-    .map(([name, m]) => ({ name, part: m.file.replace(/^.*_|\.png$/g, ''), kind: m.kind, along: m.along }));
+    .filter(([, m]) => m.parent === art)
+    .map(([name, m]) => ({
+      name, part: m.file.replace(/^.*_|\.png$/g, ''), kind: m.kind, along: m.along,
+      mast: m.mast, drive: m.drive || 0, reach: m.reach || 0, group: m.group ?? 1,
+    }));
 }
 
 /**
- * How much of the wind's push the ship gets, by how far off the wind it points
- * (0 = straight into it, PI = straight before it). Best on a reach, a little
- * slower dead downwind. Head to wind she still makes slow headway (a quarter of
- * her speed), so she can always get home; but close hauled, about 55 to 60
- * degrees off, she makes good a quarter more towards the wind than that, so
- * tacking upwind in a zig-zag gets there sooner.
+ * How much of the wind's push a ship gets by how far off the wind she points
+ * is her polar (see ships.js): square-riggers make best way to windward about
+ * 55 degrees off, a fore-and-aft sloop about 45. Head to wind any of them still
+ * makes slow headway, so she can always get home.
  */
-export const BEST_UPWIND = 0.98;         // the angle off the wind that makes best way towards it
-export function polar(off) {
-  if (off < 0.6) return 0.24;
-  if (off < 0.85) return 0.24 + (0.45 - 0.24) * smoothstep(0.6, 0.85, off);
-  if (off < 1.25) return 0.45 + (0.75 - 0.45) * (off - 0.85) / 0.4;
-  if (off < 1.85) return 0.75 + 0.25 * (off - 1.25) / 0.6;
-  if (off < 2.4) return 1;
-  return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
-}
+export const BEST_UPWIND = computeStats(defaultLoadout('frigate'), 5).bestUpwind;
 
-export function pointOfSail(off) {
-  if (off < 0.8) return 'Head to wind';
-  if (off < 1.12) return 'Close hauled ★';  // best way to windward
-  if (off < 1.3) return 'Close hauled';
+export function pointOfSail(off, st) {
+  const luff = st ? st.luff[1] : 0.6, best = st ? st.bestUpwind : BEST_UPWIND;
+  if (off < luff + 0.2) return 'Head to wind';
+  if (off < best + 0.14) return 'Close hauled ★';  // best way to windward
+  if (off < best + 0.32) return 'Close hauled';
   if (off < 1.95) return 'Beam reach';
   if (off < 2.7) return 'Broad reach';
   return 'Running';
@@ -90,20 +76,32 @@ export function windAt(t, out = {}) {
 let nextId = 1;
 
 export class Ship {
-  constructor(cls, x, y, heading, id = nextId++) {
-    const c = CLASSES[cls];
+  /** loadout: { cls, battery, upgrades } (see ships.js), or just a class name for her standard fit. */
+  constructor(loadout, x, y, heading, id = nextId++) {
+    if (typeof loadout === 'string') loadout = defaultLoadout(loadout);
+    const c = CLASSES[loadout.cls], art = manifest[c.art];
     this.id = id;
-    this.cls = cls;
-    this.tex = c.tex;
-    this.crewMax = c.crew;
-    this.maxSpeed = c.maxSpeed;
-    this.reloadTime = c.reloadTime;   // seconds for a full crew to reload a broadside
-    this.holdMax = c.hold;
-    this.guns = c.guns.slice();       // gun ports along each side, art px from the centre
-    const cats = manifest[c.tex].catheads || { starboard: [23, -7.75, 8.5], port: [23, 7.75, 8.5] };
-    this.mastBase = manifest[c.tex].mastBase || { fore: 17, main: 13, mizzen: 19 };
+    this.loadout = { cls: loadout.cls, battery: loadout.battery, upgrades: loadout.upgrades.slice() };
+    this.cls = loadout.cls;
+    this.tex = c.art;
+    this.info = art.hull;             // her size, rail heights and gun ports, from the art
+    this.half = this.info.length / 2;
+    this.stats = computeStats(this.loadout, this.info.guns.length);
+    this.crewMax = this.stats.crewMax;
+    this.hullScale = 100 / this.stats.hullMax;   // hull is kept as a share of her strength
+    this.deckHands = this.info.length * this.info.beam * 0.1;   // a crowded deck: 60 on a frigate
+    this.maxSpeed = this.stats.speed;
+    this.reloadTime = this.stats.reload;   // seconds for a full crew to reload a broadside
+    this.holdMax = Math.round(this.stats.hold * CARGO_PER_HOLD);
+    this.guns = this.info.guns.slice();   // gun ports along each side, art px from the centre
+    const cats = art.catheads || { starboard: [this.half - 8, -this.info.beam * 0.8, 8.5], port: [this.half - 8, this.info.beam * 0.8, 8.5] };
+    this.mastBase = art.mastBase || { main: 13 };
+    this.mastNames = MASTS.filter((m) => m in this.mastBase);   // the masts she has
     this.anchors = { starboard: { cat: cats.starboard, lost: false }, port: { cat: cats.port, lost: false } };
-    this.rigs = rigsOf(c.tex).map((r) => ({ ...r, hp: 100, felled: false }));
+    this.rigs = rigsOf(c.art).map((r) => ({ ...r, hp: 100, felled: false }));
+    // the jibs' stays run to the foremost mast, and go with it
+    const fwd = this.rigs.filter((r) => r.kind !== 'flag').sort((a, b) => b.along - a.along)[0];
+    this.jibMast = fwd ? fwd.mast : 'fore';
     this.faction = 'trade';
     this.name = c.name;
     this.owner = null;                // the player sailing her, if any
@@ -118,7 +116,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      reload: 0, ammo: 'round', aggro: null, sunkTime: 0,
+      reload: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
     });
     this.anchors.starboard.lost = this.anchors.port.lost = false;
     this.resetParts();
@@ -131,10 +129,13 @@ export class Ship {
     this.fire = 0;                    // 0 none .. 1 the fire reaches the magazine
     this.gunsUp = { [-1]: this.guns.map(() => true), [1]: this.guns.map(() => true) };
     this.remount = 0;                 // the gunner's progress getting a dismounted gun back on its carriage
-    this.masts = { fore: 100, main: 100, mizzen: 100 };
-    this.felled = { fore: false, main: false, mizzen: false };
+    this.masts = Object.fromEntries(this.mastNames.map((m) => [m, 100]));
+    this.felled = Object.fromEntries(this.mastNames.map((m) => [m, false]));
     this.wreck = null;                // a fallen mast dragging alongside
     this.exploded = false;
+    this.wounded = 0; this.woundT = 0;    // hands the surgeon is patching up
+    this.spares = this.stats.jury;        // spars for a jury mast
+    this.juryT = 0;
     for (const r of this.rigs) { r.hp = 100; r.felled = false; }
   }
 
@@ -143,7 +144,7 @@ export class Ship {
   get hands() { return (0.35 + 0.65 * this.crewFrac) * (1 - 0.3 * this.fire); }
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
-  get rigging() { return this.rigs.reduce((a, r) => a + (RIG_DRIVE[r.part] || 0) * r.hp / 100, 0); }
+  get rigging() { return this.rigs.reduce((a, r) => a + r.drive * r.hp / 100, 0); }
   /** How badly she needs the yard: 0 sound .. 1 a wreck. */
   get wear() {
     const guns = 1 - (this.gunsReady(-1) + this.gunsReady(1)) / (this.guns.length * 2);
@@ -219,7 +220,7 @@ export class Ship {
       const tension = running ? (out > 0 ? BRAKE : 0) : Math.max(0, CABLE_K * (d - len) + CABLE_DAMP * out);
       const Fx = -nx * tension, Fy = -ny * tension;
       ax += Fx; ay += Fy;
-      this.spin += (ox * Fy - oy * Fx) / SHIP_INERTIA * dt;
+      this.spin += (ox * Fy - oy * Fx) / (SHIP_INERTIA * this.stats.inertia) * dt;
     }
     this.speed += (ax * fx + ay * fy) * dt;
     this.slip += (ax * rx + ay * ry) * dt;
@@ -244,11 +245,11 @@ export class Ship {
     if (!this.sinking) {
       const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;   // a shattered hull lets the sea in everywhere
       this.water += (this.leak + weak) * dt;
-      this.water = Math.max(0, this.water - 1.6 * this.crewFrac * (0.25 + 0.75 * this.pumpsHp / 100) * dt);   // the pumps
-      this.leak = Math.max(0, this.leak - 0.012 * this.crewFrac * dt); // the carpenter plugging shot holes
+      this.water = Math.max(0, this.water - 1.6 * this.stats.pump * this.crewFrac * (0.25 + 0.75 * this.pumpsHp / 100) * dt);   // the pumps
+      this.leak = Math.max(0, this.leak - 0.012 * this.stats.plug * this.crewFrac * dt); // the carpenter plugging shot holes
       if (this.crew <= 0) this.water += 0.5 * dt;                       // no one left to work her
       if (this.water >= 100) this.founder(env);
-      else this.sunk = this.water / 100 * 1.5;                         // she settles as she fills
+      else this.sunk = this.water / 100 * 1.5 + this.stats.draft;      // she settles as she fills, and sits deeper laden
       this.burn(dt, env);
       this.repair(dt, env);
     } else {
@@ -273,8 +274,8 @@ export class Ship {
    */
   burn(dt, env) {
     if (this.fire <= 0) return;
-    this.fire += (0.02 * this.fire - 0.0025 - 0.0175 * this.crewFrac) * dt;
-    this.hull = Math.max(0, this.hull - 1.0 * this.fire * dt);
+    this.fire += (0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac) * dt;
+    this.hull = Math.max(0, this.hull - 1.0 * this.fire * this.hullScale * dt);
     if (Math.random() < this.fire * 0.08 * dt) this.crew = Math.max(0, this.crew - 1);
     if (this.fire <= 0) {
       this.fire = 0;
@@ -291,9 +292,9 @@ export class Ship {
    * cut away. Masts, hull and canvas wait for port.
    */
   repair(dt, env) {
-    const w = this.crewFrac * (1 - this.fire);
-    if (this.rudderHp < 60) this.rudderHp = Math.min(60, this.rudderHp + 1.2 * w * dt);
-    if (this.pumpsHp < 70) this.pumpsHp = Math.min(70, this.pumpsHp + 1.5 * w * dt);
+    const st = this.stats, w = this.crewFrac * (1 - this.fire) * st.repair;
+    if (this.rudderHp < st.rudderCap) this.rudderHp = Math.min(st.rudderCap, this.rudderHp + 1.2 * w * dt);
+    if (this.pumpsHp < st.pumpsCap) this.pumpsHp = Math.min(st.pumpsCap, this.pumpsHp + 1.5 * w * dt);
     if (this.gunsReady(-1) + this.gunsReady(1) < this.guns.length * 2) {
       this.remount += dt * w / 18;
       if (this.remount >= 1) {
@@ -306,6 +307,24 @@ export class Ship {
     if (this.wreck) {
       this.wreck.t += dt * w;
       if (this.wreck.t > 8) { this.wreck = null; env.feed?.(this, this, 'Wreckage cut away'); }
+    }
+    // a sailmaker patches shot-through canvas, though not as good as new
+    if (st.sailmaker) for (const r of this.rigs) if (!r.felled && r.hp < 70) r.hp = Math.min(70, r.hp + 0.8 * w * dt);
+    // with spare spars aboard, a jury mast goes up where one was shot away, once the wreck is clear
+    const down = this.spares > 0 && !this.wreck && this.mastNames.find((m) => this.felled[m]);
+    if (down) {
+      this.juryT += dt * w;
+      if (this.juryT > 25) {
+        this.juryT = 0; this.spares--;
+        this.felled[down] = false; this.masts[down] = 35;
+        for (const r of this.rigs) if (r.mast === down) { r.felled = false; r.hp = 30; }
+        env.feed?.(this, this, 'Jury mast rigged');
+      }
+    }
+    // the surgeon sends the wounded back to their guns one at a time
+    if (this.wounded > 0) {
+      this.woundT += dt * (1 - this.fire);
+      if (this.woundT > 5) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
     }
   }
 
@@ -321,7 +340,7 @@ export class Ship {
     // battle sail sets group A, full sail adds group B; each runs out over SAIL_TIME
     const want = [this.sail >= 1 ? 1 : 0, this.sail >= 2 ? 1 : 0];
     for (let i = 0; i < 2; i++) {
-      const step = dt / SAIL_TIME * this.hands;
+      const step = dt / (SAIL_TIME * this.stats.sailTime) * this.hands * this.stats.handling;
       this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
     }
     // the anchor falls, its cable is veered out, and weighing heaves it in
@@ -338,7 +357,7 @@ export class Ship {
         this.cableOut = Math.min(SCOPE, this.cableOut + VEER * dt);
       }
     } else if (this.anchorAt) {
-      this.cableOut -= HEAVE * this.hands * dt;
+      this.cableOut -= HEAVE * this.hands * this.stats.handling * dt;
       if (this.cableOut <= 2) {
         this.anchorAt = null;                                // broken out: up it comes
         this.cableOut = 0;
@@ -361,12 +380,14 @@ export class Ship {
       * (0.15 + 0.85 * this.rigging) * (1 - 0.4 * this.water / 100) * (this.sinking ? 0 : 1);
     if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
-      const target = drive * this.maxSpeed * polar(this.off);
-      this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
+      const target = drive * this.maxSpeed * this.stats.polar(this.off);
+      // a light ship gathers way and loses it quicker than a heavy one
+      const k = Math.pow(this.stats.inertia, -0.35);
+      this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
-    this.heading += this.rudder * (0.16 + 0.5 * way) * (0.3 + 0.7 * this.rudderHp / 100) * dt;
+    this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * (0.3 + 0.7 * this.rudderHp / 100) * dt;
     if (this.wreck) {
       // a fallen mast dragging alongside slows her and pulls her round towards it
       this.speed *= Math.exp(-dt * 0.35);
@@ -397,6 +418,7 @@ export class Ship {
     this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
     if (!predict) this.damage(dt, env);
     this.reload = Math.max(0, this.reload - dt);
+    this.reloadChase = Math.max(0, this.reloadChase - dt);
     if (!this.sinking) ground(this, env);
   }
 
@@ -411,33 +433,36 @@ export class Ship {
       hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: this.water, leak: this.leak, sinking: this.sinking, sunk: this.sunk,
       fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reload: this.reload, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
-      felled: MASTS.map((m) => this.felled[m]), wreck: this.wreck && { ...this.wreck },
-      cargo: this.cargo, holdMax: this.holdMax, faction: this.faction, cls: this.cls,
+      felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
+      cargo: this.cargo, holdMax: this.holdMax, faction: this.faction, cls: this.cls, loadout: this.loadout,
+      reloadChase: this.reloadChase, wounded: this.wounded, spares: this.spares,
     };
   }
 
   setState(s) {
     for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reload', 'ammo', 'cargo', 'holdMax', 'faction']) this[k] = s[k];
+      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reload', 'ammo', 'cargo', 'holdMax', 'faction',
+      'reloadChase', 'wounded', 'spares']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };
     this.club = s.club && { ...s.club };
     this.anchors.starboard.lost = s.lost[0]; this.anchors.port.lost = s.lost[1];
     this.gunsUp[-1] = s.gunsUp[0].slice(); this.gunsUp[1] = s.gunsUp[1].slice();
     s.rigHp.forEach((hp, i) => { this.rigs[i].hp = hp; });
-    MASTS.forEach((m, i) => { this.felled[m] = s.felled[i]; });
-    for (const r of this.rigs) r.felled = !!this.felled[MAST_OF[r.part]];
+    MASTS.forEach((m, i) => { if (m in this.felled) this.felled[m] = s.felled[i]; });
+    for (const r of this.rigs) r.felled = !!this.felled[r.mast];
     this.wreck = s.wreck && { ...s.wreck };
   }
 }
 
 /** Keep her off the land and the cays: she grinds along the shore rather than through it. */
 export function ground(ship, env) {
-  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
-  for (const off of [-24, 0, 24]) {
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), end = ship.half - 7;
+  const r = ship.info.beam * 0.8 + 1;
+  for (const off of [-end, 0, end]) {
     let px = ship.x + fx * off, py = ship.y + fy * off;
     if (env.chart) {
-      const d = env.chart.dist(px, py), min = 9;
+      const d = env.chart.dist(px, py), min = r;
       if (d < min) {
         const [nx, ny] = env.chart.normal(px, py);
         ship.x += nx * (min - d); ship.y += ny * (min - d);
@@ -448,7 +473,7 @@ export function ground(ship, env) {
     }
     if (env.cays) {
       for (const o of env.cays.near(px, py)) {
-        const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy), min = o.r + 8;
+        const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy), min = o.r + r - 1;
         if (d < min && d > 0.001) {
           ship.x += dx / d * (min - d);
           ship.y += dy / d * (min - d);

@@ -22,6 +22,8 @@ import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
+import { CLASSES } from './ships.js';
+import { Shipyard } from './shipyard.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const SCALES = [2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel
@@ -36,7 +38,7 @@ const hud = {
   fireBar: $('fireBar'), guns: $('guns'), feed: $('feed'), crew: $('crew'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   windArrow: $('windArrow'), pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), join: $('join'), name: $('name'), sail: $('sail'),
-  net: $('net'), map: $('map'),
+  net: $('net'), map: $('map'), shipName: $('shipName'),
 };
 
 // ---------------------------------------------------------------------------
@@ -52,6 +54,7 @@ let wantSail = 0;
 let wantAmmo = 'round';
 const orders = [];
 let map = null;
+let shipyard = null;                    // the refit screen (Y), in port or at your cove
 
 const actions = {
   sailUp: () => { wantSail = Math.min(2, wantSail + 1); },
@@ -65,13 +68,19 @@ const actions = {
   ammo3: () => { wantAmmo = 'grape'; },
   water: () => { realWater = !realWater; hudState = ''; },
   map: () => map?.toggle(),
+  chase: () => orders.push({ act: 'chase' }),
+  yard: () => toggleShipyard(),
 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard' };
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
+  if (shipyard?.open) {                   // the shipyard has the keyboard while it is open
+    if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
+    return;
+  }
   if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); touched = true; e.preventDefault(); }
   if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); touched = true; e.preventDefault(); }
 });
@@ -135,8 +144,9 @@ let predEnv = null;
 const nowS = () => performance.now() / 1000;
 const serverNow = () => nowS() + (clockOffset ?? 0);
 
-function makeView(cls, id) {
-  const ship = new Ship(cls, 0, 0, 0, id);
+/** loadout: a class name (other ships: only their class is known here) or our own full loadout. */
+function makeView(loadout, id) {
+  const ship = new Ship(loadout, 0, 0, 0, id);
   return new ShipView(ship, tex);
 }
 
@@ -190,8 +200,8 @@ function onMe(m) {
   profile = m;
   const st = m.ship;
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
-  if (!me || me.cls !== st.cls) {
-    meView = makeView(st.cls, st.id);
+  if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
+    meView = makeView(st.loadout || st.cls, st.id);
     me = meView.ship;
     me.setState(st);
     views.set(st.id, meView);
@@ -217,7 +227,7 @@ function applyLocal(inp) {
   me.ammo = inp.ammo;
 }
 
-const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking']);
+const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
@@ -241,10 +251,14 @@ function shiftFor(id, t) {
 
 function playEvent(ev) {
   const v = views.get(ev.ship);
-  if (ev.t === 'shot') {
+  if (ev.t === 'volley') {
+    const foe = views.get(ev.at);
+    if (v && foe) fx.volley(v, foe, ev.n, wind);
+  } else if (ev.t === 'shot') {
     const [dx, dy] = shiftFor(ev.ship, ev.time);
     let rx = 0, ry = 0;
-    if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012; }
+    if (v && ev.end) { rx = Math.cos(v.heading) * ev.end; ry = Math.sin(v.heading) * ev.end; v.flash = 1; }   // a chase gun
+    else if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012; }
     fx.muzzle(ev, rx, ry, wind, dx, dy);
     if (ev.ship === shipId) shake = Math.max(shake, 0.16);
   } else if (ev.t === 'hit') {
@@ -445,7 +459,7 @@ function drawDamage() {
   const p = me;
   if (!p) return;
   const st = [p.hull, p.rigging * 100, p.water, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
-    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1)].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
+    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (st === damageState) return;
   damageState = st;
   bar(hud.hull, p.hull); bar(hud.rig, p.rigging * 100); bar(hud.hold, p.water);
@@ -453,7 +467,9 @@ function drawDamage() {
   bar(hud.rudderBar, p.rudderHp); bar(hud.pumpBar, p.pumpsHp); bar(hud.fireBar, p.fire * 100);
   hud.hold.closest('#damage').classList.toggle('burning', p.fire > 0);
   hud.guns.textContent = `P${p.gunsReady(1)} · S${p.gunsReady(-1)}`;
-  hud.crew.textContent = p.crew;
+  hud.crew.textContent = p.crew + (p.wounded ? ` +${p.wounded}` : '');
+  hud.crew.title = p.wounded ? `${p.wounded} wounded, back to duty soon` : '';
+  hud.shipName.textContent = p.stats.name;
   hud.ammo.textContent = AMMO[wantAmmo].name;
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
 }
@@ -471,15 +487,16 @@ function drawHud() {
   const [lon, lat] = unproject(p.x, p.y);
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
+  const pos = pointOfSail(off, p.stats);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw].join(':') : '';
-  const state = wantSail + ':' + knots + ':' + realWater + ':' + pointOfSail(off) + ':' + anchor + ':' + ll + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
+  const state = wantSail + ':' + knots + ':' + realWater + ':' + pos + ':' + anchor + ':' + ll + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < wantSail));
   hud.speed.textContent = knots + ' kn';
   hud.water.textContent = realWater ? 'Water: 3D' : 'Water: pixel';
-  hud.pos.textContent = anchor ? '' : pointOfSail(off);
+  hud.pos.textContent = anchor ? '' : pos;
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
   if (profile) {
@@ -517,7 +534,8 @@ function drawLabels(renderer) {
   for (const [id, v] of views) {
     if (id === shipId || v.sunk > 30) continue;
     const s = v.ship;
-    const [x, y] = renderer.project(cam, v.x, v.y, 66 - Math.min(v.sunk, 66));
+    const lh = s.info.masthead + 10;
+    const [x, y] = renderer.project(cam, v.x, v.y, lh - Math.min(v.sunk, lh));
     if (x < -40 || y < -20 || x > W + 40 || y > H + 60) continue;
     const el = label();
     el.classList.remove('port');
@@ -596,13 +614,14 @@ function drawHarbour() {
   if (owner === 'crown' && f !== 'crown') html += btn('Accept a letter of marque', { c: 'join', faction: 'crown' }, 'crown');
   if (owner === 'pirate' && f !== 'pirate') html += btn('Sign the Articles', { c: 'join', faction: 'pirate' }, 'alt');
   if (f === 'crown' || f === 'pirate') html += btn(f === 'crown' ? 'Pay the garrison · 100' : 'Stand the taverns a round · 100', { c: 'donate' }, '', profile.gold < 100);
+  html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
   hud.harbour.innerHTML = html;
 }
 /** The same panel off a cove: your own stores, or someone else's to raid. */
 function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction].join(':');
+  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction].join(':');
   if (key === harbourState) return;
   harbourState = key;
   hud.harbour.hidden = false;
@@ -633,6 +652,7 @@ function drawBase() {
     html += btn('Bring up', { c: 'unlock' }, 'alt', !profile.vault || b.warehouse >= b.max);
     html += '</div>';
     html += btn('Patch her up', { c: 'patch' }, '', profile.ship.hull >= 70);
+    html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
     html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
     if (b.log?.length) html += '<p class="hint">' + b.log.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
   } else html = '';
@@ -640,7 +660,19 @@ function drawBase() {
 }
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
+/** The shipyard opens in a port that will have her, or at her own cove (the server checks the rest). */
+function toggleShipyard() {
+  if (shipyard.open) { shipyard.close(); return; }
+  if (!me || !profile) return;
+  const home = profile.base && profile.atBase === profile.base.id;
+  if (!profile.atPort && !home) { toast('There is a shipyard in any port that will have you, and at your own cove'); return; }
+  if (me.sinking) { toast('Too late for a refit: she’s going down'); return; }
+  held.clear();
+  shipyard.show(me.loadout);
+}
+
 hud.harbour.addEventListener('click', (e) => {
+  if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
 });
@@ -716,6 +748,10 @@ async function boot() {
   cays = placeCays(chart, ports);
   predEnv = { wind: windAt(0), chart, cays };
   map = new MapView(hud.map, polys);
+  shipyard = new Shipyard(document.getElementById('yard'), {
+    guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
+    apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
+  });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
@@ -758,7 +794,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart);
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region });
-  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

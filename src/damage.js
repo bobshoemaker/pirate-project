@@ -45,14 +45,21 @@ export const AMMO = {
 export const AMMO_ORDER = ['round', 'chain', 'grape'];
 
 export const MASTS = ['fore', 'main', 'mizzen'];
-/** Which mast carries each part of the rig, so they go over the side together. */
+/** Which mast carries each part of the rig, when the art does not say (rig.mast). */
 export const MAST_OF = { fore: 'fore', main: 'main', mizzen: 'mizzen', spanker: 'mizzen', pennant: 'main' };
+const mastOf = (rig) => rig.mast || MAST_OF[rig.part];
+/** A stat from the ship's loadout (see ships.js), 1 if she has none. */
+const S = (ship, k, d = 1) => ship.stats?.[k] ?? d;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/** How much punch a ball has left after flying `dist` art px: full up close, about half at long range. */
-export function energy(dist) { return clamp(1.15 - dist / 260, 0.4, 1); }
+/**
+ * How much punch a ball has left after flying `dist` art px: full up close,
+ * about half at long range. falloff > 1 loses it faster (carronades), < 1
+ * keeps it longer (long guns).
+ */
+export function energy(dist, falloff = 1) { return clamp(1.15 - dist * falloff / 260, 0.4 / Math.sqrt(falloff), 1); }
 
 /** A count of rare events with mean `mean` (Knuth's method; the means here are small). */
 export function poisson(mean, rng = Math.random) {
@@ -63,12 +70,27 @@ export function poisson(mean, rng = Math.random) {
   return k - 1;
 }
 
+/**
+ * How thickly her people crowd the deck, against a full frigate's (1): a small
+ * crew, or one thinned out by the fight, offers fewer targets to grape and
+ * splinters. Ships without a deck size count as a frigate.
+ */
+export function crowd(ship) {
+  return clamp(Math.sqrt(ship.crew / (ship.deckHands || 60)), 0.3, 1.3);
+}
+
 /** Side names: ships here count +1 as the port side (left, facing forward). */
 export const sideName = (side) => (side < 0 ? 'starboard' : 'port');
 
-function loseCrew(ship, n) {
+/**
+ * Lose up to n hands; returns how many. With a surgeon aboard some of them
+ * are only wounded, and come back to duty later (ship.wounded).
+ */
+export function loseCrew(ship, n, rng = Math.random) {
   n = Math.min(n, ship.crew);
   ship.crew -= n;
+  const surgeon = S(ship, 'surgeon', 0);
+  if (surgeon > 0) for (let i = 0; i < n; i++) if (rng() < surgeon) ship.wounded = (ship.wounded || 0) + 1;
   return n;
 }
 
@@ -78,27 +100,35 @@ function loseCrew(ship, n) {
  * (art px from its centre), z the ball's height, top the height of the
  * bulwark there, dist how far it has flown, and dirAl the forward component
  * of its direction of travel (-1..1, +1 running from stern to bow).
+ * Optional: u, al rescaled to a 62 px hull (so the zones below fit any
+ * class); power and falloff, from the firing ship's guns.
  * Returns { killed, events: [{ text, big }] }.
  */
 export function resolveHull(ship, ammo, hit, rng = Math.random) {
   const out = { killed: 0, events: [], pen: false, raking: false };
-  const e = energy(hit.dist);
+  const power = hit.power ?? 1;
+  const e = energy(hit.dist, hit.falloff ?? 1) * power;
+  const u = hit.u ?? hit.al;                        // where along her, as if she were 62 px long
   const rake = Math.abs(hit.dirAl);
   // a raking ball comes in through one end and runs down the length of her
-  const end = hit.al < -20 && hit.dirAl > 0 ? 'stern' : hit.al > 20 && hit.dirAl < 0 ? 'bow' : null;
-  const kRake = end ? smoothstep(0.5, 0.85, rake) : 0;
+  const end = u < -20 && hit.dirAl > 0 ? 'stern' : u > 20 && hit.dirAl < 0 ? 'bow' : null;
+  const kRake0 = end ? smoothstep(0.5, 0.85, rake) : 0;
+  const kRake = kRake0 * (end === 'stern' ? S(ship, 'rakeResist') : 1);   // a reinforced stern
   // the stern is all glass and thin planking; the bow is stout; an oblique hit on the side may glance off
-  const facing = kRake * (end === 'stern' ? 1.3 : 0.95) + (1 - kRake) * (1 - 0.45 * rake);
-  const pen = rng() < clamp(ammo.pen * e * facing, 0, 0.98);
+  const facing = kRake0 * (end === 'stern' ? 1.3 : 0.95) + (1 - kRake0) * (1 - 0.45 * rake);
+  const pen = rng() < clamp(ammo.pen * e * facing * S(ship, 'pen'), 0, 0.98);
   const waterline = hit.z < 4.5;
   const upper = hit.z > hit.top - 2.5;              // the bulwark: splinters fly across the deck
   const side = hit.ac > 0 ? 1 : -1;
   out.pen = pen;
-  out.raking = kRake > 0.5 && pen;
+  out.raking = kRake0 > 0.5 && pen;
 
-  ship.hull = Math.max(0, ship.hull - ammo.hull * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
+  // hull is kept as a share of her strength, so a small ship loses more of it to each ball
+  const scale = ship.hullScale ?? 1;
+  ship.hull = Math.max(0, ship.hull - ammo.hull * power * scale * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
   if (pen) {
-    const leak = (waterline ? ammo.leak : ammo.leak * 0.15) * (0.6 + 0.8 * rng());
+    // and her hold fills faster from the same hole
+    const leak = (waterline ? ammo.leak : ammo.leak * 0.15) * (0.6 + 0.8 * rng()) * Math.sqrt(scale) * S(ship, 'leak');
     ship.leak += leak;
     if (waterline && leak > 0.3) out.events.push({ text: 'Holed below the waterline' });
   } else if (ammo.pen > 0.3) {
@@ -108,7 +138,7 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
   let mean = pen ? ammo.splinters * e * (1 + 3 * kRake) * (upper ? 1.3 : 1) : ammo.splinters * 0.15;
   // over the bulwark, or in through the stern windows and down the deck, grape scythes the gun crews
   mean += ammo.sweep * e * (upper ? 1 : 0.3) * (1 + 3 * kRake);
-  out.killed += loseCrew(ship, poisson(mean, rng));
+  out.killed += loseCrew(ship, poisson(mean * crowd(ship), rng), rng);
   if (out.raking) out.events.push({ text: end === 'stern' ? 'Raked from astern!' : 'Raked through the bow!', big: true });
 
   if (pen) {
@@ -121,21 +151,21 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
         if (dismount(ship, s, hit.al)) out.events.push({ text: 'Gun dismounted' });
       }
     }
-    if (hit.al < -22 && ship.rudderHp > 0 && rng() < c.rudder * (end === 'stern' ? 2 : 0.6)) {
+    if (u < -22 && ship.rudderHp > 0 && rng() < c.rudder * (end === 'stern' ? 2 : 0.6)) {
       ship.rudderHp = Math.max(0, ship.rudderHp - (35 + 25 * rng()));
       out.events.push({ text: ship.rudderHp <= 0 ? 'Rudder shot away!' : 'Rudder damaged', big: ship.rudderHp <= 0 });
     }
-    if (waterline && Math.abs(hit.al) < 12 && ship.pumpsHp > 0 && rng() < c.pumps) {
+    if (waterline && Math.abs(u) < 12 && ship.pumpsHp > 0 && rng() < c.pumps * S(ship, 'pumpCrit')) {
       ship.pumpsHp = Math.max(0, ship.pumpsHp - (40 + 30 * rng()));
       out.events.push({ text: 'Pumps smashed' });
     }
-    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1)) {   // burning wadding from close range
+    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * S(ship, 'fireStart')) {   // burning wadding from close range
       if (ship.fire <= 0) out.events.push({ text: 'Fire!', big: true });
       ship.fire = Math.min(0.99, Math.max(ship.fire, 0) + 0.2);
     }
   }
   // the bow: a ball can carry away the anchor hanging at the cathead
-  if (hit.al > 18 && !waterline && ship.anchors && rng() < ammo.crit.anchor) {
+  if (u > 18 && !waterline && ship.anchors && rng() < ammo.crit.anchor) {
     const name = sideName(side);
     const a = ship.anchors[name];
     if (a && !a.lost && ship.bower !== name) {
@@ -164,24 +194,25 @@ export function dismount(ship, side, al) {
  */
 export function resolveRig(ship, rig, ammo, hit, rng = Math.random) {
   const out = { killed: 0, events: [], felled: null };
-  const e = energy(hit.dist);
-  const mast = MAST_OF[rig.part];
+  const power = hit.power ?? 1;
+  const e = energy(hit.dist, hit.falloff ?? 1);
+  const mast = mastOf(rig);
   // close to the mast's axis it strikes the mast, its top or its yard's slings
   const near = Math.hypot(hit.al - rig.along, hit.ac);
   if (mast && near < 3) {
     const lo = ammo.mast[0], hi = ammo.mast[1];
-    ship.masts[mast] -= (lo + (hi - lo) * rng()) * e;
+    ship.masts[mast] -= (lo + (hi - lo) * rng()) * e * power * S(ship, 'mastDamage');
     if (ammo.mast[1] > 5) out.events.push({ text: `${cap(mast)}mast hit` });
   } else {
-    rig.hp = Math.max(0, rig.hp - ammo.rig * (0.6 + 0.8 * rng()) * (0.5 + 0.5 * e));
+    rig.hp = Math.max(0, rig.hp - ammo.rig * (0.6 + 0.8 * rng()) * (0.5 + 0.5 * e) * power * S(ship, 'rigDamage'));
     // shrouds and stays parted: once most of them are gone the mast has little to hold it up
-    if (mast) ship.masts[mast] -= ammo.rig * (rig.hp < 40 ? 0.3 : 0.08) * (rig.kind === 'square' ? 1 : 0.5);
-    if (rng() < ammo.crit.yard && rig.kind === 'square' && rig.hp > 0) {
+    if (mast) ship.masts[mast] -= ammo.rig * (rig.hp < 40 ? 0.3 : 0.08) * (rig.kind === 'square' ? 1 : 0.5) * S(ship, 'mastDamage');
+    if (rng() < ammo.crit.yard * S(ship, 'yardCrit') && rig.kind === 'square' && rig.hp > 0) {
       rig.hp = Math.max(0, rig.hp - 25);
       out.events.push({ text: `${cap(rig.part)} yard shot away` });
     }
   }
-  out.killed += loseCrew(ship, poisson(ammo.aloft, rng));
+  out.killed += loseCrew(ship, poisson(ammo.aloft * crowd(ship), rng), rng);
   if (mast && ship.masts[mast] <= 0 && !ship.felled[mast]) {
     out.felled = mast;
     out.killed += fell(ship, mast, hit.ac > 0 ? -1 : 1, rng);
@@ -194,10 +225,10 @@ export function resolveRig(ship, rig, ammo, hit, rng = Math.random) {
 export function fell(ship, mast, side, rng = Math.random) {
   ship.masts[mast] = 0;
   ship.felled[mast] = true;
-  for (const r of ship.rigs) if (MAST_OF[r.part] === mast) { r.hp = 0; r.felled = true; }
+  for (const r of ship.rigs) if (mastOf(r) === mast) { r.hp = 0; r.felled = true; }
   // it hangs alongside by its rigging and drags her round until the crew cuts it free
-  ship.wreck = { side, t: 0 };
-  return loseCrew(ship, poisson(2, rng));
+  ship.wreck = { side, t: 0, mast };
+  return loseCrew(ship, poisson(2, rng), rng);
 }
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);

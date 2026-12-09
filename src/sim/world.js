@@ -1,0 +1,632 @@
+/**
+ * The shared world: every ship, cannonball, port and floating cargo in the
+ * Caribbean, advanced one fixed step at a time.
+ *
+ * It knows nothing about networks or screens. The Node server runs one World
+ * for everyone (server/server.js); with no server to reach, the browser runs
+ * its own (src/client/net.js). Either way players talk to it through join,
+ * input, command and leave, and hear back through the events it collects.
+ */
+import polys from '../../assets/chart.js';
+import { Chart } from './chart.js';
+import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson } from '../damage.js';
+import { Ship, DT, GRAVITY, windAt, clamp, wrap, TAU } from './ship.js';
+import { placePorts, placeCays, PORT_RADIUS, FORT_RANGE } from './places.js';
+import { Nav } from './nav.js';
+import { think } from './ai.js';
+import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+const GRID = 512;                        // art px per cell of the ship index
+const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
+const START_GOLD = 200;
+export const NPC_COUNTS = { trader: 40, navy: 12, raider: 16 };
+
+const NAMES = {
+  trader: ['Good Hope', 'Mary Ann', 'Prosperous', 'Endeavour', 'Swift', 'Dolphin', 'Providence', 'Charming Sally', 'Expedition',
+    'Fortune', 'Industry', 'Speedwell', 'Bonetta', 'Sea Flower', 'Two Brothers', 'Diligence', 'Hopewell', 'Concord'],
+  navy: ['Swallow', 'Greyhound', 'Pearl', 'Lyme', 'Scarborough', 'Winchelsea', 'Diamond', 'Adventure', 'Seahorse', 'Rose', 'Phoenix', 'Shoreham'],
+  raider: ['Revenge', 'Ranger', 'Fancy', 'Night Rambler', 'Black Joke', 'Happy Delivery', 'Royal Fortune', 'Flying Dragon',
+    'Delight', 'Good Fortune', 'Defiance', 'Bachelor’s Delight', 'Scowrer', 'Kingston'],
+};
+const CLASS_OF = { trader: 'merchant', navy: 'frigate', raider: 'raider' };
+const FACTION_OF = { trader: 'trade', navy: 'crown', raider: 'pirate' };
+
+export class World {
+  /**
+   * opts.chart: a Chart, if one is already built (the browser shares its own)
+   * opts.npcs: how many of each kind of NPC ship to keep at sea
+   * opts.saved: { ports: { id: control } } from an earlier run
+   * opts.startPort: where every new captain starts, for testing (otherwise a free port at random)
+   */
+  constructor(opts = {}) {
+    this.chart = opts.chart || new Chart(polys);
+    this.ports = placePorts(this.chart);
+    this.portById = new Map(this.ports.map((p) => [p.id, p]));
+    for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
+    this.cays = placeCays(this.chart, this.ports);
+    this.nav = new Nav(this.chart);
+    this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
+    this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
+    this.t = 0;
+    this.wind = windAt(0);
+    this.ships = new Map();
+    this.balls = [];
+    this.pending = [];
+    this.crates = new Map();
+    this.players = new Map();
+    this.events = [];
+    this.grid = new Map();
+    this.nextBall = 1;
+    this.nextCrate = 1;
+    this.nextPlayer = 1;
+    this.spawnClock = 0;
+    for (const p of this.ports) p.fortClock = Math.random() * 3;
+
+    const world = this;
+    this.env = {
+      wind: this.wind, chart: this.chart, cays: this.cays,
+      emit: (ev) => world.emit(ev),
+      tell: (ship, kind, text) => { if (ship.owner) world.emit({ t: kind, to: ship.owner, text }); },
+      feed: (target, from, text, big = false, n = 0) => world.feed(target, from, text, big, n),
+      explode: (ship) => world.explode(ship),
+      onSinking: (ship) => world.onSinking(ship),
+    };
+    // the seas start out busy
+    for (const [role, n] of Object.entries(this.npcCounts)) for (let i = 0; i < n; i++) this.spawnNpc(role, true);
+    this.index();
+  }
+
+  // -------------------------------------------------------------------------
+  // Events: what the players need to hear about, each tagged with where it
+  // happened (for those near enough to see it) or whom it is for.
+  // -------------------------------------------------------------------------
+  emit(ev) { ev.time = this.t; this.events.push(ev); }
+  /** Hand over the events since the last call. */
+  drain() { const e = this.events; this.events = []; return e; }
+
+  /** Put what a hit did in the feed of the captains involved. */
+  feed(target, from, text, big = false, n = 0) {
+    if (target.owner) this.emit({ t: 'feed', to: target.owner, us: true, text, big, n });
+    if (from && from !== target && from.owner) this.emit({ t: 'feed', to: from.owner, us: false, text, big, n });
+  }
+  report(target, from, r) {
+    for (const e of r.events) this.feed(target, from, e.text, e.big);
+    if (r.killed) this.feed(target, from, 'crew down', false, r.killed);
+  }
+  news(text) { this.emit({ t: 'news', all: true, text }); }
+
+  // -------------------------------------------------------------------------
+  // Finding things
+  // -------------------------------------------------------------------------
+  /** Rebuild the grid index of ships. */
+  index() {
+    this.grid.clear();
+    for (const s of this.ships.values()) {
+      const k = Math.floor(s.x / GRID) * 100000 + Math.floor(s.y / GRID);
+      let c = this.grid.get(k);
+      if (!c) this.grid.set(k, c = []);
+      c.push(s);
+    }
+  }
+
+  shipsNear(x, y, r) {
+    const out = [];
+    const g0x = Math.floor((x - r) / GRID), g1x = Math.floor((x + r) / GRID);
+    const g0y = Math.floor((y - r) / GRID), g1y = Math.floor((y + r) / GRID);
+    for (let gx = g0x; gx <= g1x; gx++) for (let gy = g0y; gy <= g1y; gy++) {
+      const c = this.grid.get(gx * 100000 + gy);
+      if (c) for (const s of c) if (Math.abs(s.x - x) <= r && Math.abs(s.y - y) <= r) out.push(s);
+    }
+    return out;
+  }
+
+  cratesNear(x, y, r) {
+    const out = [];
+    for (const c of this.crates.values()) if (Math.abs(c.x - x) <= r && Math.abs(c.y - y) <= r) out.push(c);
+    return out;
+  }
+
+  nearestPort(x, y, filter = () => true) {
+    let best = null, bd = Infinity;
+    for (const p of this.ports) {
+      if (!filter(p)) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  routeTo(ship, portId) {
+    const p = this.portById.get(portId);
+    return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
+  }
+
+  // -------------------------------------------------------------------------
+  // NPCs
+  // -------------------------------------------------------------------------
+  spawnNpc(role, anywhere = false) {
+    const ship = new Ship(CLASS_OF[role]);
+    ship.faction = FACTION_OF[role];
+    ship.name = (role === 'navy' ? 'HMS ' : '') + pick(NAMES[role]);
+    ship.ai = { role };
+    let from;
+    if (role === 'trader') {
+      // between two ports that will trade with her (not pirate havens), well apart
+      const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
+      from = pick(ok);
+      const far = ok.filter((p) => p !== from && Math.hypot(p.x - from.x, p.y - from.y) > 6000);
+      const to = pick(far.length ? far : ok.filter((p) => p !== from));
+      ship.ai.dest = to.id;
+      ship.cargo = Math.round(rand(150, 500));
+      const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
+      ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
+    } else if (role === 'navy') {
+      from = pick(this.ports.filter((p) => portOwner(p.control) === 'crown'));
+      ship.ai.home = from.id;
+      ship.cargo = Math.round(rand(30, 90));
+    } else {
+      const havens = this.ports.filter((p) => portOwner(p.control) === 'pirate');
+      from = pick(anywhere ? this.ports : havens.length ? havens : this.ports);
+      ship.cargo = Math.round(rand(80, 260));
+    }
+    let x = from.x, y = from.y, heading = rand(0, TAU);
+    if (anywhere && ship.ai.route?.length > 1) {
+      // somewhere along her route, so the lanes are already busy
+      const k = Math.floor(rand(0, ship.ai.route.length - 1));
+      const [ax, ay] = k === 0 ? [from.x, from.y] : ship.ai.route[k - 1], [bx, by] = ship.ai.route[k];
+      const f = Math.random();
+      x = ax + (bx - ax) * f; y = ay + (by - ay) * f;
+      heading = Math.atan2(by - ay, bx - ax);
+      ship.ai.route.splice(0, k);
+    } else if (anywhere) {
+      for (let i = 0; i < 20; i++) {
+        const a = rand(0, TAU), r = rand(1500, 6000);
+        if (this.chart.dist(from.x + Math.cos(a) * r, from.y + Math.sin(a) * r) > 300) { x = from.x + Math.cos(a) * r; y = from.y + Math.sin(a) * r; break; }
+      }
+    }
+    ship.refit(x, y, heading);
+    ship.sail = 2; ship.set = [1, 1]; ship.speed = 20;
+    this.ships.set(ship.id, ship);
+    return ship;
+  }
+
+  /** Keep the seas stocked: replace NPCs that were sunk or reached port. */
+  restock() {
+    const have = { trader: 0, navy: 0, raider: 0 };
+    for (const s of this.ships.values()) if (s.ai && !s.sinking) have[s.ai.role]++;
+    for (const role of Object.keys(have)) if (have[role] < this.npcCounts[role]) { this.spawnNpc(role); break; }
+  }
+
+  // -------------------------------------------------------------------------
+  // Players
+  // -------------------------------------------------------------------------
+  /** A captain comes aboard. profile: { name, faction, gold, standing, port } as saved. Returns the player. */
+  join(profile) {
+    const id = this.nextPlayer++;
+    const p = {
+      id, profile: { name: 'Captain', faction: 'none', gold: START_GOLD, standing: { crown: 0, pirate: 0 }, port: null, ...profile },
+      inputs: [], ack: 0, atPort: null, respawn: 0, ship: null,
+    };
+    if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade') p.profile.faction = 'none';
+    this.players.set(id, p);
+    p.ship = new Ship('sloop');
+    p.ship.owner = id;
+    this.ships.set(p.ship.id, p.ship);
+    this.launch(p, this.homePort(p));
+    this.news(`${p.profile.name} has put to sea`);
+    return p;
+  }
+
+  leave(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.ships.delete(p.ship.id);
+    this.players.delete(id);
+  }
+
+  /** Where a captain fits out: a port of her own side near where she last was, or a free port. */
+  homePort(p) {
+    const f = p.profile.faction;
+    const last = this.portById.get(p.profile.port);
+    const ok = (port) => (f === 'none' ? portOwner(port.control) === 'neutral' : portOwner(port.control) === f);
+    if (last && ok(last)) return last;
+    if (!last && this.startPort) return this.portById.get(this.startPort);
+    if (!last) { const list = this.ports.filter(ok); if (list.length) return pick(list); }
+    const from = last || p.ship;
+    return this.nearestPort(from.x, from.y, ok)
+      || this.nearestPort(from.x, from.y, (port) => welcome(portOwner(port.control), f, false))
+      || this.ports[0];
+  }
+
+  /** A fresh ship at a port's anchorage, sails furled, bows to seaward. */
+  launch(p, port) {
+    const s = p.ship;
+    const [nx, ny] = this.chart.normal(port.x, port.y);
+    // the first free berth along the anchorage, so captains fitting out together lie side by side
+    let x = port.x, y = port.y;
+    for (const along of [0, 70, -70, 140, -140, 210, -210, 280, -280]) {
+      const cx = port.x - ny * along, cy = port.y + nx * along;
+      if (this.chart.dist(cx, cy) < 70) continue;
+      if (this.shipsNear(cx, cy, 50).some((o) => o !== s && !o.sinking)) continue;
+      x = cx; y = cy;
+      break;
+    }
+    s.refit(x, y, Math.atan2(ny, nx));
+    s.sail = 0; s.set = [0, 0];
+    s.cargo = 0;
+    s.faction = p.profile.faction;
+    s.name = p.profile.name;
+    s.outlawUntil = 0;
+    p.profile.port = port.id;
+    p.respawn = 0;
+    p.inputs.length = 0;
+    this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
+  }
+
+  /** The captain's orders for one step: { seq, helm, sail, act, dir, ammo }. */
+  input(id, inp) {
+    const p = this.players.get(id);
+    if (!p || typeof inp?.seq !== 'number') return;
+    p.inputs.push(inp);
+    if (p.inputs.length > 60) p.inputs.splice(0, p.inputs.length - 60);
+  }
+
+  applyInput(p, inp) {
+    const s = p.ship;
+    p.ack = inp.seq;
+    if (s.sinking) return;
+    s.helm = clamp(Number(inp.helm) || 0, -1, 1);
+    s.sail = clamp(Math.round(Number(inp.sail) || 0), 0, 2);
+    let msg = null;
+    if (inp.act === 'fire') msg = this.fireBroadsides(s);
+    else if (inp.act === 'anchor') msg = s.toggleAnchor();
+    else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
+    if (AMMO[inp.ammo]) s.ammo = inp.ammo;
+    if (msg) this.emit({ t: 'toast', to: p.id, text: msg });
+  }
+
+  /** Work through the orders that have come in: one a step, catching up if they have piled up. */
+  takeInputs() {
+    for (const p of this.players.values()) {
+      if (!p.inputs.length) continue;
+      const n = p.inputs.length > 4 ? p.inputs.length - 2 : 1;
+      for (let i = 0; i < n; i++) this.applyInput(p, p.inputs.shift());
+    }
+  }
+
+  /** Orders given in port: sell, repair, donate, join a side. Replies with a toast. */
+  command(id, msg) {
+    const p = this.players.get(id);
+    if (!p || !msg) return;
+    const say = (text) => this.emit({ t: 'toast', to: id, text });
+    const s = p.ship, prof = p.profile;
+    if (msg.c === 'name') {
+      const name = String(msg.name || '').replace(/[^\p{L}\p{N} '.-]/gu, '').trim().slice(0, 20);
+      if (name) { prof.name = name; s.name = name; this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y }); }
+      return;
+    }
+    const port = p.atPort && this.portById.get(p.atPort);
+    if (!port) return say('You must be at anchor in a port');
+    const owner = portOwner(port.control);
+    if (msg.c === 'sell') {
+      if (s.cargo <= 0) return say('Your hold is empty');
+      // a port held by a side deals only through that side; at a free port the captain chooses
+      const buyer = owner === 'neutral' ? (msg.to === 'crown' ? 'crown' : 'pirate') : owner;
+      const rate = (buyer === 'crown' ? 0.85 : 1) * (prof.faction === buyer ? 1.1 : 1);
+      const value = s.cargo, gold = Math.round(value * rate);
+      prof.gold += gold;
+      prof.standing[buyer] = (prof.standing[buyer] || 0) + Math.round(value / 100);
+      s.cargo = 0;
+      this.shiftPort(port, (buyer === 'crown' ? 1 : -1) * Math.min(12, value / 50), p);
+      say(buyer === 'crown' ? `Declared to the Crown’s customs for ${gold} pieces of eight` : `Fenced to the smugglers for ${gold} pieces of eight`);
+    } else if (msg.c === 'repair') {
+      const cost = Math.round(s.wear * 400);
+      if (cost <= 0) return say('She needs nothing the yard can give');
+      if (prof.gold < cost) return say(`The yard wants ${cost} pieces of eight`);
+      prof.gold -= cost;
+      const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo };
+      s.refit(keep.x, keep.y, keep.heading);
+      Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
+      say(`Refitted for ${cost} pieces of eight`);
+    } else if (msg.c === 'join') {
+      const f = msg.faction;
+      if (f !== 'crown' && f !== 'pirate') return;
+      if (owner !== f) return say(f === 'crown' ? 'Only a Crown governor can grant a letter of marque' : 'The Articles are signed in a pirate haven');
+      if (prof.faction === f) return say('You already sail for them');
+      const was = prof.faction;
+      prof.faction = f;
+      if (was !== 'none') prof.standing[was] = Math.min(0, (prof.standing[was] || 0) - 20);
+      s.faction = f; s.outlawUntil = 0;
+      this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
+      say(f === 'crown' ? 'You hold the Crown’s letter of marque' : 'You have signed the Articles');
+      this.news(`${prof.name} ${f === 'crown' ? 'now sails for the Crown' : 'has gone on the account'}${was !== 'none' ? ', turning coat' : ''}`);
+    } else if (msg.c === 'donate') {
+      if (prof.faction !== 'crown' && prof.faction !== 'pirate') return say('Choose a side first');
+      if (prof.gold < 100) return say('That takes 100 pieces of eight');
+      prof.gold -= 100;
+      prof.standing[prof.faction] += 2;
+      this.shiftPort(port, prof.faction === 'crown' ? 4 : -4, p);
+      say(prof.faction === 'crown' ? 'The garrison is paid and drilled' : 'The taverns drink to the Brethren');
+    }
+  }
+
+  /** Push a port's control towards one side; announce it if it changes hands. */
+  shiftPort(port, delta, by = null) {
+    const before = portOwner(port.control);
+    let c = clamp(port.control + delta, -100, 100);
+    if (port.stronghold === 'crown') c = Math.max(60, c);
+    if (port.stronghold === 'pirate') c = Math.min(-60, c);
+    port.control = c;
+    const after = portOwner(c);
+    this.emit({ t: 'port', all: true, id: port.id, control: Math.round(c * 10) / 10 });
+    if (after !== before) {
+      const who = by ? ` thanks to ${by.profile.name}` : '';
+      this.news(after === 'neutral' ? `${port.name} is now a free port${who}` : `${port.name} has gone over to ${FACTIONS[after].name}${who}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Guns
+  // -------------------------------------------------------------------------
+  fireBroadsides(ship, sides = [-1, 1]) {
+    if (ship.reload > 0 || ship.sinking) return null;
+    if (sides.every((s) => !ship.gunsReady(s))) return 'No guns left on that side';
+    ship.reload = ship.reloadTime / ship.hands;
+    for (const side of sides) {
+      ship.guns.forEach((along, i) => {
+        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
+      });
+    }
+    return null;
+  }
+
+  shoot(ship, side, along) {
+    const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), rx = -fy, ry = fx;
+    const x = ship.x + fx * along + rx * side * 12, y = ship.y + fy * along + ry * side * 12;
+    const ammo = AMMO[ship.ammo];
+    const list = [];
+    for (let k = 0; k < ammo.n; k++) {
+      const spread = rand(-ammo.spread, ammo.spread), out = ammo.speed * rand(0.94, 1.06);
+      const b = {
+        id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
+        vx: fx * (ship.speed + spread) + rx * side * out, vy: fy * (ship.speed + spread) + ry * side * out,
+        vz: rand(ammo.vz[0], ammo.vz[1]), from: ship, ammo, kind: ship.ammo,
+      };
+      this.balls.push(b);
+      list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
+    }
+    this.emit({ t: 'shot', ship: ship.id, side, x: r1(x), y: r1(y), z: 5.5, ammo: ship.ammo, balls: list });
+  }
+
+  /** A fort fires on a hostile ship in range, leading her. */
+  fortFire(port, target) {
+    const z0 = 9, sp = 170;
+    let tx = target.x, ty = target.y;
+    for (let i = 0; i < 2; i++) {
+      const T = Math.hypot(tx - port.fort.x, ty - port.fort.y) / sp;
+      tx = target.x + Math.cos(target.heading) * target.speed * T;
+      ty = target.y + Math.sin(target.heading) * target.speed * T;
+    }
+    const list = [];
+    for (let k = 0; k < 2; k++) {
+      const ax = tx + rand(-10, 10), ay = ty + rand(-10, 10);
+      const d = Math.hypot(ax - port.fort.x, ay - port.fort.y), T = d / sp;
+      const b = {
+        id: this.nextBall++, x: port.fort.x, y: port.fort.y, z: z0, x0: port.fort.x, y0: port.fort.y,
+        vx: (ax - port.fort.x) / T, vy: (ay - port.fort.y) / T, vz: (4 - z0) / T + 0.5 * GRAVITY * T,
+        from: null, fort: port, ammo: AMMO.round, kind: 'round',
+      };
+      this.balls.push(b);
+      list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
+    }
+    this.emit({ t: 'shot', ship: 0, side: 0, x: r1(port.fort.x), y: r1(port.fort.y), z: z0, ammo: 'round', balls: list });
+    if (target.owner && !target.warned?.[port.id]) {
+      (target.warned ||= {})[port.id] = true;
+      this.emit({ t: 'toast', to: target.owner, text: `The fort at ${port.name} opens fire!` });
+    }
+  }
+
+  /** A ball struck a ship: who fired it matters for retaliation, outlawry and the kill. */
+  struck(target, b) {
+    const from = b.from;
+    if (from) {
+      target.aggro = { by: from.id, t: this.t };
+      target.lastHit = { by: from.id, t: this.t };
+      // a Crown captain who fires on merchantmen or the Crown's own ships is a pirate in all but name
+      if (from.faction === 'crown' && (target.faction === 'trade' || (target.faction === 'crown' && !isOutlaw(target, this.t)))) {
+        if (!isOutlaw(from, this.t) && from.owner) this.emit({ t: 'toast', to: from.owner, text: 'Piracy! The Crown has declared you an outlaw' });
+        from.outlawUntil = this.t + OUTLAW_TIME;
+      }
+    }
+  }
+
+  updateBalls(dt) {
+    for (let i = this.balls.length - 1; i >= 0; i--) {
+      const b = this.balls[i];
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GRAVITY * dt;
+      let hit = null;
+      for (const s of this.shipsNear(b.x, b.y, 40)) {
+        if (s === b.from || s.gone) continue;
+        const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+        const dx = b.x - s.x, dy = b.y - s.y;
+        const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;     // along the ship, and across it
+        const top = (al < -18 ? 12 : 8) - s.sunk;                   // the poop stands higher
+        const sp = Math.hypot(b.vx, b.vy) || 1;
+        const imp = { al, ac, z: b.z, top, dist: Math.hypot(b.x - b.x0, b.y - b.y0), dirAl: (b.vx * fx + b.vy * fy) / sp };
+        const aboard = Math.abs(al) < 30 && Math.abs(ac) < 9;
+        if (aboard && b.z >= top && b.z < top + 4 && b.swept !== s) {
+          // skimming across the deck at head height: it carries on, but not through everyone
+          b.swept = s;
+          const n = Math.min(s.crew, poisson(b.ammo.sweep * 0.6 * Math.max(0.4, 1.15 - imp.dist / 260)));
+          s.crew -= n;
+          if (n) { this.report(s, b.from, { killed: n, events: [] }); this.struck(s, b); }
+        }
+        if (aboard && b.z < top) {
+          this.report(s, b.from, resolveHull(s, b.ammo, imp));
+          this.struck(s, b);
+          hit = { k: 'hull', ship: s.id };
+        } else if (b.z >= top && b.z < 34 - s.sunk && Math.abs(ac) < 13) {
+          const rig = s.rigs.find((r) => !r.felled && ((r.kind === 'square' && Math.abs(al - r.along) < 7)
+            || (r.kind === 'foreaft' && al < r.along - 2 && al > r.along - 28 && Math.abs(ac) < 6)));
+          if (rig) {
+            const r = resolveRig(s, rig, b.ammo, imp);
+            if (r.felled) this.emit({ t: 'fell', ship: s.id, mast: r.felled, side: s.wreck.side, x: s.x, y: s.y });
+            this.report(s, b.from, r);
+            this.struck(s, b);
+            hit = { k: 'rig', ship: s.id };
+          }
+        }
+        if (hit) break;
+      }
+      if (!hit && b.z < 9) {
+        if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
+        else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
+      }
+      if (!hit && b.z <= 0) hit = { k: 'water' };
+      // a ball that flew off the edge of anything that matters is forgotten
+      if (!hit && Math.hypot(b.x - b.x0, b.y - b.y0) > 900) { this.balls.splice(i, 1); continue; }
+      if (hit) {
+        this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(b.z), ...hit });
+        this.balls.splice(i, 1);
+      }
+    }
+  }
+
+  /** The fire reaches the powder. */
+  explode(ship) {
+    ship.exploded = true;
+    ship.fire = 0; ship.hull = 0;
+    ship.crew -= Math.round(ship.crew * 0.6);
+    for (const m of MASTS) if (!ship.felled[m]) fell(ship, m, Math.random() < 0.5 ? -1 : 1);
+    ship.wreck = null;
+    this.emit({ t: 'boom', ship: ship.id, x: ship.x, y: ship.y });
+    this.feed(ship, null, 'The magazine went up!', true);
+    ship.founder(this.env);
+  }
+
+  /** She's going down: her cargo floats free, and whoever sank her gets the credit. */
+  onSinking(ship) {
+    ship.sunkTime = this.t;
+    const salvage = ship.cargo * (ship.owner ? 0.8 : 0.75) + (ship.owner ? 0 : rand(20, 60));
+    ship.cargo = 0;
+    const n = Math.max(1, Math.min(6, Math.round(salvage / 90)));
+    for (let i = 0; i < n && salvage > 0; i++) {
+      const a = rand(0, TAU), r = rand(8, 40);
+      const c = { id: this.nextCrate++, x: ship.x + Math.cos(a) * r, y: ship.y + Math.sin(a) * r, value: Math.round(salvage / n), t0: this.t };
+      this.crates.set(c.id, c);
+    }
+    const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
+    if (!killer || killer === ship) return;
+    this.feed(ship, killer, `The ${ship.name} is sinking!`, true);
+    // only captains move the ports: the NPCs' own fights leave the balance where it is
+    const near = this.nearestPort(ship.x, ship.y);
+    const close = near && Math.hypot(near.x - ship.x, near.y - ship.y) < 9000 ? near : null;
+    const kp = killer.owner && this.players.get(killer.owner);
+    if (killer.faction === 'crown' && (ship.faction === 'pirate' || isOutlaw(ship, this.t))) {
+      if (kp) {
+        const bounty = ship.owner ? 150 : 80;
+        kp.profile.gold += bounty; kp.profile.standing.crown += 5;
+        this.emit({ t: 'toast', to: kp.id, text: `The Crown pays a bounty of ${bounty} pieces of eight` });
+      }
+      if (close && kp) this.shiftPort(close, 3, kp);
+    } else if (killer.faction === 'pirate' && ship.faction !== 'pirate') {
+      if (kp) kp.profile.standing.pirate += 5;
+      if (close && kp) this.shiftPort(close, -3, kp);
+    }
+    if (ship.owner || killer.owner) {
+      const where = close ? ` off ${close.name}` : '';
+      this.news(`The ${killer.name} sank the ${ship.name}${where}`);
+    }
+  }
+
+  updateCrates(dt) {
+    for (const c of this.crates.values()) {
+      c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
+      if (this.t - c.t0 > CRATE_LIFE || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
+      for (const s of this.shipsNear(c.x, c.y, 30)) {
+        if (s.sinking || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
+        const take = Math.min(c.value, s.holdMax - s.cargo);
+        s.cargo += take; c.value -= take;
+        if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} pieces of eight in cargo` });
+        if (c.value <= 0) { this.crates.delete(c.id); break; }
+      }
+    }
+  }
+
+  updateForts(dt) {
+    for (const port of this.ports) {
+      const owner = portOwner(port.control);
+      if (owner === 'neutral') continue;
+      port.fortClock -= dt;
+      if (port.fortClock > 0) continue;
+      port.fortClock = 3.5;
+      let best = null, bd = FORT_RANGE;
+      for (const s of this.shipsNear(port.fort.x, port.fort.y, FORT_RANGE)) {
+        const d = Math.hypot(s.x - port.fort.x, s.y - port.fort.y);
+        if (d < bd && fortHostile(owner, s, this.t)) { bd = d; best = s; }
+      }
+      if (best) this.fortFire(port, best);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The step
+  // -------------------------------------------------------------------------
+  tick() {
+    const dt = DT;
+    this.t += dt;
+    windAt(this.t, this.wind);
+    this.takeInputs();
+    for (const s of this.ships.values()) if (s.ai) think(s, this, this.env);
+    for (const s of this.ships.values()) s.step(dt, this.env);
+    this.index();
+
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      if ((p.t -= dt) <= 0) { if (!p.ship.sinking) this.shoot(p.ship, p.side, p.along); this.pending.splice(i, 1); }
+    }
+    this.updateBalls(dt);
+    this.updateCrates(dt);
+    this.updateForts(dt);
+
+    for (const p of this.players.values()) {
+      const s = p.ship;
+      if (s.sinking) {
+        p.atPort = null;
+        if ((p.respawn += dt) > 7) { this.launch(p, this.homePort(p)); this.emit({ t: 'toast', to: p.id, text: 'A fresh ship, a fresh crew' }); }
+        continue;
+      }
+      const port = this.nearestPort(s.x, s.y);
+      const near = port && Math.hypot(port.x - s.x, port.y - s.y) < PORT_RADIUS && s.speed < 14;
+      p.atPort = near && welcome(portOwner(port.control), s.faction, isOutlaw(s, this.t)) ? port.id : null;
+      if (p.atPort) p.profile.port = p.atPort;
+    }
+    for (const [id, s] of this.ships) {
+      if (s.ai && (s.gone || (s.sinking && this.t - s.sunkTime > 30) || s.ai.arrived)) this.ships.delete(id);
+    }
+    if ((this.spawnClock -= dt) <= 0) { this.spawnClock = 2; this.restock(); }
+  }
+
+  /** Port control to save between runs. */
+  save() { return { ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])) }; }
+
+  /** The ports as a player first needs them. */
+  portList() { return this.ports.map((p) => ({ id: p.id, name: p.name, x: r1(p.x), y: r1(p.y), fx: r1(p.fort.x), fy: r1(p.fort.y), control: p.control, stronghold: p.stronghold || null })); }
+
+  /** What a player's own browser needs about her and her ship. */
+  me(p) {
+    const s = p.ship;
+    return {
+      ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
+      name: p.profile.name, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
+      repair: Math.round(s.wear * 400),
+    };
+  }
+}
+
+const r1 = (v) => Math.round(v * 10) / 10;
+export { hostile };

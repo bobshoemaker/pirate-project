@@ -1,0 +1,209 @@
+/**
+ * How a ship looks: the sprite stacks of her hull and rigs, heeling, pitching,
+ * trimming her yards to the wind, leaving a wake. A ShipView dresses a sim Ship
+ * (src/sim/ship.js): for the player's own ship that is the one her browser
+ * predicts; for every other ship it is filled in from the server's snapshots.
+ */
+import { MASTS, MAST_OF } from '../damage.js';
+import { clamp, wrap, approach, smoothstep, ease, SAIL_SPEED } from '../sim/ship.js';
+import { foam, flames, rand } from './fx.js';
+
+const STAGGER = 0.5;                     // each mast starts up to this share of the sail time after the first
+// when each part of the rig starts on the sails, as a share of the stagger: the
+// main goes first, then the fore, the jibs (on the hull) and the mizzen
+const RIG_DELAY = { main: 0, fore: 0.25, hull: 0.45, mizzen: 0.6, spanker: 0.85, pennant: 0 };
+// how fast each mast's yards swing round, so they never move in lockstep
+const RIG_BRACE_RATE = { fore: 0.8, main: 0.7, mizzen: 0.62 };
+
+export class ShipView {
+  /** ship: a sim Ship; tex: the renderer's textures by manifest name. */
+  constructor(ship, tex) {
+    this.ship = ship;
+    this.tex = tex[ship.tex];
+    this.x = ship.x; this.y = ship.y; this.heading = ship.heading;
+    this.ox = 0; this.oy = 0; this.oh = 0;   // a correction from the server, eased away
+    this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0; this.flash = 0;
+    this.phase = Math.random() * 10;
+    this.wake = 0; this.stir = 0;
+    this.ao = 5; this.foamRing = 0.3;
+    this.deploy = [0, 0];
+    this.brace = 0; this.boom = 0.6; this.boomSide = 1; this.flap = 0;
+    this.anchorHide = [0, 0];
+    this.mastCut = [0, 0, 0];
+    this.holes = 0; this.sunk = 0;
+    this.rigs = ship.rigs.map((r, i) => ({
+      tex: tex[r.name], kind: r.kind, along: r.along, anchor: this, ao: 0,
+      delay: (RIG_DELAY[r.part] ?? 0.5) + Math.random() * 0.08,
+      braceRate: (RIG_BRACE_RATE[r.part] || 0.7) * (0.92 + Math.random() * 0.16),
+      brace: 0, x: ship.x, y: ship.y, heading: ship.heading, tiltHeading: ship.heading, deploy: [0, 0], flap: 0,
+      phase: this.phase * 3 + i * 1.7, part: r.part, sim: r,
+    }));
+  }
+
+  get stacks() { return [this, ...this.rigs]; }
+
+  /** Nudge the drawn position by a correction, to be eased away rather than jumped. */
+  correct(dx, dy, dh) {
+    if (Math.hypot(dx, dy) > 80) { this.ox = this.oy = this.oh = 0; return; }   // a respawn or a big miss: jump
+    this.ox += dx; this.oy += dy; this.oh = wrap(this.oh + dh);
+  }
+
+  /** How far a part of the rig that starts `delay` (share of the stagger) late has got. */
+  staggered(delay, out) {
+    const set = this.ship.set;
+    for (let i = 0; i < 2; i++) out[i] = ease(clamp(set[i] * (1 + STAGGER) - delay * STAGGER, 0, 1));
+    return out;
+  }
+
+  /** Swing the yards and spanker to the wind, and place each rig on the hull. */
+  trim(dt, t, wind) {
+    const s = this.ship;
+    const rel = wrap(wind.angle - this.heading);          // where the wind blows to, from the bow
+    const off = Math.PI - Math.abs(rel);
+    // the yards square across before the wind and come round towards the bow as
+    // it draws ahead; through the eye of the wind they swing over to the other tack
+    let want = clamp(rel / 2, -0.72, 0.72);
+    if (Math.abs(rel) > Math.PI - 0.12 && Math.sign(rel) !== Math.sign(this.brace)) want = Math.sign(this.brace) * 0.72;
+    this.brace = want;                                    // each mast follows at its own pace
+    // the spanker's boom lies out to leeward and gybes across when the wind gets round behind
+    if (Math.abs(rel) > 0.12 && Math.sign(rel) !== -this.boomSide) this.boomSide = -Math.sign(rel);
+    const out = clamp(0.15 + (Math.PI - 0.8 - Math.abs(rel)) * 0.55, 0.12, 1.25);
+    this.boom = approach(this.boom, this.boomSide * out, 1.7 * dt);
+
+    const gust = 0.5 + 0.5 * Math.sin(t * 0.7 + this.phase) * Math.sin(t * 0.23 + this.phase * 2);
+    this.flap = smoothstep(1.05, 0.6, off);
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
+    this.staggered(RIG_DELAY.hull, this.deploy);
+    if (s.felled.fore) this.deploy[0] = this.deploy[1] = 0;   // the jibs' stays went with the foremast
+    for (const r of this.rigs) {
+      r.x = this.x + fx * r.along; r.y = this.y + fy * r.along;
+      this.staggered(r.delay, r.deploy);
+      r.brace = approach(r.brace, this.brace, r.braceRate * dt);
+      // the yards give a little to every gust, each in its own time
+      const give = 0.03 * Math.sin(t * 1.1 + r.phase) * (0.4 + gust);
+      r.heading = this.heading + (r.kind === 'square' ? r.brace + give : r.kind === 'foreaft' ? this.boom + give * 0.6 : 0);
+      if (r.kind === 'flag') r.heading = wind.angle + Math.PI;   // the pennant streams downwind
+      r.tiltHeading = this.heading;
+      r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;
+      r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);
+      r.sunk = r.sim.felled ? 999 : this.sunk;
+      r.holes = (1 - r.sim.hp / 100) * 0.55;
+    }
+  }
+
+  animate(dt, t, wind) {
+    const s = this.ship;
+    const k = Math.exp(-dt * 6);
+    this.ox *= k; this.oy *= k; this.oh *= k;
+    this.x = s.x + this.ox; this.y = s.y + this.oy; this.heading = s.heading + this.oh;
+    this.sunk = s.sunk;
+    this.foamRing = s.sinking ? 0 : 0.3;
+
+    // the hull heels out of a turn and rides the swell
+    const way = clamp(s.speed / SAIL_SPEED[2], 0, 1);
+    const swell = 0.5 + way * 0.6;
+    const heel = -s.rudder * way * 0.2 - s.spin * 0.25 + (s.wreck ? s.wreck.side * 0.05 : 0) + s.water / 100 * 0.09
+      + (s.sinking ? s.sunk * 0.02 : 0) + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
+    this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
+    this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
+    this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
+    this.kick *= Math.exp(-dt * 5);
+    this.flash *= Math.exp(-dt * 14);
+    this.trim(dt, t, wind);
+    this.anchorHide = ['starboard', 'port'].map((n) => (s.anchors[n].lost || (s.bower === n && s.drop > 0) ? 1 : 0));
+    // a shot-away mast leaves a stump a few feet above the deck
+    MASTS.forEach((m, i) => { this.mastCut[i] = s.felled[m] ? s.mastBase[m] + 10 : 0; });
+    this.holes = (1 - s.rigging) * 0.45;                  // the jibs suffer too
+
+    if (s.fire > 0 && !s.sinking) flames(s, this, dt, wind);
+    if (s.sinking && Math.random() < dt * 6 && s.sunk < 30) {
+      foam.push({ x: this.x + rand(-25, 25), y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
+    }
+    // the water stirs where the cable goes in
+    if (s.anchorAt && (this.stir += dt) > 0.4) {
+      this.stir = 0;
+      const e = this.cableEntry();
+      foam.push({ x: e[0], y: e[1], vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.8, r1: 3 + s.taut * 1.5, life: 1.6, age: 0, k: 0.3 + 0.2 * s.taut, drag: 1 });
+    }
+
+    // wake: foam is left behind on the water, it does not follow the ship
+    this.wake += (s.sinking ? 0 : s.speed) * dt;
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
+    while (this.wake > 2.2) {
+      this.wake -= 2.2;
+      for (const side of [-1, 1]) {
+        // two churning streams off the stern that spread into a V
+        const j = side * rand(1.5, 5.5), drift = side * rand(1.5, 5) * (0.5 + way);
+        foam.push({
+          x: this.x - fx * 29 + rx * j, y: this.y - fy * 29 + ry * j,
+          vx: rx * drift, vy: ry * drift,
+          r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: 0.20 + way * 0.20, drag: 0.25,
+        });
+        // the bow wave peeling away down each side
+        const out = (6 + s.speed * 0.24) * rand(0.55, 1.3);
+        foam.push({
+          x: this.x + fx * 25 + rx * side * 2, y: this.y + fy * 25 + ry * side * 2,
+          vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
+          r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: 0.34 + way * 0.34, drag: 0.6,
+        });
+      }
+    }
+  }
+
+  /** Where the cable leaves the ship, as drawn (x, y, height). */
+  catheadPoint() {
+    const s = this.ship, name = s.bower || 'starboard';
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), [al, ac, up] = s.anchors[name].cat;
+    return [this.x + fx * al + fy * ac, this.y + fy * al - fx * ac, up + this.lift];
+  }
+
+  /** Where the cable goes into the water: under the cathead when slack, further out towards the anchor when taut. */
+  cableEntry() {
+    const s = this.ship, [hx, hy, hz] = this.catheadPoint();
+    if (!s.anchorAt) return [hx, hy];
+    const dx = s.anchorAt.x - hx, dy = s.anchorAt.y - hy, d = Math.hypot(dx, dy) || 1;
+    const reach = Math.min(d, hz * (0.25 + 1.3 * (s.taut || 0)));
+    return [hx + dx / d * reach, hy + dy / d * reach];
+  }
+
+  /** Points along the visible cable (and the anchor itself while it falls or comes up), as [x, y, height, kind]. */
+  cablePoints(out) {
+    const s = this.ship;
+    if (s.drop <= 0 || !s.bower) return;
+    const [hx, hy, hz] = this.catheadPoint();
+    if (!s.anchorAt) {
+      // falling to the water, or being catted back up: straight down from the cathead
+      const k = s.drop, z = hz * (1 - k * k);
+      for (let h = hz; h > z; h -= 0.35) out.push([hx, hy, h, 0]);
+      for (const [a, b, c] of [[0, 0, 0], [0.6, 0, 0], [-0.6, 0, 0], [0, 0, -0.6], [0.9, 0, -0.9], [-0.9, 0, -0.9], [0, 0, 0.7]]) {
+        out.push([hx + a * Math.sin(this.heading), hy - a * Math.cos(this.heading), z + c + b, 1]);
+      }
+      return;
+    }
+    const [ex, ey] = this.cableEntry();
+    const p = 1 + 0.9 * (1 - (s.taut || 0));              // slack cable hangs, taut cable runs straight
+    const n = Math.ceil(Math.hypot(ex - hx, ey - hy, hz) / 0.3);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      out.push([hx + (ex - hx) * t, hy + (ey - hy) * t, hz * Math.pow(1 - t, p), 0]);
+    }
+  }
+}
+
+const lerp = (a, b, f) => a + (b - a) * f;
+const lerpAngle = (a, b, f) => a + wrap(b - a) * f;
+
+/** Fill in a remote ship from the two snapshots either side of the moment being drawn. */
+export function applyRemote(ship, a, b, f) {
+  ship.x = lerp(a.x, b.x, f); ship.y = lerp(a.y, b.y, f);
+  ship.heading = lerpAngle(a.heading, b.heading, f);
+  for (const k of ['speed', 'slip', 'spin', 'rudder', 'sunk', 'drop', 'cableOut', 'taut']) ship[k] = lerp(a[k], b[k], f);
+  ship.set[0] = lerp(a.set[0], b.set[0], f); ship.set[1] = lerp(a.set[1], b.set[1], f);
+  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reload', 'exploded', 'outlaw']) ship[k] = b[k];
+  ship.anchorAt = b.anchorAt;
+  ship.club = b.club ? {} : null;
+  ship.wreck = b.wreck;
+  ship.anchors.starboard.lost = b.lost[0]; ship.anchors.port.lost = b.lost[1];
+  MASTS.forEach((m, i) => { ship.felled[m] = b.felled[i]; });
+  ship.rigs.forEach((r, i) => { r.hp = b.rigHp[i] ?? 100; r.felled = !!ship.felled[MAST_OF[r.part]]; });
+}

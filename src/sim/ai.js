@@ -1,0 +1,196 @@
+/**
+ * The NPC captains: merchantmen plying between ports, the Crown's navy
+ * patrolling its waters, and pirates hunting the trade lanes.
+ *
+ * They sail the same ships by the same rules as the players: they have to
+ * tack to get upwind, keep off the rocks, and bring a broadside to bear.
+ */
+import { BEST_UPWIND, clamp, wrap } from './ship.js';
+import { hostile } from './factions.js';
+import { portOwner } from './factions.js';
+
+const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
+
+/**
+ * The heading to make for a point: straight there if the wind allows,
+ * otherwise close hauled on whichever tack serves best, going about when the
+ * other tack has become the better one by a fair margin.
+ */
+export function headingFor(ship, tx, ty, wind, ai) {
+  const b = Math.atan2(ty - ship.y, tx - ship.x);
+  const off = Math.PI - Math.abs(wrap(wind.angle - b));
+  const close = BEST_UPWIND + 0.06;
+  if (off >= close) { ai.tack = 0; return b; }
+  const from = wind.angle + Math.PI;
+  const h1 = from + close, h2 = from - close;
+  const d1 = Math.abs(wrap(h1 - b)), d2 = Math.abs(wrap(h2 - b));
+  if (!ai.tack) ai.tack = d1 < d2 ? 1 : -1;
+  const cur = ai.tack > 0 ? d1 : d2, other = ai.tack > 0 ? d2 : d1;
+  if (other + 0.55 < cur) ai.tack = -ai.tack;
+  return ai.tack > 0 ? h1 : h2;
+}
+
+/** Bear away from land or a cay ahead: the nearest clear heading to the one wanted. */
+export function avoid(ship, h, env, ai) {
+  const clearAt = (hh) => LOOK.every((L) => {
+    const x = ship.x + Math.cos(hh) * L, y = ship.y + Math.sin(hh) * L;
+    if (env.chart.dist(x, y) < 40) return false;
+    return !env.cays.near(x, y).some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 22);
+  });
+  if (clearAt(h)) return h;
+  for (let k = 1; k <= 12; k++) {
+    // try the side she turned to last time first, so she doesn't dither
+    for (const s of ai.dodge > 0 ? [1, -1] : [-1, 1]) {
+      const hh = h + s * k * 0.22;
+      if (clearAt(hh)) { ai.dodge = s; ai.tack = 0; return hh; }
+    }
+  }
+  return h + Math.PI;
+}
+
+export function steer(ship, h) {
+  ship.helm = clamp(wrap(h - ship.heading) * 2.2, -1, 1);
+}
+
+/** Follow a route of waypoints. Returns true once she has arrived. */
+export function followRoute(ship, ai, env) {
+  const r = ai.route;
+  if (!r || !r.length) return true;
+  // skip ahead to a later waypoint she can already see clear
+  while (r.length > 1 && Math.hypot(r[0][0] - ship.x, r[0][1] - ship.y) < 260) r.shift();
+  const [tx, ty] = r[0];
+  if (r.length === 1 && Math.hypot(tx - ship.x, ty - ship.y) < 200) { r.shift(); return true; }
+  steer(ship, avoid(ship, headingFor(ship, tx, ty, env.wind, ai), env, ai));
+  return false;
+}
+
+/**
+ * Close with an enemy and fight her: run down on her, then lie broadside on
+ * at gunshot, firing as she comes abeam. Grape up close, otherwise round shot,
+ * or chain now and then to cripple her rig.
+ */
+export function engage(ship, target, env, world, ai) {
+  const dx = target.x - ship.x, dy = target.y - ship.y, d = Math.hypot(dx, dy);
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
+  const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+  ship.sail = d > 300 ? 2 : 1;
+  let h;
+  if (d > 230) {
+    // lead her a little: make for where she will be
+    const lead = Math.min(4, d / 60);
+    const tx = target.x + Math.cos(target.heading) * target.speed * lead;
+    const ty = target.y + Math.sin(target.heading) * target.speed * lead;
+    h = headingFor(ship, tx, ty, env.wind, ai);
+  } else {
+    const b = Math.atan2(dy, dx);
+    if (ai.side === undefined || Math.abs(wrap(b + ai.side * Math.PI / 2 - ship.heading)) > 2.4) {
+      ai.side = Math.abs(wrap(b + Math.PI / 2 - ship.heading)) < Math.abs(wrap(b - Math.PI / 2 - ship.heading)) ? 1 : -1;
+    }
+    // too close and she opens the range a little; too far and she edges in
+    const bend = d < 80 ? -0.45 : d > 160 ? 0.4 : 0;
+    h = b + ai.side * (Math.PI / 2 - bend);
+  }
+  steer(ship, avoid(ship, h, env, ai));
+  if (d < 165 && Math.abs(al) < 30 && ship.reload <= 0) {
+    ship.ammo = d < 75 ? 'grape' : (target.rigging > 0.6 && Math.random() < 0.3 ? 'chain' : 'round');
+    world.fireBroadsides(ship, [Math.sign(ac) || 1]);
+  }
+}
+
+/** Run from an enemy: off the wind and away from her, firing back when she comes abeam. */
+export function flee(ship, foe, env, world, ai) {
+  const away = Math.atan2(ship.y - foe.y, ship.x - foe.x);
+  // between straight away from her and a broad reach, which is her best point of sail
+  const reach = env.wind.angle + (wrap(away - env.wind.angle) > 0 ? 0.7 : -0.7);
+  const h = Math.atan2(Math.sin(away) + Math.sin(reach), Math.cos(away) + Math.cos(reach));
+  ship.sail = 2;
+  steer(ship, avoid(ship, h, env, ai));
+  const dx = foe.x - ship.x, dy = foe.y - ship.y, d = Math.hypot(dx, dy);
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
+  const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+  if (d < 150 && Math.abs(al) < 28 && ship.reload <= 0) {
+    ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
+    world.fireBroadsides(ship, [Math.sign(ac) || 1]);
+  }
+}
+
+/** Look about for a ship to attack: the nearest she is hostile to, preferring the kind she hunts. */
+function lookout(ship, world, range, prefer) {
+  let best = null, bd = Infinity;
+  for (const o of world.shipsNear(ship.x, ship.y, range)) {
+    if (o === ship || o.gone || !hostile(ship, o, world.t)) continue;
+    let d = Math.hypot(o.x - ship.x, o.y - ship.y);
+    if (prefer && !prefer(o)) d += 350;
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+/** Someone fired on her: she remembers who, for a minute or so. */
+function attacker(ship, world) {
+  if (!ship.aggro) return null;
+  const a = world.ships.get(ship.aggro.by);
+  if (!a || a.gone || a.sinking || world.t - ship.aggro.t > 75 || Math.hypot(a.x - ship.x, a.y - ship.y) > 1300) { ship.aggro = null; return null; }
+  return a;
+}
+
+/** One step of an NPC captain's thinking. */
+export function think(ship, world, env) {
+  const ai = ship.ai;
+  if (ship.sinking) { ship.helm = 0; return; }
+  ai.look = (ai.look || 0) - 1;
+  const foe = attacker(ship, world);
+
+  if (ai.role === 'trader') {
+    if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
+    if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }
+    ship.sail = 2;
+    if (followRoute(ship, ai, env)) ai.arrived = true;
+    return;
+  }
+
+  // the navy and the pirates hunt
+  if (ai.look <= 0) {
+    ai.look = 30;
+    const range = ai.role === 'navy' ? 850 : 700;
+    const prefer = ai.role === 'raider' ? (o) => o.faction === 'trade' : null;
+    const t = foe || lookout(ship, world, range, prefer);
+    ai.target = t ? t.id : null;
+  }
+  const target = ai.target && world.ships.get(ai.target);
+  if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1500) {
+    if (!ai.hunting) ai.hunting = true;
+    engage(ship, target, env, world, ai);
+    return;
+  }
+  ai.target = null;
+  if (ai.hunting) { ai.hunting = false; ai.route = null; }
+  ship.sail = ai.role === 'navy' ? 1 : 2;
+  if (!ai.route || followRoute(ship, ai, env)) ai.route = nextLeg(ship, world, ai);
+}
+
+/** Where a hunter goes next: the navy patrols round its home port; pirates cruise between ports, lying in wait on the lanes. */
+function nextLeg(ship, world, ai) {
+  if (ai.role === 'navy') {
+    const home = world.portById.get(ai.home);
+    // a crown port it can patrol from: its own, or the nearest still held for the Crown
+    let base = home;
+    if (!base || portOwner(base.control) !== 'crown') {
+      base = world.nearestPort(ship.x, ship.y, (p) => portOwner(p.control) === 'crown') || home;
+      ai.home = base.id;
+    }
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2, r = 600 + Math.random() * 2800;
+      const x = base.x + Math.cos(a) * r, y = base.y + Math.sin(a) * r;
+      if (world.chart.dist(x, y) > 250) return world.nav.route(ship.x, ship.y, x, y) || [[x, y]];
+    }
+    return [[base.x, base.y]];
+  }
+  const ports = world.ports.filter((p) => Math.hypot(p.x - ship.x, p.y - ship.y) < 16000 && Math.hypot(p.x - ship.x, p.y - ship.y) > 2500);
+  const p = ports[Math.floor(Math.random() * ports.length)] || world.ports[Math.floor(Math.random() * world.ports.length)];
+  // lie off the port rather than sail into its fort's range
+  const a = Math.random() * Math.PI * 2;
+  let x = p.x + Math.cos(a) * 1400, y = p.y + Math.sin(a) * 1400;
+  if (world.chart.dist(x, y) < 200) { x = p.x; y = p.y; }
+  return world.nav.route(ship.x, ship.y, x, y) || [[x, y]];
+}

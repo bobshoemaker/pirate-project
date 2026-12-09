@@ -680,3 +680,134 @@ void main() {
   }
   o = vec4(col, 1.0);
 }`;
+
+// ---------------------------------------------------------------------------
+// The land of the chart: coasts, beaches, jungle and hills, drawn from the
+// distance field (R: 128 on the shore, 2 art px a step, below 128 inland).
+// uMode 0 paints the land into the sprite layer; uMode 1 writes the shallows
+// into the water mask's blue channel, as island footprints do.
+// ---------------------------------------------------------------------------
+export const LAND_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uChart;
+uniform vec2 uChartSize;   // cells
+uniform float uCell;       // art px per cell
+uniform vec2 uRes;         // art-pixel buffer size
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform int uGrid;         // 1: drawing at the canvas's full resolution
+uniform float uPix;        // canvas pixels per art pixel
+uniform float uTargetH;
+uniform vec2 uAnchor;      // where the world's art-pixel grid falls on the screen, so the land doesn't swim
+uniform int uMode;
+uniform int uBands;        // 1: shallows in four flat bands (pixel water)
+uniform vec2 uSun;
+uniform float uTime;
+out vec4 o;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+  return s;
+}
+float bayer(ivec2 p) {
+  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
+}
+float rawDist(vec2 w) {
+  vec2 uv = (w / uCell + 0.5) / uChartSize;
+  return (texture(uChart, uv).r * 255.0 - 128.0) * 2.0;
+}
+// the shore, roughened so it isn't the smooth curve of the distance field
+float coast(vec2 w) {
+  return rawDist(w) + (fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0;
+}
+// a rough height for shading: rising inland, broken by noise into hills
+float height(vec2 w, float e) {
+  return clamp(e / 500.0, 0.0, 1.0) * (0.45 + 0.9 * fbm(w * 0.0045 + 3.0)) * 60.0 + fbm(w * 0.03) * 4.0;
+}
+
+const vec3 WET   = vec3(0.780, 0.700, 0.500);
+const vec3 SAND  = vec3(0.930, 0.840, 0.600);
+const vec3 SAND2 = vec3(0.860, 0.760, 0.520);
+const vec3 SCRUB = vec3(0.560, 0.620, 0.300);
+const vec3 GRASS = vec3(0.300, 0.560, 0.240);
+const vec3 JUNG  = vec3(0.150, 0.420, 0.200);
+const vec3 JUNG2 = vec3(0.090, 0.300, 0.160);
+const vec3 HILL  = vec3(0.400, 0.440, 0.260);
+const vec3 ROCK  = vec3(0.520, 0.480, 0.420);
+const vec3 PALM  = vec3(0.110, 0.380, 0.150);
+
+void main() {
+  vec2 px;
+  ivec2 ip;
+  if (uGrid == 1) {
+    vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+    px = floor(fa - uAnchor) + uAnchor + 0.5;
+    ip = ivec2(floor(fa - uAnchor));
+  } else {
+    px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+    ip = ivec2(gl_FragCoord.xy);
+  }
+  vec2 r = vec2(px.x - uRes.x * 0.5, (px.y - uRes.y * 0.5) / uSquash);
+  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+
+  float raw = rawDist(w);
+  if (uMode == 1) {
+    // the shallows reach out about 130 art px from the shore
+    if (raw > 160.0) discard;
+    float d = coast(w);
+    float v;
+    if (uBands == 1) v = d < 14.0 ? 1.0 : d < 40.0 ? 0.8 : d < 75.0 ? 0.55 : d < 120.0 ? 0.3 : 0.0;
+    else v = clamp(1.0 - d / 130.0, 0.0, 1.0);
+    o = vec4(0.0, 0.0, v, 1.0);
+    return;
+  }
+  if (raw > 20.0) discard;
+  float d = coast(w);
+  if (d >= 0.0) discard;
+  float e = -d;
+  float dth = bayer(ip);
+
+  vec3 col;
+  if (e < 5.0) col = WET;
+  else if (e < 16.0 + fbm(w * 0.05) * 10.0) col = (dth + vnoise(w * 0.3) * 0.5 > 0.9) ? SAND2 : SAND;
+  else {
+    // inland: scrub behind the beach, then grass and jungle, hills and bare rock far inland
+    float lush = fbm(w * 0.006 + 9.0) + (dth - 0.5) * 0.12;
+    col = lush < 0.42 ? SCRUB : lush < 0.52 ? GRASS : lush < 0.66 ? JUNG : JUNG2;
+    if (e < 30.0 && dth > 0.6) col = mix(col, SCRUB, 0.5);
+    float hgt = height(w, e);
+    if (hgt > 44.0 + (dth - 0.5) * 4.0) col = HILL;
+    if (hgt > 58.0 + (dth - 0.5) * 4.0) col = ROCK;
+    // shade the slopes by the sun
+    const float E = 3.0;
+    float h0 = hgt, hx = height(w + vec2(E, 0.0), e), hy = height(w + vec2(0.0, E), e);
+    float lit = dot(vec2(hx - h0, hy - h0) / E, -uSun) * 1.6;
+    if (lit + (dth - 0.5) * 0.25 > 0.35) col *= 1.16;
+    else if (lit + (dth - 0.5) * 0.25 < -0.35) col *= 0.78;
+    // palms along the back of the beach, a dark crown with a lit edge
+    vec2 cell = floor(w / 7.0);
+    float hp = hash(cell + 3.7);
+    if (e < 90.0 && hp > 0.78) {
+      vec2 c = (cell + 0.5 + (vec2(hash(cell + 1.1), hash(cell + 2.3)) - 0.5) * 0.4) * 7.0;
+      vec2 dd = w - c;
+      float rr = dot(dd, dd);
+      if (rr < 6.5) col = dot(dd, uSun) > 0.8 ? PALM * 1.45 : PALM;
+    }
+  }
+  o = vec4(col, 0.6);   // drawn like a sprite, but not inked like one
+}`;

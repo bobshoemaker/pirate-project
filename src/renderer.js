@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS, LAND_FS } from './shaders.js';
 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
@@ -60,6 +60,8 @@ export class Renderer {
     this.disc = program(gl, DISC_VS, DISC_FS);
     this.ocean = program(gl, FULL_VS, OCEAN_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
+    this.landProg = program(gl, FULL_VS, LAND_FS);
+    this.chart = null;
 
     const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
     this.quadBuf = gl.createBuffer();
@@ -91,6 +93,53 @@ export class Renderer {
     this.targets = null;
     gl.disable(gl.DEPTH_TEST);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  /**
+   * The chart's distance field as a texture: bytes from Chart.bytes(), w x h
+   * cells of `cell` art px. Sampled with linear filtering, so the coast is smooth.
+   */
+  setChart(bytes, w, h, cell) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.chart = { tex, w, h, cell };
+  }
+
+  /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
+  _land(scene, mode, grid) {
+    if (!this.chart) return;
+    const gl = this.gl, u = this.landProg.u, { cam } = scene;
+    gl.useProgram(this.landProg.p);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.chart.tex);
+    gl.uniform1i(u.uChart, 0);
+    gl.uniform2f(u.uChartSize, this.chart.w, this.chart.h);
+    gl.uniform1f(u.uCell, this.chart.cell);
+    gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1i(u.uGrid, grid ? 1 : 0);
+    gl.uniform1f(u.uPix, this.scale);
+    gl.uniform1f(u.uTargetH, this.canvas.height);
+    // anchor the land's art pixels to the world, so they slide with it rather than shimmer
+    const ax = Math.round(cam.x / 1024) * 1024, ay = Math.round(cam.y / 1024) * 1024;
+    const [sx, sy] = this.project(cam, ax, ay);
+    gl.uniform2f(u.uAnchor, sx - Math.floor(sx), sy - Math.floor(sy));
+    gl.uniform1i(u.uMode, mode);
+    gl.uniform1i(u.uBands, scene.realWater ? 0 : 1);
+    gl.uniform2f(u.uSun, scene.sun.x, scene.sun.y);
+    gl.uniform1f(u.uTime, scene.time);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   /** A slice strip: `count` slices of w x h laid left to right, ground first. */
@@ -380,6 +429,14 @@ export class Renderer {
       }
     }
 
+    // the chart's coasts: their shallows, merged with the islands' by taking the larger
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    this._land(scene, 1, false);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+    this._useStack();
+
     gl.colorMask(true, false, false, false);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, maskPlace);
@@ -411,6 +468,7 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
     }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this._land(scene, 0, grid);                 // the land first, under everything that floats
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     this._useStack(grid);

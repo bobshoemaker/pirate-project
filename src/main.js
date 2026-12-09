@@ -46,7 +46,6 @@ const hud = {
 // go to the server with the next step's input.
 // ---------------------------------------------------------------------------
 const held = new Set();
-let touched = false;                    // any input yet? until then the camera drifts on its own
 let zoomSteps = 0;
 let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
 let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
@@ -81,8 +80,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
   }
-  if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); touched = true; e.preventDefault(); }
-  if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); touched = true; e.preventDefault(); }
+  if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); e.preventDefault(); }
+  if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); });
 window.addEventListener('blur', () => held.clear());
@@ -97,7 +96,7 @@ canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.c
 canvas.addEventListener('pointermove', (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x;
-  if (Math.abs(dx) > 0) { cam.angle -= dx * 0.006; drag.x = e.clientX; touched = true; }
+  if (Math.abs(dx) > 0) { cam.angle -= dx * 0.006; drag.x = e.clientX; }
 });
 const endDrag = (e) => { if (drag && drag.id === e.pointerId) drag = null; };
 canvas.addEventListener('pointerup', endDrag);
@@ -105,7 +104,7 @@ canvas.addEventListener('pointercancel', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
   const name = b.dataset.hold;
-  const on = (e) => { e.preventDefault(); held.add(name); touched = true; };
+  const on = (e) => { e.preventDefault(); held.add(name); };
   const off = () => held.delete(name);
   b.addEventListener('pointerdown', on);
   b.addEventListener('pointerup', off);
@@ -113,7 +112,7 @@ for (const b of document.querySelectorAll('[data-hold]')) {
   b.addEventListener('pointercancel', off);
 }
 for (const b of document.querySelectorAll('[data-tap]')) {
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); actions[b.dataset.tap](); touched = true; });
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); actions[b.dataset.tap](); });
 }
 
 // ---------------------------------------------------------------------------
@@ -336,7 +335,7 @@ function update(dt, t) {
   while (queued.length && queued[0].time <= renderT) playEvent(queued.shift());
   windAt(serverNow(), wind);
 
-  const want = (held.has('camRight') ? 1 : 0) - (held.has('camLeft') ? 1 : 0) + (touched ? 0 : 0.07);
+  const want = (held.has('camRight') ? 1 : 0) - (held.has('camLeft') ? 1 : 0);
   cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
   cam.angle += cam.spin * dt;
   for (const v of views.values()) v.animate(dt, t, wind);

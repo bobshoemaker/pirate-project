@@ -403,8 +403,8 @@ void main() {
   if (mot + (dth - 0.5) * 0.25 > 0.78) col = mix(col, RIPPLE, 0.28);
 
   // ---- wind crests, two scales
-  float c2 = wavelets(w + 31.0, t, vec2(13.0, 26.0), 4.0, 0.50, 9.0);
-  float c1 = wavelets(w, t, vec2(24.0, 52.0), 7.0, 0.42, 0.0);
+  float c2 = wavelets(w + 31.0, t, vec2(13.0, 26.0), 3.0, 0.50, 9.0);
+  float c1 = wavelets(w, t, vec2(24.0, 52.0), 5.0, 0.42, 0.0);
   if (c2 > 0.0) col = RIPPLE;
   if (c1 < 0.0) col = mix(col, DEEP0, 0.6);
   if (c1 > 0.0) col = CREST;

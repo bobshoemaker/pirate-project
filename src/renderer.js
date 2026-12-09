@@ -5,6 +5,8 @@ import { WIND_BASE } from './sim/ship.js';
 // moment: a pattern turned with the wandering wind turns about the map's
 // origin, and tens of thousands of px out that sweeps it across the screen.
 const SWELL = { x: Math.cos(WIND_BASE), y: Math.sin(WIND_BASE) };
+// how fast the sea's own motion runs against the clock: below 1 it rolls more lazily
+const WATER_PACE = 0.6;
 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
@@ -509,7 +511,7 @@ export class Renderer {
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
-    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform1f(u.uTime, scene.time * WATER_PACE);
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.targets.mask.tex);
@@ -556,7 +558,7 @@ export class Renderer {
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
-    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform1f(u.uTime, scene.time * WATER_PACE);
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.uniform2f(u.uSun, sun.x, sun.y);
     gl.uniform1i(u.uDetail, scene.waterDetail || 14);

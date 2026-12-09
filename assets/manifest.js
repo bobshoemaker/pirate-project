@@ -330,5 +330,14 @@ export default {
     "count": 18,
     "cols": 18,
     "res": 1
+  },
+  "base": {
+    "file": "assets/base.png",
+    "normals": "assets/base_n.png",
+    "w": 56,
+    "h": 64,
+    "count": 25,
+    "cols": 25,
+    "res": 1
   }
 };

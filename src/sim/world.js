@@ -11,18 +11,28 @@ import polys from '../../assets/chart.js';
 import { Chart } from './chart.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson } from '../damage.js';
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, TAU } from './ship.js';
-import { placePorts, placeCays, PORT_RADIUS, FORT_RANGE } from './places.js';
+import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { Nav } from './nav.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
+const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid']);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
+export const WAREHOUSE_MAX = 3000;       // cargo a base's warehouse holds: raidable
+export const VAULT_MAX = 400;            // cargo a captain's vault holds: never lost
+const RAID_TIME = 20;                    // seconds a raiding party needs ashore
+const RAID_SHARE = 0.4;                  // the share of a warehouse one raid carries off
+const RAID_COOLDOWN = 30 * 60 * 1000;    // ms a raided warehouse is left alone after
+const BASE_ACTIVE = 7 * 24 * 3600 * 1000;      // a base whose captain came by this recently counts as lived in
+const BASE_ABANDONED = 14 * 24 * 3600 * 1000;  // after this long without its captain, a base is given up
+const NEIGHBOUR = 1200;                  // art px a new base likes to be from the nearest lived-in one
+const BG = 1024;                         // art px per cell of the base index
 export const NPC_COUNTS = { trader: 40, navy: 12, raider: 16 };
 
 const NAMES = {
@@ -40,7 +50,8 @@ export class World {
    * opts.chart: a Chart, if one is already built (the browser shares its own)
    * opts.npcs: how many of each kind of NPC ship to keep at sea
    * opts.saved: { ports: { id: control } } from an earlier run
-   * opts.startPort: where every new captain starts, for testing (otherwise a free port at random)
+   * opts.startPort: where every new captain first puts to sea, for testing (otherwise at their base)
+   * opts.saved.bases: captains' bases from an earlier run
    */
   constructor(opts = {}) {
     this.chart = opts.chart || new Chart(polys);
@@ -49,6 +60,13 @@ export class World {
     for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
     this.cays = placeCays(this.chart, this.ports);
     this.nav = new Nav(this.chart);
+    this.sites = placeSites(this.chart, this.ports, this.cays);
+    this.bases = new Map();
+    this.baseGrid = new Map();
+    for (const b of opts.saved?.bases || []) {
+      const slot = this.sites[b.site]?.slots[b.slot];
+      if (slot) this.addBase({ ...b, ...slot, battery: 0 });
+    }
     this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
     this.t = 0;
@@ -205,20 +223,139 @@ export class World {
   // Players
   // -------------------------------------------------------------------------
   /** A captain comes aboard. profile: { name, faction, gold, standing, port } as saved. Returns the player. */
-  join(profile) {
+  join(profile, opts = {}) {
     const id = this.nextPlayer++;
     const p = {
       id, profile: { name: 'Captain', faction: 'none', gold: START_GOLD, standing: { crown: 0, pirate: 0 }, port: null, ...profile },
       inputs: [], ack: 0, atPort: null, respawn: 0, ship: null,
     };
     if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade') p.profile.faction = 'none';
+    p.profile.uid ||= Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
+    p.profile.vault ||= 0;
     this.players.set(id, p);
     p.ship = new Ship('sloop');
     p.ship.owner = id;
     this.ships.set(p.ship.id, p.ship);
-    this.launch(p, this.homePort(p));
+    const fresh = !p.profile.base;
+    const base = this.assignBase(p, opts.region);
+    if (fresh || !this.startPort) this.launchHome(p, fresh && this.startPort ? this.portById.get(this.startPort) : null);
+    else this.launch(p, this.homePort(p));
     this.news(`${p.profile.name} has put to sea`);
+    // what happened at their base while they were away
+    const missed = base.log.filter((e) => e.at > (p.profile.seen || 0));
+    for (const e of missed.slice(0, 3)) this.emit({ t: 'toast', to: id, text: `While you were away, ${e.by} raided your warehouse for ${e.amount}` });
+    p.profile.seen = Date.now();
     return p;
+  }
+
+  // -------------------------------------------------------------------------
+  // Bases: every captain has one, in the region they chose, near other
+  // captains who actually play. The warehouse can be raided; the vault (kept
+  // in the captain's profile, not at the base) never can.
+  // -------------------------------------------------------------------------
+  addBase(b) {
+    b.log ||= [];
+    b.battery = 0;
+    this.bases.set(b.id, b);
+    const k = Math.floor(b.x / BG) * 100000 + Math.floor(b.y / BG);
+    if (!this.baseGrid.has(k)) this.baseGrid.set(k, []);
+    this.baseGrid.get(k).push(b);
+    return b;
+  }
+
+  removeBase(b) {
+    this.bases.delete(b.id);
+    const k = Math.floor(b.x / BG) * 100000 + Math.floor(b.y / BG);
+    const c = this.baseGrid.get(k);
+    if (c) c.splice(c.indexOf(b), 1);
+    this.emit({ t: 'base', all: true, id: b.id, gone: true });
+  }
+
+  baseNear(x, y, r) {
+    let best = null, bd = r;
+    const gx = Math.floor(x / BG), gy = Math.floor(y / BG);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const b of this.baseGrid.get((gx + i) * 100000 + gy + j) || []) {
+        const d = Math.hypot(b.x - x, b.y - y);
+        if (d < bd) { bd = d; best = b; }
+      }
+    }
+    return best;
+  }
+
+  online(uid) { for (const p of this.players.values()) if (p.profile.uid === uid) return p; return null; }
+
+  /** A base as everyone may know it: where, whose, which side. Not what's in it. */
+  publicBase(b) {
+    return { id: b.id, x: r1(b.sx), y: r1(b.sy), bx: r1(b.x), by: r1(b.y), heading: Math.round(b.heading * 1000) / 1000, name: b.name, faction: b.faction, region: b.region };
+  }
+
+  /** The captain's base, or a new one: in the region asked for, near lived-in bases, in a free berth. */
+  assignBase(p, region) {
+    const prof = p.profile, now = Date.now();
+    const had = this.bases.get(prof.base);
+    if (had && had.owner === prof.uid) { this.touchBase(had, p); return had; }
+    if (!REGIONS.some((r) => r.id === region)) region = REGIONS.some((r) => r.id === prof.region) ? prof.region : null;
+    if (!region) {
+      // a captain from before there were bases: the region nearest the port they last put in to
+      const last = this.portById.get(prof.port);
+      const from = last || pick(this.ports);
+      let rd = Infinity;
+      for (const r of REGIONS) { const d = Math.hypot(r.x - from.x, r.y - from.y); if (d < rd) { rd = d; region = r.id; } }
+    }
+    const taken = new Set([...this.bases.values()].map((b) => b.site + '.' + b.slot));
+    // berths left by captains long gone go back to the pool
+    for (const b of [...this.bases.values()]) {
+      if (b.region === region && now - b.lastSeen > BASE_ABANDONED && !this.online(b.owner)) { this.removeBase(b); taken.delete(b.site + '.' + b.slot); }
+    }
+    const choose = (inRegion) => {
+      const active = [...this.bases.values()].filter((b) => (!inRegion || b.region === region) && (now - b.lastSeen < BASE_ACTIVE || this.online(b.owner)));
+      const centre = REGIONS.find((r) => r.id === region);
+      let best = null, bs = Infinity;
+      for (const site of this.sites) {
+        if (inRegion && site.region !== region) continue;
+        site.slots.forEach((slot, i) => {
+          if (taken.has(site.id + '.' + i)) return;
+          let score;
+          if (active.length) {
+            let near = Infinity;
+            for (const b of active) near = Math.min(near, Math.hypot(b.x - slot.x, b.y - slot.y));
+            score = Math.abs(near - NEIGHBOUR);
+          } else score = Math.hypot(centre.x - slot.x, centre.y - slot.y);
+          score += Math.random() * 150;          // so the same cove isn't always first
+          if (score < bs) { bs = score; best = { site, i, slot }; }
+        });
+      }
+      return best;
+    };
+    const spot = choose(true) || choose(false);
+    if (!spot) throw new Error('No berth left anywhere in the Caribbean');
+    const b = this.addBase({
+      id: spot.site.id + '.' + spot.i, site: spot.site.id, slot: spot.i, ...spot.slot, region: spot.site.region,
+      owner: prof.uid, name: prof.name, faction: prof.faction, warehouse: 0, raidedAt: 0, lastSeen: now, log: [],
+    });
+    if (had === undefined && prof.base) this.emit({ t: 'toast', to: p.id, text: 'Your old cove was given up while you were away; your vault is safe' });
+    prof.base = b.id;
+    prof.region = b.region;
+    this.emit({ t: 'base', all: true, base: this.publicBase(b) });
+    return b;
+  }
+
+  /** Keep a base's name, side and last visit in step with its captain. */
+  touchBase(b, p) {
+    const prof = p.profile;
+    b.lastSeen = Date.now();
+    if (b.name !== prof.name || b.faction !== prof.faction) {
+      b.name = prof.name; b.faction = prof.faction;
+      this.emit({ t: 'base', all: true, base: this.publicBase(b) });
+    }
+  }
+
+  /** Put to sea from the captain's base (or, the first time when testing, from a given port). */
+  launchHome(p, port = null) {
+    const b = this.bases.get(p.profile.base);
+    if (port || !b) return this.launch(p, port || this.homePort(p));
+    this.fitOut(p, b.x, b.y, b.heading);
   }
 
   leave(id) {
@@ -226,9 +363,12 @@ export class World {
     if (!p) return;
     this.ships.delete(p.ship.id);
     this.players.delete(id);
+    p.profile.seen = Date.now();
+    const b = this.bases.get(p.profile.base);
+    if (b) b.lastSeen = Date.now();
   }
 
-  /** Where a captain fits out: a port of her own side near where she last was, or a free port. */
+  /** Where a captain fits out: a port of their own side near where they last were, or a free port. */
   homePort(p) {
     const f = p.profile.faction;
     const last = this.portById.get(p.profile.port);
@@ -255,14 +395,21 @@ export class World {
       x = cx; y = cy;
       break;
     }
-    s.refit(x, y, Math.atan2(ny, nx));
+    this.fitOut(p, x, y, Math.atan2(ny, nx));
+    p.profile.port = port.id;
+  }
+
+  /** A fresh ship at (x, y), sails furled, hold empty. */
+  fitOut(p, x, y, heading) {
+    const s = p.ship;
+    s.refit(x, y, heading);
     s.sail = 0; s.set = [0, 0];
     s.cargo = 0;
     s.faction = p.profile.faction;
     s.name = p.profile.name;
     s.outlawUntil = 0;
-    p.profile.port = port.id;
     p.respawn = 0;
+    p.raid = null;
     p.inputs.length = 0;
     this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
   }
@@ -307,8 +454,11 @@ export class World {
     if (msg.c === 'name') {
       const name = String(msg.name || '').replace(/[^\p{L}\p{N} '.-]/gu, '').trim().slice(0, 20);
       if (name) { prof.name = name; s.name = name; this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y }); }
+      const b = this.bases.get(prof.base);
+      if (b) this.touchBase(b, p);
       return;
     }
+    if (BASE_ORDERS.has(msg.c)) return this.baseCommand(p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);
@@ -344,6 +494,8 @@ export class World {
       this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
       say(f === 'crown' ? 'You hold the Crown’s letter of marque' : 'You have signed the Articles');
       this.news(`${prof.name} ${f === 'crown' ? 'now sails for the Crown' : 'has gone on the account'}${was !== 'none' ? ', turning coat' : ''}`);
+      const b = this.bases.get(prof.base);
+      if (b) this.touchBase(b, p);
     } else if (msg.c === 'donate') {
       if (prof.faction !== 'crown' && prof.faction !== 'pirate') return say('Choose a side first');
       if (prof.gold < 100) return say('That takes 100 pieces of eight');
@@ -351,6 +503,100 @@ export class World {
       prof.standing[prof.faction] += 2;
       this.shiftPort(port, prof.faction === 'crown' ? 4 : -4, p);
       say(prof.faction === 'crown' ? 'The garrison is paid and drilled' : 'The taverns drink to the Brethren');
+    }
+  }
+
+  /** Orders given at a base: the captain's own (stow, load, lock, unlock, patch) or another's (raid). */
+  baseCommand(p, msg, say) {
+    const s = p.ship, prof = p.profile;
+    const b = p.atBase && this.bases.get(p.atBase);
+    if (!b) return say('You must be lying still off a cove');
+    const amount = (want, most) => Math.max(0, Math.min(most, Math.floor(Number(want) || most)));
+    if (b.owner !== prof.uid) {
+      if (msg.c !== 'raid') return say('That cove is not yours');
+      if (p.raid) return say('Your raiding party is already ashore');
+      if ((prof.faction === 'crown' || prof.faction === 'pirate') && b.faction === prof.faction) {
+        return say(prof.faction === 'crown' ? 'You do not raid a fellow servant of the Crown' : 'The Articles forbid robbing your own Brethren');
+      }
+      if (Date.now() - b.raidedAt < RAID_COOLDOWN) return say('This cove was stripped lately; its people are watchful');
+      if (b.warehouse < 20) return say('Their warehouse is all but empty');
+      if (s.cargo >= s.holdMax) return say('Your hold is full');
+      p.raid = { base: b.id, t: 0 };
+      // a Crown captain plundering anyone but pirates has turned pirate
+      if (prof.faction === 'crown' && b.faction !== 'pirate' && !isOutlaw(s, this.t)) {
+        s.outlawUntil = this.t + OUTLAW_TIME;
+        say('Piracy! The Crown has declared you an outlaw');
+      }
+      b.battery = 1;
+      say(`A raiding party goes ashore at ${b.name}’s cove. Hold her still for ${RAID_TIME} seconds`);
+      const owner = this.online(b.owner);
+      if (owner) this.emit({ t: 'toast', to: owner.id, text: `${prof.name} is raiding your warehouse!` });
+      this.news(`${prof.name} is raiding ${b.name}’s cove`);
+      return;
+    }
+    if (msg.c === 'stow') {
+      const n = amount(msg.n, Math.min(s.cargo, WAREHOUSE_MAX - b.warehouse));
+      if (s.cargo <= 0) return say('Your hold is empty');
+      if (n <= 0) return say('The warehouse is full');
+      s.cargo -= n; b.warehouse += n;
+      say(`${n} stowed in the warehouse`);
+    } else if (msg.c === 'load') {
+      const n = amount(msg.n, Math.min(b.warehouse, s.holdMax - s.cargo));
+      if (b.warehouse <= 0) return say('The warehouse is empty');
+      if (n <= 0) return say('Your hold is full');
+      b.warehouse -= n; s.cargo += n;
+      say(`${n} taken aboard`);
+    } else if (msg.c === 'lock') {
+      const n = amount(msg.n, Math.min(b.warehouse, VAULT_MAX - prof.vault));
+      if (b.warehouse <= 0) return say('The warehouse is empty');
+      if (n <= 0) return say('The strongroom is full');
+      b.warehouse -= n; prof.vault += n;
+      say(`${n} locked in the strongroom, where no raider can reach it`);
+    } else if (msg.c === 'unlock') {
+      const n = amount(msg.n, Math.min(prof.vault, WAREHOUSE_MAX - b.warehouse));
+      if (prof.vault <= 0) return say('The strongroom is empty');
+      if (n <= 0) return say('The warehouse is full');
+      prof.vault -= n; b.warehouse += n;
+      say(`${n} brought up from the strongroom`);
+    } else if (msg.c === 'patch') {
+      if (s.wear <= 0.3) return say('Your own hands can do no more; a shipyard could');
+      const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo, hull: s.hull };
+      s.refit(keep.x, keep.y, keep.heading);
+      Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
+      // a cove's carpenters and local hands make her whole aloft, but her hull only so far
+      s.hull = Math.max(keep.hull, 70);
+      say('Patched up by your own carpenters');
+    }
+  }
+
+  /** A raid ashore: it needs the raider still, close and afloat; the battery fires on the raider meanwhile. */
+  updateRaids(dt) {
+    for (const p of this.players.values()) {
+      if (!p.raid) continue;
+      const b = this.bases.get(p.raid.base), s = p.ship;
+      const say = (text) => this.emit({ t: 'toast', to: p.id, text });
+      if (!b || s.sinking || p.atBase !== b.id) {
+        if (b && !s.sinking) say('Your raiding party scrambles back aboard empty-handed');
+        const owner = b && this.online(b.owner);
+        if (owner) this.emit({ t: 'toast', to: owner.id, text: `The raid on your cove was beaten off` });
+        p.raid = null;
+        continue;
+      }
+      if ((b.battery -= dt) <= 0) {
+        b.battery = 4;
+        this.fortFire({ fort: { x: b.sx, y: b.sy }, name: `${b.name}’s cove`, id: 'base:' + b.id }, s);
+      }
+      if ((p.raid.t += dt) < RAID_TIME) continue;
+      const n = Math.min(Math.floor(b.warehouse * RAID_SHARE), s.holdMax - s.cargo);
+      b.warehouse -= n; s.cargo += n;
+      b.raidedAt = Date.now();
+      b.log.unshift({ at: b.raidedAt, by: p.profile.name, amount: n });
+      b.log.length = Math.min(b.log.length, 10);
+      p.raid = null;
+      say(`Your party comes back with ${n} worth of plunder`);
+      const owner = this.online(b.owner);
+      if (owner) this.emit({ t: 'toast', to: owner.id, text: `${p.profile.name} carried off ${n} from your warehouse` });
+      this.news(`${p.profile.name} plundered ${b.name}’s cove`);
     }
   }
 
@@ -596,15 +842,19 @@ export class World {
     for (const p of this.players.values()) {
       const s = p.ship;
       if (s.sinking) {
-        p.atPort = null;
-        if ((p.respawn += dt) > 7) { this.launch(p, this.homePort(p)); this.emit({ t: 'toast', to: p.id, text: 'A fresh ship, a fresh crew' }); }
+        p.atPort = null; p.atBase = null;
+        if ((p.respawn += dt) > 7) { this.launchHome(p); this.emit({ t: 'toast', to: p.id, text: 'A fresh ship, a fresh crew, at your cove' }); }
         continue;
       }
       const port = this.nearestPort(s.x, s.y);
       const near = port && Math.hypot(port.x - s.x, port.y - s.y) < PORT_RADIUS && s.speed < 14;
       p.atPort = near && welcome(portOwner(port.control), s.faction, isOutlaw(s, this.t)) ? port.id : null;
       if (p.atPort) p.profile.port = p.atPort;
+      const b = s.speed < 14 ? this.baseNear(s.x, s.y, BASE_RADIUS) : null;
+      p.atBase = b ? b.id : null;
+      if (b && b.owner === p.profile.uid) b.lastSeen = Date.now();
     }
+    this.updateRaids(dt);
     for (const [id, s] of this.ships) {
       if (s.ai && (s.gone || (s.sinking && this.t - s.sunkTime > 30) || s.ai.arrived)) this.ships.delete(id);
     }
@@ -612,7 +862,23 @@ export class World {
   }
 
   /** Port control to save between runs. */
-  save() { return { ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])) }; }
+  save() {
+    return {
+      ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])),
+      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log })),
+    };
+  }
+
+  /** Every base as everyone may know it. */
+  baseList() { return [...this.bases.values()].map((b) => this.publicBase(b)); }
+
+  /** How many captains have bases in each region, for the region picker. */
+  regionCounts() {
+    const n = Object.fromEntries(REGIONS.map((r) => [r.id, 0]));
+    const now = Date.now();
+    for (const b of this.bases.values()) if (now - b.lastSeen < BASE_ACTIVE) n[b.region]++;
+    return REGIONS.map((r) => ({ id: r.id, name: r.name, blurb: r.blurb, x: r1(r.x), y: r1(r.y), captains: n[r.id] }));
+  }
 
   /** The ports as a player first needs them. */
   portList() { return this.ports.map((p) => ({ id: p.id, name: p.name, x: r1(p.x), y: r1(p.y), fx: r1(p.fort.x), fy: r1(p.fort.y), control: p.control, stronghold: p.stronghold || null })); }
@@ -624,7 +890,23 @@ export class World {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
+      vault: p.profile.vault, vaultMax: VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
+      raid: p.raid ? { id: p.raid.base, left: Math.ceil(RAID_TIME - p.raid.t) } : null,
     };
+  }
+
+  /** The captain's own base in full; whichever base they lie off, as much as can be seen from the water. */
+  baseFor(p) {
+    const own = this.bases.get(p.profile.base);
+    const out = own ? { id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: WAREHOUSE_MAX, region: own.region, log: own.log.slice(0, 3) } : null;
+    if (p.atBase && p.atBase !== own?.id) {
+      const b = this.bases.get(p.atBase);
+      if (b) {
+        const cool = Math.max(0, Math.ceil((RAID_COOLDOWN - (Date.now() - b.raidedAt)) / 60000));
+        return { ...out, other: { id: b.id, name: b.name, faction: b.faction, stores: b.warehouse < 20 ? 'bare' : b.warehouse < 600 ? 'some' : b.warehouse < 1800 ? 'well stocked' : 'bursting', cool } };
+      }
+    }
+    return out;
   }
 }
 

@@ -1,6 +1,6 @@
 # Pirate Project
 
-A browser prototype for a shared-world pirate extraction game set in the Caribbean. Every captain sails the same sea: the real coastlines from Florida to Trinidad, nineteen ports as they stood around 1715, and the merchantmen, navy patrols and pirates that sail between them. Take plunder at sea, get it home to port before someone sinks you, and choose who you serve: the Crown or the Brethren of the Coast. Who holds each port changes as players act.
+A browser prototype for a shared-world pirate extraction game set in the Caribbean. Every captain sails the same sea: the real coastlines from Florida to Trinidad, nineteen ports as they stood around 1715, and the merchantmen, navy patrols and pirates that sail between them. Every captain has a cove of their own, near other captains. Take plunder at sea, get it home before someone sinks you, and choose who you serve: the Crown or the Brethren of the Coast. Who holds each port changes as players act.
 
 Everything that stands up out of the water (ships, cays, rocks) is drawn with **sprite stacking**: each object is a strip of flat top-down slices that the game rotates, squashes and lifts one pixel at a time, so it reads as 3D from any angle without drawing any angles by hand. The method and slice-strip format follow [danielwh2/sprite-stacking](https://github.com/danielwh2/sprite-stacking). The land of the big islands and the mainland is drawn from a distance field of the coastline.
 
@@ -13,7 +13,7 @@ npm install
 npm start
 ```
 
-Then visit `http://localhost:8080`. Set `PORT` to change the port. Captains' profiles and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
+Then visit `http://localhost:8080`. Set `PORT` to change the port. Captains' profiles, their coves and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
 
 Without a server, serve the folder as plain files (or open it on GitHub Pages) and the browser runs the world itself, with the same code, and you sail alone:
 
@@ -21,7 +21,7 @@ Without a server, serve the folder as plain files (or open it on GitHub Pages) a
 python3 -m http.server 8000
 ```
 
-`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the name prompt.
+`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the name prompt, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`).
 
 ## Controls
 
@@ -54,7 +54,7 @@ Slow to a stop within a few hundred yards of a port that will have you and the h
 
 **Plunder and extraction.** A ship that goes down leaves her cargo floating on the water. Sail over it to haul it aboard, up to what your hold takes. It is only yours once it is sold in port: if you are sunk on the way, your hold floats free for whoever comes by. Your gold is safe once banked.
 
-**Choosing a side.** You start unaligned, at a free port. In a Crown port you can accept a **letter of marque**; in a pirate haven you can **sign the Articles**. Every choice you make in port moves that port:
+**Choosing a side.** You start unaligned. In a Crown port you can accept a **letter of marque**; in a pirate haven you can **sign the Articles**. Every choice you make in port moves that port:
 
 - **Selling cargo.** A port held by a side deals only through it. At a free port you decide: declare the cargo to the Crown's customs (85% of its value) or fence it to the smugglers (all of it). Either way the buyer gains sway over the port. Your own side pays 10% more.
 - **Spending gold.** Pay the garrison, or stand the taverns a round, for 100 pieces of eight: a direct push for your side.
@@ -62,6 +62,16 @@ Slow to a stop within a few hundred yards of a port that will have you and the h
 - **Piracy.** A Crown captain who fires on merchantmen or on the Crown's own ships is declared an outlaw for five minutes. Crown forts and the navy treat outlaws as pirates.
 
 Switching sides costs your standing with the side you left. NPC fights don't move the ports: only captains do.
+
+**Your cove.** A new captain picks the waters to make a home in: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. The picker shows how many captains already live in each. The server assigns a cove there: a small outpost on the shore with a berth off it. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays. The server picks the free berth about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
+
+You put to sea from your cove, and a fresh ship waits there when you are sunk. Lie still off it and the cove panel opens:
+
+- **The warehouse** holds up to 3,000 of cargo. Stow your hold there, or take it back aboard to sell in port. It can be raided.
+- **The strongroom** holds only 400, but it belongs to you, not the cove: nobody can touch it, and you keep it if the cove is given up.
+- **Patch her up.** Your own carpenters make her whole aloft and patch the hull up to 70%, for nothing. Only a shipyard does better.
+
+**Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks. The party needs 20 seconds with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse, up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
 **The NPCs.** Forty merchantmen ply between the ports that will trade with them, carrying cargo. Twelve navy brigs patrol the waters round the Crown's ports and hunt pirates. Sixteen pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
@@ -143,11 +153,11 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `index.html`: the page and the HUD.
 - `src/sim/`: the simulation, shared by the server and the browser. No DOM in here.
   - `ship.js`: how a ship sails, anchors, burns, mends and runs aground; the ship classes; the wind.
-  - `world.js`: the whole world: ships, cannonballs, forts, floating cargo, players' orders and port business, and the events players need to hear about.
+  - `world.js`: the whole world: ships, cannonballs, forts, floating cargo, players' coves and raids, players' orders and port business, and the events players need to hear about.
   - `ai.js`: the NPC captains: tacking, steering clear of land, following routes, fighting and running.
   - `nav.js`: sea routes between any two points, by A* over a grid of open water, pulled tight.
   - `chart.js`: the map's projection and the coastline's signed distance field.
-  - `places.js`: the ports, their anchorages and forts, and the cays.
+  - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.
   - `factions.js`: the sides, who fires on whom, and who holds a port.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.
   - `protocol.js`: the messages, and the binary snapshot format.
@@ -156,9 +166,9 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart).
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, land and sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader, the land shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
-- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships.
+- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, and `chart.js` (the coastlines).
-- `tools/build_assets.py`: sculpts the ships, islands and rocks as voxels and writes the strips. `tools/build_chart.mjs`: builds the chart from Natural Earth.
+- `tools/build_assets.py`: sculpts the ships, islands, rocks and the cove outpost as voxels and writes the strips. `tools/build_chart.mjs`: builds the chart from Natural Earth.
 
 ## What's next for the shared world
 
@@ -167,6 +177,8 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - **Accounts.** Tokens in local storage are fine for a prototype; a launch needs real sign-in.
 - **A database** in place of the JSON files.
 - **Art for ports and forts**, and flags that show a ship's side.
+- **Coves that grow**: spend gold on a bigger warehouse, a stronger battery or a few guard boats, and let NPC raiders come for poorly defended coves.
+- **Cove sites are numbered** in the order they are found along the chart. If the chart is ever rebuilt, saved coves need moving to the new sites.
 - **Contracts in port**: escort a convoy, hunt a named pirate, carry dispatches, with rewards in gold and standing.
 
 ## Rebuilding or adding art

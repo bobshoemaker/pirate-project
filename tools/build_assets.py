@@ -1061,6 +1061,93 @@ def build_rocks(seed: int, size: int) -> Vol:
     return v.trimmed()
 
 
+def build_base(seed: int = 5) -> Vol:
+    """A captain's cove: a timber warehouse, a stone strongroom for the vault,
+    crates and barrels, a flagpole and a jetty running out to sea (+y)."""
+    rng = np.random.default_rng(seed)
+    W, L = 56, 64
+    v = Vol(W, L, 30)
+    earth = [hexc("#a08458"), hexc("#b39565"), hexc("#c4a674")]
+    plank = [hexc("#7d5836"), hexc("#8f6a42"), hexc("#6b4a2e")]
+    dark = hexc("#3b2a1c")
+    # the clearing: packed earth fading into sand at the water's edge
+    for y in range(0, 40):
+        for x in range(W):
+            d = ((x - 28) / 27) ** 2 + ((y - 20) / 20) ** 2
+            if d <= 1.0:
+                v.set(x, y, 0, earth[(x * 7 + y * 3) % 3] if d < 0.8 else hexc(SAND[1]))
+    # the jetty: planks on posts, out into the water
+    for y in range(32, L):
+        for x in range(25, 32):
+            v.set(x, y, 2, plank[(y // 2) % 2] if x not in (25, 31) else plank[2])
+        if y % 6 == 2:
+            for z in range(0, 2):
+                v.set(25, y, z, dark)
+                v.set(31, y, z, dark)
+            v.set(25, y, 3, plank[2])
+            v.set(31, y, 3, plank[2])
+    v.box(27, 29, 61, 62, 3, 3, dark)                           # a bollard at the end
+    v.set(31, 62, 4, hexc("#2a2c33"))
+    v.set(31, 62, 5, hexc("#ffe08a"))                            # the lantern
+    # the warehouse: timber walls, a wide door to seaward, a pitched roof
+    x0, x1, y0, y1 = 7, 26, 6, 21
+    for z in range(1, 9):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if x in (x0, x1) or y in (y0, y1):
+                    col = plank[(x + z // 3) % 2] if y in (y0, y1) else plank[(y + z // 3) % 2]
+                    if x in (x0, x1) and y in (y0, y1):
+                        col = dark
+                    v.set(x, y, z, col)
+    for z in range(1, 7):
+        for x in range(14, 20):
+            v.set(x, y1, z, dark)                                # the door
+    tile = [hexc("#8f3b2a"), hexc("#a5462f"), hexc("#7a3124")]
+    mid = (y0 + y1) / 2
+    for y in range(y0 - 1, y1 + 2):
+        rz = 9 + int(round((mid - abs(y - mid)) * 0.75))
+        for x in range(x0 - 1, x1 + 2):
+            v.set(x, y, rz, tile[(x // 2 + y) % 3] if abs(y - mid) > 0.6 else tile[2])
+            if x in (x0 - 1, x1 + 1):
+                for z in range(9, rz):
+                    v.set(x, y, z, plank[1])
+    # the strongroom: squat stone with an iron door, where the vault is kept
+    stone = [hexc("#8c8578"), hexc("#a39c8d"), hexc("#b9b2a2")]
+    sx0, sx1, sy0, sy1 = 32, 42, 7, 17
+    for z in range(1, 9):
+        for y in range(sy0, sy1 + 1):
+            for x in range(sx0, sx1 + 1):
+                edge = x in (sx0, sx1) or y in (sy0, sy1)
+                if z <= 7 or (edge and (x + y) % 2 == 0):
+                    v.set(x, y, z, stone[(x + y * 2 + z) % 3] if edge or z == 7 else stone[0])
+    for z in range(1, 5):
+        for x in range(36, 39):
+            v.set(x, sy1, z, hexc("#2a2c33"))
+    v.set(37, sy1, 3, hexc("#e8b84a"))                            # the lock
+    # crates and barrels waiting on the quay
+    crate = [hexc("#b8894f"), hexc("#9c7040")]
+    for (cx, cy, h) in ((33, 24, 2), (36, 24, 1), (33, 27, 1), (19, 26, 1)):
+        for k in range(h):
+            v.box(cx, cx + 2, cy, cy + 2, 1 + k * 3, 3 + k * 3, crate[k % 2])
+            v.box(cx, cx + 2, cy + 1, cy + 1, 2 + k * 3, 2 + k * 3, dark)
+    for (bx, by) in ((22, 27), (23, 30), (39, 28)):
+        for z in range(1, 5):
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dx * dx + dy * dy <= 1:
+                        v.set(bx + dx, by + dy, z, dark if z in (2, 4) else hexc("#7d5836"))
+    # the flagpole, with a long pennant
+    for z in range(1, 25):
+        v.set(46, 22, z, hexc("#4a3020"))
+    for i in range(1, 9):
+        for z in range(22 - (i > 5), 25 - (i > 3)):
+            v.set(46 + i, 22, z, hexc("#f3e9cf") if (i + z) % 4 else hexc("#2c2a30"))
+    # palms round the clearing
+    for (px, py) in ((4, 30), (51, 9), (50, 33), (3, 8)):
+        palm(v, px, py, 1, 8 + int(rng.integers(0, 5)), 1.5 + rng.random() * 2, rng)
+    return v.trimmed()
+
+
 # --------------------------------------------------------------------------
 # Normals: a matching strip the game lights at run time, so the sun stays
 # fixed in the world while the object turns. (The sprite-stacking tool's
@@ -1158,6 +1245,7 @@ def main():
     items["island_c"] = build_island(41, 67, 16, False)
     for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
         items[f"rocks_{i}"] = build_rocks(seed, size)
+    items["base"] = build_base()
 
     manifest = {}
     for name, vol in items.items():

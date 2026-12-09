@@ -98,3 +98,64 @@ export function placeCays(chart, ports, count = 900) {
   }
   return { list, near: (x, y) => near(x, y, tmp) };
 }
+
+/**
+ * The regions a new captain chooses between. Each base site belongs to the
+ * region whose centre is nearest.
+ */
+export const REGIONS = [
+  { id: 'bahamas', name: 'The Bahamas', lon: -77, lat: 24.5, blurb: 'Shoals and cays north of Cuba, close by Nassau and the Brethren.' },
+  { id: 'cuba', name: 'Cuba', lon: -80.5, lat: 22.2, blurb: 'Long coasts under the guns of Havana, rich lanes to the north.' },
+  { id: 'hispaniola', name: 'Hispaniola', lon: -71.5, lat: 19.6, blurb: 'Tortuga’s stronghold and the Windward Passage, where everyone passes.' },
+  { id: 'jamaica', name: 'Jamaica', lon: -77.3, lat: 18.0, blurb: 'Port Royal, the Crown’s stronghold, with Île-à-Vache across the water.' },
+  { id: 'antilles', name: 'The Lesser Antilles', lon: -62.5, lat: 15.5, blurb: 'A chain of islands to windward: Crown colonies and free ports.' },
+  { id: 'main', name: 'The Spanish Main', lon: -73, lat: 11, blurb: 'The southern coast: Cartagena, Portobelo and treasure on the move.' },
+  { id: 'honduras', name: 'The Bay of Honduras', lon: -86.5, lat: 16.5, blurb: 'Logwood cutters and pirate coves round Belize and Roatán.' },
+].map((r) => { const [x, y] = project(r.lon, r.lat); return { ...r, x, y }; });
+
+export const SITE_GAP = 600;       // art px between base sites along the coasts
+export const BASE_RADIUS = 240;    // art px from a base's berth within which a ship is at her base
+export const SLOTS = [0, 85, -85]; // berths along the shore at each site: a site holds a small settlement
+
+/**
+ * Coves for captains' bases, the same every time: sheltered water a little
+ * way off the shore, spaced along every coast, clear of ports and cays. Each
+ * site has up to three berths side by side, each with its outpost ashore.
+ */
+export function placeSites(chart, ports, cays) {
+  const G = SITE_GAP, grid = new Map(), sites = [];
+  const key = (gx, gy) => gx * 100000 + gy;
+  for (let y = 0; y < chart.h * CELL; y += 48) {
+    for (let x = 0; x < chart.w * CELL; x += 48) {
+      const d = chart.dist(x, y);
+      if (d < 115 || d > 175) continue;
+      if (ports.some((p) => Math.hypot(p.x - x, p.y - y) < 900)) continue;
+      if (cays.near(x, y).some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 160)) continue;
+      const gx = Math.floor(x / G), gy = Math.floor(y / G);
+      let close = false;
+      for (let i = -1; i <= 1 && !close; i++) for (let j = -1; j <= 1 && !close; j++) {
+        for (const s of grid.get(key(gx + i, gy + j)) || []) if (Math.hypot(s.x - x, s.y - y) < G) { close = true; break; }
+      }
+      if (close) continue;
+      const [nx, ny] = chart.normal(x, y);
+      const slots = [];
+      for (const along of SLOTS) {
+        const bx = x - ny * along, by = y + nx * along;
+        const bd = chart.dist(bx, by);
+        if (bd < 90) continue;
+        const [mx, my] = chart.normal(bx, by);
+        // the outpost stands on the shore behind the berth, its jetty running out to sea
+        slots.push({ x: bx, y: by, sx: bx - mx * (bd + 4), sy: by - my * (bd + 4), heading: Math.atan2(my, mx) });
+      }
+      if (!slots.length) continue;
+      let region = REGIONS[0], rd = Infinity;
+      for (const r of REGIONS) { const dd = Math.hypot(r.x - x, r.y - y); if (dd < rd) { rd = dd; region = r; } }
+      const site = { id: sites.length, x, y, region: region.id, slots };
+      sites.push(site);
+      const k = key(gx, gy);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(site);
+    }
+  }
+  return sites;
+}

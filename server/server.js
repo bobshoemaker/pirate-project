@@ -5,7 +5,7 @@
  *
  * It serves the game's files, runs the World (src/sim/world.js) at 30 steps a
  * second, and talks to each browser over a WebSocket at /ws. Captains' profiles
- * and the ports' allegiances are kept in server/data/ as JSON, saved every
+ * the ports' allegiances and captains' bases are kept in server/data/ as JSON, saved every
  * half minute and on shutdown.
  *
  * Environment: PORT (default 8080), DATA_DIR (default server/data), START_PORT (a port id where
@@ -65,6 +65,7 @@ const SERVED = ['index.html', 'src/', 'assets/'];
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+  if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: world.players.size, ships: world.ships.size })); return; }
   const file = path.resolve(ROOT, rel);
   rel = path.relative(ROOT, file).split(path.sep).join('/');

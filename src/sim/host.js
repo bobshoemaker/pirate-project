@@ -1,6 +1,6 @@
 /**
  * Hosting a World for connected captains: runs it at a fixed rate, takes
- * their messages, and sends each one what she can see.
+ * their messages, and sends each one what they can see.
  *
  * The Node server (server/server.js) puts WebSockets in front of this; the
  * browser's offline mode (src/client/net.js) wires it straight to the game.
@@ -49,12 +49,12 @@ export class Host {
       for (const other of this.sessions) if (other !== session && other.token === token) { other.send(JSON.stringify({ t: 'kicked' })); this.close(other); }
       if (typeof msg.name === 'string' && msg.name.trim() && !profile.name) profile.name = msg.name;
       session.token = token;
-      session.player = w.join(profile);
+      session.player = w.join(profile, { region: typeof msg.region === 'string' ? msg.region : null });
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({
         t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT,
-        ports: w.portList(),
+        ports: w.portList(), bases: w.baseList(),
       }));
       return;
     }
@@ -67,8 +67,8 @@ export class Host {
     if (!this.sessions.has(session)) return;
     this.sessions.delete(session);
     if (session.player) {
-      this.store.save(session.token, session.player.profile);
       this.world.leave(session.player.id);
+      this.store.save(session.token, session.player.profile);
     }
   }
 
@@ -105,7 +105,7 @@ export class Host {
       const ships = w.shipsNear(s.x, s.y, VIEW).filter((o) => !o.gone || o === s);
       if (!ships.includes(s)) ships.push(s);
       const crates = w.cratesNear(s.x, s.y, VIEW);
-      // names of the ships she hasn't seen before, or that have changed
+      // names of the ships they haven't seen before, or that have changed
       const info = [];
       for (const o of ships) {
         const ver = o.infoVer || 0;

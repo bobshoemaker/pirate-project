@@ -73,6 +73,20 @@
   #join h1 { font-size: 15px; margin: 0 0 6px; color: #e8b84a; }
   #join input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 6px 0; background: #f3e9cf; color: #121320; border: 0; }
   #join button { text-align: center; }
+  #join { width: 340px; z-index: 20; }
+  #regions[hidden] { display: none; }
+  #regionList { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 5px 0 4px; }
+  #join #regionList button { margin: 0; text-align: left; background: #233552; color: #f3e9cf; font-size: 10px; padding: 3px 6px; }
+  #join #regionList button small { display: block; opacity: 0.7; font-size: 9px; }
+  #join #regionList button[aria-checked="true"] { background: #e8b84a; color: #121320; }
+  #join .hint { opacity: 0.8; font-size: 9px; min-height: 2.6em; margin: 2px 0 4px; }
+  #harbour .store { display: flex; justify-content: space-between; margin: 1px 0; }
+  #harbour .fill { height: 5px; background: #233552; margin: 1px 0 5px; }
+  #harbour .fill i { display: block; height: 100%; background: #e8b84a; }
+  #harbour .fill.vault i { background: #6fd0f0; }
+  #harbour .raid { height: 7px; border: 2px solid #e05a4a; margin: 4px 0; }
+  #harbour .raid i { display: block; height: 100%; background: #e05a4a; }
+  #harbour .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
   #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
   #map[hidden] { display: none; }
   #keys { bottom: 12px; left: 12px; }
@@ -111,7 +125,7 @@
 
 <div id="labels"></div>
 
-<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span>Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span id="outlaw" class="outlaw"></span></div>
+<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span>Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 
 <div id="news" class="panel" hidden aria-live="polite"></div>
 
@@ -124,6 +138,11 @@
   <p>Every captain sails the same sea. Haul plunder home to port before someone sends you to the bottom, and choose who you serve: the Crown or the Brethren of the Coast.</p>
   <label for="name">Your name, captain</label>
   <input id="name" maxlength="20" autocomplete="off" spellcheck="false">
+  <div id="regions" hidden>
+    <label>Where will you make your home?</label>
+    <div id="regionList" role="radiogroup" aria-label="Home waters"></div>
+    <p id="regionBlurb" class="hint"></p>
+  </div>
   <button id="sail">Set sail</button>
 </div>
 

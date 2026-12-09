@@ -15,7 +15,7 @@ import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { Chart, CELL, unproject } from './sim/chart.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
-import { placePorts, placeCays } from './sim/places.js';
+import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner } from './sim/factions.js';
 import { decodeSnapshot } from './sim/protocol.js';
 import { connect } from './client/net.js';
@@ -35,7 +35,7 @@ const hud = {
   anchor: $('anchor'), hull: $('hullBar'), rig: $('rigBar'), hold: $('waterBar'), rudderBar: $('rudderBar'), pumpBar: $('pumpBar'),
   fireBar: $('fireBar'), guns: $('guns'), feed: $('feed'), crew: $('crew'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   windArrow: $('windArrow'), pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
-  cargo: $('cargo'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), join: $('join'), name: $('name'), sail: $('sail'),
+  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), join: $('join'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'),
 };
 
@@ -113,6 +113,7 @@ for (const b of document.querySelectorAll('[data-tap]')) {
 const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
 let chart, ports, cays, net = null;
+const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
 let me = null, meView = null;           // our ship, as predicted here, and how she looks
 let profile = null;                     // the server's word on our captain: gold, side, port...
@@ -149,6 +150,9 @@ function onMessage(data) {
     localStorage.setItem('pirate.token', msg.token);
     shipId = msg.ship;
     for (const p of msg.ports) { const local = ports.find((q) => q.id === p.id); if (local) local.control = p.control; }
+    bases.clear();
+    for (const b of msg.bases || []) bases.set(b.id, b);
+    decorAt = -1;
     clockOffset = msg.time - nowS();
     hud.msg.hidden = true;
   } else if (msg.t === 's') {
@@ -220,6 +224,10 @@ function onEvent(ev) {
   else if (ev.t === 'toast') toast(ev.text);
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'port') { const p = ports.find((q) => q.id === ev.id); if (p) p.control = ev.control; harbourState = ''; }
+  else if (ev.t === 'base') {
+    if (ev.gone) bases.delete(ev.id); else bases.set(ev.base.id, ev.base);
+    decorAt = -1; harbourState = '';
+  }
 }
 
 /** Where our ship really was at time t, against where she's drawn now: our own shots start from where she's drawn. */
@@ -338,6 +346,11 @@ function nearbyCays(t) {
     tex: tex[c.kind], x: c.x, y: c.y, heading: c.heading, ao: c.kind.startsWith('island') ? 0 : 3,
     shallows: c.kind.startsWith('island'), foamRing: c.kind.startsWith('island') ? 0 : 0.42,
   });
+  // captains' coves: an outpost on the shore, its jetty running out towards the berth
+  for (const b of bases.values()) {
+    if (Math.abs(b.x - cam.x) > 1400 || Math.abs(b.y - cam.y) > 1400) continue;
+    decor.push(b.stack ||= { tex: tex.base, x: b.x, y: b.y, heading: b.heading, ao: 2, shallows: false, foamRing: 0 });
+  }
   return decor;
 }
 
@@ -476,6 +489,7 @@ function drawHud() {
     hud.fac.style.background = f.color;
     hud.gold.textContent = profile.gold;
     hud.cargo.textContent = `${Math.round(profile.ship.cargo)}/${profile.ship.holdMax}`;
+    hud.stores.textContent = profile.base ? `${profile.base.warehouse} + ${profile.vault} safe` : '–';
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
   hud.net.textContent = net?.mode === 'online' ? `Online · ${Math.round(rtt * 1000)} ms` : 'Offline: sailing alone';
@@ -534,12 +548,29 @@ function drawLabels(renderer) {
     el.children[2].hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
+  const mine = profile?.base?.id;
+  for (const b of bases.values()) {
+    if (Math.abs(b.x - cam.x) > 1500 || Math.abs(b.y - cam.y) > 1500) continue;
+    const [x, y] = renderer.project(cam, b.x, b.y, 26);
+    if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
+    const el = label();
+    el.classList.add('port');
+    const text = b.id === mine ? 'Your cove' : `${b.name}’s cove`;
+    if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
+    const f = FACTIONS[b.faction] || FACTIONS.none;
+    const sub = b.id === mine ? 'Home' : f.short;
+    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    el.style.color = b.id === mine ? '#6fd0f0' : f.color;
+    el.children[2].hidden = true;
+    el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
+  }
   for (let i = n; i < labelPool.length; i++) labelPool[i].hidden = true;
 }
 
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';
 function drawHarbour() {
+  if (!profile?.atPort && (profile?.atBase || profile?.raid)) return drawBase();
   const pid = profile?.atPort;
   const port = pid && ports.find((p) => p.id === pid);
   const key = port ? [pid, profile.gold, Math.round(profile.ship.cargo), profile.faction, Math.round(port.control), profile.repair].join(':') : '';
@@ -567,6 +598,48 @@ function drawHarbour() {
   if (f === 'crown' || f === 'pirate') html += btn(f === 'crown' ? 'Pay the garrison · 100' : 'Stand the taverns a round · 100', { c: 'donate' }, '', profile.gold < 100);
   hud.harbour.innerHTML = html;
 }
+/** The same panel off a cove: your own stores, or someone else's to raid. */
+function drawBase() {
+  const b = profile.base, other = b?.other, raid = profile.raid;
+  const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
+  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction].join(':');
+  if (key === harbourState) return;
+  harbourState = key;
+  hud.harbour.hidden = false;
+  const btn = (label, cmd, cls = '', disabled = false) => `<button data-cmd='${JSON.stringify(cmd)}' class="${cls}"${disabled ? ' disabled' : ''}>${label}</button>`;
+  const bar = (n, max, cls = '') => `<div class="fill ${cls}"><i style="width:${Math.round(100 * n / max)}%"></i></div>`;
+  let html;
+  if (raid) {
+    const target = bases.get(raid.id);
+    html = `<h2>Raiding ${target ? target.name + '’s' : 'a'} cove</h2><p>Hold her still while the party is ashore. Their battery is firing on you.</p>`;
+    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - raid.left / 20))}%"></i></div><p>${raid.left} s to go</p>`;
+  } else if (other) {
+    const f = FACTIONS[other.faction] || FACTIONS.none;
+    const same = (profile.faction === 'crown' || profile.faction === 'pirate') && other.faction === profile.faction;
+    html = `<h2>${other.name}’s cove</h2><p>${f.name}. Their warehouse looks ${other.stores}.</p>`;
+    if (same) html += '<p class="hint">They sail for your side: you may not raid them.</p>';
+    else if (other.cool) html += `<p class="hint">Raided lately; the people are watchful for another ${other.cool} min.</p>`;
+    html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
+    html += `<p class="hint">Takes ${20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
+  } else if (b) {
+    html = `<h2>Your cove</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
+    html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
+    html += `<div class="store"><span>Strongroom</span><span>${profile.vault} / ${profile.vaultMax}</span></div>${bar(profile.vault, profile.vaultMax, 'vault')}`;
+    html += `<div class="store"><span>In your hold</span><span>${cargo} / ${profile.ship.holdMax}</span></div>`;
+    html += '<div class="row">';
+    html += btn('Stow cargo', { c: 'stow' }, '', !cargo || b.warehouse >= b.max);
+    html += btn('Take aboard', { c: 'load' }, 'alt', !b.warehouse || room <= 0);
+    html += btn('Lock away', { c: 'lock' }, '', !b.warehouse || profile.vault >= profile.vaultMax);
+    html += btn('Bring up', { c: 'unlock' }, 'alt', !profile.vault || b.warehouse >= b.max);
+    html += '</div>';
+    html += btn('Patch her up', { c: 'patch' }, '', profile.ship.hull >= 70);
+    html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
+    if (b.log?.length) html += '<p class="hint">' + b.log.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
+  } else html = '';
+  hud.harbour.innerHTML = html;
+}
+const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
 hud.harbour.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-cmd]');
   if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
@@ -584,18 +657,40 @@ function loadImage(src) {
   });
 }
 
+/** The captain's name, and for a new captain the waters to make a home in. */
 function askName() {
   const saved = params.get('name') || localStorage.getItem('pirate.name');
-  if (params.has('name')) return Promise.resolve(saved);
+  const fresh = !localStorage.getItem('pirate.token');
+  let region = params.get('region') || REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
+  if (params.has('name')) return Promise.resolve({ name: saved, region });
   hud.name.value = saved || '';
   hud.join.hidden = false;
   hud.name.focus();
+  if (fresh) {
+    const box = document.getElementById('regions'), list = document.getElementById('regionList'), blurb = document.getElementById('regionBlurb');
+    box.hidden = false;
+    const show = (counts = {}) => {
+      list.innerHTML = REGIONS.map((r) => `<button type="button" role="radio" data-region="${r.id}" aria-checked="${r.id === region}">${r.name}<small>${counts[r.id] == null ? '&nbsp;' : counts[r.id] === 0 ? 'No captains yet' : counts[r.id] === 1 ? '1 captain' : counts[r.id] + ' captains'}</small></button>`).join('');
+      blurb.textContent = REGIONS.find((r) => r.id === region).blurb + ' You’ll be given a cove near other captains there.';
+    };
+    let counts = {};
+    show();
+    fetch('regions').then((r) => (r.ok ? r.json() : null)).then((list) => {
+      if (!Array.isArray(list)) return;
+      counts = Object.fromEntries(list.map((r) => [r.id, r.captains]));
+      show(counts);
+    }).catch(() => {});
+    list.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-region]');
+      if (b) { region = b.dataset.region; show(counts); }
+    });
+  }
   return new Promise((resolve) => {
     const go = () => {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
       hud.join.hidden = true;
-      resolve(name);
+      resolve({ name, region });
     };
     hud.sail.addEventListener('click', go);
     hud.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -651,19 +746,19 @@ async function boot() {
     drawLabels(renderer);
     drawHarbour();
     if (news.length) renderNews();
-    if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView); }
+    if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  const name = await askName();
+  const { name, region } = await askName();
   showMsg('Putting to sea…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart);
-  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name });
-  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, cam, renderer, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
+  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region });
+  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

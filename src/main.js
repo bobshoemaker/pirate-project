@@ -101,9 +101,14 @@ const pending = [];         // cannon shots waiting on their fuse
 let player, merchant;
 let shake = 0;
 
-const ANCHOR_DROP = 1.6;                 // seconds for the cable to run out
-const ANCHOR_WEIGH = 3.2;                // seconds to heave it back in at the capstan
-const SCOPE = 14;                        // art px of cable between the hawse and the anchor, once it holds
+const ANCHOR_FALL = 0.35;                // seconds for the anchor to drop from its cathead to the water
+const ANCHOR_CAT = 1.2;                  // seconds to cat it back up once it breaks out
+const SCOPE = 34;                        // art px of cable veered out once the anchor is down
+const VEER = 9;                          // art px a second the crew pays it out at, even with no strain on it
+const HEAVE = 8;                         // art px a second the capstan brings it in at
+const BRAKE = 4;                         // the drag of the cable running out round the bitts
+const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
+const SHIP_INERTIA = 280;                // resistance to being swung round, against a mass of 1
 const SAIL_TIME = 2.2;                   // seconds to set or take in a group of sails, every mast included
 const STAGGER = 0.5;                     // each mast starts up to this share of SAIL_TIME after the first
 // when each part of the rig starts on the sails, as a share of the stagger: the
@@ -157,9 +162,13 @@ class Ship {
     this.boom = 0.6;                      // how far the spanker's boom is out
     this.boomSide = 1;
     this.anchored = false;                // the order: let go, or weigh
-    this.anchorOut = 0;                   // 0 on its cathead .. 1 on the bottom with the cable out
+    this.drop = 0;                        // 0 on its cathead .. 1 in the water
+    this.cableOut = 0;                    // art px of cable out once the anchor is on the bottom
+    this.anchorOut = 0;                   // 1 whenever the anchor is off its cathead (the hull hides it)
     this.anchorAt = null;                 // where it lies on the bottom
-    this.hawse = tex.meta.hawse || [30, 9]; // where the cable meets the water: along, across
+    this.cathead = tex.meta.cathead || [30, 9, 8.5];   // where the cable leaves the ship: along, across, up
+    this.slip = 0;                        // sideways drift, art px per second
+    this.spin = 0;                        // turning not from the rudder, radians per second
     // the yards and sails of each mast, the spanker and the pennant, each
     // drawn as its own stack so it can turn about its mast
     const part = (t) => t.meta.file.replace(/^.*_|\.png$/g, '');
@@ -171,54 +180,92 @@ class Ship {
     }));
   }
 
-  /** Where the anchor cable meets the water, in the world. */
-  hawsePoint() {
-    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), [al, ac] = this.hawse;
-    return [this.x + fx * al + fy * ac, this.y + fy * al - fx * ac];   // slice +x is (sin, -cos) of the heading
+  /** Where the anchor cable leaves the ship, in the world (x, y, height). */
+  catheadPoint() {
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), [al, ac, up] = this.cathead;
+    // slice +x is (sin, -cos) of the heading
+    return [this.x + fx * al + fy * ac, this.y + fy * al - fx * ac, up + this.lift];
   }
 
-  toggleAnchor() {
-    this.anchored = !this.anchored;
-    if (this.anchored && !this.anchorAt) {
-      const [hx, hy] = this.hawsePoint();
-      this.anchorAt = { x: hx + Math.cos(this.heading) * 4, y: hy + Math.sin(this.heading) * 4 };
+  toggleAnchor() { this.anchored = !this.anchored; }
+
+  cableLength() { return this.cableOut; }
+
+  /**
+   * The cable pulls on the bow like a damped spring whenever it is taut, so a
+   * ship that lets go under way runs on until the cable fetches up, is snubbed
+   * round by it, and swings and surges a while before settling to lie head to
+   * wind. The wind pushes her back on the cable meanwhile.
+   */
+  rideToAnchor(dt) {
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
+    let ax = WIND.x * 1.2, ay = WIND.y * 1.2;
+    const [hx, hy] = this.catheadPoint();
+    const dx = hx - this.anchorAt.x, dy = hy - this.anchorAt.y, d = Math.hypot(dx, dy);
+    // while there is cable still to veer, the ship's way runs it out against the brake
+    const running = this.anchored && this.cableOut < SCOPE && d > this.cableOut;
+    if (running) this.cableOut = Math.min(SCOPE, d);
+    const len = this.cableOut;
+    this.taut = clamp((d - len * 0.75) / (len * 0.25 + 1), 0, 1);
+    if (d >= len && d > 0.001) {
+      const nx = dx / d, ny = dy / d;
+      const ox = hx - this.x, oy = hy - this.y;           // the cathead, from the ship's centre
+      const vx = fx * this.speed + rx * this.slip - this.spin * oy;
+      const vy = fy * this.speed + ry * this.slip + this.spin * ox;
+      const out = vx * nx + vy * ny;                       // how fast the cathead moves away from the anchor
+      const tension = running ? (out > 0 ? BRAKE : 0) : Math.max(0, CABLE_K * (d - len) + CABLE_DAMP * out);
+      const Fx = -nx * tension, Fy = -ny * tension;
+      ax += Fx; ay += Fy;
+      this.spin += (ox * Fy - oy * Fx) / SHIP_INERTIA * dt;
+    }
+    this.speed += (ax * fx + ay * fy) * dt;
+    this.slip += (ax * rx + ay * ry) * dt;
+    // the wind on the mizzen and spanker pushes the stern away, turning her head to wind
+    this.spin -= Math.sin(wrap(windAngle - this.heading)) * 0.08 * dt;
+    // the water stirs where the cable goes in
+    this.stir = (this.stir || 0) + dt;
+    if (this.stir > 0.4) {
+      this.stir = 0;
+      const e = this.cableEntry();
+      foam.push({ x: e[0], y: e[1], vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.8, r1: 3 + this.taut * 1.5, life: 1.6, age: 0, k: 0.3 + 0.2 * this.taut, drag: 1 });
     }
   }
 
-  get holding() { return !!this.anchorAt && this.anchorOut > 0.5; }
+  /** Where the cable goes into the water: under the cathead when slack, further out towards the anchor when taut. */
+  cableEntry() {
+    const [hx, hy, hz] = this.catheadPoint();
+    if (!this.anchorAt) return [hx, hy];
+    const dx = this.anchorAt.x - hx, dy = this.anchorAt.y - hy, d = Math.hypot(dx, dy) || 1;
+    const reach = Math.min(d, hz * (0.25 + 1.3 * (this.taut || 0)));
+    return [hx + dx / d * reach, hy + dy / d * reach];
+  }
+
+  /** Points along the visible cable (and the anchor itself while it falls or comes up), as [x, y, height, kind]. */
+  cablePoints(out) {
+    if (this.drop <= 0) return;
+    const [hx, hy, hz] = this.catheadPoint();
+    if (!this.anchorAt) {
+      // falling to the water, or being catted back up: straight down from the cathead
+      const k = this.drop, z = hz * (1 - k * k);
+      for (let h = hz; h > z; h -= 0.35) out.push([hx, hy, h, 0]);
+      for (const [a, b, c] of [[0, 0, 0], [0.6, 0, 0], [-0.6, 0, 0], [0, 0, -0.6], [0.9, 0, -0.9], [-0.9, 0, -0.9], [0, 0, 0.7]]) {
+        out.push([hx + a * Math.sin(this.heading), hy - a * Math.cos(this.heading), z + c + b, 1]);
+      }
+      return;
+    }
+    const [ex, ey] = this.cableEntry();
+    const p = 1 + 0.9 * (1 - (this.taut || 0));              // slack cable hangs, taut cable runs straight
+    const n = Math.ceil(Math.hypot(ex - hx, ey - hy, hz) / 0.3);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      out.push([hx + (ex - hx) * t, hy + (ey - hy) * t, hz * Math.pow(1 - t, p), 0]);
+    }
+  }
 
   /** How far a part of the rig that starts `delay` (share of the stagger) late has got. */
   staggered(delay, out) {
     for (let i = 0; i < 2; i++) out[i] = ease(clamp(this.set[i] * (1 + STAGGER) - delay * STAGGER, 0, 1));
     return out;
-  }
-
-  /**
-   * At anchor the wind pushes the ship back until the cable is taut, and the bow
-   * swings round to the anchor, so she ends up lying head to wind. Heaving in,
-   * the shortening cable draws her up towards it.
-   */
-  rideToAnchor(dt) {
-    this.x += WIND.x * 3 * dt; this.y += WIND.y * 3 * dt;
-    const scope = SCOPE * clamp((this.anchorOut - 0.5) * 2, 0.3, 1);
-    const [hx, hy] = this.hawsePoint();
-    const dx = hx - this.anchorAt.x, dy = hy - this.anchorAt.y, d = Math.hypot(dx, dy);
-    if (d > scope) {
-      const k = (d - scope) * (1 - Math.exp(-dt * 4));
-      this.x -= dx / d * k; this.y -= dy / d * k;
-      this.speed *= Math.exp(-dt * 2);
-    }
-    const want = Math.atan2(this.anchorAt.y - this.y, this.anchorAt.x - this.x);
-    const turn = wrap(want - this.heading) * (1 - Math.exp(-dt * 0.45));
-    this.heading += turn;
-    this.roll += -turn * 0.6;                           // she leans a little as she swings
-    // the water stirs where the cable goes in
-    this.stir = (this.stir || 0) + dt;
-    if (this.stir > 0.45) {
-      this.stir = 0;
-      const [cx, cy] = this.hawsePoint();
-      foam.push({ x: cx, y: cy, vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.8, r1: 3.2, life: 1.6, age: 0, k: 0.35, drag: 1 });
-    }
   }
 
   /** Swing the yards and spanker to the wind, and place each rig on the hull. */
@@ -260,29 +307,57 @@ class Ship {
       this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
       this.sailing[i] = ease(this.set[i]);
     }
-    // the anchor runs out quickly and comes back in slowly
-    const was = this.anchorOut;
-    this.anchorOut = approach(this.anchorOut, this.anchored ? 1 : 0, dt / (this.anchored ? ANCHOR_DROP : ANCHOR_WEIGH));
-    if (was < 0.2 && this.anchorOut >= 0.2) splash(...this.hawsePoint());
-    if (!this.anchored && this.anchorOut <= 0) this.anchorAt = null;
-    const hold = this.holding;
+    // the anchor falls, its cable is veered out, and weighing heaves it in
+    if (this.anchored) {
+      if (!this.anchorAt) {
+        this.drop = Math.min(1, this.drop + dt / ANCHOR_FALL);
+        if (this.drop >= 1) {
+          const [hx, hy] = this.catheadPoint();
+          this.anchorAt = { x: hx, y: hy };                 // it hits the water here and goes to the bottom
+          this.cableOut = 2;
+          splash(hx, hy);
+        }
+      } else {
+        this.cableOut = Math.min(SCOPE, this.cableOut + VEER * dt);
+      }
+    } else if (this.anchorAt) {
+      this.cableOut -= HEAVE * dt;
+      if (this.cableOut <= 2) {
+        this.anchorAt = null;                                // broken out: up it comes
+        this.cableOut = 0;
+        const [hx, hy] = this.catheadPoint();
+        splash(hx, hy);
+      }
+    } else {
+      this.drop = Math.max(0, this.drop - dt / ANCHOR_CAT);
+    }
+    this.anchorOut = this.drop > 0 ? 1 : 0;
+    const moored = !!this.anchorAt;
 
-    // the wind only drives the canvas that is set, and only as well as the point of sail allows
+    // the wind only drives the canvas that is set, and only as well as the point of sail allows;
+    // at anchor the crew lets the sheets fly and she carries on with what way she has
     const drive = SAIL_SPEED[1] * this.sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.sailing[1];
-    const target = hold ? 0 : drive * this.maxSpeed * polar(this.off);
-    if (hold) { this.speed *= Math.exp(-dt * 1.6); this.helm = 0; }
-    this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
+    if (moored) this.speed *= Math.exp(-dt * 0.6);
+    else {
+      const target = drive * this.maxSpeed * polar(this.off);
+      this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
+    }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
-    const way = this.speed / SAIL_SPEED[2];
+    const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
     this.heading += this.rudder * (0.16 + 0.5 * way) * dt;
     this.speed *= 1 - 0.1 * Math.abs(this.rudder) * dt;
-    this.x += Math.cos(this.heading) * this.speed * dt;
-    this.y += Math.sin(this.heading) * this.speed * dt;
-    if (hold) this.rideToAnchor(dt);
+    // the keel resists sliding sideways, the water resists swinging round
+    this.slip *= Math.exp(-dt * 1.5);
+    this.spin *= Math.exp(-dt * 0.8);
+    if (moored) this.rideToAnchor(dt);
+    this.heading += this.spin * dt;
+    const fx0 = Math.cos(this.heading), fy0 = Math.sin(this.heading);
+    this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
+    this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
 
     // the hull heels out of a turn and rides the swell
     const swell = 0.5 + way * 0.6;
-    const heel = -this.rudder * way * 0.2 + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
+    const heel = -this.rudder * way * 0.2 - this.spin * 0.25 + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
     this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
     this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
     this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
@@ -506,11 +581,12 @@ function update(dt, t) {
 // ---------------------------------------------------------------------------
 // Draw
 // ---------------------------------------------------------------------------
-const foamBatch = new DiscBatch(), shadowBatch = new DiscBatch(), airBatch = new DiscBatch();
+const foamBatch = new DiscBatch(), shadowBatch = new DiscBatch(), airBatch = new DiscBatch(), cableBatch = new DiscBatch();
+const cablePts = [];
 const SMOKE = [[0.97, 0.95, 0.9], [0.86, 0.84, 0.8], [0.7, 0.69, 0.68], [0.55, 0.55, 0.57]];
 
 function draw(renderer, t) {
-  foamBatch.clear(); shadowBatch.clear(); airBatch.clear();
+  foamBatch.clear(); shadowBatch.clear(); airBatch.clear(); cableBatch.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
   const W = renderer.w, H = renderer.h;
 
@@ -544,10 +620,22 @@ function draw(renderer, t) {
     }
   }
 
+  // anchor cables: alpha carries the height so they pass behind or in front of the hull
+  const dot = realWater ? 0.42 : 0.62;
+  for (const s of ships) {
+    cablePts.length = 0;
+    s.cablePoints(cablePts);
+    for (const [x, y, z, kind] of cablePts) {
+      const [sx, sy] = renderer.project(cam, x, y, z);
+      const c = kind ? [0.17, 0.18, 0.21] : (Math.floor(z * 2) % 3 ? [0.8, 0.68, 0.48] : [0.66, 0.55, 0.38]);
+      cableBatch.add(sx, sy, dot * (kind ? 1.4 : 1), dot * (kind ? 1.4 : 1), c[0], c[1], c[2], z);
+    }
+  }
+
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
     cam, time: t, sun: SUN, wind: SWELL, stacks, realWater, waterDetail,
-    foam: foamBatch, shadows: shadowBatch, air: airBatch,
+    foam: foamBatch, shadows: shadowBatch, air: airBatch, cable: cableBatch,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
 }
@@ -560,7 +648,7 @@ function drawHud() {
   if (deg !== arrowDeg) { arrowDeg = deg; hud.windArrow.style.transform = `rotate(${deg}deg)`; }
   const knots = Math.round(player.speed / 5);
   const p = player;
-  const anchor = p.anchored ? (p.anchorOut < 1 ? 'Letting go' : 'At anchor') : (p.anchorOut > 0 ? 'Weighing anchor' : '');
+  const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const state = p.sail + ':' + knots + ':' + realWater + ':' + pointOfSail(p.off) + ':' + anchor;
   if (state === hudState) return;
   hudState = state;

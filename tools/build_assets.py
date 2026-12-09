@@ -125,7 +125,7 @@ class Vol:
 # --------------------------------------------------------------------------
 
 SAIL_A, SAIL_B = 1, 2      # sail groups; furled bundles are tagged group + 2
-ANCHOR, CABLE = 5, 6       # the bower anchor on its cathead, and its cable when let go
+ANCHOR = 5                 # the bower anchor on its cathead (the game draws its cable)
 
 PLAYER = dict(
     tar="#2b2422", hull_a="#5d3c25", hull_b="#70482b", wale="#d9a43e",
@@ -569,16 +569,8 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
             v.set(ax, ya - k, 3 + k, C["iron_b"], tg)
             v.set(ax, ya + 1 + k, 3 + k, C["iron_b"], tg)
         if side > 0:
-            # the cable, run out from the cathead down to the water ahead of the bow
-            p0, p1 = (ax + 0.5, ya + 1, df + 1), (ax + 2.5, ya + 16, 0)
-            n = 60
-            for i in range(n + 1):
-                t = i / n
-                sag = math.sin(t * math.pi) * 4.0
-                q = (lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t) - sag * 0.6, lerp(p0[2], p1[2], t) - sag)
-                col = shade(C["rope"], 0.95 if i % 6 < 3 else 0.82)
-                line(q, q, col, thick=1, tag=(CABLE, round(t * 255)))
-            hawse = ((p1[1] - L / 2) / R, (p1[0] - W / 2) / R)  # where it enters the water: along, across
+            # where the cable leaves the ship: art px forward of centre, across (+x), and up
+            cathead = [round((ya + 1 - L / 2) / R, 2), round((ax + 0.5 - W / 2) / R, 2), round((df + 1) / R, 2)]
 
     # ---- masts
     masts = dict(fore=(y_at(0.745), 47 * R, df + 1, 29 * R),
@@ -842,7 +834,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
     sailor(cx - 2.5, y_at(0.85), df + 1, red, white)                 # on the forecastle
     sailor(cx + 3, my - 3, mtopat + 1, white, red)                   # lookout in the maintop
 
-    hull.hawse = [round(hawse[0], 2), round(hawse[1], 2)]
+    hull.cathead = cathead
     return hull, rigs
 
 
@@ -1149,7 +1141,7 @@ def main():
     for name, pal in (("ship", PLAYER), ("merchant", MERCHANT)):
         hull, rigs = build_ship(pal)
         items[name] = hull.trimmed()
-        extra[name] = dict(hawse=hull.hawse)
+        extra[name] = dict(cathead=hull.cathead)
         for rig in rigs:
             vol, meta = crop_rig(rig, hull.L)
             items[f"{name}_{rig['name']}"] = vol
@@ -1176,8 +1168,8 @@ def main():
         "// laid out `cols` to a row, ground slice first. res is voxels per art pixel.\n"
         "// tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),\n"
         "// G how far along the sail it is (0-255) or which row of the furled bundle.\n"
-        "// Kind 5 is the anchor on its cathead, 6 its cable (G how far down it). hawse is where\n"
-        "// the cable meets the water: art px forward of the hull's centre, and across (+x in a slice).\n"
+        "// Kind 5 is the anchor on its cathead. cathead is where its cable leaves the ship: art px\n"
+        "// forward of the hull's centre, across (+x in a slice) and up.\n"
         "// Rigs (parent set) turn about their mast: along is the mast's distance forward of\n"
         "// the hull's centre in art px, zBase the slice they start at, sails each square\n"
         "// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.\n"

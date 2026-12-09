@@ -34,7 +34,7 @@ The wind blows from one quarter and wanders slowly round it over a few minutes. 
 
 ## Anchor
 
-Press F (or the anchor button on a touch screen) to let go the anchor. The anchor leaves its cathead and the cable runs out over about a second and a half. Once it bites, the ship is brought up short, then drifts back on the cable until it is taut and swings round to lie head to wind, whatever sails are set. Press F again to weigh: the crew heaves the cable in at the capstan over about three seconds, drawing the ship up to the anchor, and once it breaks out you are free to sail.
+Press F (or the anchor button on a touch screen) to let go the anchor. It drops from its cathead into the water and the ship carries on with the way she has, running the cable out against a brake, until all 34 px of it is out. Then the cable fetches up: it pulls on the bow like a stiff, damped spring, so the ship is snubbed to a stop and swung round by the bow, and surges and swings a little before settling. The wind on her after rig weathervanes her until she lies head to wind, downwind of the anchor. The cable is drawn live from the cathead to wherever the anchor lies: it hangs slack below the bow, or runs out straight towards the anchor when it takes the strain. Press F again to weigh: the capstan heaves the cable in, drawing the ship up to the anchor until it breaks out and is catted back up.
 
 ## How it is put together
 

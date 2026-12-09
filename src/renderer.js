@@ -282,11 +282,13 @@ export class Renderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  _drawDiscs(batch, grid = false) {
+  _drawDiscs(batch, grid = false, cable = false) {
     if (!batch || !batch.count) return;
     const gl = this.gl, u = this.disc.u;
     gl.useProgram(this.disc.p);
     this._space(u, grid);
+    gl.uniform1i(u.uCable, cable ? 1 : 0);
+    gl.uniform1f(u.uCell, cable ? 0.5 : 1);
     gl.bindVertexArray(this.discVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.discBuf);
     gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * 8), gl.DYNAMIC_DRAW);
@@ -322,6 +324,7 @@ export class Renderer {
    * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows,
    *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
+   * cable: DiscBatch whose alpha is each dot's height in art px
    */
   render(scene) {
     const gl = this.gl, { cam, sun } = scene;
@@ -404,6 +407,7 @@ export class Renderer {
       this._stackUniforms(cam, s, sun, grid ? 'grid' : 'snap');
       this._drawStack(0, 0, s.tex.count);
     }
+    this._drawDiscs(scene.cable, grid, true);   // anchor cables, depth-tested against the ships
     gl.disable(gl.DEPTH_TEST);
     this._drawDiscs(scene.air, grid);
     gl.viewport(0, 0, W, H);

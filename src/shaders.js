@@ -50,7 +50,7 @@ uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the n
 uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
-uniform float uAnchor;   // 0 anchor stowed on its cathead .. 1 let go with all its cable out
+uniform float uAnchor;   // 0 anchor stowed on its cathead, above 0 let go
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
@@ -166,9 +166,7 @@ void main() {
       sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
     }
     if (kind == 5) {
-      if (uAnchor > 0.04) discard;
-    } else if (kind == 6) {
-      if (uAnchor < 0.04 || tg.y / 255.0 > uAnchor) discard;
+      if (uAnchor > 0.0) discard;              // let go: the game draws it falling, and its cable
     } else if (kind > 0) {
       float d = (kind == 1 || kind == 3) ? uDeploy.x : uDeploy.y;
       if (uRipple == 1) {
@@ -250,6 +248,8 @@ precision highp int;
 uniform int uGrid;
 uniform float uPix;
 uniform float uTargetH;
+uniform int uCable;      // 1: rope, alpha carries its height so it goes behind or in front of the ship
+uniform float uCell;     // grid cell in art px
 in vec2 vLocal;
 in vec4 vColor;
 flat in vec2 vCenter;
@@ -259,11 +259,17 @@ void main() {
   vec2 d = vLocal;
   if (uGrid == 1) {
     vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
-    vec2 c = vCenter + floor(fa - vCenter) + 0.5;
+    vec2 c = vCenter + (floor((fa - vCenter) / uCell) + 0.5) * uCell;
     d = (c - vCenter) / vRadius;
   }
   if (dot(d, d) > 1.0) discard;
-  o = vColor;
+  if (uCable == 1) {
+    gl_FragDepth = 0.5 - vColor.a / 1024.0;   // the same depth the stacks write for this height
+    o = vec4(vColor.rgb, 0.6);
+  } else {
+    gl_FragDepth = gl_FragCoord.z;
+    o = vColor;
+  }
 }`;
 
 // ---------------------------------------------------------------------------

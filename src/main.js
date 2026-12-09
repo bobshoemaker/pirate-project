@@ -12,6 +12,7 @@ const WIND = norm(0.42, 0.91);          // the way the wind (and the waves) trav
 const SHADOW_LEN = 0.62;
 const SAIL_SPEED = [0, 24, 50];         // art px per second at each sail setting
 const GRAVITY = 70;
+const SCALES = [2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel
 
 const canvas = document.getElementById('game');
 const hud = {
@@ -431,8 +432,11 @@ async function boot() {
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const base = clamp(Math.round(canvas.clientHeight * dpr / 250), 2, 10);
-    renderer.resize(clamp(base + zoomSteps, 2, 12));
+    // zoom levels where the ship's half-size pixels land on whole screen pixels (bar the smallest)
+    const want = canvas.clientHeight * dpr / 250;
+    let base = 0;
+    SCALES.forEach((k, i) => { if (Math.abs(k - want) < Math.abs(SCALES[base] - want)) base = i; });
+    renderer.resize(SCALES[clamp(base + zoomSteps, 0, SCALES.length - 1)]);
     update(dt, t);
     draw(renderer, t);
     drawHud();

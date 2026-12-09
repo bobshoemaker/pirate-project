@@ -44,4 +44,6 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
-Strips are laid out the way the sprite-stacking tool writes them: slices left to right, ground slice first, nose pointing down. To use a strip carved by that tool from a 4-view sheet, export it with `--normals`, put both PNGs in `assets/`, and add an entry to `assets/manifest.js` with the slice width, height and count.
+The ships are built at double density: two voxels per art pixel in every direction, so they show twice the detail at the same size on screen. Islands and rocks stay at one voxel per art pixel. `res` in the manifest says which.
+
+Slices are stored as an atlas: slices left to right, ground slice first, wrapping onto new rows after `cols` slices so that no texture is wider than 4096 px. Each slice has its nose pointing down, as in the sprite-stacking tool's strips. A strip carved by that tool (exported with `--normals`) can be used as it is: put both PNGs in `assets/` and add an entry to `assets/manifest.js` with the slice width, height and count, `cols` equal to the count, and `res: 1`.

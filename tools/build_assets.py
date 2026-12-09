@@ -50,6 +50,7 @@ class Vol:
 
     def __init__(self, W: int, L: int, H: int):
         self.W, self.L, self.H = W, L, H
+        self.res = 1                      # voxels per art pixel
         self.a = np.zeros((H, L, W, 4), np.uint8)
 
     def set(self, x, y, z, c):
@@ -97,6 +98,7 @@ class Vol:
         while top > 1 and not self.a[top - 1, :, :, 3].any():
             top -= 1
         v = Vol(self.W, self.L, top)
+        v.res = self.res
         v.a = self.a[:top].copy()
         return v
 
@@ -112,7 +114,7 @@ PLAYER = dict(
     tar="#2b2422", hull_a="#5d3c25", hull_b="#70482b", wale="#d9a43e",
     accent="#9c3427", accent_b="#84291f", cap="#c08a57",
     deck_a="#cfa56e", deck_b="#bb8f5a", fill="#7b5334",
-    mast="#6f4a2d", mast_b="#573822", spar="#4a3020",
+    mast="#80583a", mast_b="#674530", spar="#4a3020",
     sail="#f5ecd4", sail_b="#ebdfc1", sail_c="#d3c198", emblem="#2c2a30",
     flag="#c22f2f", flag_b="#8f1f24", gold="#e8b84a", glass="#ffe08a",
     iron="#2a2c33", iron_b="#3c3f48", rope="#b79a6a",
@@ -139,238 +141,523 @@ SKULL = [
 ]
 
 
-def build_ship(sail_level: int, P: dict) -> Vol:
+def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
+    """A three-masted ship at R voxels per art pixel. Same size in art pixels
+    whatever R is; a higher R only adds detail."""
     C = {k: hexc(v) for k, v in P.items() if isinstance(v, str)}
-    W, L, H = 35, 89, 62
+    W, L, H = 37 * R, 90 * R, 64 * R
     v = Vol(W, L, H)
-    cx = W // 2
-    HL = 62                      # hull length
+    v.res = R
+    cx = (W - 1) / 2             # the keel runs between two voxel columns, so the hull is symmetric
+    HL = 62 * R                  # hull length
     y0 = (L - HL) // 2           # stern
-    BMAX = 9.7
+    bow = y0 + HL
+    BMAX = 9.7 * R
+    xs = np.arange(W)
 
-    def deck_h(s):
-        if s < 0.12:
-            return 11            # poop
-        if s < 0.30:
-            return 9             # quarterdeck
-        if s > 0.80:
-            return 8             # forecastle
-        return 6                 # waist
-
-    def half_beam(s, z):
-        if s < 0 or s > 1:
-            return -1
-        stern = 0.72 + 0.28 * smooth(s / 0.34)
-        t = max(0.0, (s - 0.56) / 0.44)
-        bow = max(0.0, 1 - t ** 2.2) ** 0.72
-        flare = 0.76 + 0.24 * min(1.0, z / 5)
-        return BMAX * stern * bow * flare
-
-    # ---- hull mask per layer
-    HZ = 14
-    mask = np.zeros((HZ, L, W), bool)
-    for z in range(HZ):
-        for y in range(L):
-            s = (y - y0) / HL
-            if s < 0 or s > 1:
-                continue
-            if z > deck_h(s) + 2:
-                continue
-            if s < max(0, 3 - z) * 0.014:      # stern tucks in near the water
-                continue
-            rake = 0.92 + 0.08 * min(1.0, z / 6)
-            hb = half_beam(s / rake, z)
-            if hb < 0.45:
-                continue
-            for x in range(W):
-                if abs(x - cx) <= hb:
-                    mask[z, y, x] = True
-
-    def hull_col(z, s):
-        dh = deck_h(s)
-        if z == dh + 2:
-            return C["cap"]
-        if z <= 1:
-            return C["tar"] if z == 0 else shade(C["tar"], 1.25)
-        if z == 4:
-            return C["wale"]
-        if z >= 7:
-            return C["accent"] if z % 2 else C["accent_b"]
-        return C["hull_a"] if z % 2 else C["hull_b"]
-
-    for z in range(HZ):
-        m = mask[z]
-        inner = np.zeros_like(m)
-        inner[1:-1, 1:-1] = m[1:-1, 1:-1] & m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
-        for y in range(L):
-            s = (y - y0) / HL
-            dh = deck_h(s)
-            for x in range(W):
-                if not m[y, x]:
-                    continue
-                if not inner[y, x]:
-                    v.set(x, y, z, hull_col(z, s))
-                elif z == dh:
-                    plank = C["deck_b"] if (x - cx) % 3 == 0 else C["deck_a"]
-                    if (x * 7 + y * 3) % 23 == 0:
-                        plank = shade(plank, 0.9)
-                    v.set(x, y, z, plank)
-                elif z < dh:
-                    v.set(x, y, z, C["fill"])
+    def S(y):
+        return (y + 0.5 - y0) / HL
 
     def y_at(s):
         return int(round(y0 + s * HL))
 
-    def edge_x(y, z):
-        xs = np.nonzero(mask[z, y])[0]
-        return (int(xs[0]), int(xs[-1])) if len(xs) else None
+    def deck_h(s):
+        if s < 0.12:
+            return 11 * R        # poop
+        if s < 0.30:
+            return 9 * R         # quarterdeck
+        if s > 0.80:
+            return 8 * R         # forecastle
+        return 6 * R             # waist
 
-    # ---- gun ports and cannon
-    for s in (0.36, 0.44, 0.52, 0.60, 0.68):
-        y = y_at(s)
-        for yy in (y, y + 1):
-            e = edge_x(yy, 5)
+    def half_beam(s, za):
+        if s < 0 or s > 1:
+            return -1
+        stern = 0.72 + 0.28 * smooth(s / 0.34)
+        t = max(0.0, (s - 0.56) / 0.44)
+        bowf = max(0.0, 1 - t ** 2.2) ** 0.72
+        flare = 0.76 + 0.24 * min(1.0, za / 5)
+        return BMAX * stern * bowf * flare
+
+    def jit(*k):
+        """A steady pseudo-random number in [0, 1) for plank-to-plank variation."""
+        h = 2166136261
+        for n in k:
+            h = ((h ^ (int(n) & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+        return (h >> 8) / float(1 << 24)
+
+    # ---- hull mask per layer
+    HZ = 13 * R + 1
+    mask = np.zeros((HZ, L, W), bool)
+    for z in range(HZ):
+        za = (z + 0.5) / R
+        for y in range(L):
+            s = S(y)
+            if s < 0 or s > 1 or z > deck_h(s) + 2 * R:
+                continue
+            if s < max(0.0, 3 - za) * 0.014:     # stern tucks in near the water
+                continue
+            rake = 0.92 + 0.08 * min(1.0, za / 6)
+            hb = half_beam(s / rake, za)
+            if hb < 0.6:
+                continue
+            mask[z, y] = np.abs(xs - cx) <= hb
+
+    def erode(m):
+        e = np.zeros_like(m)
+        e[1:-1, 1:-1] = m[1:-1, 1:-1] & m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
+        return e
+
+    WALE = (5 * R, 5 * R + 1)
+
+    def hull_col(z, y, s):
+        dh = deck_h(s)
+        top = dh + 2 * R
+        if z == top:
+            return C["cap"]
+        if z == top - 1:
+            return C["gold"]                       # a thin gilded line under the cap rail
+        if z <= 1:
+            return shade(C["tar"], 0.9)
+        if z <= 3:
+            return C["tar"]
+        if z in WALE:
+            return C["wale"]
+        row = z // 2
+        seg = (y + row * 13) // 15                 # planks butt end to end along the hull
+        k = 0.95 + 0.09 * jit(seg, row, 7)
+        if z >= 6 * R:
+            base = C["accent"] if row % 2 else C["accent_b"]
+        else:
+            base = C["hull_a"] if row % 2 else C["hull_b"]
+        return shade(base, k)
+
+    inner_wall = shade(C["accent_b"], 0.78)
+    for z in range(HZ):
+        m = mask[z]
+        e1 = erode(m)
+        e2 = erode(e1)
+        for y in range(L):
+            if not m[y].any():
+                continue
+            s = S(y)
+            dh = deck_h(s)
+            top = dh + 2 * R
+            for x in np.nonzero(m[y])[0]:
+                if not e1[y, x]:
+                    v.set(x, y, z, hull_col(z, y, s))
+                elif not e2[y, x]:
+                    if z == top:
+                        v.set(x, y, z, C["cap"])
+                    elif z > dh:
+                        v.set(x, y, z, inner_wall)
+                    else:
+                        v.set(x, y, z, hull_col(z, y, s))
+                elif z == dh:
+                    px = int(math.floor(x - cx + 0.5 + 300))
+                    plank = px // 3
+                    if px % 3 == 0:
+                        col = C["deck_b"]          # caulked seam between planks
+                    else:
+                        col = shade(C["deck_a"], 0.96 + 0.07 * jit(plank, 3))
+                        if (y + plank * 11) % 19 == 0:
+                            col = shade(C["deck_b"], 0.95)
+                    v.set(x, y, z, col)
+                elif z < dh:
+                    v.set(x, y, z, C["fill"])
+
+    def edge_x(y, z):
+        if z >= HZ:
+            return None
+        xx = np.nonzero(mask[z, y])[0]
+        return (int(xx[0]), int(xx[-1])) if len(xx) else None
+
+    def cyl(xc, yc, z0, z1, r, colfn):
+        """An upright cylinder; colfn(dz, edge) gives the colour."""
+        ir = int(math.ceil(r)) + 1
+        for z in range(z0, z1 + 1):
+            for dy in range(-ir, ir + 1):
+                for dx in range(-ir, ir + 1):
+                    px, py = math.floor(xc) + dx, math.floor(yc) + dy
+                    d = math.hypot(px + 0.5 - xc, py + 0.5 - yc)
+                    if d <= r:
+                        v.set(px, py, z, colfn(z - z0, d > r - 1.0))
+
+    def line(p0, p1, col, thick=2):
+        """A rope or spar: a run of thick x thick squares along a 3D line."""
+        n = int(max(abs(p1[i] - p0[i]) for i in range(3)) * 2) + 1
+        for i in range(n + 1):
+            t = i / n
+            px, py, pz = (lerp(p0[k], p1[k], t) for k in range(3))
+            bx, by = math.floor(px - (thick - 1) / 2), math.floor(py - (thick - 1) / 2)
+            for dy in range(thick):
+                for dx in range(thick):
+                    v.set(bx + dx, by + dy, pz, col)
+
+    # ---- gun deck: lidded ports below the wale, with gilded frames
+    PORTS = (0.36, 0.44, 0.52, 0.60, 0.68)
+    for s in PORTS:
+        y = y_at(s) - 2
+        for yy in range(y, y + 5):
+            for z in range(3 * R - 1, 3 * R + 3):
+                e = edge_x(yy, z)
+                if not e:
+                    continue
+                frame = yy in (y, y + 4) or z in (3 * R - 1, 3 * R + 2)
+                col = C["tar"] if frame else C["accent"]
+                v.set(e[0], yy, z, col)
+                v.set(e[1], yy, z, col)
+
+    # ---- upper deck guns run out through the bulwarks of the waist
+    dw = deck_h(0.5)
+    GUNS = (0.37, 0.46, 0.55, 0.66)
+    for s in GUNS:
+        y = y_at(s) - 2
+        for side in (-1, 1):
+            # cut the port through the bulwark
+            for yy in range(y, y + 4):
+                for z in range(dw + 2, dw + 4):
+                    e = edge_x(yy, z)
+                    if not e:
+                        continue
+                    for k in range(3):
+                        x = e[0] + k if side < 0 else e[1] - k
+                        v.clear(x, yy, z)
+            e = edge_x(y + 2, dw + 1)
             if not e:
                 continue
-            for side, x in ((-1, e[0]), (1, e[1])):
-                v.set(x, yy, 5, C["iron"])
-                v.set(x + side, yy, 5, C["iron_b"])
-                v.set(x + 2 * side, yy, 5, C["iron"])
+            wall = e[0] if side < 0 else e[1]
+            # carriage with its little wheels
+            for k in range(2, 8):
+                x = wall - side * k
+                for yy in range(y, y + 4):
+                    v.set(x, yy, dw + 1, C["spar"] if yy in (y, y + 3) else C["hull_b"])
+                    if k in (2, 6) and yy in (y, y + 3):
+                        v.set(x, yy, dw + 1, C["iron"])
+                v.set(x, y + 1, dw + 2, C["hull_b"])
+                v.set(x, y + 2, dw + 2, C["hull_b"])
+            # the barrel, a little proud of the hull
+            for k in range(-3, 8):
+                x = wall - side * k
+                col = C["iron_b"] if k > -3 else C["iron"]
+                for yy in (y + 1, y + 2):
+                    for z in (dw + 2, dw + 3):
+                        v.set(x, yy, z, shade(col, 1.15) if z == dw + 3 and k > -3 else col)
+            v.set(wall - side * 8, y + 1, dw + 3, C["iron"])   # breech knob
+            v.set(wall - side * 8, y + 2, dw + 3, C["iron"])
 
-    # ---- stern: windows, trim, lantern, rudder
-    ys = y0
-    for z in range(5, 12):
-        e = edge_x(ys + (1 if z < 3 else 0), z)
+    # ---- stern: two rows of gallery windows, carved trim, lanterns, rudder
+    def stern_y(z):
+        for y in range(L):
+            if mask[min(z, HZ - 1), y].any():
+                return y
+        return None
+
+    dp = deck_h(0.05)
+    for z in range(2 * R, dp + 2 * R + 1):
+        ys = stern_y(z)
+        e = edge_x(ys, z) if ys is not None else None
         if not e:
             continue
         for x in range(e[0] + 1, e[1]):
-            if z in (8, 11):
-                v.set(x, ys, z, C["gold"])
-            elif z in (6, 7, 9, 10) and (x - cx) % 3 != 0:
-                v.set(x, ys, z, C["glass"])
-    # quarter-gallery windows on the sides of the stern castle
-    for z in (9, 10):
-        for y in (ys + 4, ys + 5, ys + 8, ys + 9):
-            e = edge_x(y, z)
-            if e:
-                v.set(e[0], y, z, C["glass"])
-                v.set(e[1], y, z, C["glass"])
-    v.box(cx, cx, ys - 1, ys, 0, 4, C["tar"])                   # rudder
-    v.box(cx, cx, ys, ys, 14, 16, C["spar"])                    # lantern post
-    v.box(cx - 1, cx + 1, ys - 1, ys, 17, 18, C["glass"])
-    v.box(cx - 1, cx + 1, ys - 1, ys, 19, 19, C["gold"])
+            dx = abs(x + 0.5 - (cx + 0.5))
+            if z in (6 * R + 1, 9 * R + 1, dp + 2 * R - 1):
+                v.set(x, ys, z, C["gold"])                       # carved bands
+            elif (7 * R <= z <= 8 * R + 1 or 10 * R <= z <= 11 * R + 1) and e[0] + 2 < x < e[1] - 2:
+                pane = int(math.floor(x - cx + 0.5 + 300)) % 4
+                v.set(x, ys, z, C["spar"] if pane == 0 else C["glass"])
+            elif z == 8 * R + 2 or z == 7 * R - 1:
+                v.set(x, ys, z, C["cap"])
+    for z in range(10 * R, 11 * R + 2):                          # quarter galleries
+        for y0w in (6, 14):
+            ys = stern_y(z)
+            for yy in range(ys + y0w, ys + y0w + 3):
+                e = edge_x(yy, z)
+                if e:
+                    v.set(e[0], yy, z, C["glass"])
+                    v.set(e[1], yy, z, C["glass"])
+    ys = stern_y(4)
+    v.box(int(cx), int(cx) + 1, ys - 3, ys, 0, 6 * R, C["tar"])      # rudder
+    v.box(int(cx), int(cx) + 1, ys - 3, ys - 3, 2, 6 * R, shade(C["tar"], 1.3))
+    ys_top = stern_y(dp)
+    top = dp + 2 * R
+    for dx, tall in ((-7, 0), (0, 2), (7, 0)):                  # three stern lanterns
+        lx = int(cx) + dx
+        v.box(lx, lx + 1, ys_top + 1, ys_top + 2, top + 1, top + 5 + tall, C["spar"])
+        z0 = top + 6 + tall
+        v.box(lx - 1, lx + 2, ys_top, ys_top + 3, z0, z0 + 4, C["glass"])
+        v.box(lx - 1, lx + 2, ys_top, ys_top + 3, z0 + 5, z0 + 5, C["gold"])
+        v.box(lx, lx + 1, ys_top + 1, ys_top + 2, z0 + 6, z0 + 6, C["gold"])
+        for c in ((lx - 1, ys_top), (lx + 2, ys_top), (lx - 1, ys_top + 3), (lx + 2, ys_top + 3)):
+            for z in range(z0, z0 + 5):
+                v.set(c[0], c[1], z, C["spar"])
 
-    # ---- cabin bulkhead facing the waist: door and windows
-    yb = max(y for y in range(L) if deck_h((y - y0) / HL) == 9 and (y - y0) / HL >= 0)
-    for z in (7, 8):
-        v.set(cx, yb, z, C["spar"])
-        v.set(cx - 1, yb, z, C["spar"])
-        for dx in (-5, -4, 4, 5):
-            v.set(cx + dx, yb, z, C["glass"])
-    # steps up to the quarterdeck
-    for dx in (-7, 7):
-        v.box(cx + dx - 1, cx + dx, yb + 1, yb + 2, 7, 7, C["deck_b"])
-        v.box(cx + dx - 1, cx + dx, yb + 1, yb + 1, 8, 8, C["deck_b"])
+    # ---- the fronts of the raised decks: doors, windows, a balustrade
+    def break_face(y, z_lo, z_hi, facing, door=True):
+        e = edge_x(y, z_lo)
+        if not e:
+            return
+        for z in range(z_lo + 1, z_hi + 1):
+            for x in range(e[0] + 2, e[1] - 1):
+                dx = x + 0.5 - (cx + 0.5)
+                col = C["hull_b"] if (z // 2) % 2 else C["hull_a"]
+                if door and abs(dx) <= 2.5 and z <= z_lo + 6:
+                    col = C["spar"] if z < z_lo + 6 else C["gold"]
+                elif 6 <= abs(dx) <= 9 and z_lo + 3 <= z <= z_lo + 5:
+                    col = C["glass"]
+                elif z == z_hi:
+                    col = C["gold"]
+                v.set(x, y, z, col)
+        # balustrade along the deck edge above
+        for x in range(e[0] + 2, e[1] - 1):
+            for yy in (y, y - facing):
+                v.set(x, yy, z_hi + 4, C["cap"])
+            if (x + 300) % 3 == 0:
+                for z in range(z_hi + 1, z_hi + 4):
+                    v.set(x, y, z, C["cap"])
+
+    dq = deck_h(0.2)
+    yq = max(y for y in range(L) if 0.12 <= S(y) < 0.30)
+    break_face(yq, dw, dq, facing=1)
+    yp = max(y for y in range(L) if 0 <= S(y) < 0.12)
+    break_face(yp, dq, dp, facing=1, door=False)
+    df = deck_h(0.9)
+    yf = min(y for y in range(L) if 0.80 < S(y) <= 1)
+    break_face(yf, dw, df, facing=-1)
+    for side in (-1, 1):                                         # steps up to the quarterdeck
+        e = edge_x(yq + 2, dw + 1)
+        x0 = e[0] + 3 if side < 0 else e[1] - 6
+        for i in range(dq - dw):
+            for x in range(x0, x0 + 4):
+                v.set(x, yq + 1 + i // 2, dw + 1 + i, C["deck_b"])
 
     # ---- deck furniture
-    hy = y_at(0.575)
-    for y in range(hy - 3, hy + 4):                               # cargo hatch grating
-        for x in range(cx - 3, cx + 4):
-            edge = y in (hy - 3, hy + 3) or x in (cx - 3, cx + 3)
-            v.set(x, y, 7, C["spar"] if edge or (x + y) % 2 else C["mast_b"])
-    for (bx, by) in ((cx - 6, y_at(0.40)), (cx + 5, y_at(0.64)), (cx + 5, y_at(0.66) + 1)):
-        v.box(bx, bx + 1, by, by + 1, 7, 8, C["hull_b"])            # barrels
-        v.box(bx, bx + 1, by, by + 1, 9, 9, C["cap"])
-    v.box(cx - 7, cx - 5, y_at(0.66), y_at(0.66) + 2, 7, 8, shade(C["deck_b"], 0.82))  # crate
-    v.box(cx - 7, cx - 5, y_at(0.66), y_at(0.66) + 2, 9, 9, shade(C["deck_a"], 0.95))
-    wy = y_at(0.27)                                                # ship's wheel
-    v.box(cx, cx, wy, wy, 10, 11, C["spar"])
-    v.box(cx - 1, cx + 1, wy, wy, 12, 12, C["gold"])
-    v.box(cx, cx, wy, wy, 13, 13, C["gold"])
-    v.box(cx - 2, cx + 2, y_at(0.88), y_at(0.88) + 1, 9, 9, C["spar"])   # capstan / bitts
-    v.box(cx - 1, cx + 1, y_at(0.88), y_at(0.88) + 1, 10, 10, C["mast"])
-    for side in (-1, 1):                                           # anchors at the bow
-        e = edge_x(y_at(0.86), 5)
-        if e:
-            x = e[0] if side < 0 else e[1]
-            v.box(x + side, x + side, y_at(0.86), y_at(0.86) + 1, 3, 6, C["iron"])
-            v.set(x + side, y_at(0.86) - 1, 3, C["iron"])
-            v.set(x + side, y_at(0.86) + 2, 3, C["iron"])
+    def hatch(s, hx, hy):
+        yc = y_at(s)
+        for y in range(yc - hy, yc + hy):
+            for x in range(int(cx) - hx + 1, int(cx) + hx + 1):
+                edge = y in (yc - hy, yc + hy - 1) or x in (int(cx) - hx + 1, int(cx) + hx)
+                if edge:
+                    v.set(x, y, dw + 1, C["spar"])
+                    v.set(x, y, dw + 2, C["cap"])
+                else:
+                    v.set(x, y, dw + 1, C["mast_b"] if (x + y) % 2 else C["spar"])
 
-    # ---- bowsprit and figurehead
-    bow = y0 + HL
-    v.tube((cx, bow - 6, 10), (cx, bow + 12, 16), 0.8, C["mast"])
-    v.box(cx, cx, bow - 1, bow + 1, 6, 8, C["gold"])
-    v.set(cx, bow + 2, 8, C["gold"])
+    hatch(0.575, 6, 7)
+    hatch(0.695, 4, 4)
+
+    def barrel(xc, yc, z0):
+        def col(dz, edge):
+            if dz == 6:
+                return C["cap"] if not edge else C["hull_b"]
+            if dz in (1, 5):
+                return C["iron"]
+            return C["hull_b"] if edge else C["hull_a"]
+        cyl(xc, yc, z0, z0 + 6, 2.3, col)
+
+    def crate(x0, y0c, z0, sx=5, sy=5, sz=4):
+        for z in range(z0, z0 + sz):
+            for y in range(y0c, y0c + sy):
+                for x in range(x0, x0 + sx):
+                    rim = (x in (x0, x0 + sx - 1)) + (y in (y0c, y0c + sy - 1)) + (z in (z0, z0 + sz - 1))
+                    col = shade(C["deck_b"], 0.78) if rim >= 2 else shade(C["deck_a"], 0.92)
+                    if z == z0 + sz - 1 and rim < 2 and (x - x0) % 2 == 0:
+                        col = shade(C["deck_b"], 0.9)
+                    v.set(x, y, z, col)
+
+    def coil(xc, yc, z0, r=2.6):
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                d = math.hypot(dx, dy)
+                if r - 1.2 <= d <= r + 0.4:
+                    v.set(math.floor(xc) + dx, math.floor(yc) + dy, z0, C["rope"])
+                    if d > r - 0.4:
+                        v.set(math.floor(xc) + dx, math.floor(yc) + dy, z0 + 1, shade(C["rope"], 0.85))
+
+    barrel(cx - 9, y_at(0.505), dw + 1)
+    barrel(cx - 9, y_at(0.505) + 5, dw + 1)
+    barrel(cx - 4.5, y_at(0.505) + 2, dw + 1)
+    barrel(cx + 9, y_at(0.735), dw + 1)
+    barrel(cx + 9, y_at(0.735) - 5, dw + 1)
+    crate(int(cx) - 12, y_at(0.72), dw + 1)
+    crate(int(cx) - 11, y_at(0.72) - 6, dw + 1, 4, 5, 3)
+    crate(int(cx) + 6, y_at(0.40), dw + 1)
+    coil(cx + 5, y_at(0.47) - 5, dw + 1)
+    coil(cx - 5, y_at(0.745) + 5, dw + 1)
+
+    # capstan between the main and mizzen
+    cpy = y_at(0.395)
+    cyl(cx, cpy + 0.5, dw + 1, dw + 5, 2.6,
+        lambda dz, edge: C["cap"] if dz == 4 else (C["iron"] if dz == 2 else C["hull_b"]))
+    for a in range(4):
+        ang = a * math.pi / 2 + 0.4
+        line((cx + math.cos(ang) * 2, cpy + 0.5 + math.sin(ang) * 2, dw + 4),
+             (cx + math.cos(ang) * 6.5, cpy + 0.5 + math.sin(ang) * 6.5, dw + 4), C["spar"])
+
+    # ship's wheel on the quarterdeck, with the binnacle in front
+    wy = y_at(0.265)
+    for z in range(dq + 1, dq + 6):
+        for x in (int(cx) - 2, int(cx) + 2):
+            v.set(x, wy, z, C["spar"])
+            v.set(x, wy + 1, z, C["spar"])
+    wz = dq + 8
+    for i in range(48):
+        a = i / 48 * math.tau
+        for rr in (4.6, 4.1):
+            v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), C["gold"] if rr > 4.4 else C["spar"])
+    for k in range(8):
+        a = k / 8 * math.tau
+        for rr in (1, 2, 3, 4, 5.5):
+            col = C["spar"] if rr < 5 else C["gold"]
+            v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), col)
+    v.box(int(cx), int(cx) + 1, wy, wy, wz - 1, wz, C["gold"])
+    v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 1, dq + 5, C["hull_b"])
+    v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 6, dq + 6, C["gold"])
+
+    # ---- bowsprit, jib boom, figurehead, catheads and anchors
+    line((cx, bow - 14, df + 3), (cx, bow + 14, df + 12), C["mast"], thick=3)
+    line((cx, bow + 12, df + 11), (cx, bow + 26, df + 17), C["mast"], thick=2)
+    for z in range(3 * R, 7 * R):
+        reach = 2 + (z - 3 * R) // 3
+        for k in range(reach):
+            v.set(int(cx), bow + k, z, C["gold"])
+            v.set(int(cx) + 1, bow + k, z, C["gold"])
+    v.box(int(cx), int(cx) + 1, bow + 4, bow + 6, 7 * R, 7 * R + 2, C["gold"])   # the carved head
+    v.set(int(cx), bow + 6, 7 * R + 1, C["iron"])
+    v.set(int(cx) + 1, bow + 6, 7 * R + 1, C["iron"])
+    ya = y_at(0.86)
+    for side in (-1, 1):
+        e = edge_x(ya, df)
+        if not e:
+            continue
+        x = (e[0] - 1) if side < 0 else (e[1] + 1)
+        for k in range(4):                                        # cathead beam
+            v.set(x + side * k, ya, df + 2, C["spar"])
+            v.set(x + side * k, ya + 1, df + 2, C["spar"])
+        ax = x + side * 2
+        for z in range(3, df + 1):                                # shank
+            v.set(ax, ya, z, C["iron"])
+            v.set(ax, ya + 1, z, C["iron"])
+        for k in range(-4, 5):                                    # stock and crown
+            v.set(ax, ya + k, df - 1, C["spar"])
+        for k in range(1, 4):
+            v.set(ax, ya - k, 3 + k, C["iron_b"])
+            v.set(ax, ya + 1 + k, 3 + k, C["iron_b"])
 
     # ---- masts
-    masts = dict(fore=(y_at(0.745), 47), main=(y_at(0.47), 56), mizzen=(y_at(0.205), 41))
+    masts = dict(fore=(y_at(0.745), 47 * R, df + 1, 29 * R),
+                 main=(y_at(0.47), 56 * R, dw + 1, 31 * R),
+                 mizzen=(y_at(0.205), 41 * R, dq + 1, 27 * R))
 
-    def mast(my, top, base):
+    def mast(my, top, base, top_at):
+        cyy = my + 0.5
         for z in range(base, top + 1):
-            col = C["mast_b"] if z % 7 == 0 else C["mast"]
-            v.set(cx, my, z, col)
-            if z < top - 6:
-                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    v.set(cx + dx, my + dy, z, col)
+            if z < top_at:
+                r = 2.15 - 0.3 * (z - base) / max(1, top_at - base)
+            elif z < top_at + (top - top_at) * 0.62:
+                r = 1.6
             else:
-                v.set(cx, my - 1, z, col)
+                r = 1.05
+            band = (z - base) % 14 == 0 and z < top_at
+            col = C["mast_b"] if band else C["mast"]
+            cyl(cx, cyy, z, z, r + (0.45 if band else 0), lambda dz, edge, col=col: col)
+        # the top: a platform with a rim
+        for dy in range(-7, 7):
+            for dx in range(-8, 8):
+                px, py = int(cx) + dx + 1, my + dy
+                d = math.hypot(dx + 0.5, (dy + 0.5) * 1.15)
+                if d <= 7.6:
+                    v.set(px, py, top_at, C["spar"])
+                    if d >= 6.4:
+                        v.set(px, py, top_at + 1, C["cap"])
+        # crosstrees at the topmast head
+        ct = int(top_at + (top - top_at) * 0.62)
+        for k in range(-7, 9):
+            v.set(int(cx - 0.5) + k, my, ct, C["spar"])
+            v.set(int(cx - 0.5) + k, my + 1, ct, C["spar"])
 
-    def nest(my, z):
-        for dy in range(-3, 4):
-            for dx in range(-3, 4):
-                d = dx * dx + dy * dy
-                if d <= 7.5:
-                    v.set(cx + dx, my + dy, z, C["spar"])
-                    if d >= 4:
-                        v.set(cx + dx, my + dy, z + 1, C["cap"])
-
-    BRACE = 0.40                                                   # yards are braced round so the sails show from the side
+    BRACE = 0.40                                                    # yards braced round so the sails show from the side
     bc, bs = math.cos(BRACE), math.sin(BRACE)
 
     def put(my, xr, yr, z, col):
         """Set a voxel given coordinates relative to the mast, before bracing."""
-        v.set(cx + xr * bc - yr * bs, my + xr * bs + yr * bc, z, col)
+        v.set(cx + 0.5 + xr * bc - yr * bs, my + 0.5 + xr * bs + yr * bc, z, col)
 
     def halves(lo, hi):
         return [lo + i * 0.5 for i in range(int(round((hi - lo) * 2)) + 1)]
 
-    def square_sail(my, z_top, z_bot, hw_top, hw_bot, bulge, set_, emblem=False, band=0):
-        for xr in halves(-hw_top - 1, hw_top + 1):                 # the yard
-            for yr in (2, 2.5, 3):
-                put(my, xr, yr, z_top, C["spar"])
+    def jolly_roger(u, w):
+        """Skull and crossbones, centred on (0, 0) with w downwards: 'ink', 'hole' or None."""
+        sk = (u / 7.2) ** 2 + ((w + 2.0) / 6.6) ** 2 <= 1.0 or (abs(u) <= 4.4 and 2.0 <= w <= 8.0)
+        if sk:
+            if math.hypot(abs(u) - 3.0, w + 0.6) <= 2.2:
+                return "hole"                                  # eyes
+            if 1.5 <= w <= 3.6 and abs(u) <= (w - 1.2) * 0.55:
+                return "hole"                                  # nose
+            if 5.6 <= w <= 6.6 and int(math.floor(u + 0.5)) % 2 == 0 and abs(u) <= 3.5:
+                return "hole"                                  # teeth
+            return "ink"
+        for sx in (-1, 1):                                     # the bones, crossed behind
+            ax, ay, bx, by = -11.0 * sx, -9.0, 11.0 * sx, 13.0
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((u - ax) * dx + (w - ay) * dy) / (dx * dx + dy * dy)))
+            if math.hypot(u - (ax + t * dx), w - (ay + t * dy)) <= 1.25:
+                return "ink"
+            nx, ny = -dy / math.hypot(dx, dy), dx / math.hypot(dx, dy)
+            for ex, ey in ((ax, ay), (bx, by)):
+                for k in (-1.3, 1.3):
+                    if math.hypot(u - (ex + nx * k), w - (ey + ny * k)) <= 1.55:
+                        return "ink"
+        return None
+
+    def yard(my, z, hw):
+        for xr in halves(-hw - 2, hw + 2):
+            thick = abs(xr) < hw * 0.7
+            for yr in (4, 4.5, 5) if thick else (4, 4.5):
+                put(my, xr, yr, z, C["spar"])
+                if thick:
+                    put(my, xr, yr, z + 1, C["spar"])
+
+    def square_sail(my, z_top, z_bot, hw_top, hw_bot, bulge, set_, emblem=False, patch=None):
+        yard(my, z_top, hw_top)
         if not set_:                                               # furled on the yard
             for xr in halves(-hw_top + 1, hw_top - 1):
-                tie = int(math.floor(xr + 0.25)) % 4 == 0
-                for yr in (2, 2.5, 3):
+                tie = int(math.floor(xr + 0.25 + 300)) % 6 in (0, 1)
+                for yr in (3.5, 4, 4.5, 5, 5.5):
                     put(my, xr, yr, z_top - 1, C["rope"] if tie else C["sail_c"])
+                for yr in (4, 4.5, 5):
                     put(my, xr, yr, z_top - 2, C["rope"] if tie else C["sail"])
+                    put(my, xr, yr, z_top - 3, C["rope"] if tie else C["sail_b"])
             return
         rows = z_top - z_bot
         prev = {}
         for z in range(z_bot, z_top):
             t = (z - z_bot) / rows                                 # 0 foot .. 1 head
             hw = lerp(hw_bot, hw_top, t)
-            for xr in halves(-int(hw), int(hw)):
-                xi = int(math.floor(xr + 0.25))
+            for xr in halves(-math.floor(hw), math.floor(hw)):
+                xi = int(math.floor(xr + 0.25 + 300)) - 300
                 u = xr / max(1.0, hw)
                 b = bulge * math.sin(math.pi / 2 * min(1.0, (1 - t) * 1.7)) * (1 - 0.6 * u * u)
                 if t < 0.12:
                     b *= 0.85
                 col = C["sail"]
-                if P["stripes"] and ((xi + 100) // 3) % 2 == 0:
-                    col = C["sail_b"]
-                elif not P["stripes"]:
-                    if xi % 5 == 0:
-                        col = C["sail_b"]                          # seams
-                    if z == z_bot or abs(u) > 0.93:
-                        col = C["sail_c"]                          # bolt rope
+                if P["stripes"]:
+                    if ((xi + 300) // 5) % 2 == 0:
+                        col = C["sail_b"]
+                else:
+                    if xi % 4 == 0:
+                        col = C["sail_b"]                          # seams between cloths
+                    if z == z_top - 5 and xi % 2 == 0:
+                        col = C["sail_c"]                          # a row of reef points
+                    if patch and patch[0] <= xi < patch[0] + 5 and patch[1] <= z_top - z < patch[1] + 5:
+                        col = shade(C["sail_c"], 1.02)             # a patch, sewn in after some fight
+                if z == z_bot or abs(u) > 0.95:
+                    col = shade(C["sail_c"], 0.97)                 # bolt rope
                 if emblem:
-                    er = (z_top - 3 - z) - band
-                    ec = xi + 3
-                    if 0 <= er < len(SKULL) and 0 <= ec < 7 and SKULL[er][ec] == "#":
+                    kind = jolly_roger(xi, (z_top + z_bot) / 2 + 1 - z)
+                    if kind == "ink":
                         col = C["emblem"]
-                yy = 2 + int(round(b))
+                yy = 6 + int(round(b))
                 lo = min(yy, prev.get(xr, yy))                     # bridge steps so the cloth has no holes
                 hi = max(yy, prev.get(xr, yy)) + 1
                 for yr in halves(lo, hi):
@@ -380,69 +667,119 @@ def build_ship(sail_level: int, P: dict) -> Vol:
     full = sail_level >= 2
     some = sail_level >= 1
 
-    fy, ftop = masts["fore"]
-    my, mtop = masts["main"]
-    zy, ztop = masts["mizzen"]
-    mast(fy, ftop, 8)
-    mast(my, mtop, 6)
-    mast(zy, ztop, 9)
-    nest(fy, 29)
-    nest(my, 31)
+    fy, ftop, fbase, ftopat = masts["fore"]
+    my, mtop, mbase, mtopat = masts["main"]
+    zy, ztop, zbase, ztopat = masts["mizzen"]
 
-    square_sail(fy, 28, 14, 11, 12, 4.0, full)
-    square_sail(fy, 43, 31, 8, 10, 3.2, some)
-    square_sail(my, 30, 13, 12, 13, 4.5, full, emblem=P["skull"], band=3)
-    square_sail(my, 45, 33, 9, 11, 3.5, some)
-    square_sail(my, 54, 47, 6, 8, 2.2, full)
-    square_sail(zy, 37, 26, 7, 9, 3.0, some)
+    # ---- standing rigging: shrouds from the chainplates up to each top
+    shroud = (88, 70, 54)
+    for (yy, base, top_at) in ((fy, fbase, ftopat), (my, mbase, mtopat), (zy, zbase, ztopat)):
+        for side in (-1, 1):
+            feet = []
+            for k, dy in enumerate((-8, -2)):
+                fyy = yy + dy
+                e = edge_x(fyy, deck_h(S(fyy)) + 2 * R)
+                if not e:
+                    continue
+                fx = (e[0] - 0.5) if side < 0 else (e[1] + 1.5)
+                p0 = (fx, fyy, deck_h(S(fyy)) + 2 * R)
+                p1 = (cx + 0.5 + side * 6.5, yy - 1 + k, top_at - 1)
+                line(p0, p1, shroud)
+                feet.append((p0, p1))
+
+    mast(fy, ftop, fbase, ftopat)
+    mast(my, mtop, mbase, mtopat)
+    mast(zy, ztop, zbase, ztopat)
+
+    square_sail(fy, 28 * R, 14 * R, 11 * R, 12 * R, 4.0 * R, full)
+    square_sail(fy, 43 * R, 31 * R, 8 * R, 10 * R, 3.2 * R, some, patch=(-9, 6))
+    square_sail(my, 30 * R, 13 * R, 12 * R, 13 * R, 4.5 * R, full, emblem=P["skull"])
+    square_sail(my, 45 * R, 33 * R, 9 * R, 11 * R, 3.5 * R, some)
+    square_sail(my, 54 * R, 47 * R, 6 * R, 8 * R, 2.2 * R, full)
+    square_sail(zy, 37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, some, patch=(4, 8))
 
     # spanker: fore-and-aft sail on the mizzen, boom swung a little to starboard
-    for i in range(0, 14):
-        y = zy - 2 - i
-        x = cx + int(round(i * 0.22))
-        v.set(x, y, 13, C["spar"])
-        v.set(x + 1, y, 13, C["spar"])
+    n = 14 * R
+    for i in range(n):
+        y = zy - 3 - i
+        x = cx + 0.5 + i * 0.22
+        line((x, y, 13 * R), (x, y, 13 * R), C["spar"])
+        top = int(round(25 * R - i * 0.55))
         if full:
-            top = int(round(25 - i * 0.55))
-            for z in range(14, top + 1):
-                col = C["sail_b"] if (z % 4 == 0 or i == 13 or z == top) else C["sail"]
-                if P["stripes"] and (z // 3) % 2 == 0:
+            for z in range(13 * R + 1, top + 1):
+                seam = (z - 13 * R) % 6 == 0
+                col = C["sail_b"] if seam else C["sail"]
+                if i >= n - 1 or z == top or z == 13 * R + 1:
+                    col = shade(C["sail_c"], 0.97)
+                if P["stripes"] and ((z - 13 * R) // 5) % 2 == 0:
                     col = C["sail_b"]
-                v.set(x, y, z, col)
-                v.set(x + 1, y, z, col)
+                line((x, y, z), (x, y, z), col)
         else:
-            v.set(x, y, 14, C["sail_c"])
-            v.set(x + 1, y, 14, C["sail_c"])
+            line((x, y, 13 * R + 1), (x, y, 13 * R + 1), C["sail_c"])
+            line((x, y, 13 * R + 2), (x, y, 13 * R + 2), C["sail"])
+        line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
 
-    # jib: triangular headsail from the bowsprit up to the foremast
-    if some:
-        ya, yb2 = fy + 3, bow + 11
-        for y in range(ya, yb2 + 1):
-            t = (y - ya) / (yb2 - ya)
-            z_lo = int(round(lerp(13, 16.5, t)))
-            z_hi = int(round(lerp(39, 16.5, t)))
+    # the ensign flies from the gaff's peak
+    gx, gy, gz = cx + 0.5 + (n - 1) * 0.22, zy - 3 - (n - 1), int(round(25 * R - (n - 1) * 0.55)) + 1
+    for i in range(16):
+        y = gy - 1 - i
+        wave = math.sin(i * 0.55) * 1.3
+        for z in range(gz - 11, gz + 1):
+            r_ = gz - z
+            if P["skull"]:
+                col = C["emblem"]
+                cc = i - 5
+                if 0 <= cc < 7 and 2 <= r_ < 9 and SKULL[r_ - 2][cc] == "#":
+                    col = (236, 232, 222)
+            else:
+                col = C["flag"] if (r_ // 3) % 2 == 0 else C["flag_b"]
+            line((gx + wave, y, z), (gx + wave, y, z), col)
+
+    # jib and fore-topmast staysail, from the jib boom up to the foremast
+    for (ya_, yb_, zl0, zl1, zh0, zh1) in ((fy + 6, bow + 22, 13 * R, 16.5 * R, 39 * R, 16.5 * R),
+                                          (fy + 4, bow + 8, 12 * R, 15 * R, 27 * R, 15 * R)):
+        if not some:
+            line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])
+            continue
+        for y in range(ya_, yb_ + 1):
+            t = (y - ya_) / (yb_ - ya_)
+            z_lo = int(round(lerp(zl0, zl1, t)))
+            z_hi = int(round(lerp(zh0, zh1, t)))
             for z in range(z_lo, z_hi + 1):
-                edge = z == z_hi or z == z_lo
-                col = C["sail_c"] if edge else (C["sail_b"] if (y + z) % 6 == 0 else C["sail"])
-                if P["stripes"] and ((z + y) // 3) % 2 == 0 and not edge:
+                edge = z >= z_hi - 0 or z == z_lo
+                col = shade(C["sail_c"], 0.97) if edge else (C["sail_b"] if (y + z) % 8 == 0 else C["sail"])
+                if P["stripes"] and ((z + y) // 5) % 2 == 0 and not edge:
                     col = C["sail_b"]
-                v.set(cx, y, z, col)
-                v.set(cx + 1, y, z, col)
-    else:
-        v.tube((cx, fy + 2, 39), (cx, bow + 11, 16.5), 0.5, C["rope"])
+                v.set(int(cx), y, z, col)
+                v.set(int(cx) + 1, y, z, col)
 
-    # pennant streaming aft from the main top
-    for i in range(0, 11):
+    # pennant streaming aft from the main truck, and the gilded truck itself
+    for i in range(0, 22):
         y = my - 1 - i
-        x = cx + int(round(math.sin(i * 0.9) * 1.2))
-        h = 3 if i < 6 else (2 if i < 9 else 1)
-        for z in range(mtop + 1, mtop + 1 + h):
-            col = C["flag"] if (i // 2) % 2 == 0 else C["flag_b"]
-            v.set(x, y, z, col)
-            v.set(x + 1, y, z, col)
-    v.set(cx, my, mtop + 1, C["gold"])
-    v.set(cx, my, mtop + 2, C["gold"])
-    v.set(cx, my, mtop + 3, C["gold"])
+        x = cx + 0.5 + math.sin(i * 0.45) * 2.0
+        h = 6 if i < 10 else (4 if i < 17 else 2)
+        for z in range(mtop + 2, mtop + 2 + h):
+            col = C["flag"] if (i // 4) % 2 == 0 else C["flag_b"]
+            line((x, y, z), (x, y, z), col)
+    cyl(cx, my + 0.5, mtop + 1, mtop + 3, 1.6, lambda dz, edge: C["gold"])
+
+    # ---- a few hands on deck
+    def sailor(x, y, z0, shirt, hat):
+        x, y = int(x), int(y)
+        v.box(x, x + 1, y, y + 1, z0, z0 + 1, (52, 50, 66))           # breeches
+        for z in range(z0 + 2, z0 + 5):
+            col = shirt if (z - z0) % 2 == 0 or shirt == (236, 232, 222) else shade(shirt, 0.85)
+            v.box(x, x + 1, y, y + 1, z, z, col)
+        v.box(x, x + 1, y, y + 1, z0 + 5, z0 + 5, (226, 172, 128))    # face
+        v.box(x, x + 1, y, y + 1, z0 + 6, z0 + 6, hat)
+
+    white, red, blue = (236, 232, 222), (190, 52, 46), (64, 92, 150)
+    sailor(cx - 0.5, wy - 3, dq + 1, red, (40, 36, 44))              # at the helm
+    sailor(cx - 13, y_at(0.46) + 4, dw + 1, white, red)              # at the guns
+    sailor(cx + 11, y_at(0.55) - 4, dw + 1, blue, (40, 36, 44))
+    sailor(cx + 2, y_at(0.62), dw + 1, white, (40, 36, 44))
+    sailor(cx - 2.5, y_at(0.85), df + 1, red, white)                 # on the forecastle
+    sailor(cx + 3, my - 3, mtopat + 1, white, red)                   # lookout in the maintop
 
     return v
 
@@ -673,6 +1010,19 @@ def render(vol: Vol, deg: float, squash: float = 0.75) -> Image.Image:
     return out
 
 
+MAX_ATLAS = 4096                          # widest texture every GPU can take
+
+
+def atlas(strip: Image.Image, vol: Vol, cols: int) -> Image.Image:
+    """Re-lay a horizontal strip of slices as rows of `cols` slices, ground slice first."""
+    rows = -(-vol.H // cols)
+    out = Image.new("RGBA", (cols * vol.W, rows * vol.L), (0, 0, 0, 0))
+    for z in range(vol.H):
+        sl = strip.crop((z * vol.W, 0, (z + 1) * vol.W, vol.L))
+        out.paste(sl, ((z % cols) * vol.W, (z // cols) * vol.L))
+    return out
+
+
 def check_sheet(items: dict[str, Vol], path: Path, scale: int = 3):
     angles = [0, 45, 90, 135, 180, 225, 270, 315]
     rows = []
@@ -720,17 +1070,21 @@ def main():
         vol = items[f"ship_s{l}"]
         if vol.H < hmax:
             pad = Vol(vol.W, vol.L, hmax)
+            pad.res = vol.res
             pad.a[: vol.H] = vol.a
             items[f"ship_s{l}"] = pad
 
     manifest = {}
     for name, vol in items.items():
-        vol.strip().save(OUT / f"{name}.png", optimize=True)
-        normals_strip(vol).save(OUT / f"{name}_n.png", optimize=True)
-        manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png", w=vol.W, h=vol.L, count=vol.H)
-        print(f"{name:10s} {vol.W}x{vol.L} x{vol.H} slices")
+        cols = min(vol.H, max(1, MAX_ATLAS // vol.W))
+        atlas(vol.strip(), vol, cols).save(OUT / f"{name}.png", optimize=True)
+        atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
+        manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
+                              w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res)
+        print(f"{name:10s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
     (OUT / "manifest.js").write_text(
-        "// Generated by tools/build_assets.py. w/h are one slice, count is the number of slices.\n"
+        "// Generated by tools/build_assets.py. w/h are one slice, count is the number of slices,\n"
+        "// laid out `cols` to a row, ground slice first. res is voxels per art pixel.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"
     )
     if args.preview:

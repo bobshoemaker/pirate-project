@@ -96,8 +96,9 @@ export class Renderer {
   /** A slice strip: `count` slices of w x h laid left to right, ground first. */
   texture(image, meta, normalImage) {
     const gl = this.gl;
-    if (image.width !== meta.w * meta.count || image.height !== meta.h) {
-      throw new Error(`Strip ${meta.file} is ${image.width}x${image.height}, expected ${meta.w * meta.count}x${meta.h}`);
+    const cols = meta.cols || meta.count, rows = Math.ceil(meta.count / cols);
+    if (image.width !== meta.w * cols || image.height !== meta.h * rows) {
+      throw new Error(`Slices ${meta.file} are ${image.width}x${image.height}, expected ${meta.w * cols}x${meta.h * rows}`);
     }
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if (image.width > max) throw new Error(`Strip ${meta.file} is wider than this GPU allows (${max}px)`);
@@ -116,7 +117,9 @@ export class Renderer {
     };
     return {
       tex: upload(image), nrm: upload(normalImage),
-      w: meta.w, h: meta.h, count: meta.count, radius: Math.hypot(meta.w, meta.h) / 2,
+      w: meta.w, h: meta.h, count: meta.count, cols, res: meta.res || 1,
+      radius: Math.hypot(meta.w, meta.h) / 2 / (meta.res || 1),   // in art pixels
+      height: meta.count / (meta.res || 1),
     };
   }
 
@@ -181,7 +184,8 @@ export class Renderer {
    * 'free' leaves it where it is (soft masks and reflections).
    */
   _stackUniforms(cam, s, sun, place = 'snap') {
-    const gl = this.gl, u = this.stack.u, t = s.tex;
+    const gl = this.gl, u = this.stack.u, t = s.tex, res = t.res;
+    this._res = res;
     const turn = s.heading - Math.PI / 2;          // strips are drawn nose-down
     const c = Math.cos(turn), sn = Math.sin(turn);
     const sc = Math.cos(turn - cam.angle), ss = Math.sin(turn - cam.angle);
@@ -193,6 +197,11 @@ export class Renderer {
     gl.uniform2f(u.uSize, t.w, t.h);
     gl.uniform2i(u.uSizeI, t.w, t.h);
     gl.uniform1i(u.uCount, t.count);
+    gl.uniform1i(u.uCols, t.cols);
+    // a double-density stack has twice the slices, each half as tall and half as wide
+    gl.uniform1f(u.uSpacing, SPACING / res);
+    gl.uniform1f(u.uCell, 1 / res);
+    gl.uniform1f(u.uAlpha, res > 1 ? 0.93 : 1.0);
     if (place === 'grid') {
       // fold the bob into the anchor so the whole object glides, then snap to a screen pixel
       const k = this.scale, ly = py - (s.lift || 0) * SPACING;
@@ -204,7 +213,7 @@ export class Renderer {
       gl.uniform1f(u.uLift, s.lift || 0);
     }
     gl.uniform2f(u.uRot, sc, ss);
-    gl.uniform1f(u.uAO, s.ao || 0);
+    gl.uniform1f(u.uAO, (s.ao || 0) * res);
     gl.uniform1f(u.uFlash, s.flash || 0);
     // sun direction into slice space
     gl.uniform2f(u.uLight, sun.x * c + sun.y * sn, -sun.x * sn + sun.y * c);
@@ -214,16 +223,17 @@ export class Renderer {
     const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
     const roll = s.roll || 0, pitch = s.pitch || 0;
     const [shx, shy] = this.projectDir(cam, -fy * roll + fx * pitch, fx * roll + fy * pitch);
-    gl.uniform2f(u.uShear, shx, shy);
+    gl.uniform2f(u.uShear, shx / res, shy / res);
     const [sdx, sdy] = this.projectDir(cam, -sun.x * SHADOW_LEN, -sun.y * SHADOW_LEN);
-    gl.uniform2f(u.uShadow, sdx, sdy);
+    gl.uniform2f(u.uShadow, sdx / res, sdy / res);
   }
 
   _drawStack(mode, first, count, scaleX = 1, scaleY = 1, mask = null) {
     const gl = this.gl, u = this.stack.u;
     gl.uniform1i(u.uMode, mode);
     gl.uniform1i(u.uFirst, first);
-    gl.uniform2f(u.uScale, scaleX, scaleY);
+    const r = this._res || 1;
+    gl.uniform2f(u.uScale, scaleX / r, scaleY / r);
     if (mask) gl.uniform4f(u.uMaskColor, mask[0], mask[1], mask[2], mask[3]);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
@@ -276,8 +286,8 @@ export class Renderer {
     const visible = [];
     for (const s of scene.stacks) {
       const [px, py] = this.project(cam, s.x, s.y);
-      const pad = s.tex.radius * (s.shallows ? 2.1 : 1.2) + s.tex.count * 1.5;
-      if (px < -pad || py < -pad || px > W + pad || py > H + pad + s.tex.count) continue;
+      const pad = s.tex.radius * (s.shallows ? 2.1 : 1.2) + s.tex.height * 1.5;
+      if (px < -pad || py < -pad || px > W + pad || py > H + pad + s.tex.height) continue;
       s._sy = py;
       visible.push(s);
     }
@@ -321,7 +331,7 @@ export class Renderer {
     for (const s of visible) {
       if (!s.foamRing) continue;
       this._stackUniforms(cam, s, sun, maskPlace);
-      this._drawStack(2, 2, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
+      this._drawStack(2, 2 * s.tex.res, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
     }
     this._drawDiscs(scene.foam);
     gl.disable(gl.BLEND);

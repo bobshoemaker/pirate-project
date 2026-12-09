@@ -258,7 +258,7 @@ export class World {
     p.ship.owner = id;
     this.ships.set(p.ship.id, p.ship);
     const fresh = !p.profile.base;
-    const base = this.assignBase(p, opts.region);
+    const base = this.assignBase(p, opts.region, opts.at);
     if (fresh || !this.startPort) this.launchHome(p, fresh && this.startPort ? this.portById.get(this.startPort) : null);
     else this.launch(p, this.homePort(p));
     this.news(`${p.profile.name} has put to sea`);
@@ -321,11 +321,22 @@ export class World {
     };
   }
 
-  /** The captain's base, or a new one: in the region asked for, near lived-in bases, in a free berth. */
-  assignBase(p, region) {
+  /**
+   * The captain's base, or a new one: at the free berth nearest the point they
+   * marked on the opening chart, or else in the region asked for, near lived-in
+   * bases.
+   */
+  assignBase(p, region, at = null) {
+    const MISFIT = 1500;
     const prof = p.profile, now = Date.now();
     const had = this.bases.get(prof.base);
     if (had && had.owner === prof.uid) { this.touchBase(had, p); return had; }
+    if (at) {
+      // the region is the one of the cove nearest the mark
+      let near = null, nd = Infinity;
+      for (const site of this.sites) { const d = Math.hypot(site.x - at.x, site.y - at.y); if (d < nd) { nd = d; near = site; } }
+      if (near) region = near.region;
+    }
     if (!REGIONS.some((r) => r.id === region)) region = REGIONS.some((r) => r.id === prof.region) ? prof.region : null;
     if (!region) {
       // a captain from before there were bases: the region nearest the port they last put in to
@@ -339,6 +350,19 @@ export class World {
     for (const b of [...this.bases.values()]) {
       if (b.region === region && now - b.lastSeen > BASE_ABANDONED && !this.online(b.owner)) { this.removeBase(b); taken.delete(b.site + '.' + b.slot); }
     }
+    const nearest = () => {
+      let best = null, bs = Infinity;
+      for (const site of this.sites) {
+        if (Math.abs(site.x - at.x) > bs + 300 || Math.abs(site.y - at.y) > bs + 300) continue;
+        site.slots.forEach((slot, i) => {
+          if (taken.has(site.id + '.' + i)) return;
+          // a berth whose yard would stand in the water only if there's none that fits within fifteen leagues
+          const score = Math.hypot(slot.x - at.x, slot.y - at.y) + (slot.fits ? 0 : MISFIT);
+          if (score < bs) { bs = score; best = { site, i, slot }; }
+        });
+      }
+      return best;
+    };
     const choose = (inRegion) => {
       const active = [...this.bases.values()].filter((b) => (!inRegion || b.region === region) && (now - b.lastSeen < BASE_ACTIVE || this.online(b.owner)));
       const centre = REGIONS.find((r) => r.id === region);
@@ -360,7 +384,7 @@ export class World {
       }
       return best;
     };
-    const spot = choose(true) || choose(false);
+    const spot = (at && nearest()) || choose(true) || choose(false);
     if (!spot) throw new Error('No berth left anywhere in the Caribbean');
     const b = this.addBase({
       id: spot.site.id + '.' + spot.i, site: spot.site.id, slot: spot.i, ...spot.slot, region: spot.site.region,
@@ -1103,6 +1127,13 @@ export class World {
     const now = Date.now();
     for (const b of this.bases.values()) if (now - b.lastSeen < BASE_ACTIVE) n[b.region]++;
     return REGIONS.map((r) => ({ id: r.id, name: r.name, blurb: r.blurb, x: r1(r.x), y: r1(r.y), captains: n[r.id] }));
+  }
+
+  /** For the opening chart, before anyone joins: where captains live and who holds each port. No names. */
+  openingInfo() {
+    const now = Date.now(), coves = [];
+    for (const b of this.bases.values()) if (now - b.lastSeen < BASE_ACTIVE || this.online(b.owner)) coves.push({ x: r1(b.x), y: r1(b.y), f: b.faction });
+    return { coves, ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control)])) };
   }
 
   /** The ports as a player first needs them. */

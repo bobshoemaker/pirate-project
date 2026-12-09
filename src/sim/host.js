@@ -49,7 +49,8 @@ export class Host {
       for (const other of this.sessions) if (other !== session && other.token === token) { other.send(JSON.stringify({ t: 'kicked' })); this.close(other); }
       if (typeof msg.name === 'string' && msg.name.trim() && !profile.name) profile.name = msg.name;
       session.token = token;
-      session.player = w.join(profile, { region: typeof msg.region === 'string' ? msg.region : null });
+      const at = msg.at && Number.isFinite(msg.at.x) && Number.isFinite(msg.at.y) ? { x: msg.at.x, y: msg.at.y } : null;
+      session.player = w.join(profile, { region: typeof msg.region === 'string' ? msg.region : null, at });
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({

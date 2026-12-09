@@ -21,7 +21,7 @@ Without a server, serve the folder as plain files (or open it on GitHub Pages) a
 python3 -m http.server 8000
 ```
 
-`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the name prompt, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`).
+`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the opening chart, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`).
 
 ## Controls
 
@@ -66,7 +66,9 @@ Slow to a stop within a few hundred yards of a port that will have you and the h
 
 Switching sides costs your standing with the side you left. NPC fights don't move the ports: only captains do.
 
-**Your cove.** A new captain picks the waters to make a home in: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. The picker shows how many captains already live in each. The server assigns a cove there: a yard on the shore with a jetty and a berth off it. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays, and berths whose yard would stand on dry land are handed out first. The server picks the free berth about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
+**The opening chart.** The game opens on an old chart of the West Indies, painted in the game's own pixels: parchment, hand-coloured coasts, rhumb lines, compass roses, a cartouche and a sea serpent. The coasts are the game's own, inked with a wobble, so they're roughly right rather than exact. A new captain marks the chart where they want to live. The mark snaps to the nearest free cove, and the card says which waters those are, how far it is to the nearest port and who holds it, and how many captains live nearby. Other captains' coves show as dots. "Let the wind decide" leaves the choice to the server. A returning captain sees their own cove marked instead. On a phone the card says the game is best played in a desktop browser, though the touch buttons work. The chart is drawn in `src/client/opening.js`.
+
+**Your cove.** The server gives a new captain the free berth nearest their mark. Each cove is a yard on the shore with a jetty and a berth off it, and belongs to one of seven regions: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays, and berths whose yard would stand on dry land are handed out first. With no mark (or with `?region=`), the server picks a free berth in the region about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
 
 You put to sea from your cove, and a fresh ship waits there when you are sunk. Lie still off it and the cove panel opens:
 
@@ -229,7 +231,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline and the panel).
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, land and sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader, the land shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
-- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each.
+- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, and `chart.js` (the coastlines).
 - `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth.
 

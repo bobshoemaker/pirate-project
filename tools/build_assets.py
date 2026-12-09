@@ -559,7 +559,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
             v.set(x + side * k, ya, df + 2, C["spar"])
             v.set(x + side * k, ya + 1, df + 2, C["spar"])
         ax = x + side * 2
-        tg = (ANCHOR, 0) if side > 0 else (0, 0)                  # the starboard bower is the one let go
+        tg = (ANCHOR, 0) if side < 0 else (0, 0)                  # the starboard bower (slice -x) is the one let go
         for z in range(3, df + 1):                                # shank
             v.set(ax, ya, z, C["iron"], tg)
             v.set(ax, ya + 1, z, C["iron"], tg)
@@ -568,7 +568,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
         for k in range(1, 4):
             v.set(ax, ya - k, 3 + k, C["iron_b"], tg)
             v.set(ax, ya + 1 + k, 3 + k, C["iron_b"], tg)
-        if side > 0:
+        if side < 0:
             # where the cable leaves the ship: art px forward of centre, across (+x), and up
             cathead = [round((ya + 1 - L / 2) / R, 2), round((ax + 0.5 - W / 2) / R, 2), round((df + 1) / R, 2)]
 

@@ -18,7 +18,7 @@ export default {
     "res": 2,
     "cathead": [
       23.0,
-      7.75,
+      -7.75,
       8.5
     ],
     "tags": "assets/ship_t.png"
@@ -140,7 +140,7 @@ export default {
     "res": 2,
     "cathead": [
       23.0,
-      7.75,
+      -7.75,
       8.5
     ],
     "tags": "assets/merchant_t.png"

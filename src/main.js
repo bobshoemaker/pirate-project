@@ -94,9 +94,14 @@ const pending = [];         // cannon shots waiting on their fuse
 let player, merchant;
 let shake = 0;
 
+const SAIL_TIME = 1.4;                   // seconds to set or take in a group of sails
+const ease = (t) => t * t * (3 - 2 * t);
+
 class Ship {
-  constructor(texs, x, y, heading) {
-    this.texs = texs;
+  constructor(tex, x, y, heading) {
+    this.tex = tex;
+    this.set = [0, 0];                    // how far sail groups A and B are set, 0..1 before easing
+    this.deploy = [0, 0];
     this.x = x; this.y = y; this.heading = heading;
     this.speed = 0; this.sail = 0; this.rudder = 0; this.helm = 0;
     this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0;
@@ -105,10 +110,17 @@ class Ship {
     this.ao = 5; this.foamRing = 0.3;
     this.maxSpeed = 1;
   }
-  get tex() { return this.texs[Math.min(this.sail, this.texs.length - 1)]; }
-
   update(dt, t) {
-    const target = SAIL_SPEED[this.sail] * this.maxSpeed;
+    // battle sail sets group A, full sail adds group B; each runs out over SAIL_TIME
+    const want = [this.sail >= 1 ? 1 : 0, this.sail >= 2 ? 1 : 0];
+    for (let i = 0; i < 2; i++) {
+      const step = dt / SAIL_TIME;
+      this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
+      this.deploy[i] = ease(this.set[i]);
+    }
+    // the wind only drives the canvas that is set
+    const drive = SAIL_SPEED[1] * this.deploy[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.deploy[1];
+    const target = drive * this.maxSpeed;
     this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = this.speed / SAIL_SPEED[2];
@@ -216,11 +228,13 @@ function burst(x, y, z, cols, n, up) {
 }
 
 function buildWorld(tex) {
-  player = new Ship([tex.ship_s0, tex.ship_s1, tex.ship_s2], -175, -78, 0.42);
+  player = new Ship(tex.ship, -175, -78, 0.42);
   player.sail = 1;
+  player.set = [1, 0];
   player.speed = SAIL_SPEED[1];
-  merchant = new Ship([tex.merchant], -520, -250, 0.3);
+  merchant = new Ship(tex.merchant, -520, -250, 0.3);
   merchant.sail = 2;
+  merchant.set = [1, 1];
   merchant.maxSpeed = 0.62;
   merchant.speed = SAIL_SPEED[2] * 0.62;
   merchant.helm = 0.17;
@@ -410,9 +424,14 @@ async function boot() {
   const renderer = new Renderer(canvas);
   const names = Object.keys(manifest);
   const url = (f) => new URL(f, document.baseURI).href;
-  const images = await Promise.all(names.flatMap((n) => [loadImage(url(manifest[n].file)), loadImage(url(manifest[n].normals))]));
   const tex = {};
-  names.forEach((n, i) => { tex[n] = renderer.texture(images[i * 2], manifest[n], images[i * 2 + 1]); });
+  await Promise.all(names.map(async (n) => {
+    const m = manifest[n];
+    const [img, nrm, tags] = await Promise.all([
+      loadImage(url(m.file)), loadImage(url(m.normals)), m.tags ? loadImage(url(m.tags)) : null,
+    ]);
+    tex[n] = renderer.texture(img, m, nrm, tags);
+  }));
   buildWorld(tex);
   hud.msg.hidden = true;
 

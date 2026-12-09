@@ -94,7 +94,7 @@ export class Renderer {
   }
 
   /** A slice strip: `count` slices of w x h laid left to right, ground first. */
-  texture(image, meta, normalImage) {
+  texture(image, meta, normalImage, tagImage = null) {
     const gl = this.gl;
     const cols = meta.cols || meta.count, rows = Math.ceil(meta.count / cols);
     if (image.width !== meta.w * cols || image.height !== meta.h * rows) {
@@ -115,8 +115,11 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       return tex;
     };
+    if (tagImage && (tagImage.width !== image.width || tagImage.height !== image.height)) {
+      throw new Error(`Tags for ${meta.file} do not match its slices`);
+    }
     return {
-      tex: upload(image), nrm: upload(normalImage),
+      tex: upload(image), nrm: upload(normalImage), tags: tagImage ? upload(tagImage) : null,
       w: meta.w, h: meta.h, count: meta.count, cols, res: meta.res || 1,
       radius: Math.hypot(meta.w, meta.h) / 2 / (meta.res || 1),   // in art pixels
       height: meta.count / (meta.res || 1),
@@ -192,6 +195,13 @@ export class Renderer {
     const [px, py] = this.project(cam, s.x, s.y);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, t.nrm);
+    if (t.tags) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, t.tags);
+    }
+    gl.uniform1i(u.uHasTags, t.tags ? 1 : 0);
+    const dep = s.deploy || [1, 1];
+    gl.uniform2f(u.uDeploy, dep[0], dep[1]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.uniform2f(u.uSize, t.w, t.h);
@@ -268,6 +278,7 @@ export class Renderer {
     gl.uniform1f(u.uSpacing, SPACING);
     gl.uniform1i(u.uTex, 0);
     gl.uniform1i(u.uNrm, 1);
+    gl.uniform1i(u.uTags, 2);
     gl.uniform1i(u.uMirror, 0);
   }
 

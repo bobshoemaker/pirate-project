@@ -44,6 +44,8 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
+Each ship is one model that carries every sail both set and furled. A third image per ship (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about a second and a half, so sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
+
 The ships are built at double density: two voxels per art pixel in every direction, so they show twice the detail at the same size on screen. Islands and rocks stay at one voxel per art pixel. `res` in the manifest says which.
 
 Slices are stored as an atlas: slices left to right, ground slice first, wrapping onto new rows after `cols` slices so that no texture is wider than 4096 px. Each slice has its nose pointing down, as in the sprite-stacking tool's strips. A strip carved by that tool (exported with `--normals`) can be used as it is: put both PNGs in `assets/` and add an entry to `assets/manifest.js` with the slice width, height and count, `cols` equal to the count, and `res: 1`.

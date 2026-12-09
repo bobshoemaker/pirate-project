@@ -46,6 +46,9 @@ precision highp float;
 precision highp int;
 uniform sampler2D uTex;
 uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the nose, z up
+uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
+uniform int uHasTags;
+uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
@@ -89,6 +92,25 @@ void main() {
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
+  if (uHasTags == 1) {
+    vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
+    int kind = int(tg.x + 0.5);
+    if (kind > 0) {
+      float d = (kind == 1 || kind == 3) ? uDeploy.x : uDeploy.y;
+      if (kind <= 2) {
+        // A sail drops from its yard (or runs out along its spar): show the
+        // cloth down to the deployed fraction, edged with a darker foot.
+        float f = tg.y / 255.0;
+        if (d < 0.002 || f > d + 0.001) discard;
+        if (d < 0.998 && f > d - 0.045) c.rgb *= 0.84;
+      } else {
+        // the furled bundle shrinks row by row as the cloth is let fall
+        int row = int(tg.y + 0.5);
+        float gone = row == 0 ? 0.80 : (row == 1 ? 0.52 : 0.26);
+        if (d >= gone) discard;
+      }
+    }
+  }
   if (uMode != 0) { o = uMaskColor; return; }
 
   // Lit in a few flat steps, like hand-shaded pixel art, with cool shadows and warm light.

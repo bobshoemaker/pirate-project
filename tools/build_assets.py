@@ -52,16 +52,19 @@ class Vol:
         self.W, self.L, self.H = W, L, H
         self.res = 1                      # voxels per art pixel
         self.a = np.zeros((H, L, W, 4), np.uint8)
+        self.t = np.zeros((H, L, W, 2), np.uint8)   # per-voxel tag for animated parts (see SAIL_* below)
 
-    def set(self, x, y, z, c):
+    def set(self, x, y, z, c, tag=(0, 0)):
         x, y, z = int(round(x)), int(round(y)), int(round(z))
         if 0 <= x < self.W and 0 <= y < self.L and 0 <= z < self.H:
             self.a[z, y, x, :3] = c
             self.a[z, y, x, 3] = 255
+            self.t[z, y, x] = tag
 
     def clear(self, x, y, z):
         if 0 <= x < self.W and 0 <= y < self.L and 0 <= z < self.H:
             self.a[z, y, x] = 0
+            self.t[z, y, x] = 0
 
     def has(self, x, y, z) -> bool:
         if 0 <= x < self.W and 0 <= y < self.L and 0 <= z < self.H:
@@ -100,15 +103,28 @@ class Vol:
         v = Vol(self.W, self.L, top)
         v.res = self.res
         v.a = self.a[:top].copy()
+        v.t = self.t[:top].copy()
         return v
 
     def strip(self) -> Image.Image:
         return Image.fromarray(np.concatenate(list(self.a), axis=1), "RGBA")
 
+    def has_tags(self) -> bool:
+        return bool(self.t[..., 0].any())
+
+    def tag_strip(self) -> Image.Image:
+        """Tags as an opaque image (R kind, G value) so no browser alters them on load."""
+        t = np.zeros(self.t.shape[:3] + (4,), np.uint8)
+        t[..., :2] = self.t
+        t[..., 3] = 255
+        return Image.fromarray(np.concatenate(list(t), axis=1), "RGBA")
+
 
 # --------------------------------------------------------------------------
 # Ship
 # --------------------------------------------------------------------------
+
+SAIL_A, SAIL_B = 1, 2      # sail groups; furled bundles are tagged group + 2
 
 PLAYER = dict(
     tar="#2b2422", hull_a="#5d3c25", hull_b="#70482b", wale="#d9a43e",
@@ -141,9 +157,12 @@ SKULL = [
 ]
 
 
-def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
+def build_ship(P: dict, R: int = 2) -> Vol:
     """A three-masted ship at R voxels per art pixel. Same size in art pixels
-    whatever R is; a higher R only adds detail."""
+    whatever R is; a higher R only adds detail.
+
+    Every sail is built both set and furled. Sail voxels carry a tag, and the
+    game shows or hides them to animate the sails being set or taken in."""
     C = {k: hexc(v) for k, v in P.items() if isinstance(v, str)}
     W, L, H = 37 * R, 90 * R, 64 * R
     v = Vol(W, L, H)
@@ -283,7 +302,7 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
                     if d <= r:
                         v.set(px, py, z, colfn(z - z0, d > r - 1.0))
 
-    def line(p0, p1, col, thick=2):
+    def line(p0, p1, col, thick=2, tag=(0, 0)):
         """A rope or spar: a run of thick x thick squares along a 3D line."""
         n = int(max(abs(p1[i] - p0[i]) for i in range(3)) * 2) + 1
         for i in range(n + 1):
@@ -292,7 +311,7 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
             bx, by = math.floor(px - (thick - 1) / 2), math.floor(py - (thick - 1) / 2)
             for dy in range(thick):
                 for dx in range(thick):
-                    v.set(bx + dx, by + dy, pz, col)
+                    v.set(bx + dx, by + dy, pz, col, tag)
 
     # ---- gun deck: lidded ports below the wale, with gilded frames
     PORTS = (0.36, 0.44, 0.52, 0.60, 0.68)
@@ -579,9 +598,9 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
     BRACE = 0.40                                                    # yards braced round so the sails show from the side
     bc, bs = math.cos(BRACE), math.sin(BRACE)
 
-    def put(my, xr, yr, z, col):
+    def put(my, xr, yr, z, col, tag=(0, 0)):
         """Set a voxel given coordinates relative to the mast, before bracing."""
-        v.set(cx + 0.5 + xr * bc - yr * bs, my + 0.5 + xr * bs + yr * bc, z, col)
+        v.set(cx + 0.5 + xr * bc - yr * bs, my + 0.5 + xr * bs + yr * bc, z, col, tag)
 
     def halves(lo, hi):
         return [lo + i * 0.5 for i in range(int(round((hi - lo) * 2)) + 1)]
@@ -618,17 +637,15 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
                 if thick:
                     put(my, xr, yr, z + 1, C["spar"])
 
-    def square_sail(my, z_top, z_bot, hw_top, hw_bot, bulge, set_, emblem=False, patch=None):
+    def square_sail(my, z_top, z_bot, hw_top, hw_bot, bulge, group, emblem=False, patch=None):
         yard(my, z_top, hw_top)
-        if not set_:                                               # furled on the yard
-            for xr in halves(-hw_top + 1, hw_top - 1):
-                tie = int(math.floor(xr + 0.25 + 300)) % 6 in (0, 1)
-                for yr in (3.5, 4, 4.5, 5, 5.5):
-                    put(my, xr, yr, z_top - 1, C["rope"] if tie else C["sail_c"])
-                for yr in (4, 4.5, 5):
-                    put(my, xr, yr, z_top - 2, C["rope"] if tie else C["sail"])
-                    put(my, xr, yr, z_top - 3, C["rope"] if tie else C["sail_b"])
-            return
+        for xr in halves(-hw_top + 1, hw_top - 1):                 # furled on the yard
+            tie = int(math.floor(xr + 0.25 + 300)) % 6 in (0, 1)
+            for yr in (3.5, 4, 4.5, 5, 5.5):
+                put(my, xr, yr, z_top - 1, C["rope"] if tie else C["sail_c"], (group + 2, 0))
+            for yr in (4, 4.5, 5):
+                put(my, xr, yr, z_top - 2, C["rope"] if tie else C["sail"], (group + 2, 1))
+                put(my, xr, yr, z_top - 3, C["rope"] if tie else C["sail_b"], (group + 2, 2))
         rows = z_top - z_bot
         prev = {}
         for z in range(z_bot, z_top):
@@ -660,12 +677,11 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
                 yy = 6 + int(round(b))
                 lo = min(yy, prev.get(xr, yy))                     # bridge steps so the cloth has no holes
                 hi = max(yy, prev.get(xr, yy)) + 1
+                frac = (z_top - 1 - z) / max(1, rows - 1)        # 0 at the yard .. 1 at the foot
                 for yr in halves(lo, hi):
-                    put(my, xr, yr, z, col)
+                    put(my, xr, yr, z, col, (group, round(frac * 255)))
                 prev[xr] = yy
 
-    full = sail_level >= 2
-    some = sail_level >= 1
 
     fy, ftop, fbase, ftopat = masts["fore"]
     my, mtop, mbase, mtopat = masts["main"]
@@ -691,12 +707,15 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
     mast(my, mtop, mbase, mtopat)
     mast(zy, ztop, zbase, ztopat)
 
-    square_sail(fy, 28 * R, 14 * R, 11 * R, 12 * R, 4.0 * R, full)
-    square_sail(fy, 43 * R, 31 * R, 8 * R, 10 * R, 3.2 * R, some, patch=(-9, 6))
-    square_sail(my, 30 * R, 13 * R, 12 * R, 13 * R, 4.5 * R, full, emblem=P["skull"])
-    square_sail(my, 45 * R, 33 * R, 9 * R, 11 * R, 3.5 * R, some)
-    square_sail(my, 54 * R, 47 * R, 6 * R, 8 * R, 2.2 * R, full)
-    square_sail(zy, 37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, some, patch=(4, 8))
+    # group A (topsails, jibs) is set first for battle sail; group B (courses,
+    # topgallant, spanker) joins them for full sail
+    A, B = SAIL_A, SAIL_B
+    square_sail(fy, 28 * R, 14 * R, 11 * R, 12 * R, 4.0 * R, B)
+    square_sail(fy, 43 * R, 31 * R, 8 * R, 10 * R, 3.2 * R, A, patch=(-9, 6))
+    square_sail(my, 30 * R, 13 * R, 12 * R, 13 * R, 4.5 * R, B, emblem=P["skull"])
+    square_sail(my, 45 * R, 33 * R, 9 * R, 11 * R, 3.5 * R, A)
+    square_sail(my, 54 * R, 47 * R, 6 * R, 8 * R, 2.2 * R, B)
+    square_sail(zy, 37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, A, patch=(4, 8))
 
     # spanker: fore-and-aft sail on the mizzen, boom swung a little to starboard
     n = 14 * R
@@ -705,18 +724,18 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
         x = cx + 0.5 + i * 0.22
         line((x, y, 13 * R), (x, y, 13 * R), C["spar"])
         top = int(round(25 * R - i * 0.55))
-        if full:
-            for z in range(13 * R + 1, top + 1):
-                seam = (z - 13 * R) % 6 == 0
-                col = C["sail_b"] if seam else C["sail"]
-                if i >= n - 1 or z == top or z == 13 * R + 1:
-                    col = shade(C["sail_c"], 0.97)
-                if P["stripes"] and ((z - 13 * R) // 5) % 2 == 0:
-                    col = C["sail_b"]
-                line((x, y, z), (x, y, z), col)
-        else:
-            line((x, y, 13 * R + 1), (x, y, 13 * R + 1), C["sail_c"])
-            line((x, y, 13 * R + 2), (x, y, 13 * R + 2), C["sail"])
+        frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
+        for z in range(13 * R + 1, top + 1):
+            seam = (z - 13 * R) % 6 == 0
+            col = C["sail_b"] if seam else C["sail"]
+            if i >= n - 1 or z == top or z == 13 * R + 1:
+                col = shade(C["sail_c"], 0.97)
+            if P["stripes"] and ((z - 13 * R) // 5) % 2 == 0:
+                col = C["sail_b"]
+            line((x, y, z), (x, y, z), col, tag=(B, frac))
+        # furled, it lies along the boom beside where the set sail hangs
+        line((x - 2, y, 13 * R + 1), (x - 2, y, 13 * R + 1), C["sail_c"], tag=(B + 2, 0))
+        line((x - 2, y, 13 * R + 2), (x - 2, y, 13 * R + 2), C["sail"], tag=(B + 2, 1))
         line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
 
     # the ensign flies from the gaff's peak
@@ -738,11 +757,9 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
     # jib and fore-topmast staysail, from the jib boom up to the foremast
     for (ya_, yb_, zl0, zl1, zh0, zh1) in ((fy + 6, bow + 22, 13 * R, 16.5 * R, 39 * R, 16.5 * R),
                                           (fy + 4, bow + 8, 12 * R, 15 * R, 27 * R, 15 * R)):
-        if not some:
-            line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])
-            continue
         for y in range(ya_, yb_ + 1):
             t = (y - ya_) / (yb_ - ya_)
+            frac = round((1 - t) * 255)                                  # hoisted from the tack, up the stay
             z_lo = int(round(lerp(zl0, zl1, t)))
             z_hi = int(round(lerp(zh0, zh1, t)))
             for z in range(z_lo, z_hi + 1):
@@ -750,8 +767,9 @@ def build_ship(sail_level: int, P: dict, R: int = 2) -> Vol:
                 col = shade(C["sail_c"], 0.97) if edge else (C["sail_b"] if (y + z) % 8 == 0 else C["sail"])
                 if P["stripes"] and ((z + y) // 5) % 2 == 0 and not edge:
                     col = C["sail_b"]
-                v.set(int(cx), y, z, col)
-                v.set(int(cx) + 1, y, z, col)
+                v.set(int(cx), y, z, col, (A, frac))
+                v.set(int(cx) + 1, y, z, col, (A, frac))
+        line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])      # the stay it is hanked to
 
     # pennant streaming aft from the main truck, and the gilded truck itself
     for i in range(0, 22):
@@ -1055,24 +1073,13 @@ def main():
     OUT.mkdir(exist_ok=True)
 
     items: dict[str, Vol] = {}
-    for lvl in range(3):
-        items[f"ship_s{lvl}"] = build_ship(lvl, PLAYER).trimmed()
-    items["merchant"] = build_ship(2, MERCHANT).trimmed()
+    items["ship"] = build_ship(PLAYER).trimmed()
+    items["merchant"] = build_ship(MERCHANT).trimmed()
     items["island_a"] = build_island(7, 121, 26, True)
     items["island_b"] = build_island(23, 91, 20, False)
     items["island_c"] = build_island(41, 67, 16, False)
     for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
         items[f"rocks_{i}"] = build_rocks(seed, size)
-
-    # every level of the ship must share one slice size so swapping never shifts it
-    hmax = max(items[f"ship_s{l}"].H for l in range(3))
-    for l in range(3):
-        vol = items[f"ship_s{l}"]
-        if vol.H < hmax:
-            pad = Vol(vol.W, vol.L, hmax)
-            pad.res = vol.res
-            pad.a[: vol.H] = vol.a
-            items[f"ship_s{l}"] = pad
 
     manifest = {}
     for name, vol in items.items():
@@ -1081,10 +1088,15 @@ def main():
         atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
         manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
                               w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res)
+        if vol.has_tags():
+            atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
+            manifest[name]["tags"] = f"assets/{name}_t.png"
         print(f"{name:10s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
     (OUT / "manifest.js").write_text(
         "// Generated by tools/build_assets.py. w/h are one slice, count is the number of slices,\n"
         "// laid out `cols` to a row, ground slice first. res is voxels per art pixel.\n"
+        "// tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),\n"
+        "// G how far along the sail it is (0-255) or which row of the furled bundle.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"
     )
     if args.preview:

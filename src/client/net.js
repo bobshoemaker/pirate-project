@@ -38,7 +38,7 @@ function openSocket() {
 
 async function offline(handlers, chart) {
   const { World } = await import('../sim/world.js');
-  const world = new World({ chart, saved: load('pirate.world') });
+  const world = new World({ chart, saved: load('pirate.world'), buildScale: Number(params.get('buildscale')) || 1 });
   const store = {
     load: (token) => load('pirate.profile.' + token),
     save: (token, profile) => localStorage.setItem('pirate.profile.' + token, JSON.stringify(profile)),

@@ -14,22 +14,20 @@ import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
+import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { Nav } from './nav.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
-const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid']);
+const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid', 'build']);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
-export const WAREHOUSE_MAX = 3000;       // cargo a base's warehouse holds: raidable
-export const VAULT_MAX = 400;            // cargo a captain's vault holds: never lost
-const RAID_TIME = 20;                    // seconds a raiding party needs ashore
-const RAID_SHARE = 0.4;                  // the share of a warehouse one raid carries off
+const VAULT_MAX = 400;                   // a captain's vault without a cove (the strongroom sets it; see bases.js)
 const RAID_COOLDOWN = 30 * 60 * 1000;    // ms a raided warehouse is left alone after
 const BASE_ACTIVE = 7 * 24 * 3600 * 1000;      // a base whose captain came by this recently counts as lived in
 const BASE_ABANDONED = 14 * 24 * 3600 * 1000;  // after this long without its captain, a base is given up
@@ -88,6 +86,8 @@ export class World {
     }
     this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
+    this.buildScale = opts.buildScale > 0 ? opts.buildScale : 1;   // < 1 builds faster, for testing
+    this.buildClock = 0;
     this.t = 0;
     this.wind = windAt(0);
     this.ships = new Map();
@@ -262,7 +262,9 @@ export class World {
     this.news(`${p.profile.name} has put to sea`);
     // what happened at their base while they were away
     const missed = base.log.filter((e) => e.at > (p.profile.seen || 0));
-    for (const e of missed.slice(0, 3)) this.emit({ t: 'toast', to: id, text: `While you were away, ${e.by} raided your warehouse for ${e.amount}` });
+    for (const e of missed.slice(0, 3)) {
+      this.emit({ t: 'toast', to: id, text: e.built ? `While you were away, your people finished the ${e.built.toLowerCase()}` : `While you were away, ${e.by} raided your warehouse for ${e.amount}` });
+    }
     p.profile.seen = Date.now();
     return p;
   }
@@ -275,6 +277,10 @@ export class World {
   addBase(b) {
     b.log ||= [];
     b.battery = 0;
+    b.lv = cleanLevels(b.lv);
+    if (b.build && !BUILDING[b.build.id]) b.build = null;
+    b.build ||= null;
+    b.stats = coveStats(b.lv);
     this.bases.set(b.id, b);
     const k = Math.floor(b.x / BG) * 100000 + Math.floor(b.y / BG);
     if (!this.baseGrid.has(k)) this.baseGrid.set(k, []);
@@ -306,7 +312,10 @@ export class World {
 
   /** A base as everyone may know it: where, whose, which side. Not what's in it. */
   publicBase(b) {
-    return { id: b.id, x: r1(b.sx), y: r1(b.sy), bx: r1(b.x), by: r1(b.y), heading: Math.round(b.heading * 1000) / 1000, name: b.name, faction: b.faction, region: b.region };
+    return {
+      id: b.id, x: r1(b.sx), y: r1(b.sy), sx: r1(b.sx), sy: r1(b.sy), jx: r1(b.jx), jy: r1(b.jy), bx: r1(b.x), by: r1(b.y), heading: Math.round(b.heading * 1000) / 1000, name: b.name, faction: b.faction, region: b.region,
+      lv: packLevels(b.lv), building: b.build?.id || null,     // what stands ashore can be seen from the water
+    };
   }
 
   /** The captain's base, or a new one: in the region asked for, near lived-in bases, in a free berth. */
@@ -342,6 +351,7 @@ export class World {
             score = Math.abs(near - NEIGHBOUR);
           } else score = Math.hypot(centre.x - slot.x, centre.y - slot.y);
           score += Math.random() * 150;          // so the same cove isn't always first
+          if (!slot.fits) score += 3000;         // a berth whose yard would stand in the water, only if nothing else is free
           if (score < bs) { bs = score; best = { site, i, slot }; }
         });
       }
@@ -352,6 +362,7 @@ export class World {
     const b = this.addBase({
       id: spot.site.id + '.' + spot.i, site: spot.site.id, slot: spot.i, ...spot.slot, region: spot.site.region,
       owner: prof.uid, name: prof.name, faction: prof.faction, warehouse: 0, raidedAt: 0, lastSeen: now, log: [],
+      lv: prof.strongroom ? { strongroom: prof.strongroom } : null,     // the strongroom is the captain's, wherever they settle
     });
     if (had === undefined && prof.base) this.emit({ t: 'toast', to: p.id, text: 'Your old cove was given up while you were away; your vault is safe' });
     prof.base = b.id;
@@ -364,6 +375,7 @@ export class World {
   touchBase(b, p) {
     const prof = p.profile;
     b.lastSeen = Date.now();
+    prof.strongroom = Math.max(prof.strongroom || 0, b.lv.strongroom);
     if (b.name !== prof.name || b.faction !== prof.faction) {
       b.name = prof.name; b.faction = prof.faction;
       this.emit({ t: 'base', all: true, base: this.publicBase(b) });
@@ -584,14 +596,14 @@ export class World {
         say('Piracy! The Crown has declared you an outlaw');
       }
       b.battery = 1;
-      say(`A raiding party goes ashore at ${b.name}’s cove. Hold her still for ${RAID_TIME} seconds`);
+      say(`A raiding party goes ashore at ${b.name}’s cove. Hold her still for ${b.stats.raidTime} seconds`);
       const owner = this.online(b.owner);
       if (owner) this.emit({ t: 'toast', to: owner.id, text: `${prof.name} is raiding your warehouse!` });
       this.news(`${prof.name} is raiding ${b.name}’s cove`);
       return;
     }
     if (msg.c === 'stow') {
-      const n = amount(msg.n, Math.min(s.cargo, WAREHOUSE_MAX - b.warehouse));
+      const n = amount(msg.n, Math.min(s.cargo, b.stats.warehouse - b.warehouse));
       if (s.cargo <= 0) return say('Your hold is empty');
       if (n <= 0) return say('The warehouse is full');
       s.cargo -= n; b.warehouse += n;
@@ -603,25 +615,35 @@ export class World {
       b.warehouse -= n; s.cargo += n;
       say(`${n} taken aboard`);
     } else if (msg.c === 'lock') {
-      const n = amount(msg.n, Math.min(b.warehouse, VAULT_MAX - prof.vault));
+      const n = amount(msg.n, Math.min(b.warehouse, b.stats.vault - prof.vault));
       if (b.warehouse <= 0) return say('The warehouse is empty');
       if (n <= 0) return say('The strongroom is full');
       b.warehouse -= n; prof.vault += n;
       say(`${n} locked in the strongroom, where no raider can reach it`);
     } else if (msg.c === 'unlock') {
-      const n = amount(msg.n, Math.min(prof.vault, WAREHOUSE_MAX - b.warehouse));
+      const n = amount(msg.n, Math.min(prof.vault, b.stats.warehouse - b.warehouse));
       if (prof.vault <= 0) return say('The strongroom is empty');
       if (n <= 0) return say('The warehouse is full');
       prof.vault -= n; b.warehouse += n;
       say(`${n} brought up from the strongroom`);
     } else if (msg.c === 'patch') {
-      if (s.wear <= 0.3) return say('Your own hands can do no more; a shipyard could');
+      const to = b.stats.patch;
+      if (s.wear <= 0.3 * (100 - to) / 30) return say(to < 100 ? 'Your own hands can do no more; a shipyard could' : 'She needs nothing');
       const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo, hull: s.hull };
       s.refit(keep.x, keep.y, keep.heading);
       Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
       // a cove's carpenters and local hands make her whole aloft, but her hull only so far
-      s.hull = Math.max(keep.hull, 70);
-      say('Patched up by your own carpenters');
+      s.hull = Math.max(keep.hull, to);
+      say(to < 100 ? 'Patched up by your own carpenters' : 'Made good on your own slipway');
+    } else if (msg.c === 'build') {
+      if (b.build) return say(`Your people are still at work on the ${BUILDING[b.build.id].name.toLowerCase()}`);
+      const next = nextLevel(b.lv, msg.b);
+      if (!next) return say(BUILDING[msg.b] ? 'That is built as far as it goes' : 'Build what?');
+      if (prof.gold < next.cost) return say(`That wants ${next.cost} pieces of eight`);
+      prof.gold -= next.cost;
+      b.build = { id: msg.b, to: next.n, start: Date.now(), done: Date.now() + next.mins * 60000 * this.buildScale };
+      say(`Work begins on the ${next.name.toLowerCase()}`);
+      this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     }
   }
 
@@ -639,11 +661,12 @@ export class World {
         continue;
       }
       if ((b.battery -= dt) <= 0) {
-        b.battery = 4;
-        this.fortFire({ fort: { x: b.sx, y: b.sy }, name: `${b.name}’s cove`, id: 'base:' + b.id }, s);
+        b.battery = b.stats.every;
+        const [gx, gy] = plotAt(b, 'battery');
+        for (let g = 0; g < b.stats.guns; g++) this.fortFire({ fort: { x: gx, y: gy }, name: `${b.name}’s cove`, id: 'base:' + b.id }, s);
       }
-      if ((p.raid.t += dt) < RAID_TIME) continue;
-      const n = Math.min(Math.floor(b.warehouse * RAID_SHARE), s.holdMax - s.cargo);
+      if ((p.raid.t += dt) < b.stats.raidTime) continue;
+      const n = Math.min(Math.floor(b.warehouse * b.stats.raidShare), s.holdMax - s.cargo);
       b.warehouse -= n; s.cargo += n;
       b.raidedAt = Date.now();
       b.log.unshift({ at: b.raidedAt, by: p.profile.name, amount: n });
@@ -653,6 +676,26 @@ export class World {
       const owner = this.online(b.owner);
       if (owner) this.emit({ t: 'toast', to: owner.id, text: `${p.profile.name} carried off ${n} from your warehouse` });
       this.news(`${p.profile.name} plundered ${b.name}’s cove`);
+    }
+  }
+
+  /** Finish whatever building work is due, whether or not its captain is aboard. */
+  updateBuilding() {
+    const now = Date.now();
+    for (const b of this.bases.values()) {
+      if (!b.build || now < b.build.done) continue;
+      const { id, to } = b.build, def = BUILDING[id];
+      b.lv[id] = to;
+      b.build = null;
+      b.stats = coveStats(b.lv);
+      b.log.unshift({ at: now, built: def.levels[to].name });
+      b.log.length = Math.min(b.log.length, 10);
+      const owner = this.online(b.owner);
+      if (owner) {
+        if (id === 'strongroom') owner.profile.strongroom = to;
+        this.emit({ t: 'toast', to: owner.id, text: `At your cove: the ${def.levels[to].name.toLowerCase()} is finished` });
+      }
+      this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     }
   }
 
@@ -879,7 +922,7 @@ export class World {
     // a strongbox (an upgrade) keeps some of a captain's cargo, and her people bring it home to the cove
     const owner = ship.owner && this.players.get(ship.owner);
     const cove = owner && this.bases.get(owner.profile.base);
-    const kept = cove ? Math.min(Math.round(ship.cargo * Math.min(0.5, ship.stats.secure * 0.1)), WAREHOUSE_MAX - cove.warehouse) : 0;
+    const kept = cove ? Math.min(Math.round(ship.cargo * Math.min(0.5, ship.stats.secure * 0.1)), cove.stats.warehouse - cove.warehouse) : 0;
     if (kept > 0) {
       cove.warehouse += kept; ship.cargo -= kept;
       this.emit({ t: 'toast', to: owner.id, text: `The strongbox is saved: ${kept} will be waiting in your warehouse` });
@@ -983,6 +1026,7 @@ export class World {
       if (b && b.owner === p.profile.uid) b.lastSeen = Date.now();
     }
     this.updateRaids(dt);
+    if ((this.buildClock -= dt) <= 0) { this.buildClock = 1; this.updateBuilding(); }
     for (const [id, s] of this.ships) {
       if (s.ai && (s.gone || (s.sinking && this.t - s.sunkTime > 30) || s.ai.arrived)) this.ships.delete(id);
     }
@@ -993,7 +1037,7 @@ export class World {
   save() {
     return {
       ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])),
-      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log })),
+      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build })),
     };
   }
 
@@ -1018,20 +1062,26 @@ export class World {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
-      vault: p.profile.vault, vaultMax: VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
-      raid: p.raid ? { id: p.raid.base, left: Math.ceil(RAID_TIME - p.raid.t) } : null,
+      vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
+      raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,
     };
   }
 
   /** The captain's own base in full; whichever base they lie off, as much as can be seen from the water. */
   baseFor(p) {
     const own = this.bases.get(p.profile.base);
-    const out = own ? { id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: WAREHOUSE_MAX, region: own.region, log: own.log.slice(0, 3) } : null;
+    const out = own ? {
+      id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: own.stats.warehouse, region: own.region, log: own.log.slice(0, 3),
+      lv: own.lv, patch: own.stats.patch,
+      build: own.build && { id: own.build.id, left: Math.max(0, Math.ceil((own.build.done - Date.now()) / 1000)), total: Math.round((own.build.done - (own.build.start || Date.now())) / 1000) },
+    } : null;
     if (p.atBase && p.atBase !== own?.id) {
       const b = this.bases.get(p.atBase);
       if (b) {
         const cool = Math.max(0, Math.ceil((RAID_COOLDOWN - (Date.now() - b.raidedAt)) / 60000));
-        return { ...out, other: { id: b.id, name: b.name, faction: b.faction, stores: b.warehouse < 20 ? 'bare' : b.warehouse < 600 ? 'some' : b.warehouse < 1800 ? 'well stocked' : 'bursting', cool } };
+        const stores = b.warehouse < 20 ? 'bare' : b.warehouse < 600 ? 'some' : b.warehouse < 1800 ? 'well stocked' : 'bursting';
+        const walls = ['', 'a stockade', 'a stone wall'][b.lv.palisade];
+        return { ...out, other: { id: b.id, name: b.name, faction: b.faction, stores, cool, raidTime: b.stats.raidTime, walls } };
       }
     }
     return out;

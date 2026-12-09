@@ -46,7 +46,7 @@ const store = {
 };
 
 const t0 = Date.now();
-const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT });
+const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1 });
 const host = new Host(world, store);
 console.log(`World ready in ${Date.now() - t0} ms: ${world.ships.size} ships, ${world.ports.length} ports`);
 

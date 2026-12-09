@@ -1222,91 +1222,422 @@ def build_rocks(seed: int, size: int) -> Vol:
     return v.trimmed()
 
 
-def build_base(seed: int = 5) -> Vol:
-    """A captain's cove: a timber warehouse, a stone strongroom for the vault,
-    crates and barrels, a flagpole and a jetty running out to sea (+y)."""
-    rng = np.random.default_rng(seed)
-    W, L = 56, 64
-    v = Vol(W, L, 30)
-    earth = [hexc("#a08458"), hexc("#b39565"), hexc("#c4a674")]
-    plank = [hexc("#7d5836"), hexc("#8f6a42"), hexc("#6b4a2e")]
-    dark = hexc("#3b2a1c")
-    # the clearing: packed earth fading into sand at the water's edge
-    for y in range(0, 40):
-        for x in range(W):
-            d = ((x - 28) / 27) ** 2 + ((y - 20) / 20) ** 2
-            if d <= 1.0:
-                v.set(x, y, 0, earth[(x * 7 + y * 3) % 3] if d < 0.8 else hexc(SAND[1]))
-    # the jetty: planks on posts, out into the water
-    for y in range(32, L):
-        for x in range(25, 32):
-            v.set(x, y, 2, plank[(y // 2) % 2] if x not in (25, 31) else plank[2])
-        if y % 6 == 2:
-            for z in range(0, 2):
-                v.set(25, y, z, dark)
-                v.set(31, y, z, dark)
-            v.set(25, y, 3, plank[2])
-            v.set(31, y, 3, plank[2])
-    v.box(27, 29, 61, 62, 3, 3, dark)                           # a bollard at the end
-    v.set(31, 62, 4, hexc("#2a2c33"))
-    v.set(31, 62, 5, hexc("#ffe08a"))                            # the lantern
-    # the warehouse: timber walls, a wide door to seaward, a pitched roof
-    x0, x1, y0, y1 = 7, 26, 6, 21
-    for z in range(1, 9):
+# --------------------------------------------------------------------------
+# A captain's cove: a yard ashore with a building on each plot, each its own
+# small stack at every level it can be built to, so the game can show what
+# each captain has built. Coordinates are art px in the cove's frame: x along
+# the shore, y out to sea (negative is inland). Keep PLOTS in step with PLOTS
+# in src/sim/bases.js.
+# --------------------------------------------------------------------------
+PLOTS = {
+    "ground": (0, -30), "warehouse": (-18, -33), "strongroom": (19, -33), "palisade": (0, -33),
+    "battery": (29, 0), "jetty": (0, 15), "slipway": (-27, 0),
+}
+EARTH = ["#a08458", "#b39565", "#c4a674"]
+PLANK = ["#7d5836", "#8f6a42", "#6b4a2e"]
+RAW = ["#e2bd85", "#cfa468"]                  # fresh-cut timber, for work in hand
+DARK = "#3b2a1c"
+IRON = "#2a2c33"
+TILE = ["#8f3b2a", "#a5462f", "#7a3124"]
+STONE = ["#8c8578", "#a39c8d", "#b9b2a2"]
+
+
+class Plot:
+    """A small volume centred on one plot, drawn in the cove's frame."""
+
+    def __init__(self, where: str, W: int, L: int, H: int):
+        self.v = Vol(W, L, H)
+        px, py = PLOTS[where]
+        self.ox, self.oy = W // 2 - px, L // 2 - py
+
+    def set(self, x, y, z, c):
+        self.v.set(x + self.ox, y + self.oy, z, hexc(c) if isinstance(c, str) else c)
+
+    def box(self, x0, x1, y0, y1, z0, z1, c):
+        for z in range(z0, z1 + 1):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    self.set(x, y, z, c)
+
+    def palm(self, x, y, h, lean, rng):
+        palm(self.v, x + self.ox, y + self.oy, 1, h, lean, rng)
+
+    def done(self) -> Vol:
+        return self.v.trimmed()
+
+
+def timber_house(P: Plot, x0, x1, y0, y1, h, roof=TILE, door=None):
+    """Plank walls, corner posts, a pitched roof with its ridge along x, and a door to seaward."""
+    for z in range(1, h + 1):
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
                 if x in (x0, x1) or y in (y0, y1):
-                    col = plank[(x + z // 3) % 2] if y in (y0, y1) else plank[(y + z // 3) % 2]
+                    col = PLANK[(x + z // 3) % 2] if y in (y0, y1) else PLANK[(y + z // 3) % 2]
                     if x in (x0, x1) and y in (y0, y1):
-                        col = dark
-                    v.set(x, y, z, col)
-    for z in range(1, 7):
-        for x in range(14, 20):
-            v.set(x, y1, z, dark)                                # the door
-    tile = [hexc("#8f3b2a"), hexc("#a5462f"), hexc("#7a3124")]
-    mid = (y0 + y1) / 2
+                        col = DARK
+                    P.set(x, y, z, col)
+    if door:
+        for z in range(1, min(h, door[2] + 1)):
+            for x in range(door[0], door[1] + 1):
+                P.set(x, y1, z, DARK)
+    mid, half = (y0 + y1) / 2, (y1 - y0) / 2
     for y in range(y0 - 1, y1 + 2):
-        rz = 9 + int(round((mid - abs(y - mid)) * 0.75))
+        rz = h + 1 + int(round(max(0.0, half + 0.5 - abs(y - mid)) * 0.6))
         for x in range(x0 - 1, x1 + 2):
-            v.set(x, y, rz, tile[(x // 2 + y) % 3] if abs(y - mid) > 0.6 else tile[2])
+            P.set(x, y, rz, roof[(x // 2 + y) % 3] if abs(y - mid) > 0.6 else roof[2])
             if x in (x0 - 1, x1 + 1):
-                for z in range(9, rz):
-                    v.set(x, y, z, plank[1])
-    # the strongroom: squat stone with an iron door, where the vault is kept
-    stone = [hexc("#8c8578"), hexc("#a39c8d"), hexc("#b9b2a2")]
-    sx0, sx1, sy0, sy1 = 32, 42, 7, 17
-    for z in range(1, 9):
-        for y in range(sy0, sy1 + 1):
-            for x in range(sx0, sx1 + 1):
-                edge = x in (sx0, sx1) or y in (sy0, sy1)
-                if z <= 7 or (edge and (x + y) % 2 == 0):
-                    v.set(x, y, z, stone[(x + y * 2 + z) % 3] if edge or z == 7 else stone[0])
-    for z in range(1, 5):
-        for x in range(36, 39):
-            v.set(x, sy1, z, hexc("#2a2c33"))
-    v.set(37, sy1, 3, hexc("#e8b84a"))                            # the lock
-    # crates and barrels waiting on the quay
-    crate = [hexc("#b8894f"), hexc("#9c7040")]
-    for (cx, cy, h) in ((33, 24, 2), (36, 24, 1), (33, 27, 1), (19, 26, 1)):
-        for k in range(h):
-            v.box(cx, cx + 2, cy, cy + 2, 1 + k * 3, 3 + k * 3, crate[k % 2])
-            v.box(cx, cx + 2, cy + 1, cy + 1, 2 + k * 3, 2 + k * 3, dark)
-    for (bx, by) in ((22, 27), (23, 30), (39, 28)):
+                for z in range(h + 1, rz):
+                    P.set(x, y, z, PLANK[1])
+
+
+def stone_block(P: Plot, x0, x1, y0, y1, z0, z1, crenels=True):
+    for z in range(z0, z1 + 1):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                edge = x in (x0, x1) or y in (y0, y1)
+                P.set(x, y, z, STONE[(x + y * 2 + z) % 3] if edge or z == z1 else STONE[0])
+    if crenels:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if (x in (x0, x1) or y in (y0, y1)) and (x + y) % 2 == 0:
+                    P.set(x, y, z1 + 1, STONE[1])
+
+
+def iron_door(P: Plot, x0, x1, y, h):
+    for z in range(1, h + 1):
+        for x in range(x0, x1 + 1):
+            P.set(x, y, z, IRON)
+    P.set((x0 + x1) // 2, y, max(1, h - 1), "#e8b84a")             # the lock
+
+
+def crate(P: Plot, x, y, k=0):
+    col = ["#b8894f", "#9c7040"][k % 2]
+    z0 = 1 + 3 * k
+    P.box(x, x + 2, y, y + 2, z0, z0 + 2, col)
+    P.box(x, x + 2, y + 1, y + 1, z0 + 1, z0 + 1, DARK)
+
+
+def barrel(P: Plot, x, y, h=4):
+    for z in range(1, h + 1):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx * dx + dy * dy <= 1:
+                    P.set(x + dx, y + dy, z, DARK if z in (2, h) else PLANK[0])
+
+
+def cannon(P: Plot, x, y, z=2, length=6):
+    """A gun on its carriage, muzzle to seaward (+y)."""
+    P.box(x - 1, x + 1, y - 2, y + 1, z - 1, z - 1, PLANK[2])                 # carriage
+    P.set(x - 1, y - 1, z, PLANK[2]); P.set(x + 1, y - 1, z, PLANK[2])
+    for i in range(length):
+        P.set(x, y - 2 + i, z, IRON)
+    P.set(x, y - 3, z, IRON)                                                  # the cascabel
+    P.set(x, y - 2 + length - 1, z + (0), "#1c1d22")
+
+
+def build_ground(seed: int = 5) -> Vol:
+    """The yard: trampled earth round the buildings with the grass showing through at its ragged
+    edges, a sandy path down to the jetty, palms, the flag. Where nothing is drawn the land shows."""
+    rng = np.random.default_rng(seed)
+    P = Plot("ground", 112, 68, 30)
+    nz = noise2(128, seed + 1, ((6, 1.0), (14, 0.6), (30, 0.35)))
+    dirt = [hexc(c) for c in ("#b29a6c", "#a68e60", "#bba476", "#9d8558")]
+    for y in range(-63, 4):
+        for x in range(-50, 51):
+            dx, dy = max(0, abs(x) - 32), max(0, abs(y + 33) - 16)
+            n = nz[(y + 64) % 128, (x + 56) % 128] - 0.5
+            d = math.hypot(dx, dy) / 13 + n * 0.9
+            wob = 1.2 * math.sin(y * 0.4) + 0.8 * math.sin(y * 0.13 + 1)
+            path = abs(x - wob) <= 2.5 + n * 2 and y > -16
+            r = rng.random()
+            if path and d > 0.55:
+                if r < 0.85:
+                    P.set(x, y, 0, hexc(SAND[int(r * 3) % 3]) if r < 0.6 else dirt[2])
+            elif d < 0.55 or (d < 0.85 and r < (0.85 - d) / 0.3):
+                P.set(x, y, 0, dirt[int(rng.integers(0, 4))] if d < 0.45 or r < 0.5 else hexc(SAND[0]))
+    # the flagpole, with a long pennant
+    for z in range(1, 25):
+        P.set(8, -5, z, "#4a3020")
+    for i in range(1, 9):
+        for z in range(22 - (i > 5), 25 - (i > 3)):
+            P.set(8 + i, -5, z, "#f3e9cf" if (i + z) % 4 else "#2c2a30")
+    for (cx, cy, k) in ((10, -2, 0), (13, -2, 0), (10, -2, 1)):
+        crate(P, cx, cy, k)
+    barrel(P, -8, -3)
+    for (px, py) in ((-50, -46), (50, -22), (-49, -8), (47, -60)):
+        P.palm(px, py, 8 + int(rng.integers(0, 5)), 1.5 + rng.random() * 2, rng)
+    for (bx, by, br) in ((-46, -62, 2.5), (44, -6, 2), (-44, -28, 2)):
+        bush(P.v, bx + P.ox, by + P.oy, 1, br, rng)
+    return P.done()
+
+
+def build_jetty() -> Vol:
+    P = Plot("jetty", 14, 48, 8)
+    for y in range(-6, 37):
+        for x in range(-3, 4):
+            P.set(x, y, 2, PLANK[(y // 2) % 2] if x not in (-3, 3) else PLANK[2])
+        if y % 6 == 2:
+            for z in range(0, 2):
+                P.set(-3, y, z, DARK)
+                P.set(3, y, z, DARK)
+            P.set(-3, y, 3, PLANK[2])
+            P.set(3, y, 3, PLANK[2])
+    P.box(-1, 1, 34, 35, 3, 3, DARK)                                # a bollard at the end
+    P.set(3, 35, 4, IRON)
+    P.set(3, 35, 5, "#ffe08a")                                      # the lantern
+    return P.done()
+
+
+def build_warehouse(level: int) -> Vol:
+    P = Plot("warehouse", 36, 36, 20)
+    if level == 0:
+        # a timber shed with a lean-to roof
+        x0, x1, y0, y1 = -25, -11, -40, -30
+        for z in range(1, 7):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if x in (x0, x1) or y in (y0, y1):
+                        P.set(x, y, z, DARK if x in (x0, x1) and y in (y0, y1) else PLANK[(x + y + z // 3) % 2])
+        for y in range(y0 - 1, y1 + 2):
+            rz = 8 - int((y - y0 + 1) * 2 / (y1 - y0 + 2))
+            for x in range(x0 - 1, x1 + 2):
+                P.set(x, y, rz, PLANK[2] if x % 3 else PLANK[0])
+            for z in range(7, rz):
+                P.set(x0, y, z, PLANK[1]); P.set(x1, y, z, PLANK[1])
+        for z in range(1, 5):
+            for x in range(-20, -16):
+                P.set(x, y1, z, DARK)
+        crate(P, -13, -27); barrel(P, -23, -26)
+    elif level == 1:
+        timber_house(P, -28, -9, -41, -26, 8, door=(-21, -15, 6))
+        crate(P, -11, -23); crate(P, -8, -23); crate(P, -11, -23, 1); barrel(P, -25, -22); barrel(P, -27, -20)
+    else:
+        timber_house(P, -34, -13, -49, -33, 9, door=(-27, -20, 7))
+        # a lean-to store against its front
+        for z in range(1, 6):
+            for y in range(-31, -21):
+                for x in (-34, -25):
+                    P.set(x, y, z, PLANK[(y + z) % 2])
+            for x in range(-34, -24):
+                P.set(x, -22, z, PLANK[(x + z) % 2] if not (-31 <= x <= -28 and z < 5) else DARK)
+        for y in range(-32, -20):
+            for x in range(-35, -23):
+                P.set(x, y, 7 - (y + 32) // 6, TILE[(x + y) % 3])
+        # the crane: a post, a jib out to seaward, a fall with a crate on it
+        for z in range(1, 19):
+            P.set(-9, -26, z, PLANK[2]); P.set(-8, -26, z, PLANK[2])
+        for i in range(0, 10):
+            P.set(-9, -26 + i, 18 - i // 4, PLANK[0])
+        for z in range(9, 16):
+            P.set(-9, -17, z, DARK)
+        crate(P, -10, -18, 2)
+        for (cx, cy, k) in ((-20, -20, 0), (-17, -20, 0), (-20, -20, 1), (-6, -21, 0)):
+            crate(P, cx, cy, k)
+        for (bx, by) in ((-14, -24), (-14, -21), (-3, -30)):
+            barrel(P, bx, by)
+    return P.done()
+
+
+def build_strongroom(level: int) -> Vol:
+    P = Plot("strongroom", 24, 24, 34)
+    if level == 0:
+        stone_block(P, 14, 24, -38, -28, 1, 7)
+        iron_door(P, 18, 20, -28, 4)
+    elif level == 1:
+        x0, x1, y0, y1 = 12, 26, -40, -27
+        stone_block(P, x0, x1, y0, y1, 1, 7, crenels=False)
+        # a barrel vault along y, and buttresses at the corners
+        cx = (x0 + x1) / 2
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                top = 8 + int(round(3.5 * math.sqrt(max(0.0, 1 - ((x - cx) / ((x1 - x0) / 2 + 0.5)) ** 2))))
+                for z in range(8, top + 1):
+                    P.set(x, y, z, STONE[2] if z == top else STONE[(x + y) % 2])
+        for (bx, by) in ((x0 - 1, y0), (x1 + 1, y0), (x0 - 1, y1), (x1 + 1, y1)):
+            P.box(bx, bx, by, by, 1, 5, STONE[0])
+        iron_door(P, 17, 21, y1, 5)
+    else:
+        stone_block(P, 13, 25, -39, -27, 1, 20)
+        for z in (8, 14):
+            for x in (16, 22):
+                P.set(x, -27, z, IRON); P.set(x, -27, z + 1, IRON)
+            P.set(13, -33, z, IRON); P.set(25, -33, z, IRON)
+        P.box(12, 26, -40, -26, 17, 17, STONE[1])                    # a string course under the battlements
+        iron_door(P, 17, 21, -27, 5)
+        for z in range(22, 28):
+            P.set(19, -33, z, "#4a3020")
+        for i in range(1, 5):
+            for z in range(25, 28):
+                P.set(19 + i, -33, z, "#e8b84a" if z != 26 else "#c9962e")
+    return P.done()
+
+
+def build_palisade(level: int) -> Vol:
+    P = Plot("palisade", 86, 52, 16)
+    x0, x1, y0, y1 = -38, 38, -54, -12
+    ring = [(x, y0) for x in range(x0, x1 + 1)] + [(x, y1) for x in range(x0, x1 + 1) if abs(x) > 4]
+    ring += [(x0, y) for y in range(y0 + 1, y1)] + [(x1, y) for y in range(y0 + 1, y1)]
+    if level == 1:
+        for (x, y) in ring:
+            h = 7 + (x + y) % 2
+            for z in range(1, h + 1):
+                P.set(x, y, z, TRUNK[(x + y) % 2] if z < h else PLANK[2])
+        for gx in (-5, 5):
+            for z in range(1, 11):
+                P.set(gx, y1, z, DARK)
+        for x in range(-5, 6):
+            P.set(x, y1, 10, PLANK[2])
+    else:
+        for (x, y) in ring:
+            for t in (0, 1):
+                xx, yy = (x + (t if x == x0 else -t if x == x1 else 0), y + (t if y == y0 else -t if y == y1 else 0))
+                for z in range(1, 7):
+                    P.set(xx, yy, z, STONE[(xx + yy * 2 + z) % 3])
+            if (x + y) % 2 == 0:
+                P.set(x, y, 7, STONE[1])
+        for (cx, cy) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            stone_block(P, cx - 3, cx + 3, cy - 3, cy + 3, 1, 9)
+        for gx in (-8, 5):
+            stone_block(P, gx, gx + 3, y1 - 2, y1 + 1, 1, 10)
+        for x in range(-5, 6):
+            for z in (9, 10):
+                P.set(x, y1, z, STONE[2]); P.set(x, y1 - 1, z, STONE[1])
+        for x in range(-4, 5):
+            P.set(x, y1, 8, IRON if x % 2 == 0 else STONE[0])        # the portcullis, up
+    return P.done()
+
+
+def build_battery(level: int) -> Vol:
+    P = Plot("battery", 26, 22, 12)
+    if level == 0:
+        P.box(23, 35, -5, 4, 1, 1, PLANK[1])
+        cannon(P, 29, 0, 3)
+        for gx in (24, 26, 32, 34):                                  # gabions: baskets of earth
+            for z in range(1, 5):
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if dx * dx + dy * dy <= 1:
+                            P.set(gx + dx, 7 + dy, z, "#8a6a3e" if (z + dx) % 2 else "#6f5330")
+    elif level == 1:
+        # an earthwork with two embrasures
+        for y in range(3, 10):
+            h = 5 - abs(y - 6)
+            for x in range(18, 41):
+                if abs(x - 24) <= 1 or abs(x - 34) <= 1:
+                    h2 = 1
+                else:
+                    h2 = h
+                for z in range(1, h2 + 1):
+                    P.set(x, y, z, EARTH[(x + y + z) % 3] if z < h2 else hexc(GRASS[1]))
+        P.box(19, 39, -6, 2, 1, 1, PLANK[1])
+        cannon(P, 24, 0, 3); cannon(P, 34, 0, 3)
+        barrel(P, 29, -4, 3)
+    else:
+        # a stone redoubt for four guns, with its magazine behind
+        for y in range(4, 8):
+            for x in range(17, 42):
+                emb = any(abs(x - g) <= 1 for g in (20, 26, 32, 38))
+                for z in range(1, (2 if emb else 5) + 1):
+                    P.set(x, y, z, STONE[(x + y + z) % 3])
+        for x in (17, 41):
+            for y in range(-6, 4):
+                for z in range(1, 5):
+                    P.set(x, y, z, STONE[(y + z) % 3])
+        P.box(18, 40, -6, 3, 1, 1, STONE[0])
+        for g in (20, 26, 32, 38):
+            cannon(P, g, 0, 3)
+        stone_block(P, 26, 32, -10, -7, 1, 4, crenels=False)
+        for x in range(25, 34):
+            for y in range(-11, -5):
+                P.set(x, y, 5, TILE[(x + y) % 3])
+    return P.done()
+
+
+def build_slipway(level: int) -> Vol:
+    P = Plot("slipway", 22, 34, 14)
+    if level == 1:
+        # a careening beach: a capstan, posts with tackle, timber and tar
         for z in range(1, 5):
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
                     if dx * dx + dy * dy <= 1:
-                        v.set(bx + dx, by + dy, z, dark if z in (2, 4) else hexc("#7d5836"))
-    # the flagpole, with a long pennant
-    for z in range(1, 25):
-        v.set(46, 22, z, hexc("#4a3020"))
-    for i in range(1, 9):
-        for z in range(22 - (i > 5), 25 - (i > 3)):
-            v.set(46 + i, 22, z, hexc("#f3e9cf") if (i + z) % 4 else hexc("#2c2a30"))
-    # palms round the clearing
-    for (px, py) in ((4, 30), (51, 9), (50, 33), (3, 8)):
-        palm(v, px, py, 1, 8 + int(rng.integers(0, 5)), 1.5 + rng.random() * 2, rng)
-    return v.trimmed()
+                        P.set(-27 + dx, -9 + dy, z, PLANK[0])
+        for d in range(-3, 4):
+            P.set(-27 + d, -9, 4, PLANK[2]); P.set(-27, -9 + d, 4, PLANK[2])
+        for (px, py) in ((-32, 6), (-22, 6)):
+            for z in range(1, 9):
+                P.set(px, py, z, DARK)
+            P.set(px, py + 1, 7, IRON)
+        for k in range(3):
+            for y in range(-8, 0):
+                P.set(-34 + k, y, 1, RAW[k % 2]); P.set(-34 + k, y, 2, RAW[(k + 1) % 2] if k < 2 else RAW[0])
+        barrel(P, -20, -10, 3)
+        P.box(-21, -19, -5, -3, 1, 2, IRON)                          # the pitch kettle
+    elif level == 2:
+        # a slipway running down into the water, a hull in frame on it, and a shed
+        for y in range(-12, 15):
+            z = max(0, int(round(3 - 3 * (y + 12) / 26)))
+            for x in range(-31, -22):
+                P.set(x, y, z, PLANK[(y // 2) % 2] if x not in (-31, -23) else PLANK[2])
+            if y % 4 == 0:
+                for x in range(-32, -21):
+                    P.set(x, y, max(0, z - 1), DARK)
+        for y in range(-7, 11):
+            base = max(0, int(round(3 - 3 * (y + 12) / 26))) + 1
+            P.set(-27, y, base, PLANK[2])                            # the keel
+            if y % 3 == 0:
+                half = 4 - abs(y - 2) // 4
+                for dx in range(-half, half + 1):
+                    rz = base + int(round((abs(dx) / max(1, half)) ** 2 * 6))
+                    P.set(-27 + dx, y, rz, RAW[0])
+                for z in range(base, base + 7):
+                    P.set(-27 - half, y, z, RAW[1]); P.set(-27 + half, y, z, RAW[1])
+        for y in range(-7, 11):
+            P.set(-27, y, 1 + max(0, int(round(3 - 3 * (y + 12) / 26))) + 6, RAW[1] if y % 2 else RAW[0])
+        for (px, py) in ((-36, -15), (-19, -15), (-36, -11), (-19, -11)):
+            for z in range(1, 8):
+                P.set(px, py, z, DARK)
+        for y in range(-16, -9):
+            for x in range(-37, -17):
+                P.set(x, y, 8, PLANK[(x + y) % 2])
+    return P.done()
+
+
+def build_scaffold() -> Vol:
+    """Work in hand: poles, ledgers, a ladder and a pile of fresh timber, shown on a plot being built."""
+    P = Plot("ground", 22, 20, 18)
+    ox, oy = 0, -30                                                  # drawn about the plot's centre
+    for (x, y) in ((-8, -7), (8, -7), (-8, 7), (8, 7), (0, -7), (0, 7)):
+        for z in range(1, 19):
+            P.set(ox + x, oy + y, z, RAW[1])
+    for z in (6, 12, 18):
+        for x in range(-8, 9):
+            P.set(ox + x, oy - 7, z, RAW[0]); P.set(ox + x, oy + 7, z, RAW[0])
+        for y in range(-7, 8):
+            P.set(ox - 8, oy + y, z, RAW[0]); P.set(ox + 8, oy + y, z, RAW[0])
+    for x in range(-8, 9):
+        for y in (6, 7, 8):
+            P.set(ox + x, oy + y, 11, PLANK[1] if x % 3 else PLANK[2])
+    for z in range(1, 12):                                           # a ladder
+        P.set(ox + 10, oy + 8, z, RAW[1]); P.set(ox + 10, oy + 6, z, RAW[1])
+        if z % 2 == 0:
+            P.set(ox + 10, oy + 7, z, RAW[0])
+    for k in range(3):
+        for x in range(-6, 5):
+            P.set(ox + x, oy + 9 - k % 2, 1 + k, RAW[k % 2])
+    return P.done()
+
+
+def cove_items() -> dict[str, Vol]:
+    items = {"cove_ground": build_ground(), "cove_jetty": build_jetty(), "cove_scaffold": build_scaffold()}
+    for lv in range(3):
+        items[f"cove_warehouse_{lv}"] = build_warehouse(lv)
+        items[f"cove_strongroom_{lv}"] = build_strongroom(lv)
+        items[f"cove_battery_{lv}"] = build_battery(lv)
+    for lv in (1, 2):
+        items[f"cove_palisade_{lv}"] = build_palisade(lv)
+        items[f"cove_slipway_{lv}"] = build_slipway(lv)
+    return items
 
 
 # --------------------------------------------------------------------------
@@ -1406,7 +1737,7 @@ def main():
     items["island_c"] = build_island(41, 67, 16, False)
     for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
         items[f"rocks_{i}"] = build_rocks(seed, size)
-    items["base"] = build_base()
+    items.update(cove_items())
 
     manifest = {}
     for name, vol in items.items():

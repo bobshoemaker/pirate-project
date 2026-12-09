@@ -87,6 +87,10 @@
   #harbour .raid { height: 7px; border: 2px solid #e05a4a; margin: 4px 0; }
   #harbour .raid i { display: block; height: 100%; background: #e05a4a; }
   #harbour .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
+  #harbour { max-height: calc(100vh - 120px); overflow-y: auto; }
+  #harbour .work { border-top: 1px solid rgba(243, 233, 207, 0.2); padding-top: 3px; margin-top: 3px; }
+  #harbour .work .hint { margin: 0 0 2px; }
+  #harbour .work button { margin: 2px 0 4px; }
   #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
   #map[hidden] { display: none; }
   #keys { bottom: 12px; left: 12px; }

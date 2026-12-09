@@ -5,6 +5,8 @@
 // Sprite stack: one instance per slice. Rotate, squash for pitch, lift 1px.
 // ---------------------------------------------------------------------------
 export const STACK_VS = `#version 300 es
+precision highp float;
+precision highp int;
 layout(location=0) in vec2 aPos;
 uniform vec2 uRes;
 uniform vec2 uSize;      // one slice, in texels
@@ -18,17 +20,19 @@ uniform vec2 uShear;     // screen px per slice: roll and pitch tilt
 uniform vec2 uShadow;    // screen px per slice: where the sun throws it
 uniform int uMode;       // 0 colour, 1 shadow, 2 flat footprint
 uniform int uFirst;
+uniform int uCount;
+uniform int uMirror;     // 1 draws the stack hanging downwards, as its reflection in the water
 out vec2 vTex;
 flat out int vSlice;
 void main() {
-  int slice = uFirst + gl_InstanceID;
+  int slice = uMirror == 1 ? uCount - 1 - gl_InstanceID : uFirst + gl_InstanceID;
   float z = float(slice);
   vec2 l = (aPos - 0.5) * uSize * uScale;
   vec2 r = vec2(l.x * uRot.x - l.y * uRot.y, l.x * uRot.y + l.y * uRot.x);
   r.y *= uSquash;
   vec2 p = uCenter + r;
   if (uMode == 1) p += uShadow * z;
-  else if (uMode == 0) p += vec2(0.0, -(z * uSpacing + uLift)) + uShear * z;
+  else if (uMode == 0) p += (vec2(0.0, -(z * uSpacing + uLift)) + uShear * z) * (uMirror == 1 ? -1.0 : 1.0);
   vec2 c = p / uRes * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
   vTex = aPos * uSize;
@@ -268,6 +272,195 @@ void main() {
             + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, 1), ivec2(0), lim), 0).a)
             + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -1), ivec2(0), lim), 0).a);
     if (a > 0.5) col = mix(col, INK, 0.82);
+  }
+  o = vec4(col, 1.0);
+}`;
+
+// ---------------------------------------------------------------------------
+// Realistic water. Not pixel art and not sprite based: a wave height field
+// evaluated per screen pixel at full resolution, shaded with sky reflection,
+// sun glitter, light scattering through the crests, soft foam and see-through
+// shallows. The sprite stacks are composited on top, still as crisp pixels.
+// ---------------------------------------------------------------------------
+export const WATER_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;       // art-pixel buffer size
+uniform vec2 uCanvas;    // real canvas size
+uniform float uScale;    // canvas pixels per art pixel
+uniform vec2 uShake;
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform float uTime;
+uniform vec2 uWind;
+uniform vec2 uSun;       // horizontal direction to the sun
+uniform int uDetail;     // wave octaves; lowered on slow machines
+uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
+uniform sampler2D uSprites;
+uniform sampler2D uRefl;     // the stacks mirrored in the water
+out vec4 o;
+
+const float WAVE_SCALE = 0.055;   // world art px to wave space
+const float WAVE_HEIGHT = 4.5;    // art px from trough to crest
+const float LEAN = 0.88;          // how far a point one unit up shifts on the ground plane (cos/sin of the camera pitch)
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+  return s;
+}
+
+// A sum of sharp-crested waves; each one drags the next sideways, which is
+// what gives the peaked, rolling look of open water. Returns 0..1.
+float waves(vec2 p, int n) {
+  float iter = 0.0, f = 1.0, tm = 1.5, wt = 1.0, sv = 0.0, sw = 0.0;
+  for (int i = 0; i < n; i++) {
+    vec2 d = normalize(vec2(sin(iter), cos(iter)) + uWind * 1.15);
+    float x = dot(d, p) * f - uTime * tm;
+    float wv = exp(sin(x) - 1.0);
+    float dx = -wv * cos(x);
+    p += d * dx * wt * 0.38;
+    sv += wv * wt; sw += wt;
+    wt *= 0.82; f *= 1.18; tm *= 1.07; iter += 1232.399963;
+  }
+  return sv / sw;
+}
+
+vec3 skyColor(vec3 r, vec2 w) {
+  float up = clamp(r.z, 0.0, 1.0);
+  vec3 sky = mix(vec3(0.66, 0.82, 0.95), vec3(0.16, 0.42, 0.86), pow(up, 0.55));
+  vec2 cp = (w + r.xy / max(r.z, 0.25) * 420.0) * 0.0016 + uWind * uTime * 0.006;
+  float cl = smoothstep(0.50, 0.78, fbm(cp));
+  return mix(sky, vec3(1.0, 0.99, 0.97), cl * 0.75);
+}
+
+void main() {
+  vec2 pa = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uScale - uShake;   // art px, y down
+  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+  vec2 vh = vec2(-uCamRot.y, uCamRot.x);               // horizontal direction towards the camera
+  float t = uTime;
+
+  // ---- find the point on the wave surface this pixel actually looks at.
+  // Crests stand up towards the camera, so they hide the troughs behind them.
+  vec2 q = w;
+  for (int i = 0; i < 3; i++) q = w + vh * LEAN * WAVE_HEIGHT * (waves(q * WAVE_SCALE, uDetail / 2 - 2) - 0.42);
+
+  const float E = 0.3;
+  float h  = waves(q * WAVE_SCALE, uDetail);
+  float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, uDetail);
+  float hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, uDetail);
+  vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 2.0;
+  // fine wind ripples riding on the waves
+  vec2 rp = q * 0.85 + uWind * t * 0.9;
+  float r0 = vnoise(rp), r1 = vnoise(rp * 2.7 + 5.0 - uWind * t * 0.7);
+  slope += vec2(vnoise(rp + vec2(0.3, 0.0)) - r0, vnoise(rp + vec2(0.0, 0.3)) - r0) * 0.75
+         + vec2(vnoise(rp * 2.7 + 5.0 - uWind * t * 0.7 + vec2(0.3, 0.0)) - r1, vnoise(rp * 2.7 + 5.0 - uWind * t * 0.7 + vec2(0.0, 0.3)) - r1) * 0.35;
+  vec3 N = normalize(vec3(-slope, 1.0));
+
+  vec3 V = vec3(vh * 0.661, 0.75);
+  vec3 L = normalize(vec3(uSun * 0.77, 0.64));
+  vec3 R = reflect(-V, N);
+
+  // ---- masks, sampled softly (they are drawn small)
+  vec2 muv = vec2(pa.x / uRes.x, 1.0 - pa.y / uRes.y);
+  vec2 tx = 1.0 / uRes;
+  vec2 nscr = vec2(N.x * uCamRot.x + N.y * uCamRot.y, -(-N.x * uCamRot.y + N.y * uCamRot.x) * uSquash);  // normal in mask uv directions
+  vec4 mk = texture(uMask, muv) * 0.4;
+  float land = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    vec2 d = vec2(cos(a), sin(a));
+    if ((i & 1) == 0) mk += texture(uMask, muv + d * tx * 1.3) * 0.15;
+    land += texture(uMask, muv + d * tx * 5.0 + nscr * tx * 4.0).b;
+  }
+  land = land / 8.0 * 0.75 + texture(uMask, muv + nscr * tx * 4.0).b * 0.25;   // 0 open sea .. 1 at the shore
+  float shadow = smoothstep(0.15, 0.75, mk.r);
+
+  // ---- the body of the water: clear tropical green, with the seabed showing through
+  float sunward = max(dot(N.xy, L.xy), 0.0);
+  vec2 bed = w + N.xy * 5.0;                                   // the bottom, wobbling with refraction
+  float depth = fbm(bed * 0.0035 + 3.0);                       // broad deeper and shallower water
+  float weed = smoothstep(0.52, 0.70, fbm(bed * 0.013 + 11.0)) * smoothstep(0.35, 0.60, vnoise(bed * 0.004 + 2.0));
+  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth));
+  deep *= 1.0 - weed * 0.34;                                   // dark patches of weed and reef
+  vec3 scatter = vec3(0.180, 0.800, 0.690);
+  vec3 body = mix(deep, scatter, smoothstep(0.30, 1.0, h) * 0.34 + sunward * 0.30);
+  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.55;      // the lit and shaded faces of each wave
+  float cloud = smoothstep(0.50, 0.72, fbm((w + uWind * t * 7.0) * 0.0021 + 40.0));
+  body *= 1.0 - cloud * 0.20;
+
+  // ---- shallows: you can see the sand, with caustics rippling over it
+  float sh = smoothstep(0.03, 0.88, land);
+  vec2 cq = q * 0.11 + N.xy * 1.6;
+  float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
+  float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
+  float caustic = pow(ca * cb, 3.0);
+  vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh));
+  lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
+  body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
+
+  body *= 1.0 - shadow * 0.36;
+
+  // ---- reflection: sky and clouds, plus the ships and land mirrored and wobbling
+  float ndv = max(dot(N, V), 0.0);
+  float fres = clamp(0.03 + 1.3 * pow(1.0 - ndv, 3.4), 0.0, 0.9);
+  vec3 refl = skyColor(R, q);
+  vec4 mir = texture(uRefl, muv + nscr * tx * 16.0);
+  refl = mix(refl, mir.rgb * 0.85, mir.a * 0.85);
+  vec3 col = mix(body, refl, fres * (1.0 - sh * 0.45));
+  col = mix(col, mir.rgb * 0.8 + body * 0.2, mir.a * 0.10 * (1.0 - sh * 0.5));   // a faint mirror image even on flat water
+
+  // ---- the sun on the water: a tight glitter and a wider sheen
+  float rl = max(dot(R, L), 0.0);
+  float spec = pow(rl, 420.0) * 10.0 + pow(rl, 48.0) * 0.75 + pow(rl, 7.0) * 0.16;
+  col += vec3(1.0, 0.95, 0.82) * spec * (1.0 - shadow) * (1.0 - cloud * 0.6);
+
+  // ---- foam: wakes and splashes, whitecaps on the tallest crests, surf at the shore
+  float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
+  float fine = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
+  float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
+  float wake = smoothstep(0.0, 0.34, mk.g * 1.5 - grain * 0.66 - fine * 0.20 - lace * 0.10);
+  col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, mk.g) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
+  float cap = smoothstep(0.80, 0.93, h + (grain - 0.5) * 0.22) * smoothstep(0.40, 0.62, vnoise(q * 0.05 + t * 0.03)) * (1.0 - sh);
+  float swash = 0.5 + 0.5 * sin(t * 0.9 + w.x * 0.03 + w.y * 0.04);
+  float surf = smoothstep(0.915, 0.985, land + (grain - 0.5) * 0.10 + swash * 0.035);
+  float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
+              * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
+  surf = max(surf, lines * 0.45);
+  float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
+  vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
+  col = mix(col, foamCol, foam * (0.80 + 0.20 * fine));
+
+  // ---- gentle vignette
+  vec2 vq = pa / uRes - 0.5;
+  col *= 1.0 - dot(vq, vq) * 0.38;
+
+  // ---- sprite stacks on top, crisp, with their ink outline
+  ivec2 lim = ivec2(uRes) - 1;
+  ivec2 ip = ivec2(floor(pa.x), floor(uRes.y - pa.y));
+  if (ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y) {
+    vec4 sp = texelFetch(uSprites, ip, 0);
+    if (sp.a > 0.5) col = sp.rgb;
+    else {
+      float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(1, 0), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-1, 0), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, 1), ivec2(0), lim), 0).a)
+              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -1), ivec2(0), lim), 0).a);
+      if (a > 0.5) col = mix(col, vec3(0.05, 0.07, 0.13), 0.78);
+    }
   }
   o = vec4(col, 1.0);
 }`;

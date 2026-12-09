@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const norm = (x, y) => { const l = Math.hypot(x, y); return { x: x / l, y: y / l }; };
 
 // World units are art pixels. x is right and y is down when the camera angle is 0.
-const SUN = norm(-0.93, 0.37);          // horizontal direction towards the sun
+const SUN = norm(-0.92, -0.25);          // horizontal direction towards the sun
 const WIND = norm(0.42, 0.91);          // the way the wind (and the waves) travel
 const SHADOW_LEN = 0.62;
 const SAIL_SPEED = [0, 24, 50];         // art px per second at each sail setting
@@ -19,6 +19,7 @@ const hud = {
   pips: [...document.querySelectorAll('#pips i')],
   speed: document.getElementById('speed'),
   msg: document.getElementById('msg'),
+  water: document.getElementById('water'),
 };
 
 // ---------------------------------------------------------------------------
@@ -27,16 +28,19 @@ const hud = {
 const held = new Set();
 let touched = false;                    // any input yet? until then the camera drifts on its own
 let zoomSteps = 0;
+let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
+let waterDetail = 24;                   // wave octaves for the 3D water; drops if the frame rate suffers
 const actions = {
   sailUp: () => { player.sail = Math.min(2, player.sail + 1); },
   sailDown: () => { player.sail = Math.max(0, player.sail - 1); },
   fire: () => fireBroadsides(player),
+  water: () => { realWater = !realWater; hudState = ''; },
 };
 const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   KeyQ: 'camLeft', KeyE: 'camRight',
 };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire' };
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water' };
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -127,18 +131,20 @@ class Ship {
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
     while (this.wake > 2.2) {
       this.wake -= 2.2;
-      const j = rand(-3.5, 3.5);
-      foam.push({
-        x: this.x - fx * 29 + rx * j, y: this.y - fy * 29 + ry * j,
-        vx: rx * rand(-2.5, 2.5), vy: ry * rand(-2.5, 2.5),
-        r0: 2.4, r1: 7, life: 3.2 + way * 2.8, age: 0, k: 0.25 + way * 0.15,
-      });
       for (const side of [-1, 1]) {
-        const out = (5 + this.speed * 0.2) * rand(0.55, 1.3);
+        // two churning streams off the stern that spread into a V
+        const j = side * rand(1.5, 5.5), drift = side * rand(1.5, 5) * (0.5 + way);
+        foam.push({
+          x: this.x - fx * 29 + rx * j, y: this.y - fy * 29 + ry * j,
+          vx: rx * drift, vy: ry * drift,
+          r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: 0.20 + way * 0.20, drag: 0.25,
+        });
+        // the bow wave peeling away down each side
+        const out = (6 + this.speed * 0.24) * rand(0.55, 1.3);
         foam.push({
           x: this.x + fx * 25 + rx * side * 2, y: this.y + fy * 25 + ry * side * 2,
           vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
-          r0: 1.6, r1: 3.6, life: 1.5 + way * 1.5, age: 0, k: 0.36 + way * 0.3, drag: 0.7,
+          r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: 0.34 + way * 0.34, drag: 0.6,
         });
       }
     }
@@ -369,7 +375,7 @@ function draw(renderer, t) {
 
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind: WIND, stacks,
+    cam, time: t, sun: SUN, wind: WIND, stacks, realWater, waterDetail,
     foam: foamBatch, shadows: shadowBatch, air: airBatch,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -378,12 +384,13 @@ function draw(renderer, t) {
 let hudState = '';
 function drawHud() {
   const knots = Math.round(player.speed / 5);
-  const state = player.sail + ':' + knots;
+  const state = player.sail + ':' + knots + ':' + realWater;
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][player.sail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < player.sail));
   hud.speed.textContent = knots + ' kn';
+  hud.water.textContent = realWater ? 'Water: 3D' : 'Water: pixel';
 }
 
 // ---------------------------------------------------------------------------
@@ -408,16 +415,22 @@ async function boot() {
   buildWorld(tex);
   hud.msg.hidden = true;
 
-  let last = performance.now(), t = 0;
+  let last = performance.now(), t = 0, slow = 1 / 60, lastDrop = last;
   // start with a wake already trailing behind the ships
   for (let i = 0; i < 240; i++) { t += 1 / 30; update(1 / 30, t); }
   cam.angle = 0; cam.spin = 0;
 
   const frame = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.05, raw);
     last = now;
+    // if the 3D water is too heavy for this machine, shed wave detail a step at a time
+    if (realWater && raw < 0.5) {
+      slow = slow * 0.97 + raw * 0.03;
+      if (slow > 1 / 38 && waterDetail > 12 && now - lastDrop > 2500) { waterDetail -= 6; lastDrop = now; slow = 1 / 60; }
+    }
     t += dt;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const base = clamp(Math.round(canvas.clientHeight * dpr / 250), 2, 10);
     renderer.resize(clamp(base + zoomSteps, 2, 12));
     update(dt, t);

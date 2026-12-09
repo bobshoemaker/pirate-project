@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS } from './shaders.js';
 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
@@ -59,6 +59,7 @@ export class Renderer {
     this.stack = program(gl, STACK_VS, STACK_FS);
     this.disc = program(gl, DISC_VS, DISC_FS);
     this.ocean = program(gl, FULL_VS, OCEAN_FS);
+    this.water = program(gl, FULL_VS, WATER_FS);
 
     const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
     this.quadBuf = gl.createBuffer();
@@ -119,13 +120,13 @@ export class Renderer {
     };
   }
 
-  _target(w, h) {
+  _target(w, h, filter = this.gl.NEAREST) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const fbo = gl.createFramebuffer();
@@ -137,7 +138,7 @@ export class Renderer {
   /** Match the canvas to its CSS size and rebuild the art-pixel buffers. */
   resize(scale) {
     const gl = this.gl, c = this.canvas;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cw = Math.max(1, Math.round(c.clientWidth * dpr));
     const ch = Math.max(1, Math.round(c.clientHeight * dpr));
     const w = Math.ceil(cw / scale), h = Math.ceil(ch / scale);
@@ -149,7 +150,10 @@ export class Renderer {
       for (const t of Object.values(this.targets)) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
     }
     this.w = w; this.h = h;
-    this.targets = { mask: this._target(w, h), sprites: this._target(w, h), scene: this._target(w, h) };
+    this.targets = {
+      mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h),
+      scene: this._target(w, h), mirror: this._target(w, h, gl.LINEAR),
+    };
   }
 
   /** World (x, y, height) to art-pixel screen coordinates. */
@@ -226,6 +230,7 @@ export class Renderer {
     gl.uniform1f(u.uSpacing, SPACING);
     gl.uniform1i(u.uTex, 0);
     gl.uniform1i(u.uNrm, 1);
+    gl.uniform1i(u.uMirror, 0);
   }
 
   /**
@@ -261,7 +266,10 @@ export class Renderer {
     this._useStack();
 
     gl.colorMask(false, false, true, false);
-    const rings = [[2.05, 0.3], [1.62, 0.55], [1.3, 0.8], [1.12, 1.0]];
+    // pixel water wants four flat bands; realistic water wants a smooth ramp to blur into a depth
+    const rings = scene.realWater
+      ? Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12])
+      : [[2.05, 0.3], [1.62, 0.55], [1.3, 0.8], [1.12, 1.0]];
     for (const [k, v] of rings) {
       for (const s of visible) {
         if (!s.shallows) continue;
@@ -300,7 +308,16 @@ export class Renderer {
     }
     this._drawDiscs(scene.air);
 
-    // ---- pass 3: ocean + composite
+    const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };
+    if (scene.realWater) this._realWater(scene, visible, shake);
+    else this._pixelWater(scene, shake);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+  }
+
+  /** Pixel-art ocean, drawn in the art-pixel buffer and scaled up with nearest filtering. */
+  _pixelWater(scene, shake) {
+    const gl = this.gl, { cam } = scene, W = this.w, H = this.h;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.scene.fbo);
     gl.useProgram(this.ocean.p);
     gl.bindVertexArray(this.quadVao);
@@ -320,13 +337,53 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.activeTexture(gl.TEXTURE0);
 
-    // ---- scale the art-pixel buffer up to the screen, nearest filtered
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.targets.scene.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    const k = this.scale, ox = (scene.shake?.x || 0) * k, oy = (scene.shake?.y || 0) * k;
+    const k = this.scale, ox = shake.x * k, oy = shake.y * k;
     const top = this.canvas.height;   // keep the buffer's top row on the canvas's top row
     gl.blitFramebuffer(0, 0, W, H, ox, top - H * k - oy, W * k + ox, top - oy, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+
+  /** Realistic ocean, shaded per screen pixel at the canvas's full resolution. */
+  _realWater(scene, visible, shake) {
+    const gl = this.gl, { cam, sun } = scene, W = this.w, H = this.h;
+
+    // the stacks again, hanging downwards, for the water to reflect
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.mirror.fbo);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this._useStack();
+    gl.uniform1i(this.stack.u.uMirror, 1);
+    for (const s of visible) {
+      this._stackUniforms(cam, s, sun);
+      this._drawStack(0, 0, s.tex.count);
+    }
+    gl.uniform1i(this.stack.u.uMirror, 0);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindVertexArray(null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.useProgram(this.water.p);
+    gl.bindVertexArray(this.quadVao);
+    const u = this.water.u;
+    gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uCanvas, this.canvas.width, this.canvas.height);
+    gl.uniform1f(u.uScale, this.scale);
+    gl.uniform2f(u.uShake, shake.x, shake.y);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform2f(u.uWind, scene.wind.x, scene.wind.y);
+    gl.uniform2f(u.uSun, sun.x, sun.y);
+    gl.uniform1i(u.uDetail, scene.waterDetail || 24);
+    const bind = (unit, tex, loc) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(loc, unit);
+    };
+    bind(0, this.targets.mask.tex, u.uMask);
+    bind(1, this.targets.sprites.tex, u.uSprites);
+    bind(2, this.targets.mirror.tex, u.uRefl);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.activeTexture(gl.TEXTURE0);
   }
 }

@@ -18,6 +18,7 @@
   #pips i { width: 6px; height: 12px; border: 2px solid #e8b84a; box-sizing: border-box; }
   #pips i.on { background: #e8b84a; }
   #speed { color: #e8b84a; min-width: 4.5em; text-align: right; }
+  #water { font: inherit; color: #121320; background: #e8b84a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #keys { bottom: 12px; left: 12px; }
   #keys b { display: inline-block; min-width: 4.6em; color: #e8b84a; font-weight: 400; }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
@@ -35,7 +36,7 @@
 <body>
 <canvas id="game" aria-label="A pirate ship sailing on the ocean"></canvas>
 
-<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span></div>
+<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
 
 <div id="keys" class="panel">
   <div><b>A / D</b>steer</div>
@@ -43,6 +44,7 @@
   <div><b>Q / E</b>swing the camera (or drag)</div>
   <div><b>Space</b>fire the cannons</div>
   <div><b>Wheel</b>zoom</div>
+  <div><b>V</b>3D or pixel water</div>
 </div>
 
 <div id="touch">

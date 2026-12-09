@@ -23,6 +23,7 @@ Then visit `http://localhost:8000`.
 | Q / E, or drag | Swing the camera around the ship |
 | Space | Fire both broadsides |
 | Mouse wheel | Zoom |
+| V | Switch between the 3D water and the pixel-art water |
 
 On a touch screen the same actions are on-screen buttons.
 
@@ -31,7 +32,7 @@ On a touch screen the same actions are on-screen buttons.
 - `index.html`: the page and the small HUD.
 - `src/main.js`: ship handling, wake, cannons, world layout, input.
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, sprite stacks, ocean and composite) and scales that up with nearest filtering.
-- `src/shaders.js`: the sprite-stack shader and the ocean shader.
+- `src/shaders.js`: the sprite-stack shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), and `manifest.js`.
 - `tools/build_assets.py`: sculpts the ship, islands and rocks as voxels and writes the strips.
 

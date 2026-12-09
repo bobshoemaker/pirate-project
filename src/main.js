@@ -235,7 +235,7 @@ class Ship {
       delay: (t.meta.delay ?? 0.5) + Math.random() * 0.08,
       braceRate: (t.meta.braceRate || 0.7) * (0.92 + Math.random() * 0.16),
       brace: 0, x, y, heading, tiltHeading: heading, deploy: [0, 0], flap: 0, phase: this.phase * 3 + i * 1.7,
-      part: part(t), hp: 100, holes: 0, felled: false,
+      part: part(t), hp: 100, holes: 0, felled: false, group: t.meta.group ?? 1, belly: 0,
     }));
     // the jibs' stays run to the foremost mast, and go with it
     const fwd = this.rigs.filter((r) => r.kind !== 'flag').sort((a, b) => b.along - a.along)[0];
@@ -562,6 +562,12 @@ class Ship {
       const give = 0.03 * Math.sin(t * 1.1 + r.phase) * (0.4 + gust);
       r.heading = this.heading + (r.kind === 'square' ? r.brace + give : r.kind === 'foreaft' ? this.boom + give * 0.6 : 0);
       if (r.kind === 'flag') r.heading = windAngle + Math.PI;   // the pennant streams downwind
+      if (r.kind === 'foreaft') {
+        // the wind fills the sail out to leeward (the side of the slice's +x it blows towards),
+        // less as she comes up into it; it fills over on the other side as she gybes or tacks
+        const lee = WIND.x * Math.sin(r.heading) - WIND.y * Math.cos(r.heading) > 0 ? 1 : -1;
+        r.belly = approach(r.belly, -lee * (1 - this.flap) * r.deploy[r.group], 2.2 * dt);
+      }
       r.tiltHeading = this.heading;
       r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;
       r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);

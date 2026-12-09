@@ -125,7 +125,7 @@ export class Renderer {
       height: ((meta.zBase || 0) + meta.count) / (meta.res || 1),
       zBase: meta.zBase || 0,
       ripple: { square: 1, foreaft: 2, flag: 3 }[meta.kind] || 0,
-      sails: meta.sails || [], reach: meta.reach || 0,
+      sails: meta.sails || [], reach: meta.reach || 0, gaff: meta.gaff || [0, 0, 1, 1, 1],
       meta,
     };
   }
@@ -238,6 +238,10 @@ export class Renderer {
     for (let i = 0; i < Math.min(3, t.sails.length); i++) { sl[i * 2] = t.sails[i][0]; sl[i * 2 + 1] = t.sails[i][1]; }
     gl.uniform2fv(u['uSails[0]'], sl);
     gl.uniform1f(u.uReach, t.reach || 1);
+    if (t.ripple === 2) {
+      gl.uniform4f(u.uGaff, t.gaff[0], t.gaff[1], t.gaff[2], t.gaff[3]);
+      gl.uniform2f(u.uGaff2, t.gaff[4], s.belly || 0);
+    }
     gl.uniform1f(u.uFlap, s.flap || 0);
     gl.uniform1f(u.uPhase, s.phase || 0);
     // A rig snaps by the same amount as the hull it stands on, so its yards

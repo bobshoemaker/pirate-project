@@ -159,10 +159,10 @@ export default {
   "frigate_spanker": {
     "file": "assets/frigate_spanker.png",
     "normals": "assets/frigate_spanker_n.png",
-    "w": 14,
-    "h": 103,
-    "count": 28,
-    "cols": 28,
+    "w": 28,
+    "h": 85,
+    "count": 42,
+    "cols": 42,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
@@ -176,7 +176,15 @@ export default {
         0
       ]
     ],
-    "reach": 31,
+    "reach": 23,
+    "gaff": [
+      0,
+      8,
+      26,
+      22,
+      31
+    ],
+    "group": 1,
     "parent": "frigate",
     "tags": "assets/frigate_spanker_t.png"
   },
@@ -312,10 +320,10 @@ export default {
   "brig_spanker": {
     "file": "assets/brig_spanker.png",
     "normals": "assets/brig_spanker_n.png",
-    "w": 14,
-    "h": 123,
-    "count": 36,
-    "cols": 36,
+    "w": 32,
+    "h": 99,
+    "count": 50,
+    "cols": 50,
     "res": 2,
     "kind": "foreaft",
     "along": -3.25,
@@ -329,7 +337,15 @@ export default {
         0
       ]
     ],
-    "reach": 41,
+    "reach": 30,
+    "gaff": [
+      0,
+      18,
+      34,
+      29,
+      41
+    ],
+    "group": 1,
     "parent": "brig",
     "tags": "assets/brig_spanker_t.png"
   },
@@ -421,24 +437,32 @@ export default {
   "sloop_mainsail": {
     "file": "assets/sloop_mainsail.png",
     "normals": "assets/sloop_mainsail_n.png",
-    "w": 14,
-    "h": 147,
-    "count": 62,
-    "cols": 62,
+    "w": 32,
+    "h": 105,
+    "count": 70,
+    "cols": 70,
     "res": 2,
     "kind": "foreaft",
     "along": 5.25,
-    "zBase": 20,
+    "zBase": 18,
     "mast": "main",
     "drive": 0.8,
     "delay": 0,
     "sails": [
       [
-        61,
+        55,
         0
       ]
     ],
-    "reach": 53,
+    "reach": 33,
+    "gaff": [
+      0,
+      38,
+      54,
+      32,
+      45
+    ],
+    "group": 0,
     "parent": "sloop",
     "tags": "assets/sloop_mainsail_t.png"
   },
@@ -607,10 +631,10 @@ export default {
   "trader_spanker": {
     "file": "assets/trader_spanker.png",
     "normals": "assets/trader_spanker_n.png",
-    "w": 14,
-    "h": 103,
-    "count": 28,
-    "cols": 28,
+    "w": 28,
+    "h": 85,
+    "count": 42,
+    "cols": 42,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
@@ -624,7 +648,15 @@ export default {
         0
       ]
     ],
-    "reach": 31,
+    "reach": 23,
+    "gaff": [
+      0,
+      8,
+      26,
+      22,
+      31
+    ],
+    "group": 1,
     "parent": "trader",
     "tags": "assets/trader_spanker_t.png"
   },

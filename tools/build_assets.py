@@ -245,7 +245,7 @@ SLOOP = dict(
     capstan=None, wheel=0.12,
     masts=(("main", 0.62, 44, 33, "waist"),),
     square=dict(main=((43, 35, 7, 8.5, 2.4, "B"),)),
-    gaffs=(dict(name="mainsail", mast="main", n=25, boom=10, throat=31, peak=40),),
+    gaffs=(dict(name="mainsail", mast="main", n=21, boom=9, throat=28, peak=36),),
     headsails=((4, 24, 8, 11, 30, 11), (4, 8, 7, 10, 22, 10)),
     pennant="main",
     drive=dict(main=0.2, mainsail=0.8),
@@ -833,11 +833,11 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
         v = Vol(W, L, H)
         v.res = R
 
-    def end_rig(name, mast_y, kind, sails=(), reach=0, mast_name=None):
+    def end_rig(name, mast_y, kind, sails=(), reach=0, mast_name=None, gaff=None):
         nonlocal v
         rigs.append(dict(name=name, vol=v, mast_y=mast_y, kind=kind, sails=list(sails), reach=reach,
                          mast=mast_name, drive=K["drive"].get(name, 0), delay=K["delay"].get(name, 0.5),
-                         braceRate=K["brace"].get(name)))
+                         braceRate=K["brace"].get(name), gaff=gaff))
         v = hull
 
     def sails_of(specs, my_):
@@ -854,40 +854,62 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
 
     # fore-and-aft sails: swung out to leeward in the game. The boom rides above
     # anything on the deck it sweeps (lanterns, the wheel, heads); the gaff starts
-    # under the top and peaks up aft.
+    # under the top and peaks up aft. The gaff is shorter than the boom, so the
+    # leech runs up and forward from the boom's end to the peak, with a little
+    # roach (an outward curve). The sail is built flat: the game bellies it out
+    # to leeward and twists its head off (see the shader), so it can do so on
+    # either tack.
     for gi, g in enumerate(K["gaffs"]):
         begin_rig()
         zy = masts[g["mast"]][0]
         n = g["n"] * R
+        gn = max(4, int(round(n * g.get("gaff", 0.68))))                 # the gaff's length
         BOOM, THROAT, PEAK = g["boom"] * R, g["throat"] * R, g["peak"] * R
+        roach = 0.07 * n
+        grp = A if g["name"] == "mainsail" else B
+
+        def head(i):                                                      # the gaff, over column i
+            return THROAT + (PEAK - THROAT) * min(i, gn - 1) / (gn - 1)
+
+        def leech(z):                                                     # how far aft the cloth reaches at height z
+            h = (z - BOOM) / (PEAK - BOOM)
+            return (n - 1) + (gn - 1 - (n - 1)) * h + roach * math.sin(math.pi * h)
+
         for i in range(n):
             y = zy - 3 - i
             x = cx + 0.5
             line((x, y, BOOM), (x, y, BOOM), C["spar"])
-            top = int(round(THROAT + i * (PEAK - THROAT) / (n - 1)))    # the gaff peaks up aft, as a real one does
+            top = int(round(head(i))) if i < gn else PEAK
             frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
-            grp = A if g["name"] == "mainsail" else B
             for z in range(BOOM + 1, top + 1):
+                lz = leech(z)
+                if i > lz + 0.5:
+                    continue
                 seam = (z - BOOM) % 6 == 0
                 col = C["sail_b"] if seam else C["sail"]
-                if i >= n - 1 or z == top or z == BOOM + 1:
-                    col = shade(C["sail_c"], 0.97)
+                if i + 1 > lz + 0.5 or z == top or z == BOOM + 1:
+                    col = shade(C["sail_c"], 0.97)                         # roped edges
                 if P["stripes"] and ((z - BOOM) // 5) % 2 == 0:
                     col = C["sail_b"]
                 line((x, y, z), (x, y, z), col, tag=(grp, frac))
             # furled, it lies along the boom beside where the set sail hangs
             line((x - 2, y, BOOM + 1), (x - 2, y, BOOM + 1), C["sail_c"], tag=(grp + 2, 0))
             line((x - 2, y, BOOM + 2), (x - 2, y, BOOM + 2), C["sail"], tag=(grp + 2, 1))
-            line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
+            if i < gn:
+                line((x, y, top + 1), (x, y, top + 1), C["spar"])          # the gaff along the head
 
+        gx, gy = cx + 0.5, zy - 3 - (gn - 1)
+        flag_z = None
         if gi == len(K["gaffs"]) - 1:
-            # the ensign flies from the gaff's peak (the game makes it wave), high enough
-            # that it clears everything on the deck however far the boom swings out
-            gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), PEAK + 1
+            # the ensign flies from a short staff at the gaff's peak, above the
+            # sail, so it clears the leech and everything on the deck
+            gz = PEAK + 3
+            for z in range(PEAK + 2, gz + 13):
+                line((gx, gy, z), (gx, gy, z), C["spar"])
             for i in range(16):
                 y = gy - 1 - i
-                for z in range(gz - 11, gz + 1):
-                    r_ = gz - z
+                for z in range(gz, gz + 12):
+                    r_ = gz + 11 - z
                     if P["skull"]:
                         col = C["emblem"]
                         cc = i - 5
@@ -896,7 +918,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
                     else:
                         col = C["flag"] if (r_ // 3) % 2 == 0 else C["flag_b"]
                     line((gx, y, z), (gx, y, z), col)
-        end_rig(g["name"], zy, "foreaft", [(PEAK + 1, BOOM)], reach=n + 3, mast_name=g["mast"])
+        # for the shader: boom, throat and peak heights, the gaff's and the boom's
+        # reach aft of the mast, and which sail group it is
+        gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=n + 3, group=0 if grp == A else 1)
+        end_rig(g["name"], zy, "foreaft", [(PEAK + 1, BOOM)], reach=gn + 4, mast_name=g["mast"], gaff=gaff)
 
     # headsails from the jib boom back towards the foremost mast. Their after edges
     # stop short of it: square sails hang ahead of their mast and belly out further,
@@ -982,7 +1007,9 @@ def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
     zs, ys, xs = np.nonzero(occ)
     px = src.W // 2                                    # the mast's centre is on this voxel boundary
     m = 4                                              # room for the cloth to ripple
-    hx = int(max(px - xs.min(), xs.max() + 1 - px)) + m
+    g = rig.get("gaff")
+    mx = m + (int(math.ceil(0.2 * g["boomLen"])) if g else 0)   # and for a fore-and-aft sail to belly out
+    hx = int(max(px - xs.min(), xs.max() + 1 - px)) + mx
     hy = int(np.abs(ys - my).max()) + m                # and on the centre of voxel row my
     z0, z1 = int(zs.min()), int(zs.max())
     W, Lc, H = 2 * hx, 2 * hy + 1, z1 - z0 + 1
@@ -1001,6 +1028,9 @@ def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
         meta["sails"] = [[zt - z0, zb - z0] for zt, zb in rig["sails"]]
     if rig["reach"]:
         meta["reach"] = rig["reach"]
+    if g:
+        meta["gaff"] = [g["boom"] - z0, g["throat"] - z0, g["peak"] - z0, g["gaffLen"], g["boomLen"]]
+        meta["group"] = g["group"]
     return out, meta
 
 

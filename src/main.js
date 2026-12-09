@@ -22,6 +22,7 @@ import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
+import { Opening } from './client/opening.js';
 import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
 
@@ -37,7 +38,7 @@ const hud = {
   anchor: $('anchor'), hull: $('hullBar'), rig: $('rigBar'), hold: $('waterBar'), rudderBar: $('rudderBar'), pumpBar: $('pumpBar'),
   fireBar: $('fireBar'), guns: $('guns'), feed: $('feed'), crew: $('crew'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   windArrow: $('windArrow'), pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
-  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), join: $('join'), name: $('name'), sail: $('sail'),
+  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
 
@@ -194,9 +195,11 @@ function onSnapshot(snap) {
 }
 
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
+let coveSaved = null;
 function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
+  if (m.base) { const c = JSON.stringify({ x: Math.round(m.base.x), y: Math.round(m.base.y) }); if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c); }
   const st = m.ship;
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
   if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
@@ -689,39 +692,60 @@ function loadImage(src) {
 }
 
 /** The captain's name, and for a new captain the waters to make a home in. */
-function askName() {
+/**
+ * The opening chart: a new captain marks where they'll make their home; a
+ * returning one sees their cove marked. Either way, a name, then to sea.
+ */
+async function askName() {
   const saved = params.get('name') || localStorage.getItem('pirate.name');
   const fresh = !localStorage.getItem('pirate.token');
-  let region = params.get('region') || REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
-  if (params.has('name')) return Promise.resolve({ name: saved, region });
-  hud.name.value = saved || '';
-  hud.join.hidden = false;
-  hud.name.focus();
+  const anyRegion = () => REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
+  if (params.has('name')) return { name: saved, region: params.get('region') || anyRegion(), at: null };
+  const opening = window.__op = new Opening(   // window.__op: handy in the console
+   document.getElementById('opening'), { chart, ports, cays });
+  const info = document.getElementById('pickInfo');
+  let live = {}, chosen = null;
+  if (!fresh) try { opening.mine = JSON.parse(localStorage.getItem('pirate.cove') || 'null'); } catch { /* an old save */ }
+
+  /** What a captain would find at the cove they've marked. */
+  const describe = (s) => {
+    const r = REGIONS.find((q) => q.id === s.region);
+    let port = ports[0], pd = Infinity;
+    for (const p of ports) { const d = Math.hypot(p.x - s.x, p.y - s.y); if (d < pd) { pd = d; port = p; } }
+    const owner = portOwner(live[port.id] ?? port.control);
+    const held = port.stronghold ? `the ${port.stronghold === 'crown' ? 'Crown’s' : 'Brethren’s'} stronghold`
+      : owner === 'crown' ? 'held for the Crown' : owner === 'pirate' ? 'held by the Brethren' : 'a free port';
+    const near = opening.coves.filter((c) => Math.hypot(c.x - s.x, c.y - s.y) < 3000).length;
+    const who = near === 0 ? 'No captains live nearby yet.' : near === 1 ? 'One captain has a cove nearby.' : `${near} captains have coves nearby.`;
+    // a degree of latitude is twenty leagues, and 2000 art px
+    return `<h2>${r.name}</h2><div>${r.blurb}</div><div class="dim">${Math.max(1, Math.round(pd / 100))} leagues from ${port.name}, ${held}. ${who}</div>`;
+  };
   if (fresh) {
-    const box = document.getElementById('regions'), list = document.getElementById('regionList'), blurb = document.getElementById('regionBlurb');
-    box.hidden = false;
-    const show = (counts = {}) => {
-      list.innerHTML = REGIONS.map((r) => `<button type="button" role="radio" data-region="${r.id}" aria-checked="${r.id === region}">${r.name}<small>${counts[r.id] == null ? '&nbsp;' : counts[r.id] === 0 ? 'No captains yet' : counts[r.id] === 1 ? '1 captain' : counts[r.id] + ' captains'}</small></button>`).join('');
-      blurb.textContent = REGIONS.find((r) => r.id === region).blurb + ' You’ll be given a cove near other captains there.';
-    };
-    let counts = {};
-    show();
-    fetch('regions').then((r) => (r.ok ? r.json() : null)).then((list) => {
-      if (!Array.isArray(list)) return;
-      counts = Object.fromEntries(list.map((r) => [r.id, r.captains]));
-      show(counts);
-    }).catch(() => {});
-    list.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-region]');
-      if (b) { region = b.dataset.region; show(counts); }
-    });
+    info.innerHTML = '<span class="dim">Mark the chart where you’ll make your home. You’ll be given the nearest free cove.</span>';
+    hud.sail.textContent = 'Let the wind decide';
+  } else {
+    info.innerHTML = `<span class="dim">${opening.mine ? 'Your cove is marked on the chart.' : 'Your cove awaits.'}</span>`;
+    hud.sail.textContent = 'Set sail';
   }
+  opening.onPick = (s) => { chosen = s; info.innerHTML = describe(s); hud.sail.textContent = 'Set sail'; };
+  // a phone: a touch screen too small for the chart and the controls together
+  document.getElementById('phoneNote').hidden = !(matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
+  hud.name.value = saved || '';
+  await opening.show({ pickable: fresh });
+  hud.name.focus();
+  if (!params.has('offline')) fetch('opening').then((r) => (r.ok ? r.json() : null)).then((o) => {
+    if (!o) return;
+    opening.coves = Array.isArray(o.coves) ? o.coves : [];
+    live = o.ports || {};
+    opening.drawPins();
+    if (chosen) info.innerHTML = describe(chosen);
+  }).catch(() => {});
   return new Promise((resolve) => {
     const go = () => {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
-      hud.join.hidden = true;
-      resolve({ name, region });
+      opening.hide();
+      resolve({ name, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
     };
     hud.sail.addEventListener('click', go);
     hud.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -786,13 +810,13 @@ async function boot() {
   };
   requestAnimationFrame(frame);
 
-  const { name, region } = await askName();
+  const { name, region, at } = await askName();
   showMsg('Putting to sea…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart);
-  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region });
+  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
   window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
 }
 

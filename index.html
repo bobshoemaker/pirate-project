@@ -63,23 +63,11 @@
   #harbour p { margin: 2px 0 6px; }
   #harbour .ctl { height: 7px; border: 2px solid #f3e9cf; position: relative; margin: 4px 0 8px; background: linear-gradient(90deg, #f3e9cf 0 50%, #e05a4a 50% 100%); }
   #harbour .ctl i { position: absolute; top: -4px; width: 3px; height: 11px; background: #121320; border: 1px solid #e8b84a; }
-  #harbour button, #join button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: #121320; background: #e8b84a; border: 0; padding: 4px 7px; cursor: pointer; }
+  #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: #121320; background: #e8b84a; border: 0; padding: 4px 7px; cursor: pointer; }
   #harbour button.alt { background: #f3e9cf; }
   #harbour button.crown { background: #e05a4a; color: #f3e9cf; }
   #harbour button:disabled { opacity: 0.45; cursor: default; }
   #harbour .hint { opacity: 0.75; font-size: 9px; }
-  #join { top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: auto; width: 300px; font-size: 11px; }
-  #join[hidden] { display: none; }
-  #join h1 { font-size: 15px; margin: 0 0 6px; color: #e8b84a; }
-  #join input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 6px 0; background: #f3e9cf; color: #121320; border: 0; }
-  #join button { text-align: center; }
-  #join { width: 340px; z-index: 20; }
-  #regions[hidden] { display: none; }
-  #regionList { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 5px 0 4px; }
-  #join #regionList button { margin: 0; text-align: left; background: #233552; color: #f3e9cf; font-size: 10px; padding: 3px 6px; }
-  #join #regionList button small { display: block; opacity: 0.7; font-size: 9px; }
-  #join #regionList button[aria-checked="true"] { background: #e8b84a; color: #121320; }
-  #join .hint { opacity: 0.8; font-size: 9px; min-height: 2.6em; margin: 2px 0 4px; }
   #harbour .store { display: flex; justify-content: space-between; margin: 1px 0; }
   #harbour .fill { height: 5px; background: #233552; margin: 1px 0 5px; }
   #harbour .fill i { display: block; height: 100%; background: #e8b84a; }
@@ -89,6 +77,26 @@
   #harbour .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
   #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
   #map[hidden] { display: none; }
+  #opening { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }
+  #opening[hidden] { display: none; }
+  #opening .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }
+  #opening canvas { display: block; image-rendering: pixelated; }
+  #opening canvas.pins { position: absolute; left: 0; top: 0; }
+  #card { position: absolute; top: 4%; right: 2.2%; width: 23%; min-width: 230px; max-width: 330px; pointer-events: auto; font-size: 11px; z-index: 1; }
+  #card h1 { font-size: 15px; margin: 0 0 6px; color: #e8b84a; }
+  #card p { margin: 0 0 8px; }
+  #card input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 6px 0; background: #f3e9cf; color: #121320; border: 0; }
+  #card button { text-align: center; }
+  #card button:disabled { opacity: 0.55; cursor: default; }
+  #card #phoneNote { background: #e8b84a; color: #121320; padding: 5px 7px; margin: 0 0 8px; font-size: 10px; line-height: 1.6; }
+  #card #phoneNote[hidden] { display: none; }
+  #pickInfo { font-size: 9px; line-height: 1.6; margin: 4px 0; min-height: 4.8em; }
+  #pickInfo h2 { font-size: 12px; margin: 0; color: #e8b84a; font-weight: 700; }
+  #pickInfo .dim { opacity: 0.75; }
+  @media (max-aspect-ratio: 4/3) {
+    #opening { flex-direction: column; justify-content: flex-start; overflow-y: auto; }
+    #card { position: static; width: auto; max-width: none; margin: 8px; }
+  }
   #keys { bottom: 12px; left: 12px; }
   #keys b { display: inline-block; min-width: 5.4em; color: #e8b84a; font-weight: 400; }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
@@ -168,17 +176,20 @@
 
 <canvas id="map" hidden aria-label="Chart of the Caribbean"></canvas>
 
-<div id="join" class="panel" hidden>
-  <h1>The Caribbean, 1715</h1>
-  <p>Every captain sails the same sea. Haul plunder home to port before someone sends you to the bottom, and choose who you serve: the Crown or the Brethren of the Coast.</p>
-  <label for="name">Your name, captain</label>
-  <input id="name" maxlength="20" autocomplete="off" spellcheck="false">
-  <div id="regions" hidden>
-    <label>Where will you make your home?</label>
-    <div id="regionList" role="radiogroup" aria-label="Home waters"></div>
-    <p id="regionBlurb" class="hint"></p>
+<div id="opening" hidden>
+  <div class="sheet">
+    <canvas class="base"></canvas>
+    <canvas class="pins" aria-label="Chart of the West Indies: mark where you will make your home"></canvas>
+    <div id="card" class="panel">
+      <h1>The Caribbean, 1715</h1>
+      <p id="phoneNote" hidden>Best played in a desktop browser, with a keyboard. Come back on a computer if you can; the touch buttons will do at a pinch.</p>
+      <p>Every captain sails the same sea. Haul plunder home to port before someone sends you to the bottom, and choose who you serve: the Crown or the Brethren of the Coast.</p>
+      <label for="name">Your name, captain</label>
+      <input id="name" maxlength="20" autocomplete="off" spellcheck="false">
+      <div id="pickInfo" aria-live="polite"></div>
+      <button id="sail">Set sail</button>
+    </div>
   </div>
-  <button id="sail">Set sail</button>
 </div>
 
 <div id="net" class="panel"></div>

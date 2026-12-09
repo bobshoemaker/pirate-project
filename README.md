@@ -37,6 +37,7 @@ python3 -m http.server 8000
 | M | The chart: the whole Caribbean, who holds each port, and where you are |
 | X | Fire the bow and stern chase guns, if fitted |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
+| H | Go ashore at your own cove, and back to sea |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
 
@@ -73,7 +74,11 @@ You put to sea from your cove, and a fresh ship waits there when you are sunk. L
 - **The strongroom** holds only 400 to begin with, but it belongs to you, not the cove: nobody can touch it, and you keep it (and how far you built it) if the cove is given up.
 - **Patch her up.** Your own carpenters make her whole aloft and patch the hull up to 70%, for nothing. A better careenage mends her further.
 
-**Building up your cove.** "Build at your cove" in the cove panel lists the works. Each building has levels that cost gold and take time. Your people do one job at a time and carry on while you are at sea or logged off, and you are told when it is done. Everyone can see what you have built, because each building is drawn at its level, and scaffolding goes up where work is in hand.
+**Going ashore.** Lie still off your own cove and press H (or "Go ashore and build" in the cove panel). You take her in through the rocks to a hidden anchorage: a ring of cliffs and terraces round a lagoon, with a waterfall coming down from the heights, rope bridges between the sea stacks and palms along the edges. While you are ashore your ship is off the open sea, so nobody can find or attack her. You can't go in with an enemy within about 450 px, in a fight (hit in the last 30 seconds), on fire or raiding. Ashore there is no helm: WASD, the arrow keys or a drag pan the camera, Q / E turn it a quarter at a time, the wheel zooms. Click a building to pick it out. The panel has the stores, the works and the shipyard, and H or "Put to sea" takes you out again to your berth, sails furled.
+
+Buildings stand wherever they fit. "Choose a place" (or "Move it") puts the building on the pointer with an outline, gold where it fits and red where it doesn't; R turns it, a click puts it there, Esc cancels. A building needs level ground: one terrace, clear of cliff edges, a couple of cells back from the water, off the waterfall and the bridge ends, and not on another building. A careenage needs a beach behind it and its seaward end in the water. The server checks every placement. Moving is free; a building can't be moved while work is in hand on it. The walls stand inside the cove as a gatehouse.
+
+**Building up your cove.** "Works at your cove" in the cove panel (or the panel ashore) lists the works. Each building has levels that cost gold and take time. Your people do one job at a time and carry on while you are at sea or logged off, and you are told when it is done. Everyone can see what you have built, because each building is drawn at its level, and scaffolding goes up where work is in hand.
 
 | Building | Starts as | Level 1 | Level 2 |
 | --- | --- | --- | --- |
@@ -213,6 +218,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
   - `chart.js`: the map's projection and the coastline's signed distance field.
   - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.
   - `bases.js`: what can be built at a cove (levels, costs, times and effects), and where each building stands in the cove's yard.
+  - `hideout.js`: the inside of a cove: the terraces as a grid of levels, the waterfall and bridges, each building's footprint, and where a building may stand (`canPlace`).
   - `factions.js`: the sides, who fires on whom, and who holds a port.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.
   - `protocol.js`: the messages, and the binary snapshot format.
@@ -220,7 +226,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `src/ships.js`: ship classes, gun batteries and upgrades, and `computeStats()`, which turns a loadout into the numbers the game uses.
 - `src/shipyard.js`: the shipyard screen.
 - `src/main.js`: the browser side: input, prediction and interpolation, events, HUD, harbour panel, labels.
-- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart).
+- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline and the panel).
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, land and sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader, the land shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each.
@@ -234,7 +240,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - **Accounts.** Tokens in local storage are fine for a prototype; a launch needs real sign-in.
 - **A database** in place of the JSON files.
 - **Art for ports and forts**, and flags that show a ship's side.
-- **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level.
+- **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level. Inside, every captain gets the same hideout for now: a few hideout layouts to choose from (or one made from the cove's real coast), more buildings to fill the terraces, and a raid you could watch from ashore would make it more their own.
 - **Cove sites are numbered** in the order they are found along the chart. If the chart is ever rebuilt, saved coves need moving to the new sites.
 - **Ships that cost gold**: today the shipyard is free and a lost ship is replaced for nothing. Pricing ships (and what losing one costs) would make the extraction loop bite.
 - **Contracts in port**: escort a convoy, hunt a named pirate, carry dispatches, with rewards in gold and standing.
@@ -256,3 +262,5 @@ The ships are built at double density: two voxels per art pixel in every directi
 Slices are stored as an atlas: slices left to right, ground slice first, wrapping onto new rows after `cols` slices so that no texture is wider than 4096 px. Each slice has its nose pointing down, as in the sprite-stacking tool's strips. A strip carved by that tool (exported with `--normals`) can be used as it is: put both PNGs in `assets/` and add an entry to `assets/manifest.js` with the slice width, height and count, `cols` equal to the count, and `res: 1`.
 
 A cove is drawn as several small stacks, not one: the yard (`cove_ground`), the jetty, `cove_<building>_<level>` for each building at its level, and `cove_scaffold` while one is being built. Each stands on its plot in the cove's own frame (`x` along the shore, `y` out to sea). The plots are listed in `PLOTS`, once in `tools/build_assets.py` and again in `src/sim/bases.js`, and the two must agree. The yard stands back from the water as far as it must to be on dry land. The jetty and the careenage stay at the water's edge.
+
+Inside a cove the terrain is sculpted in the browser the first time a captain goes ashore (`src/client/hideout.js`), from the level grid in `src/sim/hideout.js`: rock in strata, grass on top, vines and moss down the faces, the stream and its falls, the bridges, palms and bushes. It is cut into 32 px square tile stacks so empty sea costs nothing. Such big stacks can't be sorted whole, so ashore the stack shader writes depth from where each voxel's foot is on the screen as well as its height (`trueDepth`). The camera turns in quarter turns so the tiles meet on whole pixels. The cove's coast is its own small chart, swapped in for the Caribbean's (`renderer.makeChart`, with an origin and less roughening). Buildings use the same art as on the sea, standing on their terrace; the walls use `cove_gate_<level>`. Each building's footprint (`FOOT` in `src/sim/hideout.js`) is the same at every level.

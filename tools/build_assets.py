@@ -1232,6 +1232,7 @@ def build_rocks(seed: int, size: int) -> Vol:
 PLOTS = {
     "ground": (0, -30), "warehouse": (-18, -33), "strongroom": (19, -33), "palisade": (0, -33),
     "battery": (29, 0), "jetty": (0, 15), "slipway": (-27, 0),
+    "origin": (0, 0),               # for things drawn about their own centre (the gatehouses inside the cove)
 }
 EARTH = ["#a08458", "#b39565", "#c4a674"]
 PLANK = ["#7d5836", "#8f6a42", "#6b4a2e"]
@@ -1507,6 +1508,55 @@ def build_palisade(level: int) -> Vol:
     return P.done()
 
 
+def build_gate(level: int) -> Vol:
+    """The walls as they stand inside a cove: a gatehouse on the path up from the anchorage, with a
+    stretch of wall either side. 28 x 16 art px (src/sim/hideout.js FOOT), gate to +y."""
+    P = Plot("origin", 30, 18, 16)
+    if level == 1:
+        # log towers and a timber gate, palisade stakes either side
+        for x in range(-14, 15):
+            if abs(x) <= 6:
+                continue
+            for y in (3, 4):
+                h = 7 + (x + y) % 2
+                for z in range(1, h + 1):
+                    P.set(x, y, z, TRUNK[(x + y) % 2] if z < h else PLANK[2])
+        for tx in (-6, 4):
+            P.box(tx, tx + 2, -1, 5, 1, 11, TRUNK[0])
+            P.box(tx - 1, tx + 3, -2, 6, 12, 12, PLANK[2])
+            for (x, y) in ((tx - 1, -2), (tx + 3, -2), (tx - 1, 6), (tx + 3, 6)):
+                P.set(x, y, 13, PLANK[1])
+        for x in range(-3, 4):
+            for z in range(1, 9):
+                P.set(x, 4, z, PLANK[(x + z // 3) % 2] if z < 8 else DARK)
+        for x in range(-6, 7):
+            P.set(x, 4, 10, PLANK[2]); P.set(x, 3, 10, PLANK[2])
+        for x in (-5, -4, 5, 6):                                         # a walkway behind the stakes
+            P.set(x, 1, 6, PLANK[1])
+    else:
+        for x in range(-14, 15):
+            for y in (2, 3, 4):
+                for z in range(1, 7):
+                    P.set(x, y, z, STONE[(x + y * 2 + z) % 3])
+            if (x + 4) % 2 == 0:
+                P.set(x, 4, 7, STONE[1])
+        stone_block(P, -8, -3, -4, 6, 1, 11)
+        stone_block(P, 3, 8, -4, 6, 1, 11)
+        for x in range(-3, 4):
+            for z in (9, 10, 11):
+                P.set(x, 6, z, STONE[2]); P.set(x, 5, z, STONE[1])
+        for x in range(-2, 3):                                           # the portcullis, up, and the arch's shadow
+            P.set(x, 5, 8, IRON if x % 2 == 0 else STONE[0])
+            for z in range(1, 8):
+                P.set(x, 2, z, DARK)
+        for z in range(12, 16):                                          # a flag on the left tower
+            P.set(-6, 0, z, DARK)
+        for i in range(1, 4):
+            for z in range(14, 16):
+                P.set(-6 + i, 0, z, "#e8b84a" if z == 15 else "#c9962e")
+    return P.done()
+
+
 def build_battery(level: int) -> Vol:
     P = Plot("battery", 26, 22, 12)
     if level == 0:
@@ -1637,6 +1687,7 @@ def cove_items() -> dict[str, Vol]:
     for lv in (1, 2):
         items[f"cove_palisade_{lv}"] = build_palisade(lv)
         items[f"cove_slipway_{lv}"] = build_slipway(lv)
+        items[f"cove_gate_{lv}"] = build_gate(lv)
     return items
 
 

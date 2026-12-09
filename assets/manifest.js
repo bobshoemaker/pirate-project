@@ -857,6 +857,15 @@ export default {
     "cols": 9,
     "res": 1
   },
+  "cove_gate_1": {
+    "file": "assets/cove_gate_1.png",
+    "normals": "assets/cove_gate_1_n.png",
+    "w": 30,
+    "h": 18,
+    "count": 14,
+    "cols": 14,
+    "res": 1
+  },
   "cove_palisade_2": {
     "file": "assets/cove_palisade_2.png",
     "normals": "assets/cove_palisade_2_n.png",
@@ -873,6 +882,15 @@ export default {
     "h": 34,
     "count": 10,
     "cols": 10,
+    "res": 1
+  },
+  "cove_gate_2": {
+    "file": "assets/cove_gate_2.png",
+    "normals": "assets/cove_gate_2_n.png",
+    "w": 30,
+    "h": 18,
+    "count": 16,
+    "cols": 16,
     "res": 1
   }
 };

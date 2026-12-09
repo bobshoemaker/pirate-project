@@ -77,6 +77,7 @@ uniform float uLift;
 uniform float uZBase;
 uniform float uDepthLift; // the bob, for the depth test (in grid mode it is folded into uCenter)
 uniform int uMirror;
+uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher up (for stacks too big to sort whole)
 uniform float uTime;
 uniform int uRipple;      // cloth motion: 0 none, 1 square sails, 2 fore-and-aft sail, 3 flag
 uniform vec2 uSails[3];   // square sails: head and foot slice of each
@@ -222,6 +223,14 @@ void main() {
     }
   }
   if (uMode != 0) { o = uMaskColor; return; }
+  if (uTrueDepth == 1) {
+    // Where this voxel's foot is on the screen: further down is nearer the
+    // camera, and so is higher up, at the camera's pitch.
+    vec2 l = (tex - vec2(uSizeI) * 0.5) * uScale;
+    float gy = uCenter.y + (l.x * uRot.y + l.y * uRot.x) * uSquash + (uGrid == 1 ? uDepthLift : 0.0);
+    float near = gy + uSquash * uSquash * hgt;
+    gl_FragDepth = uMirror == 1 ? 0.5 - (gy - uSquash * uSquash * hgt) / 8192.0 : 0.5 - near / 8192.0;
+  }
 
   // Lit in a few flat steps, like hand-shaded pixel art, with cool shadows and warm light.
   vec3 n = normalize(texelFetch(uNrm, tc, 0).xyz * 2.0 - 1.0);
@@ -722,6 +731,8 @@ precision highp int;
 uniform sampler2D uChart;
 uniform vec2 uChartSize;   // cells
 uniform float uCell;       // art px per cell
+uniform vec2 uOrigin;      // where the chart's corner lies in the world
+uniform float uRough;      // how much to roughen the coast (1 for the Caribbean)
 uniform vec2 uRes;         // art-pixel buffer size
 uniform vec2 uCam;
 uniform vec2 uCamRot;
@@ -764,12 +775,12 @@ float bayer(ivec2 p) {
   return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
 }
 float rawDist(vec2 w) {
-  vec2 uv = (w / uCell + 0.5) / uChartSize;
+  vec2 uv = ((w - uOrigin) / uCell + 0.5) / uChartSize;
   return (texture(uChart, uv).r * 255.0 - 128.0) * 2.0;
 }
 // the shore, roughened so it isn't the smooth curve of the distance field
 float coast(vec2 w) {
-  return rawDist(w) + (fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0;
+  return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * uRough;
 }
 // a rough height for shading: rising inland, broken by noise into hills
 float height(vec2 w, float e) {

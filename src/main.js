@@ -25,6 +25,7 @@ import { MapView } from './client/map.js';
 import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, plotAt, unpackLevels, nextLevel, effect } from './sim/bases.js';
+import { Inside } from './client/inside.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const SCALES = [2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel
@@ -55,6 +56,7 @@ let wantAmmo = 'round';
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
+let inside = null;                      // ashore at your own cove (src/client/inside.js)
 
 const actions = {
   sailUp: () => { wantSail = Math.min(2, wantSail + 1); },
@@ -70,10 +72,11 @@ const actions = {
   map: () => map?.toggle(),
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
+  ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore' };
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
@@ -81,25 +84,34 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
   }
+  if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); e.preventDefault(); }
   if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); });
-window.addEventListener('blur', () => held.clear());
+window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); inside?.keyUp(e); });
+window.addEventListener('blur', () => { held.clear(); inside?.keys.clear(); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), -2, 4);
 }, { passive: false });
 
-// drag anywhere on the sea to swing the camera
+// drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => {
+  if (inside) inside.hover = { x: e.clientX, y: e.clientY };
   if (!drag || drag.id !== e.pointerId) return;
-  const dx = e.clientX - drag.x;
-  if (Math.abs(dx) > 0) { cam.angle -= dx * 0.006; drag.x = e.clientX; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
+  else if (Math.abs(dx) > 0) cam.angle -= dx * 0.006;
+  drag.x = e.clientX; drag.y = e.clientY;
 });
-const endDrag = (e) => { if (drag && drag.id === e.pointerId) drag = null; };
+const endDrag = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (e.type === 'pointerup' && drag.moved <= 4 && inside?.active) inside.click(e.clientX, e.clientY, cam);
+  drag = null;
+};
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
@@ -198,6 +210,11 @@ function onSnapshot(snap) {
 function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
+  if (inside && !!m.inside !== inside.active) {
+    if (m.inside) inside.enter(cam); else { inside.leave(cam); wantSail = 0; }
+    document.body.classList.toggle('inside', !!m.inside);
+    pending = []; held.clear(); harbourState = ''; worksOpen = false;
+  }
   const st = m.ship;
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
   if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
@@ -212,7 +229,7 @@ function onMe(m) {
   const bx = me.x, by = me.y, bh = me.heading;
   me.setState(st);
   pending = pending.filter((i) => i.seq > m.ack);
-  if (!st.sinking) for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); }
+  if (!st.sinking && !m.inside) for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); }
   meView.correct(bx - me.x, by - me.y, wrap(bh - me.heading));
   const t = snaps.length ? snaps[snaps.length - 1].t : serverNow();
   meHist.push({ t, x: st.x, y: st.y });
@@ -328,7 +345,16 @@ function interpolate(renderT) {
   }
 }
 
+let frameDt = 0;
 function update(dt, t) {
+  frameDt = dt;
+  if (inside?.active) {
+    // ashore: nothing to steer; the camera is the captain's to move
+    inside.update(dt, cam);
+    windAt(serverNow(), wind);
+    fx.update(dt);
+    return;
+  }
   stepInputs(dt);
   const renderT = serverNow() - INTERP;
   interpolate(renderT);
@@ -389,6 +415,14 @@ const SCAFFOLD_AT = { palisade: 'gate' };
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
+  if (inside?.active && profile && me) {
+    const stacks = inside.stacks(profile.base, me, t, frameDt, wind, batches);
+    renderer.render({
+      cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, trueDepth: true,
+      foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
+    });
+    return;
+  }
   fx.draw(renderer, cam, SUN, batches);
   // floating cargo: little crates bobbing in the water
   for (const c of crates) {
@@ -549,6 +583,7 @@ function drawLabels(renderer) {
     return el;
   };
   const W = renderer.w, H = renderer.h;
+  if (inside?.active) { for (const el of labelPool) el.hidden = true; return; }
   for (const [id, v] of views) {
     if (id === shipId || v.sunk > 30) continue;
     const s = v.ship;
@@ -640,7 +675,8 @@ function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
   const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
-    worksOpen, profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax].join(':');
+    worksOpen, profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
+    profile.inside, inside?.panelKey(), JSON.stringify(b?.layout)].join(':');
   if (key === harbourState) return;
   harbourState = key;
   hud.harbour.hidden = false;
@@ -659,6 +695,8 @@ function drawBase() {
     else if (other.cool) html += `<p class="hint">Raided lately; the people are watchful for another ${other.cool} min.</p>`;
     html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
     html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
+  } else if (b && profile.inside) {
+    html = inside.panel(profile, btn, bar, clock);
   } else if (b && worksOpen) {
     html = drawWorks(b, btn);
   } else if (b) {
@@ -674,7 +712,8 @@ function drawBase() {
     html += '</div>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
-    html += `<button data-works>Build at your cove${b.build ? ` · ${BUILDINGS.find((d) => d.id === b.build.id).name.toLowerCase()} ${clock(b.build.left)}` : ''}</button>`;
+    html += btn('Go ashore and build (H)', { c: 'enter' }, 'crown');
+    html += `<button data-works>Works at your cove${b.build ? ` · ${BUILDINGS.find((d) => d.id === b.build.id).name.toLowerCase()} ${clock(b.build.left)}` : ''}</button>`;
     html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
     const raids = b.log?.filter((e) => e.by) || [];
     if (raids.length) html += '<p class="hint">' + raids.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
@@ -717,6 +756,10 @@ function toggleShipyard() {
 hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
+  const pl = e.target.closest('button[data-place], button[data-move]');
+  if (pl) { inside.place(pl.dataset.place || pl.dataset.move, !!pl.dataset.move); return; }
+  const row = e.target.closest('[data-sel]');
+  if (row && !e.target.closest('button')) { inside.selected = row.dataset.sel; return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
 });
@@ -796,6 +839,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
   });
+  inside = new Inside({ renderer, tex, canvas, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
@@ -838,7 +882,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart);
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region });
-  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

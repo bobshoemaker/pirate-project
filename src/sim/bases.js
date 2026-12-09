@@ -37,7 +37,7 @@ export const BUILDINGS = [
   {
     id: 'palisade', name: 'Palisade', blurb: 'Walls round the stores: a raiding party needs longer and carries off less.',
     levels: [
-      { name: 'None', raidTime: 20, raidShare: 0.4 },
+      { name: 'None', raidTime: 20, raidShare: 0.4, none: true },
       { name: 'Stockade', raidTime: 30, raidShare: 0.3, cost: 500, mins: 3 },
       { name: 'Stone wall and gate', raidTime: 45, raidShare: 0.2, cost: 1500, mins: 8 },
     ],
@@ -45,7 +45,7 @@ export const BUILDINGS = [
   {
     id: 'slipway', name: 'Careenage', blurb: 'Where your own hands patch her up. Better works mend her further.',
     levels: [
-      { name: 'Beach', patch: 70 },
+      { name: 'Beach', patch: 70, none: true },
       { name: 'Careening beach', patch: 85, cost: 600, mins: 3 },
       { name: 'Slipway', patch: 100, cost: 1800, mins: 8 },
     ],
@@ -71,7 +71,7 @@ export function cleanLevels(lv) {
 export function coveStats(lv) {
   const out = {};
   for (const b of BUILDINGS) {
-    const { name, cost, mins, ...effects } = b.levels[lv?.[b.id] || 0];
+    const { name, cost, mins, none, ...effects } = b.levels[lv?.[b.id] || 0];
     Object.assign(out, effects);
   }
   return out;

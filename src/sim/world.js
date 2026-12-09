@@ -15,12 +15,14 @@ import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } f
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
+import { FOOT, canPlace, cleanLayout } from './hideout.js';
 import { Nav } from './nav.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
-const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid', 'build']);
+const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid', 'build', 'enter', 'exit', 'move']);
+const ENTER_CLEAR = 450;          // no enemy within this many px when a captain takes her ship in
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
@@ -281,6 +283,7 @@ export class World {
     if (b.build && !BUILDING[b.build.id]) b.build = null;
     b.build ||= null;
     b.stats = coveStats(b.lv);
+    b.layout = cleanLayout(b.layout, b.lv, b.build?.id);
     this.bases.set(b.id, b);
     const k = Math.floor(b.x / BG) * 100000 + Math.floor(b.y / BG);
     if (!this.baseGrid.has(k)) this.baseGrid.set(k, []);
@@ -456,7 +459,7 @@ export class World {
   applyInput(p, inp) {
     const s = p.ship;
     p.ack = inp.seq;
-    if (s.sinking) return;
+    if (s.sinking || p.inside) return;
     s.helm = clamp(Number(inp.helm) || 0, -1, 1);
     s.sail = clamp(Math.round(Number(inp.sail) || 0), 0, 2);
     let msg = null;
@@ -566,7 +569,7 @@ export class World {
     });
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
     for (const b of this.balls) if (b.from === s) b.from = next;
-    this.ships.set(s.id, next);
+    if (!p.inside) this.ships.set(s.id, next);
     p.ship = next;
     prof.loadout = loadout;
     this.index();
@@ -640,10 +643,53 @@ export class World {
       const next = nextLevel(b.lv, msg.b);
       if (!next) return say(BUILDING[msg.b] ? 'That is built as far as it goes' : 'Build what?');
       if (prof.gold < next.cost) return say(`That wants ${next.cost} pieces of eight`);
+      // something new needs a place inside the cove: where the captain chose, or the first that fits
+      if (FOOT[msg.b] && !b.layout[msg.b]) {
+        const pos = msg.x !== undefined ? { x: msg.x, y: msg.y, r: msg.r } : null;
+        if (pos) {
+          const why = canPlace(b.layout, msg.b, pos);
+          if (why) return say(why);
+          b.layout[msg.b] = pos;
+        }
+      }
       prof.gold -= next.cost;
       b.build = { id: msg.b, to: next.n, start: Date.now(), done: Date.now() + next.mins * 60000 * this.buildScale };
+      b.layout = cleanLayout(b.layout, b.lv, b.build.id);
       say(`Work begins on the ${next.name.toLowerCase()}`);
       this.emit({ t: 'base', all: true, base: this.publicBase(b) });
+    } else if (msg.c === 'move') {
+      if (!p.inside) return say('Go ashore to lay out your cove');
+      if (!b.layout[msg.b]) return say('That isn’t built yet');
+      if (b.build?.id === msg.b) return say('Not while your people are at work on it');
+      const pos = { x: msg.x, y: msg.y, r: msg.r };
+      const why = canPlace(b.layout, msg.b, pos);
+      if (why) return say(why);
+      b.layout[msg.b] = pos;
+    } else if (msg.c === 'enter') {
+      if (p.inside) return;
+      if (s.sinking) return say('She’s going down');
+      if (s.fire > 0) return say('Put the fire out first');
+      if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
+      const foe = this.shipsNear(s.x, s.y, ENTER_CLEAR).find((o) => o !== s && !o.sinking && (hostile(o, s, this.t) || o.aggro?.by === s.id));
+      if (foe) return say('Not with an enemy in sight: they would follow you in');
+      p.inside = true;
+      p.raid = null;
+      this.ships.delete(s.id);
+      for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
+      this.index();
+      say('You take her in through the rocks to your hidden anchorage');
+    } else if (msg.c === 'exit') {
+      if (!p.inside) return;
+      p.inside = false;
+      Object.assign(s, {
+        x: b.x, y: b.y, heading: b.heading, speed: 0, slip: 0, spin: 0, rudder: 0, helm: 0, sail: 0, set: [0, 0],
+        anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
+      });
+      p.inputs.length = 0;
+      this.ships.set(s.id, s);
+      this.index();
+      this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
+      say('Out through the rocks and back to sea');
     }
   }
 
@@ -1012,6 +1058,13 @@ export class World {
 
     for (const p of this.players.values()) {
       const s = p.ship;
+      if (p.inside) {
+        const b = this.bases.get(p.profile.base);
+        p.atPort = null; p.atBase = b ? b.id : null;
+        if (b) b.lastSeen = Date.now();
+        else p.inside = false, this.ships.set(s.id, s);
+        continue;
+      }
       if (s.sinking) {
         p.atPort = null; p.atBase = null;
         if ((p.respawn += dt) > 7) { this.launchHome(p); this.emit({ t: 'toast', to: p.id, text: `Lost a ${s.stats.name.toLowerCase()} worth ${s.stats.value.toLocaleString('en')}. The yard fits out another the same at your cove` }); }
@@ -1037,7 +1090,7 @@ export class World {
   save() {
     return {
       ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])),
-      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build })),
+      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout })),
     };
   }
 
@@ -1062,6 +1115,7 @@ export class World {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
+      inside: !!p.inside,
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,
     };
@@ -1072,7 +1126,7 @@ export class World {
     const own = this.bases.get(p.profile.base);
     const out = own ? {
       id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: own.stats.warehouse, region: own.region, log: own.log.slice(0, 3),
-      lv: own.lv, patch: own.stats.patch,
+      lv: own.lv, patch: own.stats.patch, layout: own.layout,
       build: own.build && { id: own.build.id, left: Math.max(0, Math.ceil((own.build.done - Date.now()) / 1000)), total: Math.round((own.build.done - (own.build.start || Date.now())) / 1000) },
     } : null;
     if (p.atBase && p.atBase !== own?.id) {

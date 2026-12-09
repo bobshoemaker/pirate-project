@@ -107,7 +107,17 @@ export class Renderer {
    * The chart's distance field as a texture: bytes from Chart.bytes(), w x h
    * cells of `cell` art px. Sampled with linear filtering, so the coast is smooth.
    */
-  setChart(bytes, w, h, cell) {
+  setChart(bytes, w, h, cell, opts = {}) {
+    this.chart = this.makeChart(bytes, w, h, cell, opts);
+    return this.chart;
+  }
+
+  /**
+   * A chart object without making it the current one, to swap in later
+   * (renderer.chart = ...). opts.origin: where its corner lies in the world;
+   * opts.rough: how much the shader roughens its coast (1 for the Caribbean).
+   */
+  makeChart(bytes, w, h, cell, opts = {}) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -118,7 +128,7 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.chart = { tex, w, h, cell };
+    return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1 };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
@@ -132,6 +142,8 @@ export class Renderer {
     gl.uniform1i(u.uChart, 0);
     gl.uniform2f(u.uChartSize, this.chart.w, this.chart.h);
     gl.uniform1f(u.uCell, this.chart.cell);
+    gl.uniform2f(u.uOrigin, this.chart.origin[0], this.chart.origin[1]);
+    gl.uniform1f(u.uRough, this.chart.rough);
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
@@ -388,6 +400,7 @@ export class Renderer {
     gl.uniform1i(u.uNrm, 1);
     gl.uniform1i(u.uTags, 2);
     gl.uniform1i(u.uMirror, 0);
+    gl.uniform1i(u.uTrueDepth, this._trueDepth ? 1 : 0);
     gl.uniform1f(u.uTime, this._time || 0);
   }
 
@@ -402,6 +415,7 @@ export class Renderer {
     const gl = this.gl, { cam, sun } = scene;
     const W = this.w, H = this.h;
     this._time = scene.time;
+    this._trueDepth = !!scene.trueDepth;       // big stacks (the cove's cliffs) need depth by ground position as well as height
     this._sails = this._sails || new Float32Array(6);
     cam.cos = Math.cos(cam.angle);
     cam.sin = Math.sin(cam.angle);

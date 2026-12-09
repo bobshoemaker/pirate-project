@@ -2,7 +2,8 @@
 // laid out `cols` to a row, ground slice first. res is voxels per art pixel.
 // tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),
 // G how far along the sail it is (0-255) or which row of the furled bundle.
-// Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where
+// Kind 6 is a mast or its shrouds, G which mast (1 fore, 2 main, 3 mizzen); mastBase is the
+// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where
 // each cable leaves the ship: art px forward of the hull's centre, across (+x in a slice), up.
 // Rigs (parent set) turn about their mast: along is the mast's distance forward of
 // the hull's centre in art px, zBase the slice they start at, sails each square
@@ -27,6 +28,11 @@ export default {
         7.75,
         8.5
       ]
+    },
+    "mastBase": {
+      "fore": 17,
+      "main": 13,
+      "mizzen": 19
     },
     "tags": "assets/ship_t.png"
   },
@@ -156,6 +162,11 @@ export default {
         7.75,
         8.5
       ]
+    },
+    "mastBase": {
+      "fore": 17,
+      "main": 13,
+      "mizzen": 19
     },
     "tags": "assets/merchant_t.png"
   },

@@ -216,6 +216,8 @@ export class Renderer {
     gl.uniform2f(u.uDeploy, dep[0], dep[1]);
     const ah = s.anchorHide || [0, 0];
     gl.uniform2f(u.uAnchor, ah[0], ah[1]);
+    const mc = s.mastCut || [0, 0, 0];
+    gl.uniform3f(u.uMasts, mc[0], mc[1], mc[2]);
     gl.uniform1f(u.uHoles, s.holes || 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);

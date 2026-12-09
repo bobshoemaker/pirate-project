@@ -52,6 +52,7 @@ uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
 uniform float uHoles;    // share of the canvas shot away
+uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
@@ -166,7 +167,10 @@ void main() {
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
       sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
     }
-    if (kind == 5 || kind == 7) {
+    if (kind == 6) {
+      float cut = int(tg.y + 0.5) == 1 ? uMasts.x : (int(tg.y + 0.5) == 2 ? uMasts.y : uMasts.z);
+      if (cut > 0.0 && float(vSlice) > cut) discard;            // gone by the board: only a stump is left
+    } else if (kind == 5 || kind == 7) {
       if ((kind == 5 ? uAnchor.x : uAnchor.y) > 0.0) discard;   // let go: the game draws it, and its cable
     } else if (kind > 0) {
       if (uHoles > 0.0) {

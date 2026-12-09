@@ -35,6 +35,14 @@
   #damage.warn .hw { opacity: 1; }
   #damage.warn span.hw { color: #6fd0f0; }
   #damage b { color: #e8b84a; font-weight: 400; }
+  #damage .fw { display: none; }
+  #damage.burning .fw { display: block; }
+  #damage.burning span.fw { color: #f06a2a; }
+  #feed { top: 58px; right: 12px; text-align: right; line-height: 1.6; }
+  #feed[hidden] { display: none; }
+  #feed .foe { color: #e8b84a; }
+  #feed .us { color: #f08a6a; }
+  #feed .big { font-weight: 700; }
   #toast { bottom: 64px; left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; }
   #foe { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320; display: grid; gap: 2px; width: 64px; text-align: center; }
   #foe[hidden] { display: none; }
@@ -62,10 +70,16 @@
   <span>Hull</span><div class="bar"><i id="hullBar"></i></div>
   <span>Rigging</span><div class="bar"><i id="rigBar"></i></div>
   <span class="hw">Water</span><div class="bar hw"><i id="waterBar" style="width:0"></i></div>
+  <span>Rudder</span><div class="bar"><i id="rudderBar" style="background:#c9854a"></i></div>
+  <span>Pumps</span><div class="bar"><i id="pumpBar" style="background:#4fb3d9"></i></div>
+  <span class="fw">Fire</span><div class="bar fw"><i id="fireBar" style="width:0;background:#f06a2a"></i></div>
   <span>Crew</span><b id="crew">60</b>
+  <span>Guns</span><b id="guns" title="Guns on their carriages, port and starboard">P5 · S5</b>
   <span>Shot</span><b id="ammo">Round shot</b>
   <span>Anchors</span><b id="anchors">⚓⚓</b>
 </div>
+
+<div id="feed" class="panel" hidden aria-live="polite"></div>
 
 <div id="foe" hidden><span id="foeCrew"></span><div class="bar"><i id="foeHull" style="background:#c9854a"></i></div><div class="bar"><i id="foeRig" style="background:#f3e9cf"></i></div></div>
 

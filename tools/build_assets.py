@@ -126,6 +126,8 @@ class Vol:
 
 SAIL_A, SAIL_B = 1, 2      # sail groups; furled bundles are tagged group + 2
 ANCHOR_S, ANCHOR_P = 5, 7  # the starboard and port bowers on their catheads (the game draws their cables)
+MAST = 6                   # a mast or its shrouds; G is which mast (1 fore, 2 main, 3 mizzen), so one can be shot away
+MAST_IDS = dict(fore=1, main=2, mizzen=3)
 
 PLAYER = dict(
     tar="#2b2422", hull_a="#5d3c25", hull_b="#70482b", wale="#d9a43e",
@@ -296,7 +298,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
         xx = np.nonzero(mask[z, y])[0]
         return (int(xx[0]), int(xx[-1])) if len(xx) else None
 
-    def cyl(xc, yc, z0, z1, r, colfn):
+    def cyl(xc, yc, z0, z1, r, colfn, tag=(0, 0)):
         """An upright cylinder; colfn(dz, edge) gives the colour."""
         ir = int(math.ceil(r)) + 1
         for z in range(z0, z1 + 1):
@@ -305,7 +307,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
                     px, py = math.floor(xc) + dx, math.floor(yc) + dy
                     d = math.hypot(px + 0.5 - xc, py + 0.5 - yc)
                     if d <= r:
-                        v.set(px, py, z, colfn(z - z0, d > r - 1.0))
+                        v.set(px, py, z, colfn(z - z0, d > r - 1.0), tag)
 
     def line(p0, p1, col, thick=2, tag=(0, 0)):
         """A rope or spar: a run of thick x thick squares along a 3D line."""
@@ -578,7 +580,8 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
                  main=(y_at(0.47), 56 * R, dw + 1, 31 * R),
                  mizzen=(y_at(0.205), 41 * R, dq + 1, 27 * R))
 
-    def mast(my, top, base, top_at):
+    def mast(my, top, base, top_at, idx):
+        tg = (MAST, idx)
         cyy = my + 0.5
         for z in range(base, top + 1):
             if z < top_at:
@@ -589,21 +592,21 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
                 r = 1.05
             band = (z - base) % 14 == 0 and z < top_at
             col = C["mast_b"] if band else C["mast"]
-            cyl(cx, cyy, z, z, r + (0.45 if band else 0), lambda dz, edge, col=col: col)
+            cyl(cx, cyy, z, z, r + (0.45 if band else 0), lambda dz, edge, col=col: col, tg)
         # the top: a platform with a rim
         for dy in range(-7, 7):
             for dx in range(-8, 8):
                 px, py = int(cx) + dx + 1, my + dy
                 d = math.hypot(dx + 0.5, (dy + 0.5) * 1.15)
                 if d <= 7.6:
-                    v.set(px, py, top_at, C["spar"])
+                    v.set(px, py, top_at, C["spar"], tg)
                     if d >= 6.4:
-                        v.set(px, py, top_at + 1, C["cap"])
+                        v.set(px, py, top_at + 1, C["cap"], tg)
         # crosstrees at the topmast head
         ct = int(top_at + (top - top_at) * 0.62)
         for k in range(-7, 9):
-            v.set(int(cx - 0.5) + k, my, ct, C["spar"])
-            v.set(int(cx - 0.5) + k, my + 1, ct, C["spar"])
+            v.set(int(cx - 0.5) + k, my, ct, C["spar"], tg)
+            v.set(int(cx - 0.5) + k, my + 1, ct, C["spar"], tg)
 
     def put(my, xr, yr, z, col, tag=(0, 0)):
         """Set a voxel given coordinates relative to the mast (yards square across the ship)."""
@@ -696,7 +699,7 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
 
     # ---- standing rigging: shrouds from the chainplates up to each top
     shroud = (88, 70, 54)
-    for (yy, base, top_at) in ((fy, fbase, ftopat), (my, mbase, mtopat), (zy, zbase, ztopat)):
+    for idx, (yy, base, top_at) in enumerate(((fy, fbase, ftopat), (my, mbase, mtopat), (zy, zbase, ztopat)), 1):
         for side in (-1, 1):
             feet = []
             for k, dy in enumerate((-8, -2)):
@@ -707,12 +710,14 @@ def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
                 fx = (e[0] - 0.5) if side < 0 else (e[1] + 1.5)
                 p0 = (fx, fyy, deck_h(S(fyy)) + 2 * R)
                 p1 = (cx + 0.5 + side * 6.5, yy - 1 + k, top_at - 1)
-                line(p0, p1, shroud)
+                line(p0, p1, shroud, tag=(MAST, idx))
                 feet.append((p0, p1))
 
-    mast(fy, ftop, fbase, ftopat)
-    mast(my, mtop, mbase, mtopat)
-    mast(zy, ztop, zbase, ztopat)
+    mast(fy, ftop, fbase, ftopat, 1)
+    mast(my, mtop, mbase, mtopat, 2)
+    mast(zy, ztop, zbase, ztopat, 3)
+    # the slice each mast steps on at the deck, so the game can leave a stump when one is shot away
+    v.mast_base = dict(fore=fbase, main=mbase, mizzen=zbase)
 
     # group A (topsails, jibs) is set first for battle sail; group B (courses,
     # topgallant, spanker) joins them for full sail
@@ -1142,7 +1147,7 @@ def main():
     for name, pal in (("ship", PLAYER), ("merchant", MERCHANT)):
         hull, rigs = build_ship(pal)
         items[name] = hull.trimmed()
-        extra[name] = dict(catheads=hull.catheads)
+        extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base)
         for rig in rigs:
             vol, meta = crop_rig(rig, hull.L)
             items[f"{name}_{rig['name']}"] = vol
@@ -1169,7 +1174,8 @@ def main():
         "// laid out `cols` to a row, ground slice first. res is voxels per art pixel.\n"
         "// tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),\n"
         "// G how far along the sail it is (0-255) or which row of the furled bundle.\n"
-        "// Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where\n"
+        "// Kind 6 is a mast or its shrouds, G which mast (1 fore, 2 main, 3 mizzen); mastBase is the\n"
+        "// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where\n"
         "// each cable leaves the ship: art px forward of the hull's centre, across (+x in a slice), up.\n"
         "// Rigs (parent set) turn about their mast: along is the mast's distance forward of\n"
         "// the hull's centre in art px, zBase the slice they start at, sails each square\n"

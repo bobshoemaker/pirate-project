@@ -1,5 +1,6 @@
 import manifest from '../assets/manifest.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
+import { AMMO, AMMO_ORDER, MASTS, MAST_OF, resolveHull, resolveRig, fell, poisson } from './damage.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -28,6 +29,11 @@ const hud = {
   hull: document.getElementById('hullBar'),
   rig: document.getElementById('rigBar'),
   hold: document.getElementById('waterBar'),
+  rudderBar: document.getElementById('rudderBar'),
+  pumpBar: document.getElementById('pumpBar'),
+  fireBar: document.getElementById('fireBar'),
+  guns: document.getElementById('guns'),
+  feed: document.getElementById('feed'),
   crew: document.getElementById('crew'),
   ammo: document.getElementById('ammo'),
   anchors: document.getElementById('anchors'),
@@ -128,13 +134,6 @@ const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a s
 const SHIP_INERTIA = 280;                // resistance to being swung round, against a mass of 1
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
 const CREW_MAX = 60;
-// what each kind of shot does per hit: hull points, rigging points, crew lost, leak (water a second)
-const AMMO = {
-  round: { name: 'Round shot', speed: 180, vz: [15, 21], n: 1, spread: 10, hull: 5, rig: 4, crew: [0, 1], leak: 0.4, r: 1.2 },
-  chain: { name: 'Chain shot', speed: 150, vz: [33, 40], n: 1, spread: 14, hull: 1, rig: 11, crew: [0, 1], leak: 0.05, r: 1.5 },
-  grape: { name: 'Grapeshot', speed: 155, vz: [15, 21], n: 4, spread: 34, hull: 0.4, rig: 1, crew: [0, 1], leak: 0.02, r: 0.7 },
-};
-const AMMO_ORDER = ['round', 'chain', 'grape'];
 // how much each mast's canvas counts towards her speed
 const RIG_DRIVE = { fore: 0.3, main: 0.4, mizzen: 0.15, spanker: 0.15, pennant: 0 };
 const SAIL_TIME = 2.2;                   // seconds to set or take in a group of sails, every mast included
@@ -217,6 +216,10 @@ class Ship {
     this.reloadTime = 3;                  // seconds for a full crew to reload a broadside
     this.guns = [-8.7, -3.7, 1.3, 6.3, 11.3];   // gun ports along each side, art px from the centre
     this.aggro = false;                   // fired on, so she fights back
+    // what a hit can find (see damage.js)
+    this.mastBase = tex.meta.mastBase || { fore: 17, main: 13, mizzen: 19 };
+    this.mastCut = [0, 0, 0];             // where each mast is shot through, for the shader: 0 standing
+    this.resetParts();
     // the yards and sails of each mast, the spanker and the pennant, each
     // drawn as its own stack so it can turn about its mast
     const part = (t) => t.meta.file.replace(/^.*_|\.png$/g, '');
@@ -225,13 +228,29 @@ class Ship {
       delay: (RIG_DELAY[part(t)] ?? 0.5) + Math.random() * 0.08,
       braceRate: (RIG_BRACE_RATE[part(t)] || 0.7) * (0.92 + Math.random() * 0.16),
       brace: 0, x, y, heading, tiltHeading: heading, deploy: [0, 0], flap: 0, phase: this.phase * 3 + i * 1.7,
-      part: part(t), hp: 100, holes: 0,
+      part: part(t), hp: 100, holes: 0, felled: false,
     }));
   }
 
+  /** Everything that can be shot to pieces, sound again. */
+  resetParts() {
+    this.rudderHp = 100;                  // a damaged rudder answers the helm slowly
+    this.pumpsHp = 100;                   // smashed pumps clear the hold slowly
+    this.fire = 0;                        // 0 none .. 1 the fire reaches the magazine
+    this.gunsUp = { [-1]: this.guns.map(() => true), [1]: this.guns.map(() => true) };
+    this.remount = 0;                     // the gunner's progress getting a dismounted gun back on its carriage
+    this.masts = { fore: 100, main: 100, mizzen: 100 };
+    this.felled = { fore: false, main: false, mizzen: false };
+    this.wreck = null;                    // a fallen mast dragging alongside
+    this.mastCut = [0, 0, 0];
+    this.exploded = false;
+    for (const r of this.rigs || []) { r.hp = 100; r.felled = false; }
+  }
+
   get crewFrac() { return this.crew / CREW_MAX; }
-  /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands. */
-  get hands() { return 0.35 + 0.65 * this.crewFrac; }
+  /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands, and with a fire to fight. */
+  get hands() { return (0.35 + 0.65 * this.crewFrac) * (1 - 0.3 * this.fire); }
+  gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
   get rigging() { return this.rigs.reduce((a, r) => a + (RIG_DRIVE[r.part] || 0) * r.hp / 100, 0); }
 
@@ -365,7 +384,7 @@ class Ship {
     if (!this.sinking) {
       const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;   // a shattered hull lets the sea in everywhere
       this.water += (this.leak + weak) * dt;
-      this.water = Math.max(0, this.water - 1.6 * this.crewFrac * dt);   // the pumps
+      this.water = Math.max(0, this.water - 1.6 * this.crewFrac * (0.25 + 0.75 * this.pumpsHp / 100) * dt);   // the pumps
       this.leak = Math.max(0, this.leak - 0.012 * this.crewFrac * dt); // the carpenter plugging shot holes
       if (this.crew <= 0) this.water += 0.5 * dt;                       // no one left to work her
       if (this.water >= 100) {
@@ -374,27 +393,109 @@ class Ship {
         for (let i = 0; i < 3; i++) splash(this.x + rand(-20, 20), this.y + rand(-8, 8));
       }
       this.sunk = this.water / 100 * 1.5;                              // she settles as she fills
+      this.burn(dt);
+      this.repair(dt);
     } else {
       this.sunk += (1.5 + this.sunk * 0.4) * dt;
       this.speed *= Math.exp(-dt * 1.5);
       if (Math.random() < dt * 6) foam.push({ x: this.x + rand(-25, 25), y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
       if (this.sunk > 40) this.gone = true;
     }
-    for (const r of this.rigs) { r.sunk = this.sunk; r.holes = (1 - r.hp / 100) * 0.55; }
+    for (const r of this.rigs) { r.sunk = r.felled ? 999 : this.sunk; r.holes = (1 - r.hp / 100) * 0.55; }
+    // a shot-away mast leaves a stump a few feet above the deck
+    MASTS.forEach((m, i) => { this.mastCut[i] = this.felled[m] ? this.mastBase[m] + 10 : 0; });
     this.holes = (1 - this.rigging) * 0.45;                            // the jibs suffer too
   }
 
-  /** A shot has struck the hull. */
-  hitHull(ammo, z) {
-    this.hull = Math.max(0, this.hull - ammo.hull);
-    this.crew = Math.max(0, this.crew - Math.round(rand(ammo.crew[0], ammo.crew[1] + 0.99) - 0.49));
-    this.leak += z < 4.5 ? ammo.leak : ammo.leak * 0.25;              // low hits, near the waterline, let in the most
+  /**
+   * A fire spreads unless enough hands fight it. A full crew puts out a small
+   * one in a dozen seconds; a big one, or a fire in a ship that has lost most
+   * of her people, keeps growing. If it reaches the magazine she blows up.
+   */
+  burn(dt) {
+    if (this.fire <= 0) return;
+    this.fire += (0.02 * this.fire - 0.0025 - 0.0175 * this.crewFrac) * dt;
+    this.hull = Math.max(0, this.hull - 1.0 * this.fire * dt);
+    if (Math.random() < this.fire * 0.08 * dt) this.crew = Math.max(0, this.crew - 1);
+    if (Math.random() < dt * (2 + 10 * this.fire)) {
+      const fx = Math.cos(this.heading), fy = Math.sin(this.heading), al = rand(-20, 15), ac = rand(-5, 5);
+      air.push({
+        x: this.x + fx * al - fy * ac, y: this.y + fy * al + fx * ac, z: 7, vx: WIND.x * 8, vy: WIND.y * 8, vz: rand(6, 12),
+        r0: rand(1.2, 2), r1: rand(4, 7), life: rand(1.5, 2.5), age: 0, g: 0, drag: 0.6, smoke: true,
+      });
+      if (Math.random() < 0.5) air.push({ x: this.x + fx * al - fy * ac, y: this.y + fy * al + fx * ac, z: 6, vx: 0, vy: 0, vz: rand(4, 10), r0: 1.4, r1: 0.4, life: 0.5, age: 0, g: 0, col: [1, 0.55 + Math.random() * 0.3, 0.15] });
+    }
+    if (this.fire <= 0) {
+      this.fire = 0;
+      if (this === player) feedPush(this, 'Fire out');
+    } else if (this.fire >= 1) {
+      this.explode();
+    }
   }
 
-  /** A shot has gone through a mast's canvas and rigging. */
-  hitRig(rig, ammo) {
-    rig.hp = Math.max(0, rig.hp - ammo.rig);
-    if (Math.random() < 0.3) this.crew = Math.max(0, this.crew - 1);  // hands aloft
+  /** The fire reaches the powder. */
+  explode() {
+    this.exploded = true;
+    this.fire = 0; this.hull = 0; this.water = 100; this.sinking = true; this.foamRing = 0;
+    loseHands(this, Math.round(this.crew * 0.6));
+    for (const m of MASTS) if (!this.felled[m]) fell(this, m, Math.random() < 0.5 ? -1 : 1);
+    this.wreck = null;
+    burst(this.x, this.y, 8, [[1, 0.8, 0.3], [1, 0.5, 0.15], [0.3, 0.2, 0.13], [0.44, 0.28, 0.17]], 60, 90);
+    for (let i = 0; i < 4; i++) splash(this.x + rand(-25, 25), this.y + rand(-10, 10));
+    feedPush(this, 'The magazine went up!', true);
+    if (this === player || Math.hypot(this.x - player.x, this.y - player.y) < 300) shake = 0.6;
+  }
+
+  /**
+   * What the crew can mend at sea: the carpenter fishes the rudder and patches
+   * the pumps (only so far: a proper refit needs the yard), the gunner gets
+   * dismounted guns back on their carriages, and the wreck of a fallen mast is
+   * cut away. Masts, hull and canvas wait for port.
+   */
+  repair(dt) {
+    const w = this.crewFrac * (1 - this.fire);
+    if (this.rudderHp < 60) this.rudderHp = Math.min(60, this.rudderHp + 1.2 * w * dt);
+    if (this.pumpsHp < 70) this.pumpsHp = Math.min(70, this.pumpsHp + 1.5 * w * dt);
+    if (this.gunsReady(-1) + this.gunsReady(1) < this.guns.length * 2) {
+      this.remount += dt * w / 18;
+      if (this.remount >= 1) {
+        this.remount = 0;
+        const side = this.gunsReady(-1) <= this.gunsReady(1) ? -1 : 1;
+        const i = this.gunsUp[side].indexOf(false);
+        if (i >= 0) { this.gunsUp[side][i] = true; if (this === player) feedPush(this, 'Gun remounted'); }
+      }
+    }
+    if (this.wreck) {
+      this.wreck.t += dt * w;
+      if (this.wreck.t > 8) { this.wreck = null; if (this === player) feedPush(this, 'Wreckage cut away'); }
+    }
+  }
+
+  /** A ball has struck the hull: roll what it did (see damage.js). */
+  hitHull(ammo, hit, from) {
+    const r = resolveHull(this, ammo, hit);
+    report(this, from, r);
+    return r;
+  }
+
+  /** A ball has gone through a mast's rigging: roll what it did. */
+  hitRig(rig, ammo, hit, from) {
+    const r = resolveRig(this, rig, ammo, hit);
+    if (r.felled) {
+      const fx = Math.cos(this.heading), fy = Math.sin(this.heading), side = this.wreck.side;
+      const al = this.rigs.find((x) => x.part === r.felled)?.along ?? 0;
+      for (let i = 0; i < 3; i++) splash(this.x + fx * (al + rand(-6, 6)) - fy * side * rand(14, 26), this.y + fy * (al + rand(-6, 6)) + fx * side * rand(14, 26));
+      burst(this.x + fx * al, this.y + fy * al, 14, [[0.45, 0.3, 0.2], [0.96, 0.93, 0.84], [0.3, 0.2, 0.13]], 22, 30);
+      this.kick += side * 0.12;
+    }
+    report(this, from, r);
+    return r;
+  }
+
+  /** Grape or a ball skimming across the deck at head height. */
+  sweepDeck(ammo, dist) {
+    const n = loseHands(this, poisson(ammo.sweep * 0.6 * Math.max(0.4, 1.15 - dist / 260)));
+    return n;
   }
 
   /** How far a part of the rig that starts `delay` (share of the stagger) late has got. */
@@ -421,6 +522,7 @@ class Ship {
     this.flap = smoothstep(1.05, 0.6, this.off);
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
     this.staggered(RIG_DELAY.hull, this.deploy);
+    if (this.felled.fore) this.deploy[0] = this.deploy[1] = 0;   // the jibs' stays went with the foremast
     for (const r of this.rigs) {
       r.x = this.x + fx * r.along; r.y = this.y + fy * r.along;
       this.staggered(r.delay, r.deploy);
@@ -482,7 +584,12 @@ class Ship {
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
-    this.heading += this.rudder * (0.16 + 0.5 * way) * dt;
+    this.heading += this.rudder * (0.16 + 0.5 * way) * (0.3 + 0.7 * this.rudderHp / 100) * dt;
+    if (this.wreck) {
+      // a fallen mast dragging alongside slows her and pulls her round towards it
+      this.speed *= Math.exp(-dt * 0.35);
+      this.heading += this.wreck.side * 0.06 * way * dt;
+    }
     this.speed *= 1 - 0.1 * Math.abs(this.rudder) * dt;
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);
@@ -509,7 +616,7 @@ class Ship {
 
     // the hull heels out of a turn and rides the swell
     const swell = 0.5 + way * 0.6;
-    const heel = -this.rudder * way * 0.2 - this.spin * 0.25 + this.water / 100 * 0.09 + (this.sinking ? this.sunk * 0.02 : 0) + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
+    const heel = -this.rudder * way * 0.2 - this.spin * 0.25 + (this.wreck ? this.wreck.side * 0.05 : 0) + this.water / 100 * 0.09 + (this.sinking ? this.sunk * 0.02 : 0) + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
     this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
     this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
     this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
@@ -546,10 +653,11 @@ class Ship {
 
 function fireBroadsides(ship, sides = [-1, 1]) {
   if (ship.reload > 0 || ship.sinking) return;
+  if (sides.every((s) => !ship.gunsReady(s))) { if (ship === player) toast('No guns left on that side'); return; }
   ship.reload = ship.reloadTime / ship.hands;
   for (const side of sides) {
     ship.guns.forEach((along, i) => {
-      pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
+      if (ship.gunsUp[side][i]) pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
     });
   }
 }
@@ -561,7 +669,7 @@ function shoot(ship, side, along) {
   for (let k = 0; k < ammo.n; k++) {
     const spread = rand(-ammo.spread, ammo.spread), out = ammo.speed * rand(0.94, 1.06);
     balls.push({
-      x, y, z: 5.5,
+      x, y, z: 5.5, x0: x, y0: y,
       vx: fx * (ship.speed + spread) + rx * side * out, vy: fy * (ship.speed + spread) + ry * side * out,
       vz: rand(ammo.vz[0], ammo.vz[1]), from: ship, ammo,
     });
@@ -624,6 +732,7 @@ function buildWorld(tex) {
   merchant.helm = 0.17;
   merchant.reloadTime = 4.5;
   merchant.guns = [-3.7, 1.3, 6.3];       // a lightly armed trader
+  merchant.resetParts();
   ships.push(player, merchant);
   stacks.push(player, merchant, ...player.rigs, ...merchant.rigs);
   for (const s of ships) s.trim(0, 0);
@@ -676,7 +785,7 @@ function refit(ship, x, y, heading) {
     cableOut: 0, aggro: false, foamRing: 0.3, reload: 0,
   });
   ship.anchors.starboard.lost = ship.anchors.port.lost = false;
-  for (const r of ship.rigs) r.hp = 100;
+  ship.resetParts();
   ship.trim(0, 0);
 }
 
@@ -711,7 +820,7 @@ function steerMerchant(dt) {
   const dx = player.x - m.x, dy = player.y - m.y, d = Math.hypot(dx, dy);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
   if (d < 150 && Math.abs(al) < 28) {
-    m.ammo = d < 70 ? 'grape' : 'round';
+    if (m.reload <= 0) m.ammo = d < 70 ? 'grape' : (player.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
     fireBroadsides(m, [Math.sign(ac)]);
   }
 }
@@ -747,17 +856,26 @@ function update(dt, t) {
       const dx = b.x - s.x, dy = b.y - s.y;
       const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;     // along the ship, and across it
       const top = (al < -18 ? 12 : 8) - s.sunk;                   // the poop stands higher
-      if (Math.abs(al) < 30 && Math.abs(ac) < 9 && b.z < top) {
-        s.hitHull(b.ammo, b.z);
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const imp = { al, ac, z: b.z, top, dist: Math.hypot(b.x - b.x0, b.y - b.y0), dirAl: (b.vx * fx + b.vy * fy) / sp };
+      const aboard = Math.abs(al) < 30 && Math.abs(ac) < 9;
+      if (aboard && b.z >= top && b.z < top + 4 && b.swept !== s) {
+        // skimming across the deck at head height: it carries on, but not through everyone
+        b.swept = s;
+        const n = s.sweepDeck(b.ammo, imp.dist);
+        if (n) report(s, b.from, { killed: n, events: [] });
+      }
+      if (aboard && b.z < top) {
+        s.hitHull(b.ammo, imp, b.from);
         burst(b.x, b.y, b.z, [[0.44, 0.28, 0.17], [0.78, 0.63, 0.42], [0.3, 0.2, 0.13]], 9, 40);
         s.kick += Math.sign(-(b.vx * -fy + b.vy * fx)) * 0.05;
         s.flash = 0.5;
         hit = true;
       } else if (b.z >= top && b.z < 34 - s.sunk && Math.abs(ac) < 13) {
-        const rig = s.rigs.find((r) => (r.kind === 'square' && Math.abs(al - r.along) < 7)
-          || (r.kind === 'foreaft' && al < r.along - 2 && al > r.along - 28 && Math.abs(ac) < 6));
+        const rig = s.rigs.find((r) => !r.felled && ((r.kind === 'square' && Math.abs(al - r.along) < 7)
+          || (r.kind === 'foreaft' && al < r.along - 2 && al > r.along - 28 && Math.abs(ac) < 6)));
         if (rig) {
-          s.hitRig(rig, b.ammo);
+          s.hitRig(rig, b.ammo, imp, b.from);
           burst(b.x, b.y, b.z, [[0.96, 0.93, 0.84], [0.86, 0.8, 0.66], [0.45, 0.3, 0.2]], 7, 18);
           hit = true;
         }
@@ -863,6 +981,48 @@ function draw(renderer, t) {
   });
 }
 
+/** Lose up to n hands; returns how many were lost. */
+function loseHands(ship, n) {
+  n = Math.min(n, ship.crew);
+  ship.crew -= n;
+  return n;
+}
+
+// The hit feed: what the player's shots did to the enemy (gold) and what the enemy's did to her (red).
+// Hits in the same broadside are merged: "Gun dismounted ×2", "5 crew down".
+const feed = [];
+const FEED_LIFE = 7;
+let feedDirty = true;
+function feedPush(target, text, big = false, n = 0) {
+  const us = target === player;
+  const now = performance.now() / 1000;
+  const same = feed.find((f) => f.us === us && f.key === text && now - f.t < 1.6);
+  if (same) { same.count++; same.n += n; same.t = now; same.big ||= big; }
+  else feed.unshift({ us, key: text, count: 1, n, t: now, big });
+  if (feed.length > 7) feed.length = 7;
+  feedDirty = true;
+}
+/** Put what a hit did in the feed, if the player was involved. */
+function report(target, from, r) {
+  if (target !== player && from !== player) return;
+  for (const e of r.events) feedPush(target, e.text, e.big);
+  if (r.killed) feedPush(target, 'crew down', false, r.killed);
+}
+function drawFeed() {
+  const now = performance.now() / 1000;
+  while (feed.length && now - feed[feed.length - 1].t > FEED_LIFE) { feed.pop(); feedDirty = true; }
+  if (!feedDirty) return;
+  feedDirty = false;
+  hud.feed.hidden = !feed.length;
+  hud.feed.replaceChildren(...feed.map((f) => {
+    const d = document.createElement('div');
+    d.className = (f.us ? 'us' : 'foe') + (f.big ? ' big' : '');
+    const text = f.key === 'crew down' ? `${f.n} ${f.us ? 'of ours' : 'of theirs'} down` : f.key + (f.count > 1 ? ` \u00d7${f.count}` : '');
+    d.textContent = (f.us ? '\u25c2 ' : '\u25b8 ') + text;
+    return d;
+  }));
+}
+
 let toastTimer = 0;
 function toast(text) {
   hud.toast.textContent = text;
@@ -875,11 +1035,15 @@ const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
 let damageState = '', foeState = '';
 function drawDamage(renderer) {
   const p = player;
-  const st = [p.hull, p.rigging * 100, p.water, p.crew, p.ammo, p.anchors.starboard.lost, p.anchors.port.lost].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
+  const st = [p.hull, p.rigging * 100, p.water, p.crew, p.ammo, p.anchors.starboard.lost, p.anchors.port.lost,
+    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1)].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (st !== damageState) {
     damageState = st;
     bar(hud.hull, p.hull); bar(hud.rig, p.rigging * 100); bar(hud.hold, p.water);
     hud.hold.closest('#damage').classList.toggle('warn', p.water > 1);
+    bar(hud.rudderBar, p.rudderHp); bar(hud.pumpBar, p.pumpsHp); bar(hud.fireBar, p.fire * 100);
+    hud.hold.closest('#damage').classList.toggle('burning', p.fire > 0);
+    hud.guns.textContent = `P${p.gunsReady(1)} \u00b7 S${p.gunsReady(-1)}`;
     hud.crew.textContent = p.crew;
     hud.ammo.textContent = AMMO[p.ammo].name;
     hud.anchors.textContent = '\u2693'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
@@ -892,11 +1056,11 @@ function drawDamage(renderer) {
   const [x, y] = renderer.project(cam, m.x, m.y, 66 - Math.min(m.sunk, 66));
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   hud.foe.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
-  const fs = [m.hull, m.rigging * 100, m.crew].map(Math.round).join(':');
+  const fs = [m.hull, m.rigging * 100, m.crew, m.fire > 0].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (fs !== foeState) {
     foeState = fs;
     bar(hud.foeHull, m.hull); bar(hud.foeRig, m.rigging * 100);
-    hud.foeCrew.textContent = m.sinking ? 'Sinking' : m.crew + ' crew';
+    hud.foeCrew.textContent = m.sinking ? 'Sinking' : m.crew + ' crew' + (m.fire > 0 ? ' \u00b7 afire' : '');
   }
 }
 
@@ -972,10 +1136,11 @@ async function boot() {
     draw(renderer, t);
     drawHud();
     drawDamage(renderer);
+    drawFeed();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  window.__game = { player, merchant, cam, renderer, ships, held, actions, wind: () => windAngle, step: update, polar };   // handy in the console
+  window.__game = { player, merchant, cam, renderer, ships, held, actions, wind: () => windAngle, step: update, polar, feed, balls };   // handy in the console
 }
 
 boot().catch((err) => {

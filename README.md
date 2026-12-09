@@ -43,24 +43,60 @@ Press F (or the anchor button on a touch screen) to let go the anchor. It drops 
 
 ## Damage
 
-Ships have three things to lose, and a kind of shot for each:
+Every hit is rolled, not fixed. What a ball does depends on four things: the kind of shot, how far it has flown, where on the ship it lands, and which way it was going. The odds live in `src/damage.js`; `node tools/odds.mjs` rolls 20,000 hits of each kind and prints the averages.
 
-| | Round shot | Chain shot | Grapeshot |
+**Where it lands.**
+
+- **Waterline:** opens a leak.
+- **Side:** splinters cut down the gun crews, and the ball may knock a gun off its carriage.
+- **Bulwark:** more splinters. Grape coming over the top scythes the deck.
+- **Quarter:** can damage the rudder.
+- **Bow:** can carry away an anchor.
+- **Midships, low:** can smash the pumps.
+- **Rig:** shreds canvas and sometimes shoots away a yard. Close to the mast itself, it strikes the mast.
+
+**Going through or glancing off.** A ball has the most punch up close and about half at long range. A square hit on the side usually goes through; an oblique one may glance off for a third of the damage and nothing else.
+
+**Raking.** A ball that comes in through the stern runs the length of her gun deck. That is about three times the casualties of a broadside hit, with a good chance of wrecking the rudder. Get across an enemy's stern and the fight is half won. The bow is stouter, but raking through it is still bloody.
+
+What one hit does on average at 40 px (at 110 px everything is about a third less):
+
+| | Round shot | Chain shot | Grapeshot (per ball, four a gun) |
 | --- | --- | --- | --- |
-| Hull | heavy, and leaks if it hits low | light | very light |
-| Rigging | some | heavy | light |
-| Crew | a few | a few | several (four balls a gun) |
-| Flies | flat, about 130 px | high, into the rigging | flat and short |
+| Goes through the side | 95% | 35% | 10% |
+| Hull | 4.8 | 0.7 | 0.1 |
+| Leak at the waterline | 0.5 water/s | 0.03 | none |
+| Crew, broadside on | 1.0 | 0.5 | 0.6 |
+| Crew, raked from astern | 2.9 | 0.9 | 0.7 |
+| Gun dismounted (side hit) | 20% | 2% | none |
+| Rudder (raked from astern) | 59% | 10% | 1% |
+| Pumps (waterline midships) | 28% | 2% | none |
+| Fire | 2% | 0.3% | 0.1% |
+| Through the rig: canvas | 5 | 13 | 1 |
+| Yard shot away | 5% | 13% | none |
 
-- **Hull.** Low hits near the waterline open leaks. Water fills the hold. The pumps keep up with small leaks, and the carpenter slowly plugs holes, both faster with more crew. Water makes her sluggish and sit lower. A shattered hull (below a quarter) lets the sea in everywhere. When the hold is full she sinks.
-- **Rigging.** Each mast's canvas is damaged on its own; shot holes open in the sails, and her speed falls with the canvas she has left (the main counts most).
-- **Crew.** Fewer hands means slower reloads, sail handling, pumping and heaving in the anchor.
+**What damage does.**
 
-The merchantman sails in circles until you fire on her. Then she runs off downwind and fires back with her three guns a side whenever you are on her beam. Sink her and another comes over the horizon; get sunk and you are given a fresh ship.
+- **Hull and water.** Leaks fill the hold. The pumps keep up with small leaks and the carpenter slowly plugs holes, both faster with more crew. Water makes her sluggish and sit lower. A shattered hull (below a quarter) lets the sea in everywhere. When the hold is full she sinks.
+- **Rigging.** Each mast's canvas is shot through on its own, and her speed falls with the canvas she has left (the main counts most).
+- **Masts.** Every hit in a mast's rigging weakens it, much more once the canvas is in rags. A mast that is shot through goes over the side, taking its yards, sails and anyone aloft with it. The wreck drags alongside, slowing her and pulling her round, until the crew cuts it free. The jibs come down with the foremast, the spanker with the mizzen.
+- **Rudder.** She answers the helm slowly, down to a third of her normal turn.
+- **Pumps.** The hold clears more slowly.
+- **Guns.** A dismounted gun doesn't fire. The gunner gets one back on its carriage every 18 seconds or so.
+- **Fire.** Hands busy fighting it don't work the ship. A full crew puts out a small fire in about 15 seconds. A big fire, or one in a ship that has lost most of her people, keeps growing. If it reaches the magazine she blows up.
+- **Crew.** Fewer hands means slower everything: reloads, sails, pumps, repairs, firefighting and the capstan.
+
+**Repairs at sea.** The carpenter can fish the rudder up to 60% and patch the pumps up to 70%. Masts, hull and canvas wait for port.
+
+The hit feed (top right) shows what your shots did in gold and what the enemy's did to you in red.
+
+**The merchantman** sails in circles until you fire on her. Then she runs off downwind and fires back with her three guns a side whenever you are on her beam: grape up close, otherwise round shot, or chain now and then to slow you down. Sink her and another comes over the horizon; get sunk and you are given a fresh ship.
+
 ## How it is put together
 
 - `index.html`: the page and the small HUD.
 - `src/main.js`: ship handling, wake, cannons, world layout, input.
+- `src/damage.js`: the hit model, which rolls what each shot does where it lands.
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `assets/`: slice strips, a matching normal strip for each (used for lighting), and `manifest.js`.

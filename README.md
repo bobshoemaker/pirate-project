@@ -19,13 +19,17 @@ Then visit `http://localhost:8000`.
 | Input | Action |
 | --- | --- |
 | A / D or ← / → | Steer |
-| W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail) |
+| W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail). The crew trims them to the wind for you |
 | Q / E, or drag | Swing the camera around the ship |
 | Space | Fire both broadsides |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
 
 On a touch screen the same actions are on-screen buttons.
+
+## Wind
+
+The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and close to a standstill if you point within about 55 degrees of the wind ("in irons"), where the sails shake and flap instead of drawing. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
 
 ## How it is put together
 
@@ -44,7 +48,9 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
-Each ship is one model that carries every sail both set and furled. A third image per ship (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about a second and a half, so sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
+Each ship is a hull plus five rigs: the yards and square sails of each mast, the spanker (with the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, and the slices of its sails, which the shader uses to send ripples through the cloth.
+
+Every sail is built both set and furled. A third image (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about two seconds, staggered so each mast, and each sail on a mast, starts at a different moment. Sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
 
 The ships are built at double density: two voxels per art pixel in every direction, so they show twice the detail at the same size on screen. Islands and rocks stay at one voxel per art pixel. `res` in the manifest says which.
 

@@ -8,7 +8,10 @@ const norm = (x, y) => { const l = Math.hypot(x, y); return { x: x / l, y: y / l
 
 // World units are art pixels. x is right and y is down when the camera angle is 0.
 const SUN = norm(-0.92, -0.25);          // horizontal direction towards the sun
-const WIND = norm(0.42, 0.91);          // the way the wind (and the waves) travel
+const SWELL = norm(0.42, 0.91);         // the way the waves travel; the wind started out this way
+const WIND_BASE = Math.atan2(SWELL.y, SWELL.x);
+let windAngle = WIND_BASE;              // the way the wind blows, which wanders slowly round
+const WIND = { x: SWELL.x, y: SWELL.y };
 const SHADOW_LEN = 0.62;
 const SAIL_SPEED = [0, 24, 50];         // art px per second at each sail setting
 const GRAVITY = 70;
@@ -21,6 +24,8 @@ const hud = {
   speed: document.getElementById('speed'),
   msg: document.getElementById('msg'),
   water: document.getElementById('water'),
+  windArrow: document.getElementById('windArrow'),
+  pos: document.getElementById('pos'),
 };
 
 // ---------------------------------------------------------------------------
@@ -94,14 +99,45 @@ const pending = [];         // cannon shots waiting on their fuse
 let player, merchant;
 let shake = 0;
 
-const SAIL_TIME = 1.4;                   // seconds to set or take in a group of sails
+const SAIL_TIME = 2.2;                   // seconds to set or take in a group of sails, every mast included
+const STAGGER = 0.5;                     // each mast starts up to this share of SAIL_TIME after the first
+// when each part of the rig starts on the sails, as a share of the stagger: the
+// main goes first, then the fore, the jibs (on the hull) and the mizzen
+const RIG_DELAY = { main: 0, fore: 0.25, hull: 0.45, mizzen: 0.6, spanker: 0.85, pennant: 0 };
+// how fast each mast's yards swing round, so they never move in lockstep
+const RIG_BRACE_RATE = { fore: 0.8, main: 0.7, mizzen: 0.62 };
 const ease = (t) => t * t * (3 - 2 * t);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const approach = (v, to, step) => v + clamp(to - v, -step, step);
+
+/**
+ * How much of the wind's push a square rigger gets, by how far off the wind it
+ * points (0 = straight into it, PI = straight before it). It cannot sail closer
+ * than about 60 degrees, goes best on a reach and a little slower dead downwind.
+ */
+function polar(off) {
+  if (off < 0.95) return 0.06 + 0.1 * smoothstep(0.6, 0.95, off);
+  if (off < 1.25) return 0.16 + (0.62 - 0.16) * (off - 0.95) / 0.3;
+  if (off < 1.85) return 0.62 + 0.38 * (off - 1.25) / 0.6;
+  if (off < 2.4) return 1;
+  return 1 - 0.18 * (off - 2.4) / (Math.PI - 2.4);
+}
+
+function pointOfSail(off) {
+  if (off < 0.95) return 'In irons';
+  if (off < 1.3) return 'Close hauled';
+  if (off < 1.95) return 'Beam reach';
+  if (off < 2.7) return 'Broad reach';
+  return 'Running';
+}
 
 class Ship {
-  constructor(tex, x, y, heading) {
+  constructor(tex, rigs, x, y, heading) {
     this.tex = tex;
     this.set = [0, 0];                    // how far sail groups A and B are set, 0..1 before easing
-    this.deploy = [0, 0];
+    this.deploy = [0, 0];                 // the jibs on the hull, which follow the masts a little behind
+    this.sailing = [0, 0];                // how much canvas is drawing overall
     this.x = x; this.y = y; this.heading = heading;
     this.speed = 0; this.sail = 0; this.rudder = 0; this.helm = 0;
     this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0;
@@ -109,6 +145,58 @@ class Ship {
     this.wake = 0; this.reload = 0; this.flash = 0;
     this.ao = 5; this.foamRing = 0.3;
     this.maxSpeed = 1;
+    this.off = Math.PI / 2;               // how far off the wind it points
+    this.flap = 0;                        // 1 when the sails are shaking, head to wind
+    this.brace = 0;                       // how far the yards are swung round
+    this.boom = 0.6;                      // how far the spanker's boom is out
+    this.boomSide = 1;
+    // the yards and sails of each mast, the spanker and the pennant, each
+    // drawn as its own stack so it can turn about its mast
+    const part = (t) => t.meta.file.replace(/^.*_|\.png$/g, '');
+    this.rigs = rigs.map((t, i) => ({
+      tex: t, kind: t.meta.kind, along: t.meta.along, anchor: this, ao: 0,
+      delay: (RIG_DELAY[part(t)] ?? 0.5) + Math.random() * 0.08,
+      braceRate: (RIG_BRACE_RATE[part(t)] || 0.7) * (0.92 + Math.random() * 0.16),
+      brace: 0, x, y, heading, tiltHeading: heading, deploy: [0, 0], flap: 0, phase: this.phase * 3 + i * 1.7,
+    }));
+  }
+
+  /** How far a part of the rig that starts `delay` (share of the stagger) late has got. */
+  staggered(delay, out) {
+    for (let i = 0; i < 2; i++) out[i] = ease(clamp(this.set[i] * (1 + STAGGER) - delay * STAGGER, 0, 1));
+    return out;
+  }
+
+  /** Swing the yards and spanker to the wind, and place each rig on the hull. */
+  trim(dt, t) {
+    const rel = wrap(windAngle - this.heading);          // where the wind blows to, from the bow
+    this.off = Math.PI - Math.abs(rel);
+    // the yards square across before the wind and come round towards the bow as
+    // it draws ahead; through the eye of the wind they swing over to the other tack
+    let want = clamp(rel / 2, -0.72, 0.72);
+    if (Math.abs(rel) > Math.PI - 0.12 && Math.sign(rel) !== Math.sign(this.brace)) want = Math.sign(this.brace) * 0.72;
+    this.brace = want;                                    // each mast follows at its own pace
+    // the spanker's boom lies out to leeward and gybes across when the wind gets round behind
+    if (Math.abs(rel) > 0.12 && Math.sign(rel) !== -this.boomSide) this.boomSide = -Math.sign(rel);
+    const out = clamp(0.15 + (Math.PI - 0.8 - Math.abs(rel)) * 0.55, 0.12, 1.25);
+    this.boom = approach(this.boom, this.boomSide * out, 1.7 * dt);
+
+    const gust = 0.5 + 0.5 * Math.sin(t * 0.7 + this.phase) * Math.sin(t * 0.23 + this.phase * 2);
+    this.flap = smoothstep(1.05, 0.6, this.off);
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
+    this.staggered(RIG_DELAY.hull, this.deploy);
+    for (const r of this.rigs) {
+      r.x = this.x + fx * r.along; r.y = this.y + fy * r.along;
+      this.staggered(r.delay, r.deploy);
+      r.brace = approach(r.brace, this.brace, r.braceRate * dt);
+      // the yards give a little to every gust, each in its own time
+      const give = 0.03 * Math.sin(t * 1.1 + r.phase) * (0.4 + gust);
+      r.heading = this.heading + (r.kind === 'square' ? r.brace + give : r.kind === 'foreaft' ? this.boom + give * 0.6 : 0);
+      if (r.kind === 'flag') r.heading = windAngle + Math.PI;   // the pennant streams downwind
+      r.tiltHeading = this.heading;
+      r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;
+      r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);
+    }
   }
   update(dt, t) {
     // battle sail sets group A, full sail adds group B; each runs out over SAIL_TIME
@@ -116,11 +204,11 @@ class Ship {
     for (let i = 0; i < 2; i++) {
       const step = dt / SAIL_TIME;
       this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
-      this.deploy[i] = ease(this.set[i]);
+      this.sailing[i] = ease(this.set[i]);
     }
-    // the wind only drives the canvas that is set
-    const drive = SAIL_SPEED[1] * this.deploy[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.deploy[1];
-    const target = drive * this.maxSpeed;
+    // the wind only drives the canvas that is set, and only as well as the point of sail allows
+    const drive = SAIL_SPEED[1] * this.sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * this.sailing[1];
+    const target = drive * this.maxSpeed * polar(this.off);
     this.speed += (target - this.speed) * (1 - Math.exp(-dt * (target > this.speed ? 0.55 : 0.4)));
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = this.speed / SAIL_SPEED[2];
@@ -137,6 +225,7 @@ class Ship {
     this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
     this.kick *= Math.exp(-dt * 5);
     this.flash *= Math.exp(-dt * 14);
+    this.trim(dt, t);
     this.reload = Math.max(0, this.reload - dt);
 
     // wake: foam is left behind on the water, it does not follow the ship
@@ -228,18 +317,20 @@ function burst(x, y, z, cols, n, up) {
 }
 
 function buildWorld(tex) {
-  player = new Ship(tex.ship, -175, -78, 0.42);
+  const rigsOf = (name) => Object.values(tex).filter((t) => t.meta.parent === name);
+  player = new Ship(tex.ship, rigsOf('ship'), -175, -78, 0.42);
   player.sail = 1;
   player.set = [1, 0];
   player.speed = SAIL_SPEED[1];
-  merchant = new Ship(tex.merchant, -520, -250, 0.3);
+  merchant = new Ship(tex.merchant, rigsOf('merchant'), -520, -250, 0.3);
   merchant.sail = 2;
   merchant.set = [1, 1];
   merchant.maxSpeed = 0.62;
   merchant.speed = SAIL_SPEED[2] * 0.62;
   merchant.helm = 0.17;
   ships.push(player, merchant);
-  stacks.push(player, merchant);
+  stacks.push(player, merchant, ...player.rigs, ...merchant.rigs);
+  for (const s of ships) s.trim(0, 0);
 
   const place = (name, x, y, heading) => {
     const t = tex[name], land = name.startsWith('island');
@@ -285,6 +376,8 @@ function collide(ship) {
 // Update
 // ---------------------------------------------------------------------------
 function update(dt, t) {
+  windAngle = WIND_BASE + 0.35 * Math.sin(t / 70) + 0.15 * Math.sin(t / 23 + 1);
+  WIND.x = Math.cos(windAngle); WIND.y = Math.sin(windAngle);
   player.helm = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
   const want = (held.has('camRight') ? 1 : 0) - (held.has('camLeft') ? 1 : 0) + (touched ? 0 : 0.07);
   cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
@@ -390,22 +483,27 @@ function draw(renderer, t) {
 
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind: WIND, stacks, realWater, waterDetail,
+    cam, time: t, sun: SUN, wind: SWELL, stacks, realWater, waterDetail,
     foam: foamBatch, shadows: shadowBatch, air: airBatch,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
 }
 
-let hudState = '';
+let hudState = '', arrowDeg = null;
 function drawHud() {
+  // the wind arrow, as the wind looks from where the camera is
+  const a = windAngle - cam.angle;
+  const deg = Math.round(Math.atan2(Math.sin(a) * SQUASH, Math.cos(a)) * 180 / Math.PI);
+  if (deg !== arrowDeg) { arrowDeg = deg; hud.windArrow.style.transform = `rotate(${deg}deg)`; }
   const knots = Math.round(player.speed / 5);
-  const state = player.sail + ':' + knots + ':' + realWater;
+  const state = player.sail + ':' + knots + ':' + realWater + ':' + pointOfSail(player.off);
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][player.sail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < player.sail));
   hud.speed.textContent = knots + ' kn';
   hud.water.textContent = realWater ? 'Water: 3D' : 'Water: pixel';
+  hud.pos.textContent = pointOfSail(player.off);
 }
 
 // ---------------------------------------------------------------------------
@@ -462,7 +560,7 @@ async function boot() {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  window.__game = { player, cam, renderer, ships, held, actions };   // handy in the console
+  window.__game = { player, merchant, cam, renderer, ships, held, actions, wind: () => windAngle };   // handy in the console
 }
 
 boot().catch((err) => {

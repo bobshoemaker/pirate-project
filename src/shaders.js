@@ -23,11 +23,12 @@ uniform int uFirst;
 uniform int uCount;
 uniform int uMirror;     // 1 draws the stack hanging downwards, as its reflection in the water
 uniform int uGrid;       // 1: drawing at full screen resolution on the object's own art-pixel grid
+uniform float uZBase;    // a rig starts this many slices up its ship
 out vec2 vTex;
 flat out int vSlice;
 void main() {
   int slice = uMirror == 1 ? uCount - 1 - gl_InstanceID : uFirst + gl_InstanceID;
-  float z = float(slice);
+  float z = float(slice) + uZBase;
   vec2 pad = uGrid == 1 ? vec2(3.0) : vec2(0.0);
   vec2 l = (aPos - 0.5) * (uSize + pad) * uScale;
   vec2 r = vec2(l.x * uRot.x - l.y * uRot.y, l.x * uRot.y + l.y * uRot.x);
@@ -70,24 +71,87 @@ uniform vec2 uShear;
 uniform float uSquash;
 uniform float uSpacing;
 uniform float uLift;
+uniform float uZBase;
+uniform float uDepthLift; // the bob, for the depth test (in grid mode it is folded into uCenter)
+uniform int uMirror;
+uniform float uTime;
+uniform int uRipple;      // cloth motion: 0 none, 1 square sails, 2 fore-and-aft sail, 3 flag
+uniform vec2 uSails[3];   // square sails: head and foot slice of each
+uniform float uReach;     // texels aft of the mast a fore-and-aft sail runs before its flag starts
+uniform float uFlap;      // 0 drawing, 1 luffing and slatting about
+uniform float uPhase;     // so the masts do not all ripple in step
 in vec2 vTex;
 flat in int vSlice;
 out vec4 o;
 
+// Where to read a slice texel from so waves run through the cloth. The shift is
+// across the sheet: fore and aft for a square sail, sideways for the others.
+// sh comes back as -1, 0 or 1: the light and dark bands that travel with it.
+vec2 clothShift(vec2 tex, float z, out float sh) {
+  sh = 0.0;
+  if (uRipple == 0) return vec2(0.0);
+  float T = uTime, fl = uFlap, w = 0.0, d = 0.0, band = 0.0;
+  if (uRipple == 1) {
+    for (int i = 0; i < 3; i++) {
+      vec2 s = uSails[i];
+      if (s.x > s.y) {
+        float t = (s.x - z) / (s.x - s.y);              // 0 at the yard .. 1 at the foot
+        if (t > 0.04 && t < 1.06) w = max(w, sin(clamp(t, 0.0, 1.0) * 2.6));
+      }
+    }
+    if (w <= 0.0) return vec2(0.0);
+    float sp = 1.0 + 2.6 * fl;
+    // gentle along the height: neighbouring slices must shift alike or the thin sheet tears
+    float p1 = 0.21 * tex.x + 0.10 * z - 2.3 * sp * T + uPhase;
+    float p2 = -0.13 * tex.x + 0.16 * z - 1.4 * sp * T + 2.3 * uPhase;
+    float a = 0.6 + 2.2 * fl;
+    d = w * a * (sin(p1) + 0.5 * sin(p2));
+    band = w * (cos(p1) + 0.4 * cos(p2)) * (0.75 + 0.6 * fl);
+    sh = band > 0.55 ? 1.0 : (band < -0.55 ? -1.0 : 0.0);
+    return vec2(0.0, d);
+  }
+  float aft = float(uSizeI.y) * 0.5 - tex.y;           // texels aft of the mast
+  if (uRipple == 2 && aft < uReach) {
+    vec2 s = uSails[0];
+    float t = clamp((z - s.y) / max(1.0, s.x - s.y), 0.0, 1.0);
+    w = clamp(aft / uReach, 0.0, 1.0) * sin(t * 3.1416);
+    float sp = 1.0 + 2.6 * fl;
+    float p1 = 0.24 * aft + 0.15 * z - 2.6 * sp * T + uPhase;
+    d = w * (0.6 + 2.4 * fl) * (sin(p1) + 0.4 * sin(0.5 * p1 + 1.7 * T));
+    band = w * cos(p1) * (0.8 + 0.6 * fl);
+  } else {
+    // a flag (the pennant, or the ensign beyond the gaff's end) streams and snaps
+    float from = uRipple == 2 ? uReach : 0.0;
+    float a = aft - from;
+    w = clamp(a / 8.0, 0.0, 1.0);
+    float p1 = 0.42 * a - 7.5 * T + uPhase;
+    d = w * (1.1 + 0.9 * fl) * (sin(p1) + 0.35 * sin(1.9 * p1 + 1.3));
+    band = w * cos(p1);
+  }
+  sh = band > 0.55 ? 1.0 : (band < -0.55 ? -1.0 : 0.0);
+  return vec2(d, 0.0);
+}
+
 void main() {
   vec2 tex = vTex;
+  float zw = float(vSlice) + uZBase;          // height in this object's slices
+  // Nearer the camera is higher up, whatever the object: at one screen pixel,
+  // a higher voxel is always in front (in the reflection, behind).
+  float hgt = zw * uSpacing + uDepthLift;
+  gl_FragDepth = uMirror == 1 ? 0.5 + hgt / 1024.0 : 0.5 - hgt / 1024.0;
   if (uGrid == 1) {
     // Find which of this object's art pixels the screen pixel is in, then
     // look up the slice texel at that art pixel's centre. The grid is
     // anchored to the object, so it glides with it instead of snapping.
     vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
     vec2 c = uCenter + (floor((fa - uCenter) / uCell) + 0.5) * uCell;
-    float z = float(vSlice);
-    vec2 rel = c - uCenter - vec2(0.0, -(z * uSpacing + uLift)) - uShear * z;
+    vec2 rel = c - uCenter - vec2(0.0, -(zw * uSpacing + uLift)) - uShear * zw;
     rel.y /= uSquash;
     tex = vec2(rel.x * uRot.x + rel.y * uRot.y, -rel.x * uRot.y + rel.y * uRot.x) / uScale + vec2(uSizeI) * 0.5;
-    if (tex.x < 0.0 || tex.y < 0.0 || tex.x >= float(uSizeI.x) || tex.y >= float(uSizeI.y)) discard;
   }
+  float sh;
+  tex += clothShift(tex, float(vSlice), sh);
+  if (tex.x < 0.0 || tex.y < 0.0 || tex.x >= float(uSizeI.x) || tex.y >= float(uSizeI.y)) discard;
   ivec2 p = clamp(ivec2(floor(tex)), ivec2(0), uSizeI - 1);
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
@@ -95,8 +159,21 @@ void main() {
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);
+    if (kind > 0 && kind <= 2 && uRipple == 0) {
+      // the jibs stay on the hull: give them travelling bands of light instead
+      float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
+      sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
+    }
     if (kind > 0) {
       float d = (kind == 1 || kind == 3) ? uDeploy.x : uDeploy.y;
+      if (uRipple == 1) {
+        // the sails on one mast are let fall one after another, not all at once
+        float zs = float(vSlice);
+        for (int i = 0; i < 3; i++) {
+          vec2 s = uSails[i];
+          if (s.x > s.y && zs >= s.y && zs <= s.x) d = clamp((d - 0.15 * float(i)) / 0.7, 0.0, 1.0);
+        }
+      }
       if (kind <= 2) {
         // A sail drops from its yard (or runs out along its spar): show the
         // cloth down to the deployed fraction, edged with a darker foot.
@@ -127,7 +204,8 @@ void main() {
   else if (d > 0.12)  { k = 0.95; }
   else if (d > -0.25) { k = 0.85; tint = vec3(0.95, 0.96, 1.04); }
   else                { k = 0.75; tint = vec3(0.91, 0.93, 1.07); }
-  k *= mix(0.74, 1.0, clamp(float(vSlice) / max(uAO, 0.001), 0.0, 1.0));
+  k *= mix(0.74, 1.0, clamp(zw / max(uAO, 0.001), 0.0, 1.0));
+  k *= 1.0 + 0.075 * sh;
 
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
   vec3 col = mix(c.rgb * k * tint, c.rgb * 1.08, glow);

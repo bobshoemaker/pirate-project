@@ -157,12 +157,16 @@ SKULL = [
 ]
 
 
-def build_ship(P: dict, R: int = 2) -> Vol:
+def build_ship(P: dict, R: int = 2) -> tuple[Vol, list[dict]]:
     """A three-masted ship at R voxels per art pixel. Same size in art pixels
     whatever R is; a higher R only adds detail.
 
     Every sail is built both set and furled. Sail voxels carry a tag, and the
-    game shows or hides them to animate the sails being set or taken in."""
+    game shows or hides them to animate the sails being set or taken in.
+
+    Returns the hull and its rigs. Each rig (a mast's yards and square sails,
+    the spanker, the pennant) is its own small stack that the game turns about
+    its mast to trim it to the wind."""
     C = {k: hexc(v) for k, v in P.items() if isinstance(v, str)}
     W, L, H = 37 * R, 90 * R, 64 * R
     v = Vol(W, L, H)
@@ -595,12 +599,9 @@ def build_ship(P: dict, R: int = 2) -> Vol:
             v.set(int(cx - 0.5) + k, my, ct, C["spar"])
             v.set(int(cx - 0.5) + k, my + 1, ct, C["spar"])
 
-    BRACE = 0.40                                                    # yards braced round so the sails show from the side
-    bc, bs = math.cos(BRACE), math.sin(BRACE)
-
     def put(my, xr, yr, z, col, tag=(0, 0)):
-        """Set a voxel given coordinates relative to the mast, before bracing."""
-        v.set(cx + 0.5 + xr * bc - yr * bs, my + 0.5 + xr * bs + yr * bc, z, col, tag)
+        """Set a voxel given coordinates relative to the mast (yards square across the ship)."""
+        v.set(cx + 0.5 + xr, my + 0.5 + yr, z, col, tag)
 
     def halves(lo, hi):
         return [lo + i * 0.5 for i in range(int(round((hi - lo) * 2)) + 1)]
@@ -676,7 +677,7 @@ def build_ship(P: dict, R: int = 2) -> Vol:
                         col = C["emblem"]
                 yy = 6 + int(round(b))
                 lo = min(yy, prev.get(xr, yy))                     # bridge steps so the cloth has no holes
-                hi = max(yy, prev.get(xr, yy)) + 1
+                hi = max(yy, prev.get(xr, yy)) + 1.5             # a voxel thicker than it needs, so it holds together as it ripples
                 frac = (z_top - 1 - z) / max(1, rows - 1)        # 0 at the yard .. 1 at the foot
                 for yr in halves(lo, hi):
                     put(my, xr, yr, z, col, (group, round(frac * 255)))
@@ -710,18 +711,44 @@ def build_ship(P: dict, R: int = 2) -> Vol:
     # group A (topsails, jibs) is set first for battle sail; group B (courses,
     # topgallant, spanker) joins them for full sail
     A, B = SAIL_A, SAIL_B
-    square_sail(fy, 28 * R, 14 * R, 11 * R, 12 * R, 4.0 * R, B)
-    square_sail(fy, 43 * R, 31 * R, 8 * R, 10 * R, 3.2 * R, A, patch=(-9, 6))
-    square_sail(my, 30 * R, 13 * R, 12 * R, 13 * R, 4.5 * R, B, emblem=P["skull"])
-    square_sail(my, 45 * R, 33 * R, 9 * R, 11 * R, 3.5 * R, A)
-    square_sail(my, 54 * R, 47 * R, 6 * R, 8 * R, 2.2 * R, B)
-    square_sail(zy, 37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, A, patch=(4, 8))
+    hull = v
+    rigs = []
 
-    # spanker: fore-and-aft sail on the mizzen, boom swung a little to starboard
+    def begin_rig():
+        nonlocal v
+        v = Vol(W, L, H)
+        v.res = R
+
+    def end_rig(name, mast_y, kind, sails=(), reach=0):
+        nonlocal v
+        rigs.append(dict(name=name, vol=v, mast_y=mast_y, kind=kind, sails=list(sails), reach=reach))
+        v = hull
+
+    def sails_of(specs, my_):
+        for (zt, zb, ht, hb, bl, grp, *rest) in specs:
+            kw = rest[0] if rest else {}
+            square_sail(my_, zt, zb, ht, hb, bl, grp, **kw)
+        return [(zt, zb) for (zt, zb, *_) in specs]
+
+    begin_rig()
+    end_rig("fore", fy, "square", sails_of([
+        (28 * R, 14 * R, 11 * R, 12 * R, 4.0 * R, B),
+        (43 * R, 31 * R, 8 * R, 10 * R, 3.2 * R, A, dict(patch=(-9, 6)))], fy))
+    begin_rig()
+    end_rig("main", my, "square", sails_of([
+        (30 * R, 13 * R, 12 * R, 13 * R, 4.5 * R, B, dict(emblem=P["skull"])),
+        (45 * R, 33 * R, 9 * R, 11 * R, 3.5 * R, A),
+        (54 * R, 47 * R, 6 * R, 8 * R, 2.2 * R, B)], my))
+    begin_rig()
+    end_rig("mizzen", zy, "square", sails_of([
+        (37 * R, 26 * R, 7 * R, 9 * R, 3.0 * R, A, dict(patch=(4, 8)))], zy))
+
+    # spanker: fore-and-aft sail on the mizzen, swung out to leeward in the game
+    begin_rig()
     n = 14 * R
     for i in range(n):
         y = zy - 3 - i
-        x = cx + 0.5 + i * 0.22
+        x = cx + 0.5
         line((x, y, 13 * R), (x, y, 13 * R), C["spar"])
         top = int(round(25 * R - i * 0.55))
         frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
@@ -738,11 +765,11 @@ def build_ship(P: dict, R: int = 2) -> Vol:
         line((x - 2, y, 13 * R + 2), (x - 2, y, 13 * R + 2), C["sail"], tag=(B + 2, 1))
         line((x, y, top + 1), (x, y, top + 1), C["spar"])              # the gaff along the head
 
-    # the ensign flies from the gaff's peak
-    gx, gy, gz = cx + 0.5 + (n - 1) * 0.22, zy - 3 - (n - 1), int(round(25 * R - (n - 1) * 0.55)) + 1
+    # the ensign flies from the gaff's peak (the game makes it wave)
+    gx, gy, gz = cx + 0.5, zy - 3 - (n - 1), int(round(25 * R - (n - 1) * 0.55)) + 1
     for i in range(16):
         y = gy - 1 - i
-        wave = math.sin(i * 0.55) * 1.3
+        wave = 0.0
         for z in range(gz - 11, gz + 1):
             r_ = gz - z
             if P["skull"]:
@@ -753,6 +780,7 @@ def build_ship(P: dict, R: int = 2) -> Vol:
             else:
                 col = C["flag"] if (r_ // 3) % 2 == 0 else C["flag_b"]
             line((gx + wave, y, z), (gx + wave, y, z), col)
+    end_rig("spanker", zy, "foreaft", [(25 * R + 1, 13 * R)], reach=n + 3)
 
     # jib and fore-topmast staysail, from the jib boom up to the foremast
     for (ya_, yb_, zl0, zl1, zh0, zh1) in ((fy + 6, bow + 22, 13 * R, 16.5 * R, 39 * R, 16.5 * R),
@@ -771,14 +799,16 @@ def build_ship(P: dict, R: int = 2) -> Vol:
                 v.set(int(cx) + 1, y, z, col, (A, frac))
         line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])      # the stay it is hanked to
 
-    # pennant streaming aft from the main truck, and the gilded truck itself
+    # pennant streaming downwind from the main truck, and the gilded truck itself
+    begin_rig()
     for i in range(0, 22):
         y = my - 1 - i
-        x = cx + 0.5 + math.sin(i * 0.45) * 2.0
+        x = cx + 0.5
         h = 6 if i < 10 else (4 if i < 17 else 2)
         for z in range(mtop + 2, mtop + 2 + h):
             col = C["flag"] if (i // 4) % 2 == 0 else C["flag_b"]
             line((x, y, z), (x, y, z), col)
+    end_rig("pennant", my, "flag", reach=24)
     cyl(cx, my + 0.5, mtop + 1, mtop + 3, 1.6, lambda dz, edge: C["gold"])
 
     # ---- a few hands on deck
@@ -799,7 +829,35 @@ def build_ship(P: dict, R: int = 2) -> Vol:
     sailor(cx - 2.5, y_at(0.85), df + 1, red, white)                 # on the forecastle
     sailor(cx + 3, my - 3, mtopat + 1, white, red)                   # lookout in the maintop
 
-    return v
+    return hull, rigs
+
+
+def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
+    """Cut a rig out of its full-size volume, centred on its mast so the game can
+    turn it about the mast, and work out where it sits on the hull."""
+    src: Vol = rig["vol"]
+    R, my = src.res, rig["mast_y"]
+    occ = src.a[..., 3] > 0
+    zs, ys, xs = np.nonzero(occ)
+    px = src.W // 2                                    # the mast's centre is on this voxel boundary
+    m = 4                                              # room for the cloth to ripple
+    hx = int(max(px - xs.min(), xs.max() + 1 - px)) + m
+    hy = int(np.abs(ys - my).max()) + m                # and on the centre of voxel row my
+    z0, z1 = int(zs.min()), int(zs.max())
+    W, Lc, H = 2 * hx, 2 * hy + 1, z1 - z0 + 1
+    out = Vol(W, Lc, H)
+    out.res = R
+    x0, y0 = px - hx, my - hy
+    for arr_out, arr_in in ((out.a, src.a), (out.t, src.t)):
+        sx0, sy0 = max(0, x0), max(0, y0)
+        sx1, sy1 = min(src.W, x0 + W), min(src.L, y0 + Lc)
+        arr_out[:, sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = arr_in[z0:z1 + 1, sy0:sy1, sx0:sx1]
+    meta = dict(kind=rig["kind"], along=round((my + 0.5 - L / 2) / R, 3), zBase=z0)
+    if rig["sails"]:
+        meta["sails"] = [[zt - z0, zb - z0] for zt, zb in rig["sails"]]
+    if rig["reach"]:
+        meta["reach"] = rig["reach"]
+    return out, meta
 
 
 # --------------------------------------------------------------------------
@@ -1073,8 +1131,14 @@ def main():
     OUT.mkdir(exist_ok=True)
 
     items: dict[str, Vol] = {}
-    items["ship"] = build_ship(PLAYER).trimmed()
-    items["merchant"] = build_ship(MERCHANT).trimmed()
+    extra: dict[str, dict] = {}
+    for name, pal in (("ship", PLAYER), ("merchant", MERCHANT)):
+        hull, rigs = build_ship(pal)
+        items[name] = hull.trimmed()
+        for rig in rigs:
+            vol, meta = crop_rig(rig, hull.L)
+            items[f"{name}_{rig['name']}"] = vol
+            extra[f"{name}_{rig['name']}"] = dict(meta, parent=name)
     items["island_a"] = build_island(7, 121, 26, True)
     items["island_b"] = build_island(23, 91, 20, False)
     items["island_c"] = build_island(41, 67, 16, False)
@@ -1087,16 +1151,19 @@ def main():
         atlas(vol.strip(), vol, cols).save(OUT / f"{name}.png", optimize=True)
         atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
         manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
-                              w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res)
+                              w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res, **extra.get(name, {}))
         if vol.has_tags():
             atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
             manifest[name]["tags"] = f"assets/{name}_t.png"
-        print(f"{name:10s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
+        print(f"{name:16s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
     (OUT / "manifest.js").write_text(
         "// Generated by tools/build_assets.py. w/h are one slice, count is the number of slices,\n"
         "// laid out `cols` to a row, ground slice first. res is voxels per art pixel.\n"
         "// tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),\n"
         "// G how far along the sail it is (0-255) or which row of the furled bundle.\n"
+        "// Rigs (parent set) turn about their mast: along is the mast's distance forward of\n"
+        "// the hull's centre in art px, zBase the slice they start at, sails each square\n"
+        "// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"
     )
     if args.preview:

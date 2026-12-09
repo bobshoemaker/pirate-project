@@ -2,26 +2,243 @@
 // laid out `cols` to a row, ground slice first. res is voxels per art pixel.
 // tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),
 // G how far along the sail it is (0-255) or which row of the furled bundle.
+// Rigs (parent set) turn about their mast: along is the mast's distance forward of
+// the hull's centre in art px, zBase the slice they start at, sails each square
+// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
 export default {
   "ship": {
     "file": "assets/ship.png",
     "normals": "assets/ship_n.png",
     "w": 74,
     "h": 180,
-    "count": 120,
+    "count": 116,
     "cols": 55,
     "res": 2,
     "tags": "assets/ship_t.png"
+  },
+  "ship_fore": {
+    "file": "assets/ship_fore.png",
+    "normals": "assets/ship_fore_n.png",
+    "w": 58,
+    "h": 41,
+    "count": 60,
+    "cols": 60,
+    "res": 2,
+    "kind": "square",
+    "along": 15.25,
+    "zBase": 28,
+    "sails": [
+      [
+        28,
+        0
+      ],
+      [
+        58,
+        34
+      ]
+    ],
+    "parent": "ship",
+    "tags": "assets/ship_fore_t.png"
+  },
+  "ship_main": {
+    "file": "assets/ship_main.png",
+    "normals": "assets/ship_main_n.png",
+    "w": 62,
+    "h": 43,
+    "count": 84,
+    "cols": 66,
+    "res": 2,
+    "kind": "square",
+    "along": -1.75,
+    "zBase": 26,
+    "sails": [
+      [
+        34,
+        0
+      ],
+      [
+        64,
+        40
+      ],
+      [
+        82,
+        68
+      ]
+    ],
+    "parent": "ship",
+    "tags": "assets/ship_main_t.png"
+  },
+  "ship_mizzen": {
+    "file": "assets/ship_mizzen.png",
+    "normals": "assets/ship_mizzen_n.png",
+    "w": 46,
+    "h": 37,
+    "count": 24,
+    "cols": 24,
+    "res": 2,
+    "kind": "square",
+    "along": -18.25,
+    "zBase": 52,
+    "sails": [
+      [
+        22,
+        0
+      ]
+    ],
+    "parent": "ship",
+    "tags": "assets/ship_mizzen_t.png"
+  },
+  "ship_spanker": {
+    "file": "assets/ship_spanker.png",
+    "normals": "assets/ship_spanker_n.png",
+    "w": 14,
+    "h": 103,
+    "count": 27,
+    "cols": 27,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -18.25,
+    "zBase": 25,
+    "sails": [
+      [
+        26,
+        1
+      ]
+    ],
+    "reach": 31,
+    "parent": "ship",
+    "tags": "assets/ship_spanker_t.png"
+  },
+  "ship_pennant": {
+    "file": "assets/ship_pennant.png",
+    "normals": "assets/ship_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -1.75,
+    "zBase": 114,
+    "reach": 24,
+    "parent": "ship"
   },
   "merchant": {
     "file": "assets/merchant.png",
     "normals": "assets/merchant_n.png",
     "w": 74,
     "h": 180,
-    "count": 120,
+    "count": 116,
     "cols": 55,
     "res": 2,
     "tags": "assets/merchant_t.png"
+  },
+  "merchant_fore": {
+    "file": "assets/merchant_fore.png",
+    "normals": "assets/merchant_fore_n.png",
+    "w": 58,
+    "h": 41,
+    "count": 60,
+    "cols": 60,
+    "res": 2,
+    "kind": "square",
+    "along": 15.25,
+    "zBase": 28,
+    "sails": [
+      [
+        28,
+        0
+      ],
+      [
+        58,
+        34
+      ]
+    ],
+    "parent": "merchant",
+    "tags": "assets/merchant_fore_t.png"
+  },
+  "merchant_main": {
+    "file": "assets/merchant_main.png",
+    "normals": "assets/merchant_main_n.png",
+    "w": 62,
+    "h": 43,
+    "count": 84,
+    "cols": 66,
+    "res": 2,
+    "kind": "square",
+    "along": -1.75,
+    "zBase": 26,
+    "sails": [
+      [
+        34,
+        0
+      ],
+      [
+        64,
+        40
+      ],
+      [
+        82,
+        68
+      ]
+    ],
+    "parent": "merchant",
+    "tags": "assets/merchant_main_t.png"
+  },
+  "merchant_mizzen": {
+    "file": "assets/merchant_mizzen.png",
+    "normals": "assets/merchant_mizzen_n.png",
+    "w": 46,
+    "h": 37,
+    "count": 24,
+    "cols": 24,
+    "res": 2,
+    "kind": "square",
+    "along": -18.25,
+    "zBase": 52,
+    "sails": [
+      [
+        22,
+        0
+      ]
+    ],
+    "parent": "merchant",
+    "tags": "assets/merchant_mizzen_t.png"
+  },
+  "merchant_spanker": {
+    "file": "assets/merchant_spanker.png",
+    "normals": "assets/merchant_spanker_n.png",
+    "w": 14,
+    "h": 103,
+    "count": 27,
+    "cols": 27,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -18.25,
+    "zBase": 25,
+    "sails": [
+      [
+        26,
+        1
+      ]
+    ],
+    "reach": 31,
+    "parent": "merchant",
+    "tags": "assets/merchant_spanker_t.png"
+  },
+  "merchant_pennant": {
+    "file": "assets/merchant_pennant.png",
+    "normals": "assets/merchant_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -1.75,
+    "zBase": 114,
+    "reach": 24,
+    "parent": "merchant"
   },
   "island_a": {
     "file": "assets/island_a.png",

@@ -122,11 +122,15 @@ export class Renderer {
       tex: upload(image), nrm: upload(normalImage), tags: tagImage ? upload(tagImage) : null,
       w: meta.w, h: meta.h, count: meta.count, cols, res: meta.res || 1,
       radius: Math.hypot(meta.w, meta.h) / 2 / (meta.res || 1),   // in art pixels
-      height: meta.count / (meta.res || 1),
+      height: ((meta.zBase || 0) + meta.count) / (meta.res || 1),
+      zBase: meta.zBase || 0,
+      ripple: { square: 1, foreaft: 2, flag: 3 }[meta.kind] || 0,
+      sails: meta.sails || [], reach: meta.reach || 0,
+      meta,
     };
   }
 
-  _target(w, h, filter = this.gl.NEAREST) {
+  _target(w, h, filter = this.gl.NEAREST, depth = false) {
     const gl = this.gl;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -138,7 +142,15 @@ export class Renderer {
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    return { tex, fbo };
+    let rb = null;
+    if (depth) {
+      // so a ship's rigs, turned about their masts, pass in front of and behind its masts and each other
+      rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    }
+    return { tex, fbo, rb };
   }
 
   /** Match the canvas to its CSS size and rebuild the art-pixel buffers. */
@@ -152,18 +164,18 @@ export class Renderer {
     const canvasChanged = c.width !== cw || c.height !== ch;
     c.width = cw; c.height = ch;
     this.scale = scale;
-    const drop = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); };
+    const drop = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); };
     if (!this.hi || canvasChanged) {
       // the sprite layer for the 3D water, at the canvas's full resolution
       if (this.hi) drop(this.hi);
-      this.hi = this._target(cw, ch);
+      this.hi = this._target(cw, ch, gl.NEAREST, true);
     }
     if (this.targets && w === this.w && h === this.h) return;
     if (this.targets) for (const t of Object.values(this.targets)) drop(t);
     this.w = w; this.h = h;
     this.targets = {
-      mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h),
-      scene: this._target(w, h), mirror: this._target(w, h, gl.LINEAR),
+      mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h, gl.NEAREST, true),
+      scene: this._target(w, h), mirror: this._target(w, h, gl.LINEAR, true),
     };
   }
 
@@ -212,13 +224,33 @@ export class Renderer {
     gl.uniform1f(u.uSpacing, SPACING / res);
     gl.uniform1f(u.uCell, 1 / res);
     gl.uniform1f(u.uAlpha, res > 1 ? 0.93 : 1.0);
+    gl.uniform1f(u.uZBase, t.zBase);
+    gl.uniform1f(u.uDepthLift, (s.lift || 0) * SPACING);
+    gl.uniform1i(u.uRipple, t.ripple);
+    const sl = this._sails;
+    sl.fill(0);
+    for (let i = 0; i < Math.min(3, t.sails.length); i++) { sl[i * 2] = t.sails[i][0]; sl[i * 2 + 1] = t.sails[i][1]; }
+    gl.uniform2fv(u['uSails[0]'], sl);
+    gl.uniform1f(u.uReach, t.reach || 1);
+    gl.uniform1f(u.uFlap, s.flap || 0);
+    gl.uniform1f(u.uPhase, s.phase || 0);
+    // A rig snaps by the same amount as the hull it stands on, so its yards
+    // keep still against the masts while the ship sails along.
+    const snapTo = (q) => {
+      if (!s.anchor) return [Math.round(px * q) / q, Math.round(py * q) / q];
+      const [ax, ay] = this.project(cam, s.anchor.x, s.anchor.y);
+      return [Math.round(ax * q) / q + Math.round((px - ax) * q) / q,
+              Math.round(ay * q) / q + Math.round((py - ay) * q) / q];
+    };
     if (place === 'grid') {
       // fold the bob into the anchor so the whole object glides, then snap to a screen pixel
-      const k = this.scale, ly = py - (s.lift || 0) * SPACING;
-      gl.uniform2f(u.uCenter, Math.round(px * k) / k, Math.round(ly * k) / k);
+      const k = this.scale, lift = (s.lift || 0) * SPACING;
+      const [gx, gy] = snapTo(k);
+      const ly = gy - Math.round(lift * k) / k;
+      gl.uniform2f(u.uCenter, gx, ly);
       gl.uniform1f(u.uLift, 0);
     } else {
-      if (place === 'snap') gl.uniform2f(u.uCenter, Math.round(px), Math.round(py));
+      if (place === 'snap') gl.uniform2f(u.uCenter, ...snapTo(1));
       else gl.uniform2f(u.uCenter, px, py);
       gl.uniform1f(u.uLift, s.lift || 0);
     }
@@ -230,7 +262,8 @@ export class Renderer {
     const vx = -cam.sin, vy = cam.cos;             // the camera looks from screen-down
     gl.uniform2f(u.uView, vx * c + vy * sn, -vx * sn + vy * c);
     // roll leans the stack sideways, pitch leans it fore and aft
-    const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+    const th = s.tiltHeading ?? s.heading;          // rigs lean with their hull, not with their yards
+    const fx = Math.cos(th), fy = Math.sin(th);
     const roll = s.roll || 0, pitch = s.pitch || 0;
     const [shx, shy] = this.projectDir(cam, -fy * roll + fx * pitch, fx * roll + fy * pitch);
     gl.uniform2f(u.uShear, shx / res, shy / res);
@@ -280,16 +313,20 @@ export class Renderer {
     gl.uniform1i(u.uNrm, 1);
     gl.uniform1i(u.uTags, 2);
     gl.uniform1i(u.uMirror, 0);
+    gl.uniform1f(u.uTime, this._time || 0);
   }
 
   /**
    * scene: { cam, time, sun, wind, stacks, foam, shadows, air }
-   * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows }]
+   * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows,
+   *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
    */
   render(scene) {
     const gl = this.gl, { cam, sun } = scene;
     const W = this.w, H = this.h;
+    this._time = scene.time;
+    this._sails = this._sails || new Float32Array(6);
     cam.cos = Math.cos(cam.angle);
     cam.sin = Math.sin(cam.angle);
 
@@ -358,12 +395,15 @@ export class Renderer {
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
     }
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
     this._useStack(grid);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, grid ? 'grid' : 'snap');
       this._drawStack(0, 0, s.tex.count);
     }
+    gl.disable(gl.DEPTH_TEST);
     this._drawDiscs(scene.air, grid);
     gl.viewport(0, 0, W, H);
 
@@ -409,7 +449,8 @@ export class Renderer {
 
     // the stacks again, hanging downwards, for the water to reflect
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.mirror.fbo);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
     this._useStack();
     gl.uniform1i(this.stack.u.uMirror, 1);
     for (const s of visible) {
@@ -417,6 +458,7 @@ export class Renderer {
       this._drawStack(0, 0, s.tex.count);
     }
     gl.uniform1i(this.stack.u.uMirror, 0);
+    gl.disable(gl.DEPTH_TEST);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);

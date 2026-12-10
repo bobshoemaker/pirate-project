@@ -34,6 +34,20 @@ export class Soundscape {
   get muted() { return this.audio.muted; }
   toggleMute() { this.audio.unlock(); this.audio.setMuted(!this.audio.muted); return this.audio.muted; }
 
+  /**
+   * How a captain from `origin` sounds (the opening's choice of where you hail
+   * from): one of their lines, cutting off the last one. Resolves once it plays.
+   */
+  async preview(origin, line = 'vo_setsail') {
+    const a = this.audio, name = `${line}.${origin}`, ask = this.asked = {};
+    a.unlock();
+    try { this.previewing?.stop(); } catch { /* already over */ }
+    this.previewing = null;
+    await a.fetch(name);
+    if (ask !== this.asked) return null;      // another was asked for while this one loaded
+    return (this.previewing = a.play(name, { vol: 0.9, voices: 1, spread: 0 }) || null);
+  }
+
   /** An interface sound: click, paper, page, quill, bell, coins, oars. */
   ui(name, vol = 1) { this.audio.play(name, { ui: true, vol, voices: 3 }); }
 
@@ -47,7 +61,7 @@ export class Soundscape {
     if (this.near < 0.15 || Math.random() > (o.chance ?? 1)) return;
     if (now < T.busy && prio < 3) return;
     if (now - (T.last.get(name) ?? -1e9) < (o.cool ?? 12) * 1000 && prio < 3) return;
-    if (this.audio.play(name, { vol: 0.9 * Math.min(1, this.near * 1.2), voices: 1, spread: 0.02, delay: o.delay ?? 0 })) {
+    if (this.audio.play(this.audio.voiced(name), { vol: 0.9 * Math.min(1, this.near * 1.2), voices: 1, spread: 0.02, delay: o.delay ?? 0 })) {
       T.last.set(name, now);
       T.busy = now + (o.delay ?? 0) * 1000 + 2600;
     }

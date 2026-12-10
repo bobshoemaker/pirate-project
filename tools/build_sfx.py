@@ -127,6 +127,44 @@ say('vo_plunder', 'crew', '[excited] Gold! Pieces of eight!', "[excited] Haul th
 say('vo_port', 'bosun', '[calling out] Port ahoy!', '[calling out] Harbour off the bow, Cap\'n!')
 say('vo_ashore', 'captain', "[gruff] Lower the boat. We're going ashore.")
 say('vo_setsail', 'captain', '[commanding] Weigh anchor and hoist the colours, lads! We sail with the tide!')
+# --- the player's captain, by where they hail from ------------------------------------------
+# A new captain chooses where they hail from (src/sim/origins.js), and their captain speaks in that
+# voice: every captain line above is made again as vo_fire.spanish and so on, with a few lines in words
+# of their own. A captain who hasn't chosen keeps the captain above. Each voice is an original Voice
+# Design voice (eleven_ttv_v3), kept as "Pirate Project: Captain (Spanish)" and so on, designed as a
+# captain of the 1700s shouting orders on deck:
+#   navy:        a Royal Navy officer in his forties, educated, crisp upper-class English
+#   cockney:     a tough captain in his thirties from the London docks, strong Cockney
+#   westcountry: a weathered captain in his fifties from Devon, broad West Country, deep and gravelly
+#   colonial:    a captain in his thirties born in the American colonies, a trace of English left
+#   spanish:     a Spanish captain in his forties, English with a strong Castilian accent
+#   french:      a French captain in his forties, English with a strong French accent
+ORIGINS = {
+    'navy': ('340TTci4xkYtAPfrBjbh', {
+        'vo_fire': ('[shouting] Fire!', '[shouting] Fire as she bears!', '[commanding shout] Give them a broadside!', '[shouting, fierce] Let them have it!'),
+        'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, for King and country!'),
+        'vo_setsail': ('[commanding] Weigh anchor and make sail, gentlemen! We sail with the tide!',)}),
+    'cockney': ('L4RMWMmRxq1iYQSmgoJh', {
+        'vo_setsail': ("[commanding] Up anchor and run up the colours, me lads! We're off on the tide!",)}),
+    'westcountry': ('HOQWlm3Uim3B5y2aXKYY', {
+        'vo_fire': ('[shouting] Fire!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it, me hearties!"),
+        'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, me hearties! We sail with the tide!',)}),
+    'colonial': ('OGyelsffwDyFULUhgXxj', {
+        'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, boys! We sail with the tide!',)}),
+    'spanish': ('ukqjqyx9oKNML8iAX4SK', {
+        'vo_fire': ('[shouting] ¡Fuego!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
+        'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! ¡Vamos!'),
+        'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, muchachos! We sail with the tide!',)}),
+    'french': ('Pd5ilyQlnlWqbJC3Alik', {
+        'vo_fire': ('[shouting] Feu!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
+        'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! En avant!'),
+        'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, mes amis! We sail with the tide!',)}),
+}
+for o, (vid, own) in ORIGINS.items():
+    VOICES['captain.' + o] = vid
+    for n in [n for n, s in list(S.items()) if s.get('voice') == 'captain']:
+        lines = own.get(n, S[n]['lines'])
+        S[f'{n}.{o}'] = dict(n=len(lines), dur=0, voice='captain.' + o, lines=lines, prompt=' / '.join(lines), origin=o)
 # --- loops ------------------------------------------------------------------
 L = dict(loop=True, lufs=-20)
 sfx('amb_ocean', 1, 30, 'Open ocean ambience far out at sea: deep rolling swell, waves washing and breaking softly, gentle wind, no birds', **L)
@@ -246,7 +284,8 @@ def main():
     man = {}
     for n, spec in S.items():
         files = [f'{n}_{i}.mp3' for i in range(spec['n']) if os.path.exists(os.path.join(OUT, f'{n}_{i}.mp3'))]
-        if files: man[n] = {'files': files, **({'loop': True} if spec.get('loop') else {}), **({'music': True} if spec.get('music') else {})}
+        if files: man[n] = {'files': files, **({'loop': True} if spec.get('loop') else {}), **({'music': True} if spec.get('music') else {}),
+                              **({'origin': spec['origin']} if spec.get('origin') else {})}
     with open(os.path.join(OUT, 'manifest.js'), 'w') as f:
         f.write('// Written by tools/build_sfx.py: every sound and its takes, generated with ElevenLabs.\n')
         f.write('export default ' + json.dumps(man, indent=1) + ';\n')

@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { World } from '../src/sim/world.js';
+import { ORIGINS, origin } from '../src/sim/origins.js';
+import SFX from '../assets/sfx/manifest.js';
+
+test('a captain chooses where they hail from; it is kept and sent back, and nothing else changes', () => {
+  const w = new World({ npcs: { trader: 0, navy: 0, raider: 0 } }), p = w.join({});
+  assert.equal(w.me(p).origin, null);
+  const before = p.profile.faction;
+  w.command(p.id, { c: 'origin', origin: 'spanish' });
+  assert.equal(p.profile.origin, 'spanish');
+  assert.equal(w.me(p).origin, 'spanish');
+  assert.equal(p.profile.faction, before);                 // an origin is not a side
+  for (const bad of ['klingon', '__proto__', 'constructor', 42, null]) w.command(p.id, { c: 'origin', origin: bad });
+  assert.equal(p.profile.origin, 'spanish');
+  assert.equal(origin('toString'), null);
+});
+
+test('every origin has the full set of captain lines on disk', () => {
+  const captain = Object.keys(SFX).filter((n) => /^vo_/.test(n) && !SFX[n].origin && SFX[`${n}.navy`]);
+  assert.ok(captain.length >= 10);
+  for (const o of Object.keys(ORIGINS)) for (const n of captain) {
+    const set = SFX[`${n}.${o}`];
+    assert.ok(set && set.origin === o, `${n}.${o}`);
+    for (const f of set.files) assert.ok(fs.existsSync(new URL(`../assets/sfx/${f}`, import.meta.url)), f);
+  }
+});

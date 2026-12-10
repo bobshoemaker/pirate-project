@@ -20,6 +20,7 @@ import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
 import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
+import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue } from './boarding.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -30,6 +31,8 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
+const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
+export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
@@ -100,6 +103,7 @@ export class World {
     this.balls = [];
     this.pending = [];
     this.crates = new Map();
+    this.boardings = new Map();        // attacker's ship id -> a boarding fight (src/sim/boarding.js)
     this.players = new Map();
     this.events = [];
     this.grid = new Map();
@@ -242,6 +246,7 @@ export class World {
       const to = pick(far.length ? far : ok.filter((p) => p !== from));
       ship.ai.dest = to.id;
       ship.cargo = Math.round(rand(150, 500));
+      ship.maxSpeed *= MERCHANT_SPEED;
       const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
       ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
     } else if (role === 'navy') {
@@ -518,6 +523,7 @@ export class World {
   leave(id) {
     const p = this.players.get(id);
     if (!p) return;
+    dismissFleet(this, p, 'remove');
     this.ships.delete(p.ship.id);
     this.players.delete(id);
     p.profile.seen = Date.now();
@@ -625,15 +631,22 @@ export class World {
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
+    if (msg.c === 'board') return startBoarding(this, p, say);
+    if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);
     if (msg.c === 'sell') {
-      if (s.cargo <= 0) return say('Your hold is empty');
+      // her prizes in harbour with her are sold too, with what they carry
+      const prizes = prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < 900);
+      if (s.cargo <= 0 && !prizes.length) return say('Your hold is empty');
       // a port held by a side deals only through that side; at a free port the captain chooses
       const buyer = owner === 'neutral' ? (msg.to === 'crown' ? 'crown' : 'pirate') : owner;
       const rate = (buyer === 'crown' ? 0.85 : 1) * (prof.faction === buyer ? 1.1 : 1);
-      const value = s.cargo, gold = Math.round(value * rate);
+      const prizeGold = prizes.reduce((a, q) => a + prizeValue(q), 0);
+      for (const q of prizes) this.ships.delete(q.id);
+      if (prizes.length) say(`${prizes.length === 1 ? `The ${prizes[0].name} is` : `${prizes.length} prizes are`} condemned and sold for ${Math.round(prizeGold * rate)} gold`);
+      const value = s.cargo + prizeGold, gold = Math.round(value * rate);
       prof.gold += gold;
       prof.standing[buyer] = (prof.standing[buyer] || 0) + Math.round(value / 100);
       s.cargo = 0;
@@ -719,6 +732,33 @@ export class World {
    * she is in (sound, with her standard guns). A playable class is kept as her
    * loadout, so she sails it on the next map too.
    */
+  /** Debug: a crippled ship of the given kind (trader, navy, raider) right alongside, ready to be boarded. */
+  debugBoardable(p, role, say) {
+    const s = p.ship;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!s || s.sinking || s.gone || p.inside) return say('You need a ship at sea');
+    if (!LOADOUT_OF[role]) role = 'trader';
+    const e = new Ship(npcLoadout(role));
+    let x = 0, y = 0;
+    for (const side of [1, -1]) {
+      const gap = s.info.beam + e.info.beam + 22;
+      x = s.x - Math.sin(s.heading) * gap * side; y = s.y + Math.cos(s.heading) * gap * side;
+      if (this.chart.dist(x, y) > 60) break;
+    }
+    e.faction = FACTION_OF[role];
+    if (this.map && role === 'navy') e.faction = 'garrison';
+    e.name = pick(NAMES[role]);
+    // she lies hove to, waiting to be boarded (src/sim/ai.js)
+    e.ai = { role, debug: p.id, hove: true };
+    e.cargo = Math.round(rand(150, 400));
+    e.refit(x, y, s.heading);
+    e.hull = 35; e.crew = Math.round(e.crewMax * 0.6);
+    e.sail = 0; e.set = [0, 0]; e.speed = s.speed;
+    this.ships.set(e.id, e);
+    this.index();
+    say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);
+  }
+
   debugShip(p, cls, say) {
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!SHIP_CLASSES[cls]) return say('No such class');
@@ -974,7 +1014,7 @@ export class World {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
         vz: Math.max(0, vz), g,
-        from: ship, ammo, kind: ship.ammo, power: gun.power, falloff: gun.falloff,
+        from: ship, ammo, kind: ship.ammo, power: gun.power * (ship.weak || 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
@@ -1117,13 +1157,21 @@ export class World {
         if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
         else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
       }
-      if (!hit && b.z <= 0) hit = { k: 'water' };
+      if (!hit && b.z <= 0) { hit = { k: 'water' }; if (b.from) this.acrossBows(b); }
       // a ball that flew off the edge of anything that matters is forgotten
       if (!hit && Math.hypot(b.x - b.x0, b.y - b.y0) > 900) { this.balls.splice(i, 1); continue; }
       if (hit) {
         this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(b.z), ...hit });
         this.balls.splice(i, 1);
       }
+    }
+  }
+
+  /** A ball splashing close to a merchantman is a shot across her bows: she knows who means her harm, hit or not. */
+  acrossBows(b) {
+    for (const s of this.shipsNear(b.x, b.y, WARNING_SHOT)) {
+      if (s === b.from || s.ai?.role !== 'trader' || s.sinking || Math.hypot(s.x - b.x, s.y - b.y) > WARNING_SHOT) continue;
+      if (!s.aggro || s.aggro.by !== b.from.id) s.aggro = { by: b.from.id, t: this.t };
     }
   }
 
@@ -1234,7 +1282,7 @@ export class World {
   updatePrizes(dt) {
     for (const s of this.ships.values()) {
       const st = s.ai?.struck;
-      if (!st || s.sinking || st.stripped) continue;
+      if (!st || s.sinking || st.stripped || s.held) continue;   // held: boarded, and the fight settles what is carried off (src/sim/boarding.js)
       if (s.cargo < 1) { st.stripped = this.t; continue; }
       for (const o of this.shipsNear(s.x, s.y, PRIZE_RANGE)) {
         if (o === s || o.sinking || (!o.owner && o.faction !== 'pirate')) continue;
@@ -1298,6 +1346,8 @@ export class World {
     this.takeInputs();
     for (const s of this.ships.values()) if (s.ai) think(s, this, this.env);
     for (const s of this.ships.values()) s.step(dt, this.env);
+    updateBoarding(this, dt);
+    updateFleet(this, dt);
     this.index();
 
     for (let i = this.pending.length - 1; i >= 0; i--) {
@@ -1382,6 +1432,7 @@ export class World {
       repair: Math.round(s.wear * 400),
       inside: !!p.inside,
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
+      ...boardInfo(this, p),
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,
     };
   }

@@ -33,6 +33,7 @@ import { Raids } from './client/raid.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
+import { BOARD_HULL, BOARD_GAP } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
@@ -61,7 +62,7 @@ const hud = {
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
-  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
+  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
 
@@ -111,13 +112,14 @@ const actions = {
     if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' });
   },
   voyages: () => toggleVoyages(),
+  board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board' };
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -378,7 +380,7 @@ function applyLocal(inp) {
   me.ammo = inp.ammo;
 }
 
-const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley']);
+const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'board', 'boardEnd']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
@@ -406,6 +408,8 @@ function shiftFor(id, t) {
 
 function playEvent(ev) {
   const v = views.get(ev.ship);
+  if (ev.t === 'board') { boardFx.set(ev.ship, { at: ev.at }); return; }
+  if (ev.t === 'boardEnd') { boardFx.delete(ev.ship); return; }
   if (ev.t === 'volley') {
     const foe = views.get(ev.at);
     if (v && foe) { fx.volley(v, foe, ev.n, wind); sound.event(ev, v.x, v.y); }
@@ -608,6 +612,71 @@ function coveFlats() {
 }
 const COVE_BOX = [MARK.x0, MARK.y0, MARK.w, MARK.h];
 
+// ---------------------------------------------------------------------------
+// Boarding, as it looks: the boarder comes alongside, two gangplanks run out
+// from her rail onto the other's, and her people file across them while the
+// defenders crowd the far rail. The fight itself is the server's (src/sim/boarding.js);
+// this only draws it, as dots in the depth-tested cable batch so the planks and
+// the men pass in front of and behind the hulls as they should.
+// ---------------------------------------------------------------------------
+const boardFx = new Map();          // boarder's ship id -> { at: the boarded ship's id, t0, lashed }
+const PLANK = [0.66, 0.48, 0.28], PLANK_EDGE = [0.42, 0.29, 0.17];
+const LEGS = [0.22, 0.17, 0.14], SKIN = [0.93, 0.74, 0.58];
+const BOARDER = [0.8, 0.22, 0.17], DEFENDER = [0.24, 0.38, 0.62];
+const railAt = (ship, al) => { const r = ship.info.rail; return (r.find((q) => al >= q[0] && al < q[1]) || r[r.length - 1])[2]; };
+function drawBoardings(renderer, t) {
+  const dot = (x, y, z, c, r = 0.48) => { const [sx, sy] = renderer.project(cam, x, y, z); batches.cable.add(sx, sy, r, r, c[0], c[1], c[2], z); };
+  // a man a pixel wide and four high: legs, a shirt in his side's colour, a head
+  const figure = (x, y, z, shirt) => { dot(x, y, z + 0.5, LEGS); dot(x, y, z + 1.4, shirt); dot(x, y, z + 2.2, shirt); dot(x, y, z + 3.1, SKIN); };
+  for (const [id, b] of boardFx) {
+    const va = views.get(id), vd = views.get(b.at);
+    b.t0 ??= t;
+    if (!va || !vd || t - b.t0 > 40) { boardFx.delete(id); continue; }
+    const A = va.ship, D = vd.ship;
+    // nothing to draw until she is alongside: then the planks run out over half a second
+    if (b.lashed === undefined) {
+      if (Math.hypot(va.x - vd.x, va.y - vd.y) > A.info.beam + D.info.beam + BOARD_GAP + 5) continue;
+      b.lashed = t;
+    }
+    const run = Math.min(1, (t - b.lashed) / 0.5);
+    const fx = Math.cos(va.heading), fy = Math.sin(va.heading), nx = -fy, ny = fx;
+    const s = Math.sign((vd.x - va.x) * nx + (vd.y - va.y) * ny) || 1;
+    const dfx = Math.cos(vd.heading), dfy = Math.sin(vd.heading), dnx = -dfy, dny = dfx;
+    for (const [k, along] of [[0, -0.24], [1, 0.16]]) {
+      // from her rail...
+      const al = along * A.half;
+      const x0 = va.x + fx * al + nx * s * A.info.beam * 0.85, y0 = va.y + fy * al + ny * s * A.info.beam * 0.85;
+      const z0 = railAt(A, al) + va.lift;
+      // ...across to the nearest point of the other's rail
+      const ald = clamp((x0 - vd.x) * dfx + (y0 - vd.y) * dfy, -D.half * 0.7, D.half * 0.7);
+      const sd = Math.sign((x0 - vd.x) * dnx + (y0 - vd.y) * dny) || 1;
+      const x1 = vd.x + dfx * ald + dnx * sd * D.info.beam * 0.85, y1 = vd.y + dfy * ald + dny * sd * D.info.beam * 0.85;
+      const z1 = railAt(D, ald) + vd.lift;
+      const L = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+      for (let u = 0; u <= L * run; u += 0.35) {
+        const f = u / L, z = z0 + (z1 - z0) * f;
+        dot(x0 + ux * u, y0 + uy * u, z, PLANK, 0.42);
+        dot(x0 + ux * u - uy * 0.55, y0 + uy * u + ux * 0.55, z, PLANK_EDGE, 0.42);
+        dot(x0 + ux * u + uy * 0.55, y0 + uy * u - ux * 0.55, z, PLANK_EDGE, 0.42);
+      }
+      if (run < 1) continue;
+      // the boarders go over in a file, bobbing as they run
+      for (let i = 0; i < 3; i++) {
+        const f = ((t - b.lashed) * 0.45 + i / 3 + k * 0.17) % 1;
+        const bob = Math.abs(Math.sin(t * 9 + i * 1.7 + k * 2.3)) * 0.45;
+        figure(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 + (z1 - z0) * f + 0.4 + bob, BOARDER);
+      }
+      // her people crowd her rail at the end of the plank, swaying in the fight
+      for (const off of [-1.8, 1.8]) {
+        const sway = Math.sin(t * 6 + off + k) * 0.5, back = 1.6 + sway;
+        figure(x1 + dfx * off - dnx * sd * back, y1 + dfy * off - dny * sd * back, z1 - 2, DEFENDER);
+      }
+      // and the first of the boarders on her deck, at grips with them
+      if (t - b.lashed > 1.2) figure(x1 - dnx * sd * 0.8 + dfx * Math.sin(t * 5 + k) * 0.6, y1 - dny * sd * 0.8 + dfy * Math.sin(t * 5 + k) * 0.6, z1 - 2, BOARDER);
+    }
+  }
+}
+
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -639,6 +708,7 @@ function draw(renderer, t) {
       batches.cable.add(sx, sy, dot * (kind ? 1.4 : 1), dot * (kind ? 1.4 : 1), c[0], c[1], c[2], z);
     }
   }
+  drawBoardings(renderer, t);
   const stacks = [...nearbyCays(t)];
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
@@ -983,11 +1053,14 @@ function drawLabels(renderer) {
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;
-    const text = (info?.player ? '⚑ ' : '') + (info?.name || '');
+    const ours = s.prize && profile?.fleet?.some((q) => q.id === id);   // one of our prizes, following us
+    const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const sub = s.sinking ? 'Sinking' : s.struck ? 'Struck her colours' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= BOARD_HULL && s.crew > 0;
+    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
+      : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
-    el.style.color = f.color;
+    el.style.color = ours ? '#8fd08a' : f.color;
     const hurt = s.hull < 99 && !s.sinking;
     el.children[2].hidden = !hurt;
     if (hurt) el.children[2].firstChild.style.width = Math.round(s.hull) + '%';
@@ -1176,6 +1249,8 @@ function toggleDebugPanel() {
     + Object.keys(CLASSES).map((k) => `<button data-dbg-ship="${k}" class="${k === cur ? 'on' : ''}">${esc(CLASSES[k].name)}${CLASSES[k].npc ? ' (NPC)' : ''}</button>`).join('')
     + `</div><h3>Map · now ${esc(mapName(here))}</h3><div class="row">`
     + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
+    + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
+    + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
@@ -1187,6 +1262,9 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   if (t.dataset.dbgShip) {
     net?.send({ t: 'cmd', c: 'debugShip', cls: t.dataset.dbgShip });
     sound.ui('hammer', 0.8);
+    el.hidden = true;
+  } else if (t.dataset.dbgBoard) {
+    net?.send({ t: 'cmd', c: 'debugBoardable', role: t.dataset.dbgBoard });
     el.hidden = true;
   } else if (t.dataset.dbgMap) {
     sound.ui('bell', 0.8);
@@ -1212,13 +1290,45 @@ function voyageEnd(ev) {
     abandoned: 'You left the voyage, and its haul behind.',
   }[ev.result] || '';
   const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
-  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}.</p>`
+  const prizes = ev.prizes?.length ? `<p class="hint">Prizes brought out and sold: ${ev.prizes.map((q) => `the ${esc(q.name)} (${CLASSES[q.cls]?.name.toLowerCase() || q.cls}, ${q.value.toLocaleString('en')})`).join(', ')}.</p>` : '';
+  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Back to the open sea</button><button data-again class="alt">Sail again</button></div>';
   el.hidden = false;
   el.querySelector('[data-home]').onclick = () => sailTo(null);
   el.querySelector('[data-again]').onclick = () => sailTo(VOYAGE.id);
   sound.ui(ev.result === 'escaped' ? 'bell' : 'page', 0.9);
 }
+
+/**
+ * The boarding panel, over the toasts: a crippled ship near enough to board,
+ * with the odds as the fight's sums see them; or the fight itself, our men
+ * against hers. The rules are in src/sim/boarding.js.
+ */
+let boardState = '';
+function drawBoard() {
+  const b = profile?.boarding, t = !b && profile?.target;
+  const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
+  if (key === boardState) return;
+  boardState = key;
+  const el = hud.board;
+  el.hidden = !b && !t;
+  if (el.hidden) return;
+  const bar = (cls, f) => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i></div>`;
+  let html;
+  if (b) {
+    const edge = b.edge > 1.3 ? 'your sounder ship gives your men the edge' : b.edge < 0.77 ? 'her sounder ship favours her crew' : 'the ships are evenly matched';
+    html = `<h2>Boarding the ${esc(b.name)}</h2>`
+      + `<div class="vs">${bar('ours', b.ours / b.startOurs)}<b>${b.ours} : ${b.theirs}</b>${bar('theirs', b.theirs / b.startTheirs)}</div>`
+      + `<p class="hint">Hand to hand on her deck · ${edge}</p><button class="alt" data-board>Cut the lashings (T)</button>`;
+  } else {
+    const odds = t.odds >= 2 ? 'good odds' : t.odds >= 1.25 ? 'fair odds' : t.odds >= 0.8 ? 'even odds' : 'poor odds';
+    html = `<h2>The ${esc(t.name)} can be boarded</h2><p>Your ${t.ours} men against her ${t.theirs}: ${odds}</p>`
+      + `<p class="hint">Carry her for about ${t.loot.toLocaleString('en')} in plunder, and her crew may strike and follow you as a prize.</p>`
+      + `<button data-board${t.block ? ' disabled' : ''}>${t.block ? esc(t.block) : 'Board her (T)'}</button>`;
+  }
+  el.innerHTML = html;
+}
+hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
 
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';
@@ -1542,6 +1652,7 @@ async function boot() {
     drawFeed();
     drawLabels(renderer);
     drawHarbour();
+    drawBoard();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     if (news.length) renderNews();

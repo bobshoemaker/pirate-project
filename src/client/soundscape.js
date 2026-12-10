@@ -77,6 +77,7 @@ export class Soundscape {
       else if (/finished|beaten off/i.test(text)) this.ui('bell', 0.8);
       else if (/raiding your|carried off/i.test(text)) this.ui('bell', 1);
       else if (/Hauled aboard/i.test(text)) this.audio.play('crates', { vol: 0.9, voices: 2 });
+      else if (/strikes her colours|is carried/i.test(text)) this.ui('cheer', 0.8);
     }
   }
 

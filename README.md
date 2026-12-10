@@ -14,7 +14,7 @@ The direction has changed. The shared open sea below is the prototype the game g
 
 **Ships and the fleet.** A ship as built is plain timber and canvas; paint, gilding, flags and sail emblems are cosmetics to earn or buy. Ship design stays central: distinct classes with different roles, and a wide choice of guns and upgrades that trade against each other (tonnage, speed, handling, firepower, hold). A player owns a fleet, not just one ship, and picks which to risk in each raid. A good ship is worth protecting, so the gear you take in is a real decision.
 
-**Capturing ships.** Board a beaten enemy and you may take her as a prize. A prize is sailed by an NPC crew and follows you. Extract with her and she joins your fleet. Lose her on the way out and she's gone. That makes boarding a risk-and-reward choice in itself: a prize is valuable, but it is slower to bring home and another thing to defend.
+**Capturing ships.** Board a beaten enemy and you may take her as a prize (this is in: see [Boarding and prizes](#boarding-and-prizes)). A prize is sailed by an NPC crew and follows you. Extract with her and she joins your fleet (for now she is sold for prize money). Lose her on the way out and she's gone. That makes boarding a risk-and-reward choice in itself: a prize is valuable, but it is slower to bring home and another thing to defend.
 
 **Inventory and hideout.** Gear, cargo and loot as items in a stash and in each ship's hold, and the hideout as the base between raids (stores, workshops, the shipyard, the fleet at anchor). Being worked on by a separate developer.
 
@@ -27,7 +27,6 @@ The direction has changed. The shared open sea below is the prototype the game g
 **Open questions.**
 - How long a raid lasts, how many players each map holds, and whether you can go in solo or as a crew.
 - Whether a fleet can go into a raid together, or one ship per player per raid with prizes as the only extra ships.
-- How boarding works: when a ship can be boarded, and how the fight on deck is settled.
 - What loot is (cargo, guns, upgrades, crew, charts, keys to locked spots) and how it is valued.
 - Whether a lost ship's gear can be insured or recovered, as in Tarkov.
 
@@ -52,6 +51,7 @@ python3 -m http.server 8000
 
 **The debug panel** (B, or the green button under the ship panel), in a session launched with it ticked (`&debug` in the address):
 - **Ship:** swap into any class on the spot, the trader included, where she lies, sound, with her standard guns. A playable class is saved as her loadout. The server refuses this when it runs with `NO_DEBUG=1`, as it does spawning enemies.
+- **Boarding:** a crippled merchantman, warship or pirate (35% hull, 60% crew) put right alongside you, matching your speed, ready to board with T.
 - **Map:** reload on any map in the same ship, name and flags. Leaving a voyage this way gives it up.
 - **Main menu:** back to the home menu.
 
@@ -72,6 +72,7 @@ python3 -m http.server 8000
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
 | X | Fire the bow and stern chase guns, if fitted |
 | J | Dump cargo over the side to run faster; J again to stop and keep the rest |
+| T | Board a crippled ship alongside (see [Boarding and prizes](#boarding-and-prizes)); T again cuts the lashings and calls the boarders back |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
@@ -157,7 +158,7 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 
 **Beaten NPCs give up.** A pirate or a warship brought below about a third of her hull has had enough. A pirate beaten by a captain strikes her colours and can be plundered like a merchantman; a warship, or a pirate that has struck once already, breaks off and runs, and keeps out of trouble for half a minute or so before she hunts again. An escort that breaks off leaves her charge. They also don't gang up: a patrol or a pirate leaves a ship that another of her kind is already fighting, unless that ship fires on her too.
 
-**Taking a merchantman.** Her crew is paid to carry cargo, not to die for it. Once she is hit hard (hull under 85%, a fifth of her crew down, or her rigging badly cut up), or the ship that fired on her closes to within about 130 px, she **strikes her colours**: she hauls down her pennant, furls her sails and lies still with her guns silent, and her label reads "Struck her colours". Come alongside (within about 60 px, at no more than a slow drift) and your people swarm aboard and carry her cargo across, about 70 gold's worth a second, until she is empty or your hold is full. Pirate NPCs plunder struck merchantmen the same way. Stripped, or left alone for a minute and a half, she makes sail again; one that has struck once runs for it next time rather than strike again. You can still sink her instead, but her cargo then floats as crates, and part of it is lost.
+**Taking a merchantman.** Merchantmen sail shorthanded and deep, at 85% of the speed of the same class in a captain's hands, so even a war canoe can run one down. Her crew is paid to carry cargo, not to die for it. A ball that splashes within about 60 px of her counts as a shot across her bows, so even a miss tells her she is under attack. Once she is hit hard (hull under 85%, a fifth of her crew down, or her rigging badly cut up), or the ship that fired on her closes to within about 130 px, or hangs within gunshot (170 px) for about eight seconds, she **strikes her colours**: she hauls down her pennant, furls her sails and lies still with her guns silent, and her label reads "Struck her colours". Come alongside (within about 60 px, at no more than a slow drift) and your people swarm aboard and carry her cargo across, about 70 gold's worth a second, until she is empty or your hold is full. Pirate NPCs plunder struck merchantmen the same way. Stripped, or left alone for a minute and a half, she makes sail again; one that has struck once runs for it next time rather than strike again. You can still sink her instead, but her cargo then floats as crates, and part of it is lost.
 
 ## Voyages
 
@@ -374,6 +375,27 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 
 **Forts** fire round shot, two balls every few seconds, at enemy ships within range. The gunners lead a moving ship by eye and often misjudge it, each salvo falls short or over by up to a tenth of the range, and the balls scatter, so a ship under way at long range is missed far more often than one lying close in. Their guns are heavier than a ship's, though, and the balls that do strike hit almost twice as hard. Lying still and broadside on, a frigate silences a fort in under a minute and comes away with most of her hull, and a castle in about a minute and a half with a third of it.
 
+## Boarding and prizes
+
+Shoot an NPC ship down to **40% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
+
+She is brought to and loses her way, and your ship runs in alongside her, a few yards of water between the hulls, and lies lashed to her (a couple of seconds). Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
+- **Men.** How many are left of each crew, after the broadsides.
+- **What kind of men.** Merchant seamen fight at 0.6, a navy's crews at 1.1, pirates at 1.25, a captain's own men at 1. Marines add 35% and swivels 15%, and both sweep the deck with an opening volley as the boarders go over.
+- **The ships.** The sounder hull gives a big advantage, up to three to one: the battered ship's people are fighting on a wreck.
+
+Her people break once half of them are down, or sooner if they are plainly beaten. The boarders give up a little sooner, being on a strange deck. A fight lasts a few seconds, at most twelve rounds. T again cuts the lashings and calls the boarders back.
+
+**Carried.** Everything in her hold is yours, and her stores and fittings besides (12% of what she is worth new), far more than the cargo that floats free when she is sunk. What your hold won't take stays in hers if she is taken, or floats alongside.
+- **She strikes.** Her crew may surrender, the more likely the worse they were beaten, and merchantmen sooner than warships. She is taken as a **prize**: a quarter of her crew sail her under your prize master, her hull patched to swim at no more than 30%, and she follows in your wake, keeping up whatever your speed. She fights weakly: her guns fire at a third of their weight, and only at whoever is fighting you or her. Lose your ship and your prizes are scuttled.
+- **Fought to the last.** Otherwise her crew fight to the last man, and the hulk is fired and left to sink.
+
+**Struck first.** A merchantman or a pirate that has already struck her colours (see "Taking a merchantman" under [The Caribbean](#the-caribbean)) can be plundered from alongside without a fight, but only boarding takes her ship as well. Shoot her below 40% and board her: her people are much readier to surrender (30% likelier) and follow you as a prize. While a boarding is under way, nothing is carried across from her hold until the fight is decided.
+
+**Thrown back.** The boarders lose men and the lashings are cut. Try again with more men or once you have shot her down further.
+
+**Bringing them home.** On a voyage, the prizes within reach of you when you get out go with you and are sold, with what they carry, for 20% of what each is worth new. In the open world they are condemned and sold when you sell your cargo in port. Only captains board, and only NPC ships can be boarded. The rules are in `src/sim/boarding.js`.
+
 ## How it is put together
 
 - `index.html`: the page and the HUD.
@@ -381,6 +403,7 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
   - `ship.js`: how a ship sails, anchors, burns, mends and runs aground; the ship classes; the wind.
   - `world.js`: the whole world: ships, cannonballs, forts, floating cargo, players' coves and raids, players' orders and port business, and the events players need to hear about.
   - `ai.js`: the NPC captains: tacking, steering clear of land, following routes, fighting and running.
+  - `boarding.js`: boarding a crippled ship (the fight between the crews and its outcome), and prizes following their captain.
   - `nav.js`: sea routes between any two points, by A* over a grid of open water, pulled tight.
   - `chart.js`: the map's projection and the coastline's signed distance field.
   - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.

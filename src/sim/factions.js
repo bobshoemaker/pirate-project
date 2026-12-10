@@ -37,7 +37,7 @@ export const isOutlaw = (ship, t) => ship.outlawUntil > t;
 /** Will a ship of a's side open fire on b unprovoked? */
 export function hostile(a, b, t) {
   if (a === b || b.sinking) return false;
-  if (a.faction === 'garrison') return !!b.owner || b.faction === 'pirate';
+  if (a.faction === 'garrison') return !!b.owner || !!b.prizeOf || b.faction === 'pirate';
   if (a.faction === 'crown') return b.faction === 'pirate' || isOutlaw(b, t);
   if (a.faction === 'pirate') return b.faction !== 'pirate' && b.faction !== 'garrison';
   return false;

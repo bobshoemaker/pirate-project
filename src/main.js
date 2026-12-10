@@ -31,6 +31,7 @@ import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
+import { drawnCoast } from './client/coast.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
@@ -754,6 +755,7 @@ function draw(renderer, t) {
   }
   drawBoardings(renderer, t);
   const stacks = [...nearbyCays(t)];
+  if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
@@ -1635,7 +1637,11 @@ async function boot() {
     voyage.sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, name: q.name, x: q.x, y: q.y, fx: q.fort.x, fy: q.fort.y, heading: q.heading,
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
-    raids = new Raids({ chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; } });
+    raids = new Raids({
+      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; },
+      texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
+      coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),
+    });
   } else {
     chart = new Chart(polys);
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });

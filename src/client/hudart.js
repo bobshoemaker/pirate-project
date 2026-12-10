@@ -7,7 +7,7 @@
  *     and rivets, a parchment card with an inked rose under glass, and
  *     markers for her heading, the wind, home and the nearest friendly port, and no words;
  *   - the wind vane beside it: a gust of wind and an arrow the way it blows,
- *     shading from blue to red the harder she is pointing into it;
+ *     going from white to red the harder she is pointing into it;
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
@@ -336,23 +336,17 @@ const GUST = [
   '..................',
   '.XXXXXXX..........',
 ];
-// the arrow's inks, fair wind to foul: [shadow side, body, lit side]
-const VANE = [
-  [[32, 60, 88], [52, 92, 128], [110, 154, 186]],
-  [[120, 84, 24], [196, 146, 52], [232, 194, 108]],
-  [[132, 58, 22], [214, 108, 48], [240, 160, 104]],
-  [[110, 24, 16], [182, 42, 28], [228, 92, 66]],
-];
+// the arrow's colour, fair wind to foul, in six steps so it stays a pixel palette
+const FAIR = [250, 246, 234], FOUL = [196, 36, 24], STEPS = 5;
 
 /**
- * How foul the wind is for her heading, as an index into VANE: 0 with it
- * abeam or behind her, up to 3 head to wind. off: radians between her bow
- * and the wind's eye; noGo: where her sails start to shake.
+ * How foul the wind is for her heading, 0..1 in sixths: 0 with it abeam or
+ * behind her, 1 head to wind. off: radians between her bow and the wind's
+ * eye; noGo: where her sails start to shake.
  */
 export function windFoul(off, noGo) {
-  if (off < noGo) return 3;
-  const t = (1.75 - off) / (1.75 - noGo);
-  return t <= 0 ? 0 : t < 0.45 ? 1 : 2;
+  const t = off < noGo ? 1 : (1.75 - off) / (1.75 - noGo);
+  return Math.round(Math.max(0, Math.min(1, t)) * STEPS) / STEPS;
 }
 
 /** A gust of wind and, beside it, a bold arrow the way it blows on the screen, coloured by how foul it is. */
@@ -365,7 +359,7 @@ export class WindVane {
     this.key = '';
   }
 
-  /** cam, squash: as for the compass; wind: the world angle it blows to; foul: 0..3, from windFoul. */
+  /** cam, squash: as for the compass; wind: the world angle it blows to; foul: 0..1, from windFoul. */
   draw({ cam, squash, wind, foul }) {
     const key = cam.angle.toFixed(3) + ':' + wind.toFixed(2) + ':' + foul;
     if (key === this.key) return;
@@ -392,18 +386,14 @@ export class WindVane {
     const cx = VW - 13, cy = VH / 2;
     const sx = Math.cos(wind) * cam.cos + Math.sin(wind) * cam.sin, sy = (-Math.cos(wind) * cam.sin + Math.sin(wind) * cam.cos) * squash;
     const l = Math.hypot(sx, sy) || 1, ux = sx / l, uy = sy / l;
-    const ramp = VANE[foul] || VANE[0];
+    // a plain arrow, one colour: a shaft and a head
+    const col = mix(FAIR, FOUL, foul);
     for (let y = 0; y < VH; y++) for (let x = VW - 26; x < VW; x++) {
       const ox = x + 0.5 - cx, oy = y + 0.5 - cy;
       const s = ox * ux + oy * uy, t = -ox * uy + oy * ux;
       const head = s > 1.5 && s < 10.5 && Math.abs(t) <= (10.5 - s) * 0.62;
       const shaft = s >= -9.5 && s <= 1.5 && Math.abs(t) <= 1.6;
-      const tail = s >= -10 && s < -5 && Math.abs(t) <= 1.6 + (-5 - s) * 0.55 && Math.abs(t) > 1.6;   // the fletching flares out
-      if (!head && !shaft && !tail) continue;
-      // lit from the top left: the side of the arrow facing the light is the bright one
-      const nx = -uy * Math.sign(t || 1), ny = ux * Math.sign(t || 1);
-      const lit = nx * LIGHT[0] + ny * LIGHT[1];
-      set(x, y, Math.abs(t) < 0.7 ? ramp[1] : lit > 0.2 ? ramp[2] : lit < -0.2 ? ramp[0] : ramp[1]);
+      if (head || shaft) set(x, y, col);
     }
     const on = (x, y) => x >= 0 && y >= 0 && x < VW && y < VH && mask[y * VW + x];
     // shadow, outline, then the fills

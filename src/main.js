@@ -14,7 +14,7 @@ import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { Chart, CELL, WORLD_W, WORLD_H, project, unproject } from './sim/chart.js';
-import { Ship, DT, windAt, pointOfSail, clamp, wrap } from './sim/ship.js';
+import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner, welcome } from './sim/factions.js';
 import { decodeSnapshot } from './sim/protocol.js';
@@ -42,7 +42,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
-  anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), turnReady: $('turnReady'), toast: $('toast'),
+  anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadBar: $('reloadBar'), advice: $('advice'),
   compass: $('compass'), heading: $('heading'), windFrom: $('windFrom'), homeWay: $('homeWay'), portWay: $('portWay'), homeMark: $('homeMark'),
@@ -52,7 +52,7 @@ const hud = {
 };
 
 // ---------------------------------------------------------------------------
-// Input: the helm is read every step; orders (fire, anchor turn...) are queued and
+// Input: the helm is read every step; orders (fire, anchor...) are queued and
 // go to the server with the next step's input.
 // ---------------------------------------------------------------------------
 const held = new Set();
@@ -78,6 +78,7 @@ const actions = {
   sailUp: () => { wantSail = Math.min(2, wantSail + 1); },
   sailDown: () => { wantSail = Math.max(0, wantSail - 1); },
   fire: () => orders.push({ act: 'fire' }),
+  anchor: () => orders.push({ act: 'anchor' }),
   anchorTurn: () => orders.push({ act: 'turn', dir: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) || 1 }),
   ammo: () => { wantAmmo = AMMO_ORDER[(AMMO_ORDER.indexOf(wantAmmo) + 1) % AMMO_ORDER.length]; },
   ammo1: () => { wantAmmo = 'round'; },
@@ -93,7 +94,7 @@ const actions = {
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire',
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
   KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam' };
 
 function setFreeCam(on) {
@@ -306,7 +307,8 @@ function onMe(m) {
 function applyLocal(inp) {
   me.helm = inp.helm;
   me.sail = inp.sail;
-  if (inp.act === 'turn') me.anchorTurn(inp.dir);
+  if (inp.act === 'anchor') me.toggleAnchor();
+  else if (inp.act === 'turn') me.anchorTurn(inp.dir);
   me.ammo = inp.ammo;
 }
 
@@ -599,7 +601,7 @@ function drawDamage(t) {
   const p = me;
   if (!p) return;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
-  const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, Math.ceil(p.turnWait),
+  const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
     p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reload * 4]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
@@ -623,7 +625,7 @@ function drawDamage(t) {
   bar(hud.reloadBar, p.reload > 0 ? 100 * (1 - p.reload / p.reloadTime) : 100);
   hud.shipName.textContent = p.stats.name;
   hud.ammo.textContent = AMMO[wantAmmo].name;
-  hud.turnReady.textContent = p.turnWait > 0 ? `Ready in ${Math.ceil(p.turnWait)} s` : 'Ready';
+  hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
   drawShipPlan(hud.shipPlan, p, t);
 }
 
@@ -654,7 +656,7 @@ function drawHud() {
   compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
   if (!p) return;
   const knots = Math.round(p.speed / 5);
-  const anchor = p.anchored ? 'Anchor turn' : '';
+  const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? unproject(cam.x, cam.y) : unproject(p.x, p.y);   // the free camera's spot, while it's out
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));

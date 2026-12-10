@@ -20,7 +20,7 @@ The direction has changed. The shared open sea below is the prototype the game g
 
 **What carries over from the prototype.** Sailing, wind, the anchor turn, gunnery, the damage model, the ship classes, guns and upgrades, the shipyard screen, the renderer and art pipeline, the NPC sailing AI, and the cove interior as a starting point for the hideout. Floating plunder from sunk ships and the "only yours once it's home" rule already work like a small extraction loop.
 
-**Combat first.** For now the game is about ship-to-ship fighting: sailing, positioning, gunnery, damage and boarding. Anchoring is out (there is no dropping or weighing anchor); the anchor turn stays as a combat manoeuvre on a cooldown.
+**Raiding villages.** Raid maps will have villages along their coasts to raid for loot: a ship comes in, anchors off the village and sends a party ashore, with the risk of being caught at anchor. So anchoring stays in (drop and weigh with F), alongside the anchor turn as a combat manoeuvre.
 
 **What changes.** One big shared Caribbean gives way to separate raid maps and a menu or hideout between them. Ports, factions, port control and coves on a shared map may go, or come back in a different form. Gold, prices and losses need to bite: today ships are free and a lost ship is replaced for nothing.
 
@@ -58,7 +58,8 @@ python3 -m http.server 8000
 | W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail). The crew trims them to the wind for you |
 | Q / E, or drag | Swing the camera around the ship |
 | Space | Fire both broadsides |
-| R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away (ready again 25 s later) |
+| F | Drop or weigh the anchor |
+| R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
 | M | The chart: the same old chart the game opens on, with a flag over each port in the colours of whoever holds it now (red for the Crown, black for the Brethren, ochre for a free port), the captains' coves, your own cove ringed, and your ship as a red pointer in a blinking ring |
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
@@ -150,7 +151,7 @@ Every sound in the game is a recording generated with ElevenLabs' sound-effects 
 
 - **Guns.** A broadside goes off as a ripple of separate guns down the side. A gun close by cracks and booms and you hear the carriage run back. One far off rolls in muffled. Forts have their own heavier, echoing boom. Swivels and muskets crackle, and an enemy ball that passes close whistles overhead.
 - **Hits.** Oak splintering for the hull, canvas tearing and ropes parting for the rig, a thud and spray of sand for the shore, a deep splash for a miss. A mast cracks and comes down into the sea, a magazine blows up, and a ship going down groans and gurgles as she fills. The crew cheers when you sink someone.
-- **Your ship.** Canvas lets fall and fills with a thump as you make sail, and is hauled up as you shorten it. On an anchor turn the anchor splashes down and the turn ends with an axe through the cable. The yards creak round as she tacks. She grinds when she runs along a shore. Fire catches with a whoosh, and the chain pumps clank while there is water in the hold.
+- **Your ship.** Canvas lets fall and fills with a thump as you make sail, and is hauled up as you shorten it. The anchor splashes and its cable runs out; the capstan clanks as you weigh. An anchor turn ends with an axe through the cable. The yards creak round as she tacks. She grinds when she runs along a shore. Fire catches with a whoosh, and the chain pumps clank while there is water in the hold.
 - **The sea around you**, all looping and mixed by what is happening: the open ocean, wind in the rigging (louder with more sail set), water rushing along the hull with her speed, timbers creaking with the roll, sails shaking when she is head to wind, water lapping when she lies still, surf as you near a coast or a cay, a busy harbour near a port, the crackle of anyone burning nearby. Gulls call near land, waves slap the side and the timbers groan now and then.
 - **Elsewhere.** A captain's cabin creaks under the opening chart, and a quill marks your choice. Ashore at your cove there is jungle, surf and lapping water, mallets when you set down a building and saws when you start a job. Oars take you in and out, and a bell rings when work is finished or raiders come. A raid in progress sounds faintly. Coins clink when gold comes in, the chart rustles, the shipyard's ledger turns its pages.
 
@@ -181,11 +182,12 @@ A player is identified by a random token kept in the browser's local storage. Th
 
 The wind blows from one quarter and wanders slowly round it over a few minutes. The dotted blue line on the compass shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 45 degrees of it the sails shake and flap and you make only a quarter of your speed, but you always keep moving, so you can still get home upwind. Faster, though, is to tack: sail a zig-zag about 55 degrees off the wind (the HUD shows a star on that point of sail). That makes about 27% more progress towards the wind than pointing straight at it, enough to beat it even after the time lost turning. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
 
-## Anchor turn
+## Anchor
 
-Ships don't anchor: combat comes first, and a ship lying still is only a target. The anchor is used for one thing, a combat manoeuvre.
+Press F (or the anchor button on a touch screen) to let go the anchor. It drops from its cathead into the water and the ship carries on with the way she has, running the cable out against a brake, until all 34 px of it is out. Then the cable fetches up: it pulls on the bow like a stiff, damped spring, so the ship is snubbed to a stop and swung round by the bow, and surges and swings a little before settling. The wind on her after rig weathervanes her until she lies head to wind, downwind of the anchor. The cable is drawn live from the cathead to wherever the anchor lies: it hangs slack below the bow, or runs out straight towards the anchor when it takes the strain. Press F again to weigh: the capstan heaves the cable in, drawing the ship up to the anchor until it breaks out and is catted back up.
 
-Under way (at least a little way on), hold A or D and press R. The anchor on that side is let go on a short cable, bites at once and holds the bow, and the ship's way swings her stern round it: about 170 degrees from full speed, about 120 from half. Then the cable is cut and the anchor is left on the bottom. It is the fastest way to bring your broadside round on a ship chasing you, but it costs most of your speed, and it is 25 seconds before a new anchor is bent on and she can do it again. The HUD shows when it is ready.
+
+**Anchor turn.** Under way, hold A or D and press R. The anchor on that side is let go on a short cable, bites at once and holds the bow, and the ship's way swings her stern round it: about 170 degrees from full speed, about 120 from half. Then the cable is cut and the anchor is left on the bottom. It is the fastest way to bring your broadside round on a ship chasing you, but it costs most of your speed and an anchor, and a ship carries only two.
 
 ## Ships and upgrades
 
@@ -247,6 +249,7 @@ Every hit is rolled, not fixed. What a ball does depends on four things: the kin
 - **Side:** splinters cut down the gun crews, and the ball may knock a gun off its carriage.
 - **Bulwark:** more splinters. Grape coming over the top scythes the deck.
 - **Quarter:** can damage the rudder.
+- **Bow:** can carry away an anchor.
 - **Midships, low:** can smash the pumps.
 - **Rig:** shreds canvas and sometimes shoots away a yard. Close to the mast itself, it strikes the mast.
 
@@ -293,7 +296,7 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 
 - `index.html`: the page and the HUD.
 - `src/sim/`: the simulation, shared by the server and the browser. No DOM in here.
-  - `ship.js`: how a ship sails, makes an anchor turn, burns, mends and runs aground; the ship classes; the wind.
+  - `ship.js`: how a ship sails, anchors, burns, mends and runs aground; the ship classes; the wind.
   - `world.js`: the whole world: ships, cannonballs, forts, floating cargo, players' coves and raids, players' orders and port business, and the events players need to hear about.
   - `ai.js`: the NPC captains: tacking, steering clear of land, following routes, fighting and running.
   - `nav.js`: sea routes between any two points, by A* over a grid of open water, pulled tight.

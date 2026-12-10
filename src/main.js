@@ -137,13 +137,19 @@ canvas.addEventListener('wheel', (e) => {
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => {
+  // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
+  canvas.setPointerCapture(e.pointerId);
+});
 canvas.addEventListener('pointermove', (e) => {
   if (inside) inside.hover = { x: e.clientX, y: e.clientY };
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
-  if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
+  if (drag.turn) { inside.pressMove(e.clientX, e.clientY, cam, e.shiftKey); return; }
+  if (inside?.active && drag.button !== 0) cam.angle -= dx * 0.006;   // ashore, a right (or middle) drag swings the camera as at sea
+  else if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
   else if (freeCam) {
     const k = Math.min(window.devicePixelRatio || 1, 2) / pixScale, u = -dx * k, v = -dy * k / SQUASH;
     cam.x += u * cam.cos - v * cam.sin; cam.y += u * cam.sin + v * cam.cos;
@@ -153,10 +159,12 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endDrag = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  if (e.type === 'pointerup' && drag.moved <= 4 && inside?.active) inside.click(e.clientX, e.clientY, cam);
+  if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.ghost && (inside.ghost.at = null); }
+  else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
 };
 canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('contextmenu', (e) => { if (inside?.active) e.preventDefault(); });
 canvas.addEventListener('pointercancel', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
@@ -177,6 +185,7 @@ for (const b of document.querySelectorAll('[data-tap]')) {
 // ---------------------------------------------------------------------------
 const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
+const images = {};                      // the cove buildings' slice strips, as loaded
 let chart, ports, cays, net = null;
 const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
@@ -832,7 +841,7 @@ function drawBase() {
     html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
     html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
   } else if (b && profile.inside) {
-    html = inside.panel(profile, btn, bar, clock);
+    html = inside.panel(profile, btn, bar);
   } else if (b && worksOpen) {
     html = drawWorks(b, btn);
   } else if (b) {
@@ -892,10 +901,6 @@ function toggleShipyard() {
 hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
-  const pl = e.target.closest('button[data-place], button[data-move]');
-  if (pl) { inside.place(pl.dataset.place || pl.dataset.move, !!pl.dataset.move); return; }
-  const row = e.target.closest('[data-sel]');
-  if (row && !e.target.closest('button')) { inside.selected = row.dataset.sel; return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
 });
@@ -990,6 +995,7 @@ async function boot() {
       loadImage(url(m.file)), loadImage(url(m.normals)), m.tags ? loadImage(url(m.tags)) : null,
     ]);
     tex[n] = renderer.texture(img, m, nrm, tags);
+    if (n.startsWith('cove_')) images[n] = img;   // for the build bar's pictures
   }));
   showMsg('Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
@@ -1003,7 +1009,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
   });
-  inside = new Inside({ renderer, tex, canvas, chart, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
+  inside = new Inside({ renderer, tex, images, canvas, chart, held, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
@@ -1039,6 +1045,7 @@ async function boot() {
     drawFeed();
     drawLabels(renderer);
     drawHarbour();
+    inside?.ui(profile);
     if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);

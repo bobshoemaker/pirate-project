@@ -297,7 +297,7 @@ function makeCove(chart, b) {
       reserved[i] = 0;
       lv[i] = y >= y0 + 5 && x >= x0 && x < x0 + 5 ? 0 : 1;
     }
-    slip = { x: x0, y: y0, r: 0 };
+    slip = { x: x0 + FOOT.slipway[0] / 2, y: y0 + FOOT.slipway[1] / 2, a: 0 };
   }
 
   // cells a building may stand on: land with the same level all round it (so not on a
@@ -326,19 +326,47 @@ export function footprint(id, r) {
   return r % 2 ? [d, w] : [w, d];
 }
 
-/** True if cell (i, j) of a slipway's footprint, turned r, lies in the seaward rows. */
-function seaward(i, j, w, d, r) {
-  if (r === 0) return j >= d - SLIP_WATER;
-  if (r === 1) return i < SLIP_WATER;
-  if (r === 2) return j < SLIP_WATER;
-  return i >= w - SLIP_WATER;
+/**
+ * Where a building stands: { x, y, a } with x, y its centre in cells (to the
+ * half cell) and a the way it is turned, in whole degrees clockwise. Saves
+ * from before free turning held { x, y, r }, the top-left cell and quarter
+ * turns; those are read as the same place.
+ */
+export function normPos(id, p) {
+  if (!p || !FOOT[id]) return null;
+  if (p.a === undefined && p.r !== undefined) {
+    const [w, d] = footprint(id, p.r);
+    return { x: p.x + w / 2, y: p.y + d / 2, a: (p.r % 4) * 90 };
+  }
+  return { x: p.x, y: p.y, a: p.a };
 }
 
-/** The cells a building covers. */
-function cellsOf(id, pos) {
-  const [w, d] = footprint(id, pos.r), out = [];
-  for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) out.push([pos.x + i, pos.y + j, i, j]);
+/** A position the server can trust: the centre to the half cell, the angle a whole number of degrees. */
+const goodPos = (p) => p && [p.x, p.y].every((v) => Number.isFinite(v) && Number.isInteger(v * 2)) && Number.isInteger(p.a) && p.a >= 0 && p.a < 360;
+
+/**
+ * The cells a building covers, turned to any angle: those whose centres lie
+ * inside its footprint. Each comes with where it lies across (u) and along (v)
+ * the building, in cells from its centre; +v is the way the building faces.
+ */
+export function cellsOf(id, pos) {
+  const [w, d] = FOOT[id], t = pos.a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  const rx = (Math.abs(c) * w + Math.abs(s) * d) / 2, ry = (Math.abs(s) * w + Math.abs(c) * d) / 2;
+  const out = [];
+  for (let cy = Math.floor(pos.y - ry); cy <= Math.ceil(pos.y + ry); cy++) {
+    for (let cx = Math.floor(pos.x - rx); cx <= Math.ceil(pos.x + rx); cx++) {
+      const dx = cx + 0.5 - pos.x, dy = cy + 0.5 - pos.y;
+      const u = dx * c + dy * s, v = -dx * s + dy * c;
+      if (Math.abs(u) < w / 2 - 1e-6 && Math.abs(v) < d / 2 - 1e-6) out.push([cx, cy, u, v]);
+    }
+  }
   return out;
+}
+
+/** True if the point (cx, cy), in cells, lies on the building's footprint. */
+export function covers(id, pos, cx, cy) {
+  const [w, d] = FOOT[id], t = pos.a * Math.PI / 180, dx = cx - pos.x, dy = cy - pos.y;
+  return Math.abs(dx * Math.cos(t) + dy * Math.sin(t)) < w / 2 && Math.abs(-dx * Math.sin(t) + dy * Math.cos(t)) < d / 2;
 }
 
 /** One cove's inside: its levels and what may be built where. */
@@ -358,26 +386,26 @@ export class Cove {
 
   /** The art-px centre of a placed building, and the heading its art faces. */
   placedAt(id, pos) {
-    const [w, d] = footprint(id, pos.r);
-    const x = (pos.x + w / 2) * HCELL, y = (pos.y + d / 2) * HCELL;
-    const l = id === 'slipway' ? 1 : this.levelAt(pos.x + (w >> 1), pos.y + (d >> 1));
-    return { x, y, heading: Math.PI / 2 + pos.r * Math.PI / 2, z: LEVEL_Z[l] };
+    const l = id === 'slipway' ? 1 : Math.max(1, this.levelAt(Math.floor(pos.x), Math.floor(pos.y)));
+    return { x: pos.x * HCELL, y: pos.y * HCELL, heading: Math.PI / 2 + pos.a * Math.PI / 180, z: LEVEL_Z[l] };
   }
 
   /**
-   * Can building `id` stand at pos { x, y, r } (top-left cell, rotation)? Null
-   * if so, otherwise the reason. layout: where the others stand; `id` itself is ignored.
+   * Can building `id` stand at pos { x, y, a } (centre, angle)? Null if so,
+   * otherwise the reason. layout: where the others stand; `id` itself is ignored.
    */
   canPlace(layout, id, pos) {
     if (!FOOT[id]) return 'Build what?';
-    if (!pos || ![pos.x, pos.y, pos.r].every(Number.isInteger) || pos.r < 0 || pos.r > 3) return 'Where?';
-    const [w, d] = footprint(id, pos.r);
-    if (pos.x < MARGIN || pos.y < MARGIN || pos.x + w > GW - MARGIN || pos.y + d > GH - MARGIN) return 'That’s too far off';
+    if (!goodPos(pos)) return 'Where?';
+    const cells = cellsOf(id, pos), [, d] = FOOT[id];
+    if (!cells.length) return 'Where?';
     let level = -1;
-    for (const [cx, cy, i, j] of cellsOf(id, pos)) {
+    for (const [cx, cy, , v] of cells) {
+      if (cx < MARGIN || cy < MARGIN || cx >= GW - MARGIN || cy >= GH - MARGIN) return 'That’s too far off';
       const k = cy * GW + cx, L = this.levels[k];
       if (id === 'slipway') {
-        if (seaward(i, j, w, d, pos.r)) { if (L !== 0 || this.reserved[k]) return 'A slipway has to run down into the water'; }
+        // the seaward end (the way it faces) runs down into the water, the rest is beach
+        if (v > d / 2 - SLIP_WATER) { if (L !== 0 || this.reserved[k]) return 'A slipway has to run down into the water'; }
         else if (L !== 1 || this.reserved[k]) return 'A slipway needs a beach behind it';
         continue;
       }
@@ -385,10 +413,10 @@ export class Cove {
       if (level < 0) level = L;
       else if (L !== level) return 'The ground isn’t level there';
     }
-    const mine = new Set(cellsOf(id, pos).map(([x, y]) => y * GW + x));
+    const mine = new Set(cells.map(([x, y]) => y * GW + x));
     for (const [other, p] of Object.entries(layout || {})) {
       if (other === id || !p || !FOOT[other]) continue;
-      for (const [x, y] of cellsOf(other, p)) if (mine.has(y * GW + x)) return `That’s where the ${BUILDING[other].name.toLowerCase()} stands`;
+      for (const [x, y] of cellsOf(other, normPos(other, p))) if (mine.has(y * GW + x)) return `That’s where the ${BUILDING[other].name.toLowerCase()} stands`;
     }
     return null;
   }
@@ -399,7 +427,8 @@ export class Cove {
       for (let j = -rad; j <= rad; j++) for (let i = -rad; i <= rad; i++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== rad) continue;
         for (const r of [0, 1, 2, 3]) {
-          const pos = { x: px + i, y: py + j, r };
+          const [w, d] = footprint(id, r);
+          const pos = { x: px + i + w / 2, y: py + j + d / 2, a: r * 90 };
           if (!this.canPlace(layout, id, pos)) return pos;
         }
       }
@@ -416,8 +445,8 @@ export class Cove {
     const out = {};
     const want = Object.keys(FOOT).filter((id) => (lv[id] || 0) > 0 || !BUILDING[id].levels[0].none || building === id);
     for (const id of want) {
-      const p = saved?.[id];
-      if (p && !this.canPlace(out, id, { x: p.x, y: p.y, r: p.r })) out[id] = { x: p.x, y: p.y, r: p.r };
+      const p = normPos(id, saved?.[id]);
+      if (p && !this.canPlace(out, id, p)) out[id] = p;
     }
     const { x, y, rx, ry } = this.bay;
     const near = {

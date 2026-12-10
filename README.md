@@ -64,7 +64,7 @@ python3 -m http.server 8000
 | A / D or ← / → | Steer |
 | W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail). The crew trims them to the wind for you |
 | Q / E, or drag | Swing the camera around the ship |
-| Space | Hold to lay the guns on the mouse pointer: the broadside on the side the pointer is off is trained on it (as far as the guns will reach, and a little fore or aft), and a ghostly curved plane shows the path the broadside's balls will fly through and where each lands, white when that side is loaded and red while it is still loading. Let go to fire it, Esc to stand down. Each broadside loads on its own, so you can fire one side and then the other. Without a mouse (and the touch button) it fires both sides square out |
+| Space | Hold to lay the guns on the mouse pointer: the broadside on the side the pointer is off is trained on it (as far as the guns will reach, and a little fore or aft), and a ghostly curved plane shows the path the broadside's balls will fly through: white when that side is loaded, tinged red when an enemy ship is in its path (anyone afloat bar your own side), grey while it is still loading. Let go to fire it, Esc to stand down. Each broadside loads on its own, so you can fire one side and then the other. Without a mouse (and the touch button) it fires both sides square out |
 | F | Drop or weigh the anchor |
 | R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |

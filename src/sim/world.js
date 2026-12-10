@@ -77,35 +77,10 @@ export class World {
    */
   constructor(opts = {}) {
     this.chart = opts.chart || new Chart(polys);
-    this.ports = placePorts(this.chart);
-    this.portById = new Map(this.ports.map((p) => [p.id, p]));
-    for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
-    this.cays = placeCays(this.chart, this.ports);
-    this.nav = new Nav(this.chart);
-    this.sites = placeSites(this.chart, this.ports, this.cays);
     this.bases = new Map();
     this.baseGrid = new Map();
-    // a saved cove goes back to the free berth nearest where it stood, so coves
-    // survive the chart being redrawn (the most recently seen captains first)
-    const saved = [...(opts.saved?.bases || [])].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-    const taken = new Set();
-    for (const b of saved) {
-      const ll = b.lon != null ? [b.lon, b.lat] : LEGACY_COVES[b.site]?.[b.slot];
-      if (!ll) continue;
-      const [tx, ty] = project(ll[0], ll[1]);
-      let best = null, bd = Infinity;
-      for (const site of this.sites) {
-        if (Math.abs(site.x - tx) > bd + 300 || Math.abs(site.y - ty) > bd + 300) continue;
-        site.slots.forEach((slot, i) => {
-          const d = Math.hypot(slot.x - tx, slot.y - ty);
-          if (d < bd && !taken.has(site.id + '.' + i)) { bd = d; best = { site, i, slot }; }
-        });
-      }
-      if (!best) continue;
-      taken.add(best.site.id + '.' + best.i);
-      this.addBase({ ...b, id: best.site.id + '.' + best.i, site: best.site.id, slot: best.i, region: best.site.region, ...best.slot, battery: 0 });
-    }
     this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
+    this.place(opts);
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
     this.debug = opts.debug !== false;
     this.buildScale = opts.buildScale > 0 ? opts.buildScale : 1;   // < 1 builds faster, for testing
@@ -134,9 +109,46 @@ export class World {
       explode: (ship) => world.explode(ship),
       onSinking: (ship) => world.onSinking(ship),
     };
-    // the seas start out busy
-    for (const [role, n] of Object.entries(this.npcCounts)) for (let i = 0; i < n; i++) this.spawnNpc(role, true);
+    this.populate();
     this.index();
+  }
+
+  /**
+   * Put everything on the chart: the ports, the cays, the base sites, and the
+   * captains' coves saved from an earlier run. (A voyage, src/sim/voyage.js, places its own.)
+   */
+  place(opts) {
+    this.ports = placePorts(this.chart);
+    this.portById = new Map(this.ports.map((p) => [p.id, p]));
+    for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
+    this.cays = placeCays(this.chart, this.ports);
+    this.nav = new Nav(this.chart);
+    this.sites = placeSites(this.chart, this.ports, this.cays);
+    // a saved cove goes back to the free berth nearest where it stood, so coves
+    // survive the chart being redrawn (the most recently seen captains first)
+    const saved = [...(opts.saved?.bases || [])].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+    const taken = new Set();
+    for (const b of saved) {
+      const ll = b.lon != null ? [b.lon, b.lat] : LEGACY_COVES[b.site]?.[b.slot];
+      if (!ll) continue;
+      const [tx, ty] = project(ll[0], ll[1]);
+      let best = null, bd = Infinity;
+      for (const site of this.sites) {
+        if (Math.abs(site.x - tx) > bd + 300 || Math.abs(site.y - ty) > bd + 300) continue;
+        site.slots.forEach((slot, i) => {
+          const d = Math.hypot(slot.x - tx, slot.y - ty);
+          if (d < bd && !taken.has(site.id + '.' + i)) { bd = d; best = { site, i, slot }; }
+        });
+      }
+      if (!best) continue;
+      taken.add(best.site.id + '.' + best.i);
+      this.addBase({ ...b, id: best.site.id + '.' + best.i, site: best.site.id, slot: best.i, region: best.site.region, ...best.slot, battery: 0 });
+    }
+  }
+
+  /** The seas start out busy. */
+  populate() {
+    for (const [role, n] of Object.entries(this.npcCounts)) for (let i = 0; i < n; i++) this.spawnNpc(role, true);
   }
 
   // -------------------------------------------------------------------------
@@ -297,18 +309,7 @@ export class World {
   // -------------------------------------------------------------------------
   /** A captain comes aboard. profile: { name, faction, gold, standing, port } as saved. Returns the player. */
   join(profile, opts = {}) {
-    const id = this.nextPlayer++;
-    const p = {
-      id, profile: { name: 'Captain', faction: 'none', gold: START_GOLD, standing: { crown: 0, pirate: 0 }, port: null, ...profile },
-      inputs: [], ack: 0, atPort: null, respawn: 0, ship: null,
-    };
-    if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade') p.profile.faction = 'none';
-    p.profile.uid ||= Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
-    p.profile.vault ||= 0;
-    this.players.set(id, p);
-    p.ship = new Ship(loadoutOf(p.profile));
-    p.ship.owner = id;
-    this.ships.set(p.ship.id, p.ship);
+    const p = this.newPlayer(profile), id = p.id;
     const fresh = !p.profile.base;
     const base = this.assignBase(p, opts.region, opts.at);
     if (fresh || !this.startPort) this.launchHome(p, fresh && this.startPort ? this.portById.get(this.startPort) : null);
@@ -320,6 +321,23 @@ export class World {
       this.emit({ t: 'toast', to: id, text: e.built ? `While you were away, your people finished the ${e.built.toLowerCase()}` : `While you were away, ${e.by} raided your warehouse for ${e.amount}` });
     }
     p.profile.seen = Date.now();
+    return p;
+  }
+
+  /** A captain and her ship, in the world but not yet put anywhere. */
+  newPlayer(profile) {
+    const id = this.nextPlayer++;
+    const p = {
+      id, profile: { name: 'Captain', faction: 'none', gold: START_GOLD, standing: { crown: 0, pirate: 0 }, port: null, ...profile },
+      inputs: [], ack: 0, atPort: null, respawn: 0, ship: null,
+    };
+    if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade' || p.profile.faction === 'garrison') p.profile.faction = 'none';
+    p.profile.uid ||= Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
+    p.profile.vault ||= 0;
+    this.players.set(id, p);
+    p.ship = new Ship(loadoutOf(p.profile));
+    p.ship.owner = id;
+    this.ships.set(p.ship.id, p.ship);
     return p;
   }
 
@@ -479,6 +497,13 @@ export class World {
     const b = this.bases.get(p.profile.base);
     if (port || !b) return this.launch(p, port || this.homePort(p));
     this.fitOut(p, b.x, b.y, b.heading);
+  }
+
+  /** Her ship has gone down: the yard fits out another the same at her cove. */
+  lost(p) {
+    const s = p.ship;
+    this.launchHome(p);
+    this.emit({ t: 'toast', to: p.id, text: `Lost a ${s.stats.name.toLowerCase()} worth ${s.stats.value.toLocaleString('en')}. The yard fits out another the same at your cove` });
   }
 
   leave(id) {
@@ -947,8 +972,8 @@ export class World {
     }
   }
 
-  /** A fort fires on a hostile ship in range, leading her. */
-  fortFire(port, target) {
+  /** A fort fires on a hostile ship in range, leading her. spread: how far off the balls may fall, in art px. */
+  fortFire(port, target, spread = 10) {
     const z0 = 9, sp = 170;
     let tx = target.x, ty = target.y;
     for (let i = 0; i < 2; i++) {
@@ -958,7 +983,7 @@ export class World {
     }
     const list = [];
     for (let k = 0; k < 2; k++) {
-      const ax = tx + rand(-10, 10), ay = ty + rand(-10, 10);
+      const ax = tx + rand(-spread, spread), ay = ty + rand(-spread, spread);
       const d = Math.hypot(ax - port.fort.x, ay - port.fort.y), T = d / sp;
       const b = {
         id: this.nextBall++, x: port.fort.x, y: port.fort.y, z: z0, x0: port.fort.x, y0: port.fort.y,
@@ -971,7 +996,7 @@ export class World {
     this.emit({ t: 'shot', ship: 0, side: 0, x: r1(port.fort.x), y: r1(port.fort.y), z: z0, ammo: 'round', balls: list });
     if (target.owner && !target.warned?.[port.id]) {
       (target.warned ||= {})[port.id] = true;
-      this.emit({ t: 'toast', to: target.owner, text: `The fort at ${port.name} opens fire!` });
+      this.emit({ t: 'toast', to: target.owner, text: port.warn || `The fort at ${port.name} opens fire!` });
     }
   }
 
@@ -1031,6 +1056,7 @@ export class World {
         }
         if (hit) break;
       }
+      if (!hit && this.hitSite) hit = this.hitSite(b);     // a voyage's forts take the shot on their walls
       if (!hit && b.z < 9) {
         if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
         else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
@@ -1162,7 +1188,7 @@ export class World {
       }
       if (s.sinking) {
         p.atPort = null; p.atBase = null;
-        if ((p.respawn += dt) > 7) { this.launchHome(p); this.emit({ t: 'toast', to: p.id, text: `Lost a ${s.stats.name.toLowerCase()} worth ${s.stats.value.toLocaleString('en')}. The yard fits out another the same at your cove` }); }
+        if ((p.respawn += dt) > 7) this.lost(p);
         continue;
       }
       const port = this.nearestPort(s.x, s.y);
@@ -1248,4 +1274,4 @@ export class World {
 }
 
 const r1 = (v) => Math.round(v * 10) / 10;
-export { hostile };
+export { hostile, LOADOUT_OF, NAMES, FACTION_OF, pick, rand };

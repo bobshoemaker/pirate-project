@@ -6,9 +6,9 @@
  * The parchment, coasts, roses and towns are painted by the opening's own
  * code (once per size); only the marks are redrawn as the game goes on.
  */
-import { Opening } from './opening.js';
+import { Opening, Pix } from './opening.js';
 import { portOwner } from '../sim/factions.js';
-import { C, Pix, text, measure } from './pix.js';
+import { C, text, measure } from './pix.js';
 
 // a port's flag, in its holder's colours: the Crown's red, the Brethren's black with a white skull, a free port's ochre
 const FLAG = { crown: C.crown, pirate: C.pirate, neutral: C.none };
@@ -45,6 +45,7 @@ export class MapView extends Opening {
     const { ports, me, bases, mine } = this.live;
     const pix = new Pix(this.W, this.H);
     const P = (x, y) => { const [a, b] = this.at(x, y); return [Math.round(a), Math.round(b)]; };
+    if (this.world.voyage) { this.voyagePins(pix, P, me); return; }
 
     // other captains' coves: a dot in their side's colour
     let own = null;
@@ -84,6 +85,41 @@ export class MapView extends Opening {
     }
 
     this.key(pix);
+    this.pins.getContext('2d').putImageData(pix.img, 0, 0);
+  }
+
+  /**
+   * A voyage's marks: each fort a castle with a red flag while its guns are
+   * up and struck once they're silenced, each village a town (crossed out once
+   * sacked), the ways out ringed in green, and your ship. world.sites and
+   * world.edges are kept up to date by the game.
+   */
+  voyagePins(pix, P, me) {
+    const { sites = [], edges = [] } = this.world;
+    for (const e of edges) {
+      const [x, y] = P(e.x, e.y), r = Math.max(4, Math.round(e.r * this.k));
+      for (let j = 0; j < 24; j++) if (j % 2 === 0) { const t = j / 24 * Math.PI * 2; pix.plot(Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r), C.green); }
+      text(pix, e.name.toUpperCase(), x, y + r + 6, { col: C.green });
+    }
+    for (const q of sites) {
+      const [x, y] = P(q.fx, q.fy), bare = q.loot < 10 && q.people <= 0;
+      if (q.kind === 'village') pix.sprite('town', x - 2, y - 2);
+      else {
+        pix.sprite('castle', x - 3, y - 6);
+        const col = q.hp > 0 ? C.red : C.faded;
+        for (const [dx, dy] of [[-1, -6], [-1, -5], [0, -5]]) pix.plot(x + dx, y + dy, col);
+      }
+      if (bare) for (let i = -3; i <= 3; i++) { pix.plot(x + i, y + i, C.ink); pix.plot(x + i, y - i, C.ink); }
+      const state = bare ? 'SACKED' : q.kind === 'village' ? '' : q.hp > 0 ? `${Math.ceil(q.hp / q.hpMax * 100)}%` : 'SILENCED';
+      text(pix, q.name.toUpperCase(), x + 7, y, { align: 'left', col: q.kind === 'village' ? C.ink : C.red });
+      if (state) text(pix, state, x + 7, y + 9, { align: 'left', col: C.faded });
+    }
+    if (me) {
+      const [x, y] = P(me.x, me.y);
+      const c = Math.cos(me.heading), s = Math.sin(me.heading);
+      if (performance.now() % 1000 < 600) pix.ring(x, y, 10, C.red);
+      this.pointer(pix, x, y, c, s, true);
+    }
     this.pins.getContext('2d').putImageData(pix.img, 0, 0);
   }
 

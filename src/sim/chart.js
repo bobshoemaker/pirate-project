@@ -22,6 +22,25 @@ export const WORLD_H = Math.ceil((BOUNDS.north - BOUNDS.south) * SCALE);
 export const project = (lon, lat) => [(lon - BOUNDS.west) * KX, (BOUNDS.north - lat) * SCALE];
 export const unproject = (x, y) => [x / KX + BOUNDS.west, BOUNDS.north - y / SCALE];
 
+/**
+ * A frame: a stretch of the real world and how it maps onto world units, the
+ * same way as the Caribbean above. Each voyage map (src/sim/maps.js) has its
+ * own, true to scale at its middle latitude. bounds: { west, east, south, north }
+ * in degrees; scale: art px per degree of latitude.
+ */
+export function makeFrame(bounds, scale, lat0 = (bounds.south + bounds.north) / 2) {
+  const kx = scale * Math.cos(lat0 * Math.PI / 180);
+  return {
+    bounds, scale, kx,
+    w: Math.ceil((bounds.east - bounds.west) * kx),
+    h: Math.ceil((bounds.north - bounds.south) * scale),
+    project: (lon, lat) => [(lon - bounds.west) * kx, (bounds.north - lat) * scale],
+    unproject: (x, y) => [x / kx + bounds.west, bounds.north - y / scale],
+  };
+}
+/** The Caribbean of the open world, as a frame. */
+export const CARIBBEAN = makeFrame(BOUNDS, SCALE, 18);
+
 export const CELL = 32;                                  // art px per distance-field cell
 const FAR = 1e9;
 
@@ -72,11 +91,15 @@ function edt(mask, w, h) {
 }
 
 export class Chart {
-  /** polys: flattened rings in world units, as in assets/chart.js. */
-  constructor(polys) {
+  /**
+   * polys: flattened rings in world units, as in assets/chart.js.
+   * frame: the stretch of the world they cover (makeFrame); the Caribbean if left out.
+   */
+  constructor(polys, frame = CARIBBEAN) {
     this.polys = polys;
-    const w = this.w = Math.ceil(WORLD_W / CELL) + 1;
-    const h = this.h = Math.ceil(WORLD_H / CELL) + 1;
+    this.frame = frame;
+    const w = this.w = Math.ceil(frame.w / CELL) + 1;
+    const h = this.h = Math.ceil(frame.h / CELL) + 1;
     const land = new Uint8Array(w * h);
     // scanline fill at each cell's centre, polygon by polygon
     const xs = [];

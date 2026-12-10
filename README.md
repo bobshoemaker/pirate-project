@@ -38,7 +38,8 @@ python3 -m http.server 8000
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
 | X | Fire the bow and stern chase guns, if fitted |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
-| H | Go ashore at your own cove, and back to sea |
+| H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
+| V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
 | Mouse wheel | Zoom, a step a notch. A trackpad's stream of small scrolls is added up, so a swipe moves a step or two, and a hard spin moves one step at a time |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
@@ -117,6 +118,31 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 **Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
 **The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
+
+## Voyages
+
+The Caribbean is the shared world you live in. A **voyage** is a raid on another sea: you sail out with an empty hold, plunder what you can, and get out before time runs out. If you sink, stay too long or leave, the haul is lost. If you get out, it goes straight into your purse. Press V in a port or at your own cove to pick one. Each map is a real stretch of coast somewhere else in the world, drawn from the same Natural Earth coastlines at its own scale. Each has its own climate: drier, cliffier country and bluer water in the Mediterranean, no palms and grey water in the north, a greenish estuary at the Pearl River. Each also has its own stone for its forts and its own style of house.
+
+| Size | Minutes | Captains | Maps |
+| --- | --- | --- | --- |
+| Small | 15 | up to 4 | The Strait of Gibraltar; The Sound (Kronborg and Helsingborg) |
+| Medium | 25 | up to 6 | The Mouth of the Pearl River (Macao and the Bocca Tigris); Île Sainte-Marie (Madagascar's pirate coast) |
+| Large | 35 | up to 8 | The Cyclades; The Strait of Malacca |
+
+- **What is there.** Each map has its real forts and towns on the real shore:
+  - **castles** have 8 guns and are worth the most;
+  - **forts** have 4 guns;
+  - **outposts** have 2 guns;
+  - **villages** have no guns.
+
+  Merchantmen run the sea lanes between the ways in and out, some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you.
+- **Forts.** A fort fires on any captain within its reach. Batter it from the water: shot that lands on the shore in front of its walls counts too. Once it is silenced, land a party.
+- **Landing.** Lie within a few hundred yards of the site, hove to or at anchor, with at least 30% of your crew, and press H. The storm takes 22 to 50 seconds by the size of the place, and the fighting ashore costs crew. Drift off, or fall below a fifth of your crew, and the party is thrown back. When it succeeds you carry off the plunder, up to what your hold takes. A village's men sign on with you, and a fort's freed prisoners join your crew. A landing raises the alarm, and patrols nearby come for you.
+- **Getting out.** The green rings at the edge of the chart are the ways out. You come in on one, so they only open once you have stood out from it. Then hold her inside any ring for 10 seconds and she is clear away. The compass needle and the arrow on the screen point to the nearest one, and the HUD shows the time left.
+- **Other captains** sail the same sitting: the server starts one per map and fills it until it is full or 40% of its time has gone. They come in by the way in furthest from anyone already there. A sunk captain's haul floats as crates for whoever gets to it first.
+- **Your record** (voyages made, escapes, plunder, best haul) is kept with your captain and shown in the picker.
+
+`?voyage=<map id>` goes straight to a map, and `&offline` sails it alone in the browser. `&minutes=3` shortens a voyage offline, for testing. The maps live in `src/sim/maps.js`: frame, ways in and out, sites with their longitude and latitude, lanes and traffic. `npm run chart` rebuilds their coastlines into `assets/maps/` along with the Caribbean, and `node tools/build_chart.mjs strait` rebuilds just one.
 
 ## Sound
 
@@ -265,7 +291,9 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
   - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.
   - `bases.js`: what can be built at a cove (levels, costs, times and effects).
   - `hideout.js`: the inside of a cove, made from the chart around it (`coveFor`): the terraces as a grid of levels, the bay, the stream and bridges, each building's footprint, and where a building may stand (`cove.canPlace`). Also the cove's mark at sea (`markOf`): the lagoon, the arms, the sea stacks and where each building stands round the lagoon, which the battery fires from. The server and the browser make the same cove from the same rounded inputs.
-  - `factions.js`: the sides, who fires on whom, and who holds a port.
+  - `maps.js`: the voyage maps: sizes, climates, the kinds of site (guns, plunder, how long a storm takes) and each map's frame, ways in and out, sites, lanes and traffic.
+  - `voyage.js`: a voyage, a World on one of those maps: where its sites and ways out stand on the real shore (`layout`, the same in the browser), the forts' guns, landings, the clock, getting out, and banking the haul.
+  - `factions.js`: the sides, who fires on whom, and who holds a port. The `garrison` side is a voyage's forts and patrols.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.
   - `protocol.js`: the messages, and the binary snapshot format.
 - `src/damage.js`: the hit model, which rolls what each shot does where it lands.
@@ -275,8 +303,8 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 - `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart on M: the opening chart, painted by the same code, with live marks drawn over it), `hud.js` (the ship's condition in words, bearings and distances), `hudart.js` (the HUD's pictures: the parchment, the compass and the ship's plan), `pix.js` (the hand-painted pixel style the opening chart and the HUD share), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline, the build bar and the panel), `coves.js` (the coves seen from the sea: each one's mark as the land shader's coast and the buildings' stacks), `coveworker.js` (works those out in a Web Worker), `audio.js` (the sound engine: takes, panning, distance, looping ambiences) and `soundscape.js` (which sound goes with what, and how loud each ambience is).
 - `src/renderer.js`: the WebGL2 renderer. It paints the terrain map, draws the water masks into a small art-pixel buffer, draws the land and the sprite stacks at the canvas's full resolution (each on its own art-pixel grid), then shades the ocean under them per screen pixel.
 - `src/shaders.js`: the sprite-stack shader, the terrain painter (`TERRAIN_FS`: heights, beaches, cliffs, rivers, biomes, trees), the land shader that raymarches it, and the ocean shader. The water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
-- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port.
-- `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, `chart.js` (the coastlines), and `sfx/` (the sounds and their manifest).
+- `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port. `/ws?voyage=<map id>` joins that map's open sitting, or starts one; `/voyages` lists the maps and how many captains are out on each.
+- `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, `chart.js` (the coastlines), `maps/` (each voyage map's coastlines), and `sfx/` (the sounds and their manifest).
 - `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips, with a finer, solid copy of each building for inside a cove. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth. `tools/build_sfx.py`: generates the sounds.
 
 ## What's next for the shared world
@@ -285,7 +313,8 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 - **Logging out at sea.** Today a ship vanishes when her captain disconnects; she should stay at sea, defenceless, for a while first.
 - **Accounts.** Tokens in local storage are fine for a prototype; a launch needs real sign-in.
 - **A database** in place of the JSON files.
-- **Art for ports and forts**, and flags that show a ship's side.
+- **Art for the Caribbean's ports and forts** (the voyages have theirs), and flags that show a ship's side.
+- **Voyage loot into the hideout.** A voyage's haul is banked as gold in `Voyage.finish` (`src/sim/voyage.js`). That is the place to hand out items for an inventory instead.
 - **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level. Inside, more buildings to fill the terraces, paths between them, and a raid you could watch from ashore would make each cove more its owner's own.
 - **Cove sites are numbered** in the order they are found along the chart, so a rebuilt chart renumbers them. Saved coves keep their longitude and latitude, and on loading each goes back to the free berth nearest where it stood (a save from before that is placed from `src/sim/legacy-coves.js`, the berths as they were when the world was drawn at half the scale).
 - **Ships that cost gold**: today the shipyard is free and a lost ship is replaced for nothing. Pricing ships (and what losing one costs) would make the extraction loop bite.

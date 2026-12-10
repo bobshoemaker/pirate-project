@@ -48,11 +48,24 @@ const store = {
 
 const t0 = Date.now();
 const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1, debug: process.env.NO_DEBUG !== '1' });
-const host = new Host(world, store);
+// Each captain owns a separate simulation; there are no cross-player raid entities.
+const instances = new Map();
+function instanceFor(token) {
+  if (instances.has(token)) return instances.get(token);
+  const privateWorld = new World({ chart: world.chart, saved: profiles[token]?.instanceWorld, debug: process.env.NO_DEBUG !== '1' });
+  const privateStore = { ...store, save: (key, profile) => {
+    profile.instanceWorld = privateWorld.save();
+    store.save(key, profile);
+    writeJson('profiles.json', profiles);
+  } };
+  const host = new Host(privateWorld, privateStore);
+  instances.set(token, host);
+  return host;
+}
 console.log(`World ready in ${Date.now() - t0} ms: ${world.ships.size} ships, ${world.ports.length} ports`);
 
 function save() {
-  host.saveAll();
+  for (const host of instances.values()) host.saveAll();
   writeJson('profiles.json', profiles);
   writeJson('world.json', world.save());
 }
@@ -68,7 +81,7 @@ const server = http.createServer((req, res) => {
   let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
   if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/opening') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.openingInfo())); return; }
-  if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: world.players.size, ships: world.ships.size })); return; }
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values()].reduce((n, h) => n + h.world.players.size, 0), instances: instances.size })); return; }
   const file = path.resolve(ROOT, rel);
   rel = path.relative(ROOT, file).split(path.sep).join('/');
   if (!SERVED.some((p) => (p.endsWith('/') ? rel.startsWith(p) : rel === p)) || rel.includes('..')) { res.writeHead(404); res.end('Not found'); return; }
@@ -84,15 +97,29 @@ const server = http.createServer((req, res) => {
 // ---------------------------------------------------------------------------
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws) => {
-  const session = host.open((data) => {
+  let session = null, instanceToken = null;
+  const send = (data) => {
     if (ws.readyState !== ws.OPEN) return;
     // a browser too slow to keep up is dropped rather than buffered without end
     if (ws.bufferedAmount > 2 * 1024 * 1024) { ws.terminate(); return; }
     ws.send(data);
+  };
+  ws.on('message', (data) => {
+    if (session) return session.receive(data.toString());
+    let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
+    if (msg?.t !== 'hello') return;
+    instanceToken = typeof msg.token === 'string' && /^[0-9a-f]{32}$/.test(msg.token) && profiles[msg.token] ? msg.token : store.token();
+    if (!profiles[instanceToken]) profiles[instanceToken] = {};
+    session = instanceFor(instanceToken).open(send);
+    session.receive(JSON.stringify({ ...msg, token: instanceToken }));
   });
-  ws.on('message', (data, binary) => session.receive(binary ? data : data.toString()));
-  ws.on('close', () => session.close());
-  ws.on('error', () => session.close());
+  const close = () => {
+    session?.close();
+    const host = instances.get(instanceToken);
+    if (host && !host.sessions.size) instances.delete(instanceToken);
+  };
+  ws.on('close', close);
+  ws.on('error', close);
 });
 
 // ---------------------------------------------------------------------------
@@ -105,7 +132,7 @@ setInterval(() => {
   const real = Number(now - last) / 1e9;
   last = now;
   const a = performance.now();
-  host.advance(real);
+  for (const host of instances.values()) host.advance(real);
   slowest = Math.max(slowest, performance.now() - a);
 }, 1000 / 60);
 

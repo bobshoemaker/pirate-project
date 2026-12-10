@@ -78,7 +78,7 @@ export class Shipyard {
       const cls = dir * better > 0 ? 'up' : dir * better < 0 ? 'down' : '';
       return `<span>${label}</span><b class="${cls}">${fmt(v)}${dir ? (dir > 0 ? ' ▲' : ' ▼') : ''}</b>`;
     };
-    const classes = PLAYABLE.map((k) => {
+    const classes = PLAYABLE.filter(k => k === d.cls).map((k) => {
       const c = CLASSES[k];
       return `<button data-act="cls" data-id="${k}" class="${k === d.cls ? 'on' : ''}" data-desc="cls:${k}">${c.name}</button>`;
     }).join('');

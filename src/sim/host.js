@@ -37,16 +37,17 @@ export class Host {
   }
 
   receive(session, raw) {
+    if (!this.sessions.has(session)) return;
     let msg;
     try { msg = typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(new TextDecoder().decode(raw)); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
     const w = this.world;
     if (msg.t === 'hello' && !session.player) {
       let token = typeof msg.token === 'string' && /^[0-9a-f]{32}$/.test(msg.token) ? msg.token : null;
+      // Persist the live vessel before selecting the takeover profile.
+      for (const other of this.sessions) if (other !== session && token && other.token === token) { other.send(JSON.stringify({ t: 'kicked' })); this.close(other); }
       let profile = token && this.store.load(token);
       if (!profile) { token = this.store.token(); profile = {}; }
-      // one ship per captain: a second window takes over from the first
-      for (const other of this.sessions) if (other !== session && other.token === token) { other.send(JSON.stringify({ t: 'kicked' })); this.close(other); }
       if (typeof msg.name === 'string' && msg.name.trim() && !profile.name) profile.name = msg.name;
       session.token = token;
       const at = msg.at && Number.isFinite(msg.at.x) && Number.isFinite(msg.at.y) ? { x: msg.at.x, y: msg.at.y } : null;
@@ -61,7 +62,7 @@ export class Host {
     }
     if (!session.player) return;
     if (msg.t === 'in' && Array.isArray(msg.list)) for (const inp of msg.list.slice(0, 60)) w.input(session.player.id, inp);
-    else if (msg.t === 'cmd') { w.command(session.player.id, msg); this.store.save(session.token, session.player.profile); }
+    else if (msg.t === 'cmd') { w.command(session.player.id, msg); this.world.checkpoint(session.player); this.store.save(session.token, session.player.profile); }
   }
 
   close(session) {
@@ -69,7 +70,7 @@ export class Host {
     this.sessions.delete(session);
     if (session.player) {
       this.world.leave(session.player.id);
-      this.store.save(session.token, session.player.profile);
+      this.world.checkpoint(session.player); this.store.save(session.token, session.player.profile);
     }
   }
 
@@ -121,6 +122,6 @@ export class Host {
 
   /** Save every connected captain's profile. */
   saveAll() {
-    for (const se of this.sessions) if (se.player) this.store.save(se.token, se.player.profile);
+    for (const se of this.sessions) if (se.player) { this.world.checkpoint(se.player); this.store.save(se.token, se.player.profile); }
   }
 }

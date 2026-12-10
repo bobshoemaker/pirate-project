@@ -422,18 +422,10 @@ export class Inside {
   panel(profile, btn, bar) {
     const b = profile.base, cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
     let html = `<h2>Ashore at your cove</h2><p>${money(profile.gold)} pieces of eight. Your ship lies safe in the lagoon.</p>`;
-    html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
-    html += `<div class="store"><span>Strongroom</span><span>${profile.vault} / ${profile.vaultMax}</span></div>${bar(profile.vault, profile.vaultMax, 'vault')}`;
-    html += `<div class="store"><span>In your hold</span><span>${cargo} / ${profile.ship.holdMax}</span></div>`;
-    html += '<div class="row">';
-    html += btn('Stow cargo', { c: 'stow' }, '', !cargo || b.warehouse >= b.max);
-    html += btn('Take aboard', { c: 'load' }, 'alt', !b.warehouse || room <= 0);
-    html += btn('Lock away', { c: 'lock' }, '', !b.warehouse || profile.vault >= profile.vaultMax);
-    html += btn('Bring up', { c: 'unlock' }, 'alt', !profile.vault || b.warehouse >= b.max);
-    html += '</div>';
+    html += '<p>Your stash and reserve ships are safe here. Choose equipment and supplies before departure.</p><button data-inventory>Inventory and loadout (I)</button>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
-    html += btn('Put to sea (H)', { c: 'exit' }, 'crown');
+    html += btn('Launch private raid (H)', { c: 'exit' }, 'crown');
     html += '<p class="hint">Build from the bar below. WASD or drag to look around, Q / E or a right-drag to turn, wheel to zoom. Your people build on while you are at sea.</p>';
     return html;
   }

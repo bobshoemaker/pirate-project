@@ -77,6 +77,7 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
 | Mouse wheel | Zoom, smoothly: the view glides in or out about a fifth per notch, a trackpad zooms as finely as your fingers move, and a pinch works too. It starts at a crisp scale that suits your screen and goes from 2 to 12 screen pixels per art pixel (further out with the free camera) |
+| / | Fold the list of controls (bottom left) down to its heading, or open it again. Clicking the heading does the same; the choice is remembered |
 | B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked) |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |

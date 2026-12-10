@@ -113,12 +113,23 @@ const actions = {
   voyages: () => toggleVoyages(),
   board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
+  keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
+
+/** Folds the list of controls down to its heading, or opens it again; remembered between visits. */
+function setKeysMin(min) {
+  document.getElementById('keys').classList.toggle('min', min);
+  const b = document.getElementById('keysToggle');
+  b.setAttribute('aria-expanded', String(!min));
+  b.innerHTML = min ? 'CONTROLS ▸ <small>(/ to show)</small>' : 'CONTROLS ▾ <small>(/ to hide)</small>';
+  try { localStorage.setItem('pirate.keysMin', min ? '1' : ''); } catch {}
+}
+try { if (localStorage.getItem('pirate.keysMin')) setKeysMin(true); } catch {}
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a

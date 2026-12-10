@@ -35,6 +35,7 @@ python3 -m http.server 8000
 | R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
 | M | The chart: the whole Caribbean, who holds each port, and where you are |
+| N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
 | X | Fire the bow and stern chase guns, if fitted |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
 | H | Go ashore at your own cove, and back to sea |
@@ -116,6 +117,28 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 **Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
 **The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
+
+## Sound
+
+Every sound in the game is a recording generated with ElevenLabs' sound-effects model from a written description, not a synthesised beep: 34 kinds of sound in about 100 takes, and 13 ambiences. Nothing plays until the first click or key press (the browser's rule), and N mutes it all.
+
+- **Guns.** A broadside goes off as a ripple of separate guns down the side. A gun close by cracks and booms and you hear the carriage run back. One far off rolls in muffled. Forts have their own heavier, echoing boom. Swivels and muskets crackle, and an enemy ball that passes close whistles overhead.
+- **Hits.** Oak splintering for the hull, canvas tearing and ropes parting for the rig, a thud and spray of sand for the shore, a deep splash for a miss. A mast cracks and comes down into the sea, a magazine blows up, and a ship going down groans and gurgles as she fills. The crew cheers when you sink someone.
+- **Your ship.** Canvas lets fall and fills with a thump as you make sail, and is hauled up as you shorten it. The anchor splashes and its cable runs out; the capstan clanks as you weigh. An anchor turn ends with an axe through the cable. The yards creak round as she tacks. She grinds when she runs along a shore. Fire catches with a whoosh, and the chain pumps clank while there is water in the hold.
+- **The sea around you**, all looping and mixed by what is happening: the open ocean, wind in the rigging (louder with more sail set), water rushing along the hull with her speed, timbers creaking with the roll, sails shaking when she is head to wind, water lapping when she lies still, surf as you near a coast or a cay, a busy harbour near a port, the crackle of anyone burning nearby. Gulls call near land, waves slap the side and the timbers groan now and then.
+- **Elsewhere.** A captain's cabin creaks under the opening chart, and a quill marks your choice. Ashore at your cove there is jungle, surf and lapping water, mallets when you set down a building and saws when you start a job. Oars take you in and out, and a bell rings when work is finished or raiders come. A raid in progress sounds faintly. Coins clink when gold comes in, the chart rustles, the shipyard's ledger turns its pages.
+
+Each sound placed in the world is panned by where it is on the screen, grows quieter and loses its high end with distance (as sound over water does), and arrives a little after the flash. Each play picks a take at random and nudges its pitch, so a broadside never repeats one sample. The ambiences crossfade into themselves, so they never click at the loop.
+
+`tools/build_sfx.py` holds every sound as a written prompt with a length and a number of takes. It generates them, trims the silence before each one-shot so it plays on cue, brings them all to one loudness and writes `assets/sfx/` and its manifest:
+
+```bash
+ELEVENLABS_API_KEY=... python3 tools/build_sfx.py                              # make whatever is missing
+ELEVENLABS_API_KEY=... python3 tools/build_sfx.py --only cannon_near --force   # new takes of one sound
+python3 tools/build_sfx.py --process                                           # re-process the raw takes, no API calls
+```
+
+It needs ffmpeg. The raw takes are kept in `tools/.sfx-raw/`, outside git. How loud each sound plays, how far it carries and what triggers it are in `src/client/soundscape.js`.
 
 ## Multiplayer
 
@@ -249,12 +272,12 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 - `src/ships.js`: ship classes, gun batteries and upgrades, and `computeStats()`, which turns a loadout into the numbers the game uses.
 - `src/shipyard.js`: the shipyard screen.
 - `src/main.js`: the browser side: input, prediction and interpolation, events, HUD, harbour panel, labels.
-- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hud.js` (the ship's condition in words, bearings and distances), `hudart.js` (the HUD's pictures: the parchment, the compass and the ship's plan), `pix.js` (the hand-painted pixel style the opening chart and the HUD share), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline, the build bar and the panel).
+- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hud.js` (the ship's condition in words, bearings and distances), `hudart.js` (the HUD's pictures: the parchment, the compass and the ship's plan), `pix.js` (the hand-painted pixel style the opening chart and the HUD share), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline, the build bar and the panel), `audio.js` (the sound engine: takes, panning, distance, looping ambiences) and `soundscape.js` (which sound goes with what, and how loud each ambience is).
 - `src/renderer.js`: the WebGL2 renderer. It paints the terrain map, draws the water masks into a small art-pixel buffer, draws the land and the sprite stacks at the canvas's full resolution (each on its own art-pixel grid), then shades the ocean under them per screen pixel.
 - `src/shaders.js`: the sprite-stack shader, the terrain painter (`TERRAIN_FS`: heights, beaches, cliffs, rivers, biomes, trees), the land shader that raymarches it, and the ocean shader. The water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port.
-- `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, and `chart.js` (the coastlines).
-- `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth.
+- `assets/`: slice strips, a matching normal strip for each (used for lighting), `manifest.js`, `chart.js` (the coastlines), and `sfx/` (the sounds and their manifest).
+- `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth. `tools/build_sfx.py`: generates the sounds.
 
 ## What's next for the shared world
 

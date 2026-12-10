@@ -13,51 +13,132 @@
  *   - crew: specialists take crew slots, and every hand lost costs upkeep
  */
 
+/**
+ * The seas the raid maps can be set in. Each class lists the waters she belongs
+ * in, so a map can fill itself with ships that fit it (see classesIn()).
+ */
+export const WATERS = {
+  caribbean: 'The Caribbean and the Spanish Main',
+  atlantic: 'The Atlantic coasts of Europe and America',
+  mediterranean: 'The Mediterranean and the Barbary Coast',
+  indian: 'The Indian Ocean: the Red Sea, Arabia, India and Madagascar',
+  southchina: 'The South China Sea and the Indies',
+};
+
+/**
+ * The ship classes. value is what she costs to buy (her hull and rig; guns and
+ * upgrades are priced on top). traits are built into the class and work like
+ * upgrades that take no slot. oars: the share of her speed her sweeps or
+ * paddles give her whatever the wind, even dead into it.
+ */
 export const CLASSES = {
+  piragua: {
+    name: 'War canoe', art: 'piragua', rig: 'foreaft', origin: 'Carib and Miskito, taken up by the buccaneers',
+    waters: ['caribbean'],
+    blurb: 'The boarder. A long dugout crammed with paddlers and muskets: she paddles straight into the wind, turns on the spot and carries a crowd to swarm a deck, but one good hit sinks her and she holds almost nothing.',
+    hull: 25, crew: 26, speed: 0.95, turn: 1.9, inertia: 0.3, reload: 2.0,
+    hold: 4, tonnage: 6, value: 600, oars: 0.5,
+    traits: { marines: 1 },
+    battery: 'light', slots: { hull: 0, rig: 1, guns: 1, crew: 2, hold: 0 },
+  },
   sloop: {
-    name: 'Sloop', art: 'sloop', rig: 'foreaft',
+    name: 'Sloop', art: 'sloop', rig: 'foreaft', origin: 'English, built in Jamaica and Bermuda',
+    waters: ['caribbean', 'atlantic'],
     blurb: 'Scout and runner. Points far closer to the wind than any square-rigger and turns on a coin, but a few broadsides finish her.',
     hull: 45, crew: 20, speed: 1.0, turn: 1.5, inertia: 0.45, reload: 2.4,
     hold: 10, tonnage: 10, value: 1500,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
   },
   schooner: {
-    name: 'Schooner', art: 'schooner', rig: 'foreaft',
+    name: 'Schooner', art: 'schooner', rig: 'foreaft', origin: 'English colonial, from the Chesapeake',
+    waters: ['caribbean', 'atlantic'],
     blurb: 'The raider. Long, low and narrow under two raked masts: the fastest ship there is on a reach and close to the wind, and she turns well, but her light hull will not stand a slugging match.',
     hull: 55, crew: 28, speed: 1.1, turn: 1.35, inertia: 0.55, reload: 2.6,
     hold: 14, tonnage: 13, value: 2500,
     battery: 'light', slots: { hull: 1, rig: 2, guns: 1, crew: 1, hold: 1 },
   },
+  xebec: {
+    name: 'Xebec', art: 'xebec', rig: 'foreaft', origin: 'Barbary corsairs of Algiers, Tunis and Salé',
+    waters: ['mediterranean'],
+    blurb: 'The corsair. Three lateen sails over a long, narrow hull, and sweeps to row her when the wind fails or heads her. Quick, handy and packed with fighting men, with swivels on her rails; her hull is thin.',
+    hull: 55, crew: 55, speed: 1.05, turn: 1.45, inertia: 0.5, reload: 2.5,
+    hold: 12, tonnage: 15, value: 3200, oars: 0.35,
+    traits: { swivels: 1 },
+    battery: 'light', slots: { hull: 1, rig: 1, guns: 2, crew: 2, hold: 1 },
+  },
+  dhow: {
+    name: 'Dhow', art: 'dhow', rig: 'foreaft', origin: 'Arab and Indian, from Muscat to Surat',
+    waters: ['indian'],
+    blurb: 'The trader of the monsoon. Two great lateen sails raked forward over a high carved stern: she points well, handles lightly and carries a good cargo, but she has only a pair of guns a side.',
+    hull: 60, crew: 26, speed: 0.98, turn: 1.1, inertia: 0.7, reload: 3.0,
+    hold: 45, tonnage: 12, value: 2400,
+    battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 2 },
+  },
+  brigantine: {
+    name: 'Brigantine', art: 'brigantine', rig: 'mixed', origin: 'French and English privateers',
+    waters: ['caribbean', 'atlantic', 'mediterranean'],
+    blurb: 'The privateer. Square sails on the fore for running, a big fore-and-aft mainsail for working to windward: between a sloop and a brig in everything, and good at both points of sailing.',
+    hull: 60, crew: 32, speed: 1.03, turn: 1.3, inertia: 0.6, reload: 2.6,
+    hold: 18, tonnage: 15, value: 2800,
+    battery: 'light', slots: { hull: 1, rig: 2, guns: 1, crew: 1, hold: 1 },
+  },
   brig: {
-    name: 'Brig', art: 'brig', rig: 'square',
+    name: 'Brig', art: 'brig', rig: 'square', origin: 'English and French',
+    waters: ['caribbean', 'atlantic', 'mediterranean'],
     blurb: 'The all-rounder. Two masts, four guns a side, room for a few upgrades in every department.',
     hull: 70, crew: 35, speed: 1.0, turn: 1.2, inertia: 0.7, reload: 2.8,
     hold: 25, tonnage: 18, value: 3500,
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 1 },
   },
   fluyt: {
-    name: 'Fluyt', art: 'fluyt', rig: 'square',
+    name: 'Fluyt', art: 'fluyt', rig: 'square', origin: 'Dutch, the carrier of the world’s trade',
+    waters: ['atlantic', 'caribbean', 'indian', 'southchina'],
     blurb: 'The hauler. A broad Dutch hull that leans in to a narrow deck, with more than twice a frigate’s hold: slow and lightly gunned, but she brings the most home.',
     hull: 85, crew: 30, speed: 0.82, turn: 0.85, inertia: 1.15, reload: 3.4,
     hold: 80, tonnage: 20, value: 4500,
     battery: 'light', slots: { hull: 2, rig: 1, guns: 1, crew: 1, hold: 3 },
   },
+  junk: {
+    name: 'Junk', art: 'junk', rig: 'foreaft', origin: 'Chinese, from Fujian and Canton',
+    waters: ['southchina', 'indian'],
+    blurb: 'The fortress of the China seas. Battened sails that point well and hold together when shot through, and a hull divided by bulkheads so holes let in far less water. Stout and roomy, but no flyer.',
+    hull: 90, crew: 45, speed: 0.9, turn: 1.0, inertia: 0.9, reload: 3.0,
+    hold: 50, tonnage: 20, value: 5500,
+    traits: { leak: 0.6, rigDamage: 0.75 },
+    battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 2 },
+  },
   frigate: {
-    name: 'Frigate', art: 'frigate', rig: 'square',
+    name: 'Frigate', art: 'frigate', rig: 'square', origin: 'English, French and Dutch navies',
+    waters: ['caribbean', 'atlantic', 'mediterranean', 'indian'],
     blurb: 'The hunter. Fastest of all before the wind, five guns a side and the crew to work them, but she is costly to lose.',
     hull: 100, crew: 60, speed: 1.0, turn: 1.0, inertia: 1.0, reload: 3,
     hold: 30, tonnage: 26, value: 8000,
     battery: 'medium', slots: { hull: 2, rig: 2, guns: 2, crew: 2, hold: 1 },
   },
+  galleon: {
+    name: 'Galleon', art: 'galleon', rig: 'square', origin: 'Spanish, of the treasure fleets and the Manila run',
+    waters: ['caribbean', 'atlantic', 'southchina'],
+    blurb: 'The treasure ship. Towering castles, three tiers of heavy guns and the stoutest hull afloat; she wins any slugging match she can bring to bear, but she wallows, turns like a church and is a fortune to lose.',
+    hull: 150, crew: 90, speed: 0.74, turn: 0.65, inertia: 1.5, reload: 3.4,
+    hold: 70, tonnage: 36, value: 14000,
+    battery: 'heavy', slots: { hull: 3, rig: 1, guns: 2, crew: 2, hold: 2 },
+  },
   trader: {
-    name: 'Trader', art: 'trader', rig: 'square', npc: true,
+    name: 'Trader', art: 'trader', rig: 'square', npc: true, origin: 'Any merchant house',
+    waters: ['caribbean', 'atlantic', 'mediterranean', 'indian', 'southchina'],
     blurb: 'A merchantman: a deep hold, a stout hull and a small crew; slow and lightly armed.',
     hull: 110, crew: 30, speed: 0.66, turn: 0.8, inertia: 1.2, reload: 4.5,
     hold: 120, tonnage: 14, value: 5000,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 3 },
   },
 };
-export const PLAYABLE = ['sloop', 'schooner', 'brig', 'fluyt', 'frigate'];
+// the order the shipyard lists them in: small to large
+export const PLAYABLE = ['piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'fluyt', 'junk', 'frigate', 'galleon'];
+
+/** The classes that belong in a sea (a WATERS key), playable ones only unless npc is set. */
+export function classesIn(water, npc = false) {
+  return Object.keys(CLASSES).filter((k) => CLASSES[k].waters.includes(water) && (npc || !CLASSES[k].npc));
+}
 
 /**
  * The guns themselves. weight is per gun (one each side). power scales what a
@@ -164,9 +245,11 @@ export const POLARS = {
     if (off < 2.4) return 1 - 0.05 * (off - 1.8) / 0.6;
     return 0.95 - 0.23 * (off - 2.4) / (Math.PI - 2.4);
   },
+  // square sails forward and a fore-and-aft main (a brigantine): between the two
+  mixed(off) { return 0.6 * POLARS.square(off) + 0.4 * POLARS.foreaft(off); },
 };
 // where the sails start to shake as she comes up into the wind: [fully drawing, fully luffing]
-export const LUFF = { square: [1.05, 0.6], foreaft: [0.62, 0.3] };
+export const LUFF = { square: [1.05, 0.6], foreaft: [0.62, 0.3], mixed: [0.88, 0.48] };
 
 export function defaultLoadout(cls = 'frigate') {
   return { cls, battery: CLASSES[cls].battery, upgrades: [] };
@@ -195,6 +278,7 @@ export function computeStats(loadout, guns) {
     hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
     weight: B.weight * guns, value: C.value + B.value * guns,
   };
+  for (const [k, v] of Object.entries(C.traits || {})) st[k] = ADDITIVE.has(k) ? st[k] + v : st[k] * v;
   const problems = [];
   const used = {};
   const seen = new Set();
@@ -225,9 +309,12 @@ export function computeStats(loadout, guns) {
   st.ok = problems.length === 0;
   // her polar with any upgrades, and the angle that makes best way to windward
   const base = POLARS[C.rig];
+  // sweeps or paddles keep her moving at a share of her speed whatever the wind
+  st.oars = C.oars || 0;
   st.polar = (off) => {
-    const v = base(Math.max(0, off + st.upwind * (1 - smoothstep(1.4, 1.9, off))));
-    return off > 1.9 ? v * (1 + (st.downwind - 1) * smoothstep(1.9, 2.3, off)) : v;
+    let v = base(Math.max(0, off + st.upwind * (1 - smoothstep(1.4, 1.9, off))));
+    if (off > 1.9) v *= 1 + (st.downwind - 1) * smoothstep(1.9, 2.3, off);
+    return Math.max(v, st.oars);
   };
   let best = 0, bestOff = 1;
   for (let o = 0.2; o < 1.7; o += 0.01) { const vmg = st.polar(o) * Math.cos(o); if (vmg > best) { best = vmg; bestOff = o; } }

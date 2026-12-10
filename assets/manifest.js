@@ -994,6 +994,873 @@ export default {
     "reach": 24,
     "parent": "fluyt"
   },
+  "galleon": {
+    "file": "assets/galleon.png",
+    "normals": "assets/galleon_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 124,
+    "cols": 52,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        24.5,
+        -8.25,
+        11.5
+      ],
+      "port": [
+        24.5,
+        8.25,
+        11.5
+      ]
+    },
+    "mastBase": {
+      "fore": 23,
+      "main": 13,
+      "mizzen": 25
+    },
+    "hull": {
+      "length": 66,
+      "beam": 10.8,
+      "rail": [
+        [
+          -32.75,
+          -23.75,
+          18.0
+        ],
+        [
+          -23.75,
+          -11.75,
+          14.0
+        ],
+        [
+          -11.75,
+          20.25,
+          8.0
+        ],
+        [
+          20.25,
+          33.25,
+          13.0
+        ]
+      ],
+      "guns": [
+        -12.75,
+        -7.25,
+        -1.25,
+        4.75,
+        10.75,
+        16.75
+      ],
+      "bow": 33.0,
+      "stern": -33.0,
+      "masthead": 60
+    },
+    "tags": "assets/galleon_t.png"
+  },
+  "galleon_fore": {
+    "file": "assets/galleon_fore.png",
+    "normals": "assets/galleon_fore_n.png",
+    "w": 62,
+    "h": 41,
+    "count": 60,
+    "cols": 60,
+    "res": 2,
+    "kind": "square",
+    "along": 18.25,
+    "zBase": 34,
+    "mast": "fore",
+    "drive": 0.38,
+    "delay": 0.25,
+    "braceRate": 0.62,
+    "sails": [
+      [
+        28,
+        0
+      ],
+      [
+        58,
+        34
+      ]
+    ],
+    "parent": "galleon",
+    "tags": "assets/galleon_fore_t.png"
+  },
+  "galleon_main": {
+    "file": "assets/galleon_main.png",
+    "normals": "assets/galleon_main_n.png",
+    "w": 66,
+    "h": 45,
+    "count": 88,
+    "cols": 62,
+    "res": 2,
+    "kind": "square",
+    "along": 0.25,
+    "zBase": 32,
+    "mast": "main",
+    "drive": 0.48,
+    "delay": 0,
+    "braceRate": 0.55,
+    "sails": [
+      [
+        36,
+        0
+      ],
+      [
+        72,
+        42
+      ],
+      [
+        86,
+        76
+      ]
+    ],
+    "parent": "galleon",
+    "tags": "assets/galleon_main_t.png"
+  },
+  "galleon_lateen": {
+    "file": "assets/galleon_lateen.png",
+    "normals": "assets/galleon_lateen_n.png",
+    "w": 30,
+    "h": 119,
+    "count": 63,
+    "cols": 63,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -18.25,
+    "zBase": 47,
+    "mast": "mizzen",
+    "drive": 0.14,
+    "delay": 0.7,
+    "sails": [
+      [
+        48,
+        3
+      ]
+    ],
+    "reach": 40,
+    "gaff": [
+      3,
+      7,
+      47,
+      39,
+      39
+    ],
+    "group": 1,
+    "parent": "galleon",
+    "tags": "assets/galleon_lateen_t.png"
+  },
+  "galleon_pennant": {
+    "file": "assets/galleon_pennant.png",
+    "normals": "assets/galleon_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 0.25,
+    "zBase": 122,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "galleon"
+  },
+  "xebec": {
+    "file": "assets/xebec.png",
+    "normals": "assets/xebec_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 100,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        20.0,
+        -3.25,
+        4.5
+      ],
+      "port": [
+        20.0,
+        3.25,
+        4.5
+      ]
+    },
+    "mastBase": {
+      "fore": 9,
+      "main": 9,
+      "mizzen": 13
+    },
+    "hull": {
+      "length": 54,
+      "beam": 6.4,
+      "rail": [
+        [
+          -26.75,
+          -18.25,
+          8.0
+        ],
+        [
+          -18.25,
+          27.25,
+          6.0
+        ]
+      ],
+      "guns": [
+        -10.75,
+        -4.75,
+        1.25,
+        7.25,
+        13.25
+      ],
+      "bow": 27.0,
+      "stern": -27.0,
+      "masthead": 48
+    },
+    "tags": "assets/xebec_t.png"
+  },
+  "xebec_foresail": {
+    "file": "assets/xebec_foresail.png",
+    "normals": "assets/xebec_foresail_n.png",
+    "w": 28,
+    "h": 69,
+    "count": 59,
+    "cols": 59,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 16.25,
+    "zBase": 11,
+    "mast": "fore",
+    "drive": 0.32,
+    "delay": 0.2,
+    "sails": [
+      [
+        58,
+        3
+      ]
+    ],
+    "reach": 32,
+    "gaff": [
+      3,
+      7,
+      57,
+      31,
+      31
+    ],
+    "group": 1,
+    "parent": "xebec",
+    "tags": "assets/xebec_foresail_t.png"
+  },
+  "xebec_mainsail": {
+    "file": "assets/xebec_mainsail.png",
+    "normals": "assets/xebec_mainsail_n.png",
+    "w": 30,
+    "h": 87,
+    "count": 74,
+    "cols": 74,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 0.25,
+    "zBase": 12,
+    "mast": "main",
+    "drive": 0.45,
+    "delay": 0,
+    "sails": [
+      [
+        73,
+        2
+      ]
+    ],
+    "reach": 40,
+    "gaff": [
+      2,
+      6,
+      72,
+      39,
+      39
+    ],
+    "group": 0,
+    "parent": "xebec",
+    "tags": "assets/xebec_mainsail_t.png"
+  },
+  "xebec_mizzensail": {
+    "file": "assets/xebec_mizzensail.png",
+    "normals": "assets/xebec_mizzensail_n.png",
+    "w": 26,
+    "h": 95,
+    "count": 63,
+    "cols": 63,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -17.75,
+    "zBase": 17,
+    "mast": "mizzen",
+    "drive": 0.23,
+    "delay": 0.4,
+    "sails": [
+      [
+        48,
+        3
+      ]
+    ],
+    "reach": 28,
+    "gaff": [
+      3,
+      7,
+      47,
+      27,
+      27
+    ],
+    "group": 1,
+    "parent": "xebec",
+    "tags": "assets/xebec_mizzensail_t.png"
+  },
+  "xebec_pennant": {
+    "file": "assets/xebec_pennant.png",
+    "normals": "assets/xebec_pennant_n.png",
+    "w": 10,
+    "h": 49,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 0.25,
+    "zBase": 98,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "xebec"
+  },
+  "dhow": {
+    "file": "assets/dhow.png",
+    "normals": "assets/dhow_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 104,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        18.5,
+        -4.25,
+        5.5
+      ],
+      "port": [
+        18.5,
+        4.25,
+        5.5
+      ]
+    },
+    "mastBase": {
+      "main": 11,
+      "mizzen": 11
+    },
+    "hull": {
+      "length": 50,
+      "beam": 8.0,
+      "rail": [
+        [
+          -24.75,
+          -14.75,
+          12.0
+        ],
+        [
+          -14.75,
+          25.25,
+          7.0
+        ]
+      ],
+      "guns": [
+        -1.75,
+        7.25
+      ],
+      "bow": 25.0,
+      "stern": -25.0,
+      "masthead": 50
+    },
+    "tags": "assets/dhow_t.png"
+  },
+  "dhow_mizzensail": {
+    "file": "assets/dhow_mizzensail.png",
+    "normals": "assets/dhow_mizzensail_n.png",
+    "w": 28,
+    "h": 69,
+    "count": 47,
+    "cols": 47,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -11.25,
+    "zBase": 27,
+    "mast": "mizzen",
+    "drive": 0.32,
+    "delay": 0.3,
+    "sails": [
+      [
+        46,
+        3
+      ]
+    ],
+    "reach": 32,
+    "gaff": [
+      3,
+      7,
+      45,
+      31,
+      31
+    ],
+    "group": 1,
+    "parent": "dhow",
+    "tags": "assets/dhow_mizzensail_t.png"
+  },
+  "dhow_mainsail": {
+    "file": "assets/dhow_mainsail.png",
+    "normals": "assets/dhow_mainsail_n.png",
+    "w": 34,
+    "h": 117,
+    "count": 87,
+    "cols": 87,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 4.25,
+    "zBase": 25,
+    "mast": "main",
+    "drive": 0.68,
+    "delay": 0,
+    "sails": [
+      [
+        72,
+        3
+      ]
+    ],
+    "reach": 48,
+    "gaff": [
+      3,
+      7,
+      71,
+      47,
+      47
+    ],
+    "group": 0,
+    "parent": "dhow",
+    "tags": "assets/dhow_mainsail_t.png"
+  },
+  "dhow_pennant": {
+    "file": "assets/dhow_pennant.png",
+    "normals": "assets/dhow_pennant_n.png",
+    "w": 10,
+    "h": 37,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 4.25,
+    "zBase": 102,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "dhow"
+  },
+  "junk": {
+    "file": "assets/junk.png",
+    "normals": "assets/junk_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 114,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        20.5,
+        -8.75,
+        8.5
+      ],
+      "port": [
+        20.5,
+        8.75,
+        8.5
+      ]
+    },
+    "mastBase": {
+      "fore": 17,
+      "main": 11,
+      "mizzen": 19
+    },
+    "hull": {
+      "length": 56,
+      "beam": 9.6,
+      "rail": [
+        [
+          -27.75,
+          -18.75,
+          15.0
+        ],
+        [
+          -18.75,
+          -10.75,
+          11.0
+        ],
+        [
+          -10.75,
+          20.25,
+          7.0
+        ],
+        [
+          20.25,
+          28.25,
+          10.0
+        ]
+      ],
+      "guns": [
+        -5.25,
+        1.25,
+        8.25,
+        14.75
+      ],
+      "bow": 28.0,
+      "stern": -28.0,
+      "masthead": 55
+    },
+    "tags": "assets/junk_t.png"
+  },
+  "junk_foresail": {
+    "file": "assets/junk_foresail.png",
+    "normals": "assets/junk_foresail_n.png",
+    "w": 26,
+    "h": 63,
+    "count": 56,
+    "cols": 56,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 19.25,
+    "zBase": 26,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.2,
+    "sails": [
+      [
+        55,
+        0
+      ]
+    ],
+    "reach": 27,
+    "gaff": [
+      0,
+      44,
+      54,
+      26,
+      29
+    ],
+    "group": 1,
+    "parent": "junk",
+    "tags": "assets/junk_foresail_t.png"
+  },
+  "junk_mainsail": {
+    "file": "assets/junk_mainsail.png",
+    "normals": "assets/junk_mainsail_n.png",
+    "w": 32,
+    "h": 91,
+    "count": 82,
+    "cols": 82,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 3.25,
+    "zBase": 24,
+    "mast": "main",
+    "drive": 0.48,
+    "delay": 0,
+    "sails": [
+      [
+        81,
+        0
+      ]
+    ],
+    "reach": 38,
+    "gaff": [
+      0,
+      66,
+      80,
+      37,
+      41
+    ],
+    "group": 0,
+    "parent": "junk",
+    "tags": "assets/junk_mainsail_t.png"
+  },
+  "junk_mizzensail": {
+    "file": "assets/junk_mizzensail.png",
+    "normals": "assets/junk_mizzensail_n.png",
+    "w": 26,
+    "h": 91,
+    "count": 64,
+    "cols": 64,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -15.25,
+    "zBase": 34,
+    "mast": "mizzen",
+    "drive": 0.22,
+    "delay": 0.35,
+    "sails": [
+      [
+        49,
+        0
+      ]
+    ],
+    "reach": 26,
+    "gaff": [
+      0,
+      38,
+      48,
+      25,
+      27
+    ],
+    "group": 1,
+    "parent": "junk",
+    "tags": "assets/junk_mizzensail_t.png"
+  },
+  "junk_pennant": {
+    "file": "assets/junk_pennant.png",
+    "normals": "assets/junk_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 3.25,
+    "zBase": 112,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "junk"
+  },
+  "piragua": {
+    "file": "assets/piragua.png",
+    "normals": "assets/piragua_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 56,
+    "cols": 56,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        12.5,
+        -2.25,
+        2.5
+      ],
+      "port": [
+        12.5,
+        2.25,
+        2.5
+      ]
+    },
+    "mastBase": {
+      "main": 5
+    },
+    "hull": {
+      "length": 34,
+      "beam": 3.8,
+      "rail": [
+        [
+          -16.75,
+          17.25,
+          4.0
+        ]
+      ],
+      "guns": [
+        0.25
+      ],
+      "bow": 17.0,
+      "stern": -17.0,
+      "masthead": 26
+    },
+    "tags": "assets/piragua_t.png"
+  },
+  "piragua_mainsail": {
+    "file": "assets/piragua_mainsail.png",
+    "normals": "assets/piragua_mainsail_n.png",
+    "w": 26,
+    "h": 87,
+    "count": 56,
+    "cols": 56,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 5.25,
+    "zBase": 10,
+    "mast": "main",
+    "drive": 1.0,
+    "delay": 0,
+    "sails": [
+      [
+        41,
+        0
+      ]
+    ],
+    "reach": 24,
+    "gaff": [
+      0,
+      30,
+      40,
+      23,
+      27
+    ],
+    "group": 0,
+    "parent": "piragua",
+    "tags": "assets/piragua_mainsail_t.png"
+  },
+  "piragua_pennant": {
+    "file": "assets/piragua_pennant.png",
+    "normals": "assets/piragua_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": 5.25,
+    "zBase": 54,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "piragua"
+  },
+  "brigantine": {
+    "file": "assets/brigantine.png",
+    "normals": "assets/brigantine_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 104,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        18.0,
+        -4.75,
+        5.5
+      ],
+      "port": [
+        18.0,
+        4.75,
+        5.5
+      ]
+    },
+    "mastBase": {
+      "fore": 11,
+      "main": 11
+    },
+    "hull": {
+      "length": 48,
+      "beam": 7.6,
+      "rail": [
+        [
+          -23.75,
+          -14.25,
+          9.0
+        ],
+        [
+          -14.25,
+          24.25,
+          7.0
+        ]
+      ],
+      "guns": [
+        -7.75,
+        -2.25,
+        3.75,
+        9.25
+      ],
+      "bow": 24.0,
+      "stern": -24.0,
+      "masthead": 50
+    },
+    "tags": "assets/brigantine_t.png"
+  },
+  "brigantine_fore": {
+    "file": "assets/brigantine_fore.png",
+    "normals": "assets/brigantine_fore_n.png",
+    "w": 52,
+    "h": 39,
+    "count": 68,
+    "cols": 68,
+    "res": 2,
+    "kind": "square",
+    "along": 9.75,
+    "zBase": 24,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        26,
+        0
+      ],
+      [
+        54,
+        32
+      ],
+      [
+        66,
+        56
+      ]
+    ],
+    "parent": "brigantine",
+    "tags": "assets/brigantine_fore_t.png"
+  },
+  "brigantine_mainsail": {
+    "file": "assets/brigantine_mainsail.png",
+    "normals": "assets/brigantine_mainsail_n.png",
+    "w": 34,
+    "h": 107,
+    "count": 78,
+    "cols": 78,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -3.75,
+    "zBase": 20,
+    "mast": "main",
+    "drive": 0.55,
+    "delay": 0.2,
+    "sails": [
+      [
+        63,
+        0
+      ]
+    ],
+    "reach": 34,
+    "gaff": [
+      0,
+      38,
+      62,
+      33,
+      47
+    ],
+    "group": 0,
+    "parent": "brigantine",
+    "tags": "assets/brigantine_mainsail_t.png"
+  },
+  "brigantine_pennant": {
+    "file": "assets/brigantine_pennant.png",
+    "normals": "assets/brigantine_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -3.75,
+    "zBase": 102,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "brigantine"
+  },
   "island_a": {
     "file": "assets/island_a.png",
     "normals": "assets/island_a_n.png",

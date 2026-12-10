@@ -491,6 +491,42 @@ void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0); }`;
 // sun glitter, light scattering through the crests, soft foam and see-through
 // shallows. The sprite stacks are composited on top, still as crisp pixels.
 // ---------------------------------------------------------------------------
+
+// The sprite stacks over the water, crisp, with an ink outline one of their own
+// pixels wide. Alpha tells them apart: 1.0 for ordinary stacks, 0.93 for
+// double-density ones, 0.75 for the chart's land (inked a whole art px wide,
+// like ordinary stacks); smoke and spray at lower alpha, not inked.
+const OVERLAY = `
+float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
+float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
+vec3 overlay(vec3 col, vec4 sp, ivec2 ip, ivec2 lim, bool show) {
+  if (!show) return col;
+  if (sp.a > 0.5) return sp.rgb;
+  int k = int(uScale + 0.5);
+  int kh = max(1, int(uScale * 0.5 + 0.5));
+  float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
+          + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
+          + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
+          + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a)
+          + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
+          + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
+          + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
+          + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
+  // the chart's land: a whole art px of ink at art density, half of one at double, as the ships
+  a += landCoarse(texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
+     + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
+     + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
+     + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a)
+     + landFine(texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
+     + landFine(texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
+     + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
+     + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a);
+  if (a > 0.5) return mix(col, vec3(0.05, 0.07, 0.13), 0.78);
+  if (sp.a > 0.3) return sp.rgb;
+  return col;
+}
+`;
+
 export const WATER_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -510,7 +546,9 @@ uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
 uniform sampler2D uSprites;
 uniform sampler2D uRefl;     // the stacks mirrored in the water
 uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
+uniform float uWRes;         // 1: the water at the canvas's resolution, the stacks laid over it here; less: the water alone into a smaller buffer
 out vec4 o;
+${OVERLAY}
 
 const float WAVE_SCALE = 0.05;    // world art px to wave space
 const float WAVE_HEIGHT = 3.2;    // art px from trough to crest
@@ -541,8 +579,6 @@ float fbm(vec2 p) {
 }
 // Gradient noise: smooth slopes, so lighting it never turns to grit.
 vec2 hash2(vec2 p) { return vec2(pcg2d(floatBitsToUint(p))) * (2.0 / 4294967296.0) - 1.0; }
-float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
-float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
 float gnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -584,13 +620,27 @@ vec3 skyColor(vec3 r, vec2 w) {
 }
 
 void main() {
-  vec2 pa = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uScale - uShake;   // art px, y down
+  vec2 fc = gl_FragCoord.xy / uWRes;                     // where on the canvas
+  vec2 pa = vec2(fc.x, uCanvas.y - fc.y) / uScale - uShake;   // art px, y down
   // what is drawn over this pixel; a river (alpha 0.7) is water, shaded here like the sea
   ivec2 lim = ivec2(uCanvas) - 1;
-  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  ivec2 sh0 = ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  ivec2 ip = ivec2(fc) + sh0;
   bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
   vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
   bool river = sp.a > 0.66 && sp.a < 0.72;
+  // a ship, a cay or the land covers this pixel: none of the water below shows, so don't work it out.
+  // In the smaller buffer a texel is blended into the canvas pixels about it, so all of those must be covered.
+  bool covered = onCanvas && !river && sp.a > 0.5;
+  if (covered && uWRes < 1.0) {
+    float r = 1.0 / uWRes;
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = clamp(ivec2(fc + vec2(i == 0 ? r : i == 1 ? -r : 0.0, i == 2 ? r : i == 3 ? -r : 0.0)) + sh0, ivec2(0), lim);
+      float qa = texelFetch(uSprites, q, 0).a;
+      covered = covered && qa > 0.5 && !(qa > 0.66 && qa < 0.72);
+    }
+  }
+  if (covered) { o = vec4(sp.rgb, 1.0); return; }
   float up = river ? smoothstep(0.0, 0.7, sp.b) : 0.0;   // 0 where a river meets the sea, 1 well upstream
   vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
@@ -714,36 +764,32 @@ void main() {
   vec2 vq = pa / uRes - 0.5;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
-  // ---- sprite stacks on top, crisp, with an ink outline one of their own pixels wide.
-  // Alpha tells them apart: 1.0 for ordinary stacks, 0.93 for double-density ones,
-  // 0.75 for the chart's land (inked a whole art px wide, like ordinary stacks).
-  if (onCanvas && !river) {
-    if (sp.a > 0.5) col = sp.rgb;
-    else {
-      int k = int(uScale + 0.5);
-      int kh = max(1, int(uScale * 0.5 + 0.5));
-      float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
-              + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a)
-              + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
-              + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
-              + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
-              + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
-      // the chart's land: a whole art px of ink at art density, half of one at double, as the ships
-      a += landCoarse(texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
-         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
-         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
-         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a)
-         + landFine(texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
-         + landFine(texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
-         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
-         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a);
-      if (a > 0.5) col = mix(col, vec3(0.05, 0.07, 0.13), 0.78);
-      else if (sp.a > 0.3) col = sp.rgb;                     // smoke and spray (drawn at lower alpha)
-    }
-  }
+  if (uWRes < 1.0) { o = vec4(col, 1.0); return; }   // the water alone, at less than full resolution: COMPOSITE_FS lays the rest over it
+  col = overlay(col, sp, ip, lim, onCanvas && !river);
   o = vec4(col, 1.0);
+}`;
+
+// The water shaded into a smaller buffer (WATER_FS with uWRes < 1), blended up
+// to the canvas, and the stacks laid over it at full resolution, crisp as ever.
+export const COMPOSITE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uCanvas;
+uniform float uScale;
+uniform vec2 uShake;
+uniform sampler2D uSprites;
+uniform sampler2D uWater;
+out vec4 o;
+${OVERLAY}
+void main() {
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
+  vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
+  bool river = sp.a > 0.66 && sp.a < 0.72;
+  if (onCanvas && !river && sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
+  vec3 col = texture(uWater, gl_FragCoord.xy / uCanvas).rgb;
+  o = vec4(overlay(col, sp, ip, lim, onCanvas && !river), 1.0);
 }`;
 
 // ---------------------------------------------------------------------------
@@ -1054,6 +1100,8 @@ uniform int uTerrain;      // 1: there is a terrain map to draw from
 uniform sampler2D uMap;      // the terrain map: RGBA8, read back as bytes
 uniform vec2 uMapOrigin;
 uniform float uMapSize;
+uniform vec2 uS;           // uGrid 3: where the world's anchor point lies on the screen, art px
+uniform ivec2 uGOff;       // uGrid 3: this texel of the ring plus uGOff is the land pixel's index from the anchor
 out vec4 o;
 ${LAND_NOISE}
 float bayer(ivec2 p) {
@@ -1251,6 +1299,11 @@ void main() {
     // one texel per art pixel of the canvas's grid, with a pixel's border all round
     ip = ivec2(int(gl_FragCoord.x) - 1, int(uTargetH) - 2 - int(gl_FragCoord.y));
     px = (vec2(ip) + 0.5) / uDen + uAnchor;
+  } else if (uGrid == 3) {
+    // into the ring the land is kept in: each land pixel is counted from the world's anchor point,
+    // so it holds the same ground however the camera moves (see Renderer._landRing)
+    ip = ivec2(gl_FragCoord.xy) + uGOff;
+    px = uS + (vec2(ip) + 0.5) / uDen;
   } else {
     px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     ip = ivec2(gl_FragCoord.xy);
@@ -1321,9 +1374,18 @@ uniform float uPix;
 uniform float uTargetH;
 uniform vec2 uAnchor;
 uniform float uDen;
+uniform int uRing;       // 0: uLand is the screen's land layer; else the ring of that many texels a side (Renderer._landRing)
+uniform vec2 uS;         // the ring: where the world's anchor point lies on the screen, art px
 out vec4 o;
 void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  if (uRing > 0) {
+    ivec2 g = ivec2(floor((fa - uS) * uDen)) & (uRing - 1);   // a power of two: & wraps negative indices too
+    vec4 c = texelFetch(uLand, g, 0);
+    if (c.a == 0.0) discard;
+    o = c;
+    return;
+  }
   ivec2 a = ivec2(floor((fa - uAnchor) * uDen));
   ivec2 t = ivec2(a.x + 1, int(uLandSize.y) - 2 - a.y);
   if (t.x < 0 || t.y < 0 || t.x >= int(uLandSize.x) || t.y >= int(uLandSize.y)) discard;

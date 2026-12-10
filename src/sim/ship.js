@@ -120,6 +120,7 @@ export class Ship {
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
+      held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
     });
     this.anchors.starboard.lost = this.anchors.port.lost = false;
     this.resetParts();
@@ -403,7 +404,9 @@ export class Ship {
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
-    if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
+    // held: the World moves her itself, lashed alongside in a boarding or keeping station as a prize (src/sim/boarding.js)
+    if (this.held) { /* speed and heading are set for her */ }
+    else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
       const target = drive * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
@@ -412,8 +415,8 @@ export class Ship {
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
-    this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
-    if (this.wreck) {
+    if (!this.held) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
+    if (this.wreck && !this.held) {
       // a fallen mast dragging alongside slows her and pulls her round towards it
       this.speed *= Math.exp(-dt * 0.35);
       this.heading += this.wreck.side * 0.06 * way * dt;
@@ -461,14 +464,14 @@ export class Ship {
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
-      reloadChase: this.reloadChase, wounded: this.wounded, spares: this.spares,
+      reloadChase: this.reloadChase, wounded: this.wounded, spares: this.spares, held: !!this.held,
     };
   }
 
   setState(s) {
     for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'holdMax', 'jettison', 'faction',
-      'reloadChase', 'wounded', 'spares']) if (s[k] !== undefined) this[k] = s[k];
+      'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };
     this.club = s.club && { ...s.club };

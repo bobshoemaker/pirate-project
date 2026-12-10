@@ -85,13 +85,14 @@ function stoutness(s, h, px, py) {
  * near(x, y, r) finds ships around a point; hit(victim, by, pts, part, other, close) is
  * told of each ship that took harm; touch(s) after a ship has been pushed, to
  * keep her off the land. contacts: a Map the caller keeps, for one blow per meeting.
+ * apart(a, b): true for a pair that is let be (lashed together for boarding).
  */
-export function collide(ships, near, now, contacts, emit, hit, touch) {
+export function collide(ships, near, now, contacts, emit, hit, touch, apart = () => false) {
   const seen = new Set();
   for (const a of ships) {
     if (a.gone || (a.sinking && a.sunk > 10)) continue;
     for (const b of near(a.x, a.y, REACH)) {
-      if (b.id <= a.id || b.gone || (b.sinking && b.sunk > 10)) continue;
+      if (b.id <= a.id || b.gone || (b.sinking && b.sunk > 10) || apart(a, b)) continue;
       const ha = hullOf(a), hb = hullOf(b);
       const [px, py, qx, qy] = closest(ha, hb);
       let nx = qx - px, ny = qy - py;

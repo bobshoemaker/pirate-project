@@ -27,8 +27,9 @@ const CLS = Object.keys(CLASSES);
 const FAC = ['none', 'crown', 'pirate', 'trade'];
 
 const F_SINKING = 1, F_LOST_S = 16, F_LOST_P = 32, F_ANCHORED = 64, F_BOWER_P = 128,
-  F_ANCHOR_AT = 256, F_CLUB = 512, F_WRECK = 1024, F_WRECK_P = 2048, F_OUTLAW = 4096, F_PLAYER = 8192, F_EXPLODED = 16384, F_STRUCK = 32768;
-const SHIP_BYTES = 52, ANCHOR_BYTES = 8, CRATE_BYTES = 12;
+  F_ANCHOR_AT = 256, F_CLUB = 512, F_WRECK = 1024, F_WRECK_P = 2048, F_OUTLAW = 4096, F_PLAYER = 8192, F_EXPLODED = 16384, F_PRIZE = 32768,
+  F_STRUCK = 65536;
+const SHIP_BYTES = 54, ANCHOR_BYTES = 8, CRATE_BYTES = 12;
 
 const u8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
 const i16 = (v) => Math.max(-32768, Math.min(32767, Math.round(v)));
@@ -56,9 +57,10 @@ export function encodeSnapshot(t, ships, crates) {
     if (s.outlawUntil > t) flags |= F_OUTLAW;
     if (s.owner) flags |= F_PLAYER;
     if (s.exploded) flags |= F_EXPLODED;
+    if (s.prizeOf) flags |= F_PRIZE;
     if (s.ai?.struck && !s.ai.struck.stripped) flags |= F_STRUCK;   // a merchantman that has given up, waiting to be plundered
     v.setUint32(o, s.id); o += 4;
-    v.setUint16(o, flags); o += 2;
+    v.setUint32(o, flags); o += 4;
     v.setUint8(o, CLS.indexOf(s.cls)); o += 1;
     v.setUint8(o, FAC.indexOf(s.faction)); o += 1;
     v.setFloat32(o, s.x); o += 4;
@@ -109,7 +111,7 @@ export function decodeSnapshot(buf) {
   for (let k = 0; k < n; k++) {
     const s = {};
     s.id = v.getUint32(o); o += 4;
-    const flags = v.getUint16(o); o += 2;
+    const flags = v.getUint32(o); o += 4;
     s.cls = CLS[v.getUint8(o)]; o += 1;
     s.faction = FAC[v.getUint8(o)]; o += 1;
     s.x = v.getFloat32(o); o += 4;
@@ -146,6 +148,7 @@ export function decodeSnapshot(buf) {
     s.outlaw = !!(flags & F_OUTLAW);
     s.player = !!(flags & F_PLAYER);
     s.exploded = !!(flags & F_EXPLODED);
+    s.prize = !!(flags & F_PRIZE);
     s.struck = !!(flags & F_STRUCK);
     s.anchorAt = null;
     if (flags & F_ANCHOR_AT) {

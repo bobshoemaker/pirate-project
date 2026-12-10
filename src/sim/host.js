@@ -53,6 +53,7 @@ export class Host {
       const at = msg.at && Number.isFinite(msg.at.x) && Number.isFinite(msg.at.y) ? { x: msg.at.x, y: msg.at.y } : null;
       session.player = w.join(profile, { region: typeof msg.region === 'string' ? msg.region : null, at });
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
+      if (msg.origin) w.command(session.player.id, { c: 'origin', origin: msg.origin });
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({
         t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT, windShift: w.windShift || 0,

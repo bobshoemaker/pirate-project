@@ -162,8 +162,11 @@
   #pick button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: pointer; }
   #pick button.alt { background: var(--paperHi); }
   #pick button:disabled { opacity: 0.45; cursor: default; }
-  #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
+  #map { position: fixed; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(18, 12, 7, 0.55); pointer-events: none; }
   #map[hidden] { display: none; }
+  #map .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }
+  #map canvas { display: block; image-rendering: pixelated; }
+  #map canvas.pins { position: absolute; left: 0; top: 0; }
   #opening { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }
   #opening[hidden] { display: none; }
   #opening .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }
@@ -276,7 +279,12 @@
 
 <div id="harbour" class="panel" hidden aria-label="In port"></div>
 
-<canvas id="map" hidden aria-label="Chart of the Caribbean"></canvas>
+<div id="map" hidden>
+  <div class="sheet">
+    <canvas class="base"></canvas>
+    <canvas class="pins" aria-label="Chart of the Caribbean: who holds each port, the captains' coves and your ship"></canvas>
+  </div>
+</div>
 
 <div id="opening" hidden>
   <div class="sheet">

@@ -344,7 +344,8 @@ const vec3 SHAL2  = vec3(0.190, 0.640, 0.690);
 const vec3 SHAL3  = vec3(0.360, 0.800, 0.760);
 const vec3 SHADE  = vec3(0.030, 0.090, 0.200);
 const vec3 INK    = vec3(0.070, 0.075, 0.125);
-float landA(float a) { return step(0.72, a) * step(a, 0.78); }   // the chart's land, drawn at alpha 0.75
+float landA(float a) { return step(0.72, a) * step(a, 0.84); }   // the chart's land, drawn at alpha 0.75 (0.81 at double density)
+float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
 
 // Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
 // art px across, where the usual fract(sin(...)) hashes run out of float
@@ -540,7 +541,9 @@ float fbm(vec2 p) {
 }
 // Gradient noise: smooth slopes, so lighting it never turns to grit.
 vec2 hash2(vec2 p) { return vec2(pcg2d(floatBitsToUint(p))) * (2.0 / 4294967296.0) - 1.0; }
-float landA(float a) { return step(0.72, a) * step(a, 0.78); }   // the chart's land, drawn at alpha 0.75
+float landA(float a) { return step(0.72, a) * step(a, 0.84); }   // the chart's land, drawn at alpha 0.75 (0.81 at double density)
+float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
+float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
 float gnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -589,6 +592,7 @@ void main() {
   bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
   vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
   bool river = sp.a > 0.66 && sp.a < 0.72;
+  float up = river ? smoothstep(0.0, 0.7, sp.b) : 0.0;   // 0 where a river meets the sea, 1 well upstream
   vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   vec2 vh = vec2(-uCamRot.y, uCamRot.x);               // horizontal direction towards the camera
@@ -608,7 +612,7 @@ void main() {
   float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, uDetail);
   float hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, uDetail);
   vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 1.6 * calm;
-  if (river) { slope *= 0.12; h *= 0.3; }                  // no swell up a river, only ripples
+  if (river) { slope *= mix(1.0, 0.12, up); h *= mix(1.0, 0.3, up); }   // the swell dies away up a river, leaving ripples
 
   const float E2 = 0.2;
   float fine = clamp((uScale - 2.0) / 3.0, 0.0, 1.0);  // the smallest ripples only when there are pixels to show them
@@ -639,7 +643,8 @@ void main() {
   }
   land = land / 8.0 * 0.75 + texture(uMask, muv + nscr * tx * 4.0).b * 0.25;   // 0 open sea .. 1 at the shore
   float shadow = smoothstep(0.15, 0.75, mk.r);
-  if (river) { land = 0.0; shadow = max(shadow, sp.r * 0.85); }   // shaded by the banks and trees, no surf
+  float seaLand = land;
+  if (river) { land *= 1.0 - up; shadow = max(shadow, sp.r * 0.85); }   // the surf runs a little way in; shaded by banks and trees
 
   // ---- the body of the water: clear tropical green, with the seabed showing through
   vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
@@ -654,7 +659,7 @@ void main() {
   body *= 1.0 - cloud * 0.20;
 
   // ---- shallows: you can see the sand, with caustics rippling over it
-  float sh = river ? 0.62 + 0.30 * sp.g : smoothstep(0.03, 0.88, land);
+  float sh = river ? mix(smoothstep(0.03, 0.88, seaLand), 0.62 + 0.30 * sp.g, up) : smoothstep(0.03, 0.88, land);
   vec2 cq = q * 0.11 + N.xy * 1.6;
   float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
   float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
@@ -662,7 +667,7 @@ void main() {
   vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh));
   lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
   body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
-  if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22);   // fresh water off the land, a little greener
+  if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22 * up);   // fresh water off the land, a little greener
 
   body *= 1.0 - shadow * 0.36;
 
@@ -726,10 +731,15 @@ void main() {
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
-      a += landA(texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
-         + landA(texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
-         + landA(texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
-         + landA(texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
+      // the chart's land: a whole art px of ink at art density, half of one at double, as the ships
+      a += landCoarse(texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a);
       if (a > 0.5) col = mix(col, vec3(0.05, 0.07, 0.13), 0.78);
       else if (sp.a > 0.3) col = sp.rgb;                     // smoke and spray (drawn at lower alpha)
     }
@@ -815,16 +825,17 @@ export const TERRAIN_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uMapOrigin;   // the world point at the corner of texel 0, 0
+uniform float uDen;        // texels per art px: 2 to match the ships' double density, else 1
 out vec4 o;
 ${LAND_NOISE}
 
 float moisture(vec2 w) { return fbm(w * 0.0021 + 77.0); }
 
 void main() {
-  vec2 w = uMapOrigin + gl_FragCoord.xy;
+  vec2 w = uMapOrigin + gl_FragCoord.xy / uDen;
   float e = -coast(w);
   if (e <= 0.0) { o = vec4(0.0); return; }
-  float dth = hash(w * 1.31 + 0.7);
+  float dth = hash(floor(w) * 1.31 + 0.7);   // per art px: the ground's flecks stay art-px blocks at double density
   // a cove stands in a clearing that runs from its yard down to its jetty, with no cliff,
   // river or wood in it, and the ground rising gently away all round
   float cd = coveDist(w);
@@ -854,7 +865,7 @@ void main() {
     water = rd < rw;
     bank = !water && rd < rw * 1.4;
   }
-  h = clamp(floor(h * fl), 0.0, 63.0);
+  h = clamp(floor(h * fl * uDen) / uDen, 0.0, 63.0);
 
   // ---- what the ground is made of
   float m = moisture(w);
@@ -942,8 +953,10 @@ void main() {
       }
     }
   }
-  float v = kind == 0 ? floor(dth * 4.0) : floor(tv * 4.0);
-  o = vec4((h * 4.0 + v) / 255.0, round(min(top, 63.0) * 4.0) / 255.0, round(clamp(bot, 0.0, 63.0) * 4.0) / 255.0, float(mat * 16 + kind) / 255.0);
+  int v = int(kind == 0 ? floor(dth * 4.0) : floor(tv * 4.0));
+  // R: height in half px and a bit of the variation; A: material, canopy and the variation's other bit
+  o = vec4(float(int(round(h * 2.0)) * 2 + (v & 1)) / 255.0, round(min(top, 63.0) * 4.0) / 255.0,
+           round(clamp(bot, 0.0, 63.0) * 4.0) / 255.0, float(mat * 16 + kind * 2 + (v >> 1)) / 255.0);
 }`;
 
 export const LAND_FS = `#version 300 es
@@ -957,6 +970,7 @@ uniform int uGrid;         // 1: drawing at the canvas's full resolution; 2: int
 uniform float uPix;        // canvas pixels per art pixel
 uniform float uTargetH;
 uniform vec2 uAnchor;      // where the world's art-pixel grid falls on the screen, so the land doesn't swim
+uniform float uDen;        // land pixels (and terrain texels) per art px: 2 at the ships' double density
 uniform int uMode;
 uniform int uBands;        // 1: shallows in four flat bands (pixel water)
 uniform vec2 uSun;         // horizontal direction towards the sun
@@ -1002,6 +1016,8 @@ const vec3 TTRUNK[2] = vec3[2](C(0x6b4a2e), C(0x7d5836));
 const vec3 TMUD[3] = vec3[3](C(0x6e6244), C(0x8b7b55), C(0x9e8c62));
 const vec3 TRIVER[3] = vec3[3](C(0x2d8c97), C(0x3fa6a8), C(0x8fd0cc));
 const vec3 TDIRT = C(0x7a6a4a);
+const vec3 SHAL2 = vec3(0.190, 0.640, 0.690);   // the pixel sea's shallows, for river mouths
+const vec3 SHAL3 = vec3(0.360, 0.800, 0.760);
 // cliff faces: the islands' grey rock with two darker shades, and a warm limestone beside it
 const vec3 TCLIFF[6] = vec3[6](C(0x3b3f49), C(0x4b505b), C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
 const vec3 TLIME[6] = vec3[6](C(0x4a4038), C(0x605448), C(0x786a58), C(0x92836c), C(0xae9e82), C(0xc8b896));
@@ -1010,13 +1026,13 @@ const vec3 TFLOWER[4] = vec3[4](C(0xf0d860), C(0xe8836e), C(0xf4f0e0), C(0xd98ad
 struct Col { float g; float top; float bot; int mat; int kind; int v; };
 Col cell(vec2 w) {
   Col c;
-  ivec2 t = ivec2(floor(w - uMapOrigin));
+  ivec2 t = ivec2(floor((w - uMapOrigin) * uDen));
   int n = int(uMapSize);
   if (t.x < 0 || t.y < 0 || t.x >= n || t.y >= n) { c.mat = 0; c.kind = 0; c.g = 0.0; c.top = 0.0; c.bot = 0.0; c.v = 0; return c; }
   uvec4 b = uvec4(round(texelFetch(uMap, t, 0) * 255.0));
-  c.g = float(b.r >> 2u); c.v = int(b.r & 3u);
+  c.g = float(b.r >> 1u) * 0.5; c.v = int(b.r & 1u) | (int(b.a & 1u) << 1);
   c.top = float(b.g) * 0.25; c.bot = float(b.b) * 0.25;
-  c.mat = int(b.a >> 4u); c.kind = int(b.a & 15u);
+  c.mat = int(b.a >> 4u); c.kind = int((b.a >> 1u) & 7u);
   return c;
 }
 float surface(vec2 w, float fallback) {
@@ -1034,18 +1050,20 @@ vec4 terrain(vec2 px, ivec2 ip) {
   bool canopy = false;
   Col hc;
   vec2 hw;
-  for (int z = 60; z >= 0; z--) {
-    vec2 wz = toWorld(px + vec2(0.0, float(z)));
+  int zTop = int(60.0 * uDen);
+  for (int z = zTop; z >= 0; z--) {
+    float fz = float(z) / uDen;              // a land pixel's height steps, as the ships' slices do
+    vec2 wz = toWorld(px + vec2(0.0, fz));
     Col c = cell(wz);
     if (c.mat == 0) continue;
-    float fz = float(z);
     if (c.kind != 0 && fz <= c.top && fz >= c.bot) { hitZ = z; hc = c; hw = wz; canopy = true; break; }
     if (fz <= c.g) { hitZ = z; hc = c; hw = wz; break; }
   }
   if (hitZ < 0) return vec4(0.0);
-  float fz = float(hitZ), dth = bayer(ip);
+  float fz = float(hitZ) / uDen, dth = bayer(ip);
+  float dthA = bayer(ivec2(floor((vec2(ip) + 0.5) / uDen)));   // on the art-px grid, for the ground's flecks
   vec2 view = vec2(-uCamRot.y, uCamRot.x);          // across the ground towards the camera
-  bool topFace = canopy ? fz >= hc.top - 1.0 : fz >= hc.g;
+  bool topFace = canopy ? fz >= hc.top - 1.0 / uDen : fz >= hc.g;
 
   // light: the slope of the surface against a high sun, or for the faces the camera sees, which way they look
   float lam;
@@ -1069,7 +1087,7 @@ vec4 terrain(vec2 px, ivec2 ip) {
   if (canopy) {
     int k = hc.kind;
     int i = clamp(L - (hc.v == 0 ? 1 : 0) + (topFace ? 0 : -1), 0, 3);
-    if (k == 4) col = TTRUNK[(hitZ & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
+    if (k == 4) col = TTRUNK[(int(fz) & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
     else if (k == 5) col = TROCK[clamp(L + (hc.v == 3 ? 1 : 0), 0, 3)];
     else if (k == 3) col = TPALM[clamp(L + (topFace ? 0 : -1), 0, 3)];
     else if (k == 6) col = TJUNG[i];
@@ -1077,7 +1095,7 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else col = TLEAF[i];
   } else if (topFace) {
     int m = hc.mat;
-    bool fleck = hc.v == 0 && dth > 0.75;
+    bool fleck = hc.v == 0 && dthA > 0.75;
     if (m == 1) col = TWET[clamp(L - 1, 0, 2)];
     else if (m == 2) col = TSAND[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
     else if (m == 3) col = TSAND[clamp(L, 0, 2)];
@@ -1089,6 +1107,10 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else if (m == 9) {
       col = TRIVER[shade > 0.5 ? 0 : 1];
       if (hash(floor(hw / 2.0) + floor(uTime * 1.5)) > 0.94) col = TRIVER[2];   // glints on the current
+      // at the mouth it runs into the sea's own shallows, in the pixel sea's bands
+      float em = -coast(hw) + (dth - 0.5) * 9.0;
+      if (em < 14.0) col = shade > 0.5 ? SHAL2 : SHAL3;
+      else if (em < 30.0) col = shade > 0.5 ? TRIVER[0] : SHAL2;
     }
     else if (m == 10) col = TMUD[clamp(L - 1, 0, 2)];
     else if (m == 11) col = TFLOWER[hc.v];
@@ -1141,9 +1163,10 @@ vec4 terrain(vec2 px, ivec2 ip) {
       vec2 d = vec2(i == 0 ? 2.0 : i == 1 ? -2.0 : 0.0, i == 2 ? 2.0 : i == 3 ? -2.0 : 0.0);
       dry += cell(hw + d).mat == 9 ? 0.0 : 0.25;
     }
-    return vec4(shade, dry, 0.0, 0.7);
+    return vec4(shade, dry, clamp(-coast(hw) / 70.0, 0.0, 1.0), 0.7);
   }
-  return vec4(col, 0.75);   // drawn like a sprite, and inked round its coast like the cays
+  // drawn like a sprite and inked round its coast like the cays: 0.75 at art density, 0.81 at double
+  return vec4(col, uDen > 1.5 ? 0.81 : 0.75);
 }
 
 void main() {
@@ -1156,7 +1179,7 @@ void main() {
   } else if (uGrid == 2) {
     // one texel per art pixel of the canvas's grid, with a pixel's border all round
     ip = ivec2(int(gl_FragCoord.x) - 1, int(uTargetH) - 2 - int(gl_FragCoord.y));
-    px = vec2(ip) + uAnchor + 0.5;
+    px = (vec2(ip) + 0.5) / uDen + uAnchor;
   } else {
     px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     ip = ivec2(gl_FragCoord.xy);
@@ -1227,10 +1250,11 @@ uniform vec2 uLandSize;
 uniform float uPix;
 uniform float uTargetH;
 uniform vec2 uAnchor;
+uniform float uDen;
 out vec4 o;
 void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
-  ivec2 a = ivec2(floor(fa - uAnchor));
+  ivec2 a = ivec2(floor((fa - uAnchor) * uDen));
   ivec2 t = ivec2(a.x + 1, int(uLandSize.y) - 2 - a.y);
   if (t.x < 0 || t.y < 0 || t.x >= int(uLandSize.x) || t.y >= int(uLandSize.y)) discard;
   vec4 c = texelFetch(uLand, t, 0);

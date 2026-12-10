@@ -52,6 +52,7 @@ const held = new Set();
 let zoomSteps = 0;
 let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
 let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
+let landDouble = true;                  // the land at the ships' double density (3D water only); the last thing shed
 let wantSail = 0;
 let wantAmmo = 'round';
 const orders = [];
@@ -464,7 +465,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, flats: coveFlats(),
+    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, landDouble, flats: coveFlats(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -891,7 +892,10 @@ async function boot() {
     // if the 3D water is too heavy for this machine, shed wave detail a step at a time
     if (realWater && raw < 0.5) {
       slow = slow * 0.97 + raw * 0.03;
-      if (slow > 1 / 38 && waterDetail > 8 && !window.__lockDetail && now - lastDrop > 2500) { waterDetail -= 3; lastDrop = now; slow = 1 / 60; }
+      if (slow > 1 / 38 && !window.__lockDetail && now - lastDrop > 2500) {
+        if (waterDetail > 8) waterDetail -= 3; else if (landDouble) landDouble = false;
+        lastDrop = now; slow = 1 / 60;
+      }
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);

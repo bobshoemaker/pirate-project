@@ -2216,5 +2216,325 @@ export default {
     "cols": 34,
     "res": 4,
     "lazy": true
+  },
+  "poi_castle_stone": {
+    "file": "assets/poi_castle_stone.png",
+    "normals": "assets/poi_castle_stone_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 40,
+    "cols": 40,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_stone_ruin": {
+    "file": "assets/poi_castle_stone_ruin.png",
+    "normals": "assets/poi_castle_stone_ruin_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 21,
+    "cols": 21,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_stone": {
+    "file": "assets/poi_fort_stone.png",
+    "normals": "assets/poi_fort_stone_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 21,
+    "cols": 21,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_stone_ruin": {
+    "file": "assets/poi_fort_stone_ruin.png",
+    "normals": "assets/poi_fort_stone_ruin_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 12,
+    "cols": 12,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_stone": {
+    "file": "assets/poi_outpost_stone.png",
+    "normals": "assets/poi_outpost_stone_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 30,
+    "cols": 30,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_stone_ruin": {
+    "file": "assets/poi_outpost_stone_ruin.png",
+    "normals": "assets/poi_outpost_stone_ruin_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 14,
+    "cols": 14,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_sand": {
+    "file": "assets/poi_castle_sand.png",
+    "normals": "assets/poi_castle_sand_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 32,
+    "cols": 32,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_sand_ruin": {
+    "file": "assets/poi_castle_sand_ruin.png",
+    "normals": "assets/poi_castle_sand_ruin_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 17,
+    "cols": 17,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_sand": {
+    "file": "assets/poi_fort_sand.png",
+    "normals": "assets/poi_fort_sand_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 16,
+    "cols": 16,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_sand_ruin": {
+    "file": "assets/poi_fort_sand_ruin.png",
+    "normals": "assets/poi_fort_sand_ruin_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 10,
+    "cols": 10,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_sand": {
+    "file": "assets/poi_outpost_sand.png",
+    "normals": "assets/poi_outpost_sand_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 22,
+    "cols": 22,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_sand_ruin": {
+    "file": "assets/poi_outpost_sand_ruin.png",
+    "normals": "assets/poi_outpost_sand_ruin_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 13,
+    "cols": 13,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_laterite": {
+    "file": "assets/poi_castle_laterite.png",
+    "normals": "assets/poi_castle_laterite_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 40,
+    "cols": 40,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_laterite_ruin": {
+    "file": "assets/poi_castle_laterite_ruin.png",
+    "normals": "assets/poi_castle_laterite_ruin_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 21,
+    "cols": 21,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_laterite": {
+    "file": "assets/poi_fort_laterite.png",
+    "normals": "assets/poi_fort_laterite_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 19,
+    "cols": 19,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_laterite_ruin": {
+    "file": "assets/poi_fort_laterite_ruin.png",
+    "normals": "assets/poi_fort_laterite_ruin_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 11,
+    "cols": 11,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_laterite": {
+    "file": "assets/poi_outpost_laterite.png",
+    "normals": "assets/poi_outpost_laterite_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 24,
+    "cols": 24,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_laterite_ruin": {
+    "file": "assets/poi_outpost_laterite_ruin.png",
+    "normals": "assets/poi_outpost_laterite_ruin_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 13,
+    "cols": 13,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_brick": {
+    "file": "assets/poi_castle_brick.png",
+    "normals": "assets/poi_castle_brick_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 40,
+    "cols": 40,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_castle_brick_ruin": {
+    "file": "assets/poi_castle_brick_ruin.png",
+    "normals": "assets/poi_castle_brick_ruin_n.png",
+    "w": 80,
+    "h": 80,
+    "count": 21,
+    "cols": 21,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_brick": {
+    "file": "assets/poi_fort_brick.png",
+    "normals": "assets/poi_fort_brick_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 19,
+    "cols": 19,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_fort_brick_ruin": {
+    "file": "assets/poi_fort_brick_ruin.png",
+    "normals": "assets/poi_fort_brick_ruin_n.png",
+    "w": 60,
+    "h": 60,
+    "count": 11,
+    "cols": 11,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_brick": {
+    "file": "assets/poi_outpost_brick.png",
+    "normals": "assets/poi_outpost_brick_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 30,
+    "cols": 30,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_outpost_brick_ruin": {
+    "file": "assets/poi_outpost_brick_ruin.png",
+    "normals": "assets/poi_outpost_brick_ruin_n.png",
+    "w": 42,
+    "h": 42,
+    "count": 14,
+    "cols": 14,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_timber_0": {
+    "file": "assets/poi_house_timber_0.png",
+    "normals": "assets/poi_house_timber_0_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 12,
+    "cols": 12,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_timber_1": {
+    "file": "assets/poi_house_timber_1.png",
+    "normals": "assets/poi_house_timber_1_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 21,
+    "cols": 21,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_white_0": {
+    "file": "assets/poi_house_white_0.png",
+    "normals": "assets/poi_house_white_0_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 11,
+    "cols": 11,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_white_1": {
+    "file": "assets/poi_house_white_1.png",
+    "normals": "assets/poi_house_white_1_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 16,
+    "cols": 16,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_thatch_0": {
+    "file": "assets/poi_house_thatch_0.png",
+    "normals": "assets/poi_house_thatch_0_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 15,
+    "cols": 15,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_thatch_1": {
+    "file": "assets/poi_house_thatch_1.png",
+    "normals": "assets/poi_house_thatch_1_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 16,
+    "cols": 16,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_tile_0": {
+    "file": "assets/poi_house_tile_0.png",
+    "normals": "assets/poi_house_tile_0_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 10,
+    "cols": 10,
+    "res": 1,
+    "voyage": true
+  },
+  "poi_house_tile_1": {
+    "file": "assets/poi_house_tile_1.png",
+    "normals": "assets/poi_house_tile_1_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 17,
+    "cols": 17,
+    "res": 1,
+    "voyage": true
   }
 };

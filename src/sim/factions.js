@@ -6,6 +6,8 @@
  *   - pirate: the Brethren of the Coast, who answer to no flag
  * Besides them sail:
  *   - trade:  merchantmen, who belong to no side and fight only when attacked
+ *   - garrison: on a voyage (src/sim/voyage.js), the warships of whoever holds
+ *             those waters, who fire on any captain's ship and on pirates
  *   - none:   captains who have not yet chosen a side
  *
  * Each port leans one way or the other (`control`, -100 all pirate .. +100 all
@@ -19,6 +21,7 @@ export const FACTIONS = {
   pirate: { name: 'Brethren of the Coast', short: 'Pirate', color: '#f3e9cf' },
   trade: { name: 'Merchant', short: 'Merchant', color: '#8fc3e0' },
   none: { name: 'Unaligned', short: 'Unaligned', color: '#e8b84a' },
+  garrison: { name: 'Garrison', short: 'Garrison', color: '#b9b2a2' },
 };
 
 export const HOLD = 25;            // a port changes hands once its control passes this either way
@@ -34,8 +37,9 @@ export const isOutlaw = (ship, t) => ship.outlawUntil > t;
 /** Will a ship of a's side open fire on b unprovoked? */
 export function hostile(a, b, t) {
   if (a === b || b.sinking) return false;
+  if (a.faction === 'garrison') return !!b.owner || b.faction === 'pirate';
   if (a.faction === 'crown') return b.faction === 'pirate' || isOutlaw(b, t);
-  if (a.faction === 'pirate') return b.faction !== 'pirate';
+  if (a.faction === 'pirate') return b.faction !== 'pirate' && b.faction !== 'garrison';
   return false;
 }
 

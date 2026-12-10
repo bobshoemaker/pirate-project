@@ -2219,6 +2219,396 @@ def cove_items() -> dict[str, Vol]:
 
 
 # --------------------------------------------------------------------------
+# What stands ashore on the voyage maps (src/sim/maps.js): castles, forts and
+# outposts in the stone of their part of the world, the houses of its villages,
+# and each fortification again as a ruin, for once it has been stormed. Seaward
+# is +y, as for the cove's buildings. Drawn at sea scale, a voxel to an art px.
+# --------------------------------------------------------------------------
+
+WALLS = {
+    # stone: grey ashlar under slate, with copper-green spires (the Sound, Gibraltar's Rock)
+    "stone": dict(wall=["#8c8578", "#a39c8d", "#b9b2a2"], roof=["#4a505c", "#5a6170", "#3c414b"], spire=["#5f9e8a", "#73b19b", "#4d8573"], flat=False),
+    # sand: limestone and whitewash under flat roofs (the Mediterranean)
+    "sand": dict(wall=["#cbb68c", "#dac69c", "#e8d6ae"], roof=["#b8a27a", "#c8b28a", "#a8926a"], spire=["#d8c49a", "#e8d6ae", "#c8b28a"], flat=True),
+    # laterite: red-brown blocks of the tropics, thatch over the towers (Malacca, Madagascar)
+    "laterite": dict(wall=["#93553a", "#a86646", "#ba7653"], roof=["#c4a564", "#b39454", "#a18446"], spire=["#c4a564", "#b39454", "#a18446"], flat=False),
+    # brick: grey brick under dark curved tile (the coast of China)
+    "brick": dict(wall=["#6c737c", "#7c838d", "#8d949e"], roof=["#3a3f45", "#4a5057", "#2c3035"], spire=["#a03028", "#b8402f", "#8a2a22"], flat=False),
+}
+WHITE = ["#e4ddcc", "#d6cebb", "#ece6d8"]   # whitewash, a shade under white so the light still models it
+ROOF = ["#c9bfa8", "#bdb39b"]                # a flat roof: lime plaster gone grey
+THATCH = ["#c8aa6a", "#b89a5a", "#a88a4a"]
+WOVEN = ["#a07a48", "#8a6a3e", "#b08a56"]
+CHAR = ["#2e2a26", "#3d3833", "#4e4842"]
+BLUE = ["#2f5f9e", "#3b74b8"]
+RED = "#a03028"
+
+
+class C:
+    """A volume drawn about its own centre."""
+
+    def __init__(self, W, L, H):
+        self.v = Vol(W, L, H)
+        self.ox, self.oy = W // 2, L // 2
+
+    def set(self, x, y, z, c):
+        self.v.set(x + self.ox, y + self.oy, z, hexc(c) if isinstance(c, str) else c)
+
+    def has(self, x, y, z):
+        return self.v.has(x + self.ox, y + self.oy, z)
+
+    def box(self, x0, x1, y0, y1, z0, z1, c):
+        for z in range(z0, z1 + 1):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    self.set(x, y, z, c(x, y, z) if callable(c) else c)
+
+
+def _wallc(pal, x, y, z):
+    return pal["wall"][(x * 3 + y * 5 + z * 2 + (z // 2) * 7) % 3]
+
+
+def curtain(V, pal, x0, x1, y0, y1, h, t=3, gate=None):
+    """A square of curtain walls t thick and h high, crenellated, with a gate gap (x0, x1) on the seaward side."""
+    for z in range(1, h + 1):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if x - x0 < t or x1 - x < t or y - y0 < t or y1 - y < t:
+                    if gate and y1 - y < t and gate[0] <= x <= gate[1] and z <= h - 3:
+                        continue
+                    V.set(x, y, z, _wallc(pal, x, y, z))
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            edge = x in (x0, x1) or y in (y0, y1)
+            if edge and (x + y) % 2 == 0 and not (gate and y == y1 and gate[0] <= x <= gate[1]):
+                V.set(x, y, h + 1, pal["wall"][1])
+    if gate:
+        for x in range(gate[0], gate[1] + 1):
+            for y in range(y1 - t + 1, y1 + 1):
+                V.set(x, y, h - 2, pal["wall"][2])
+                V.set(x, y, h - 1, pal["wall"][2])
+                V.set(x, y, h, pal["wall"][1])
+        for x in range(gate[0] + 1, gate[1]):
+            for z in range(1, h - 3):
+                V.set(x, y1 - t, z, DARK)
+
+
+def tower(V, pal, cx, cy, r, h, roof=True):
+    """A round tower: r its radius, h its height, crenels or a roof."""
+    for z in range(1, h + 1):
+        for y in range(-r, r + 1):
+            for x in range(-r, r + 1):
+                if x * x + y * y <= r * r + r:
+                    V.set(cx + x, cy + y, z, _wallc(pal, x + cx, y + cy, z))
+    if roof and not pal["flat"]:
+        cone = r + 1
+        for k in range(cone + 2):
+            rr = cone - k
+            for y in range(-rr, rr + 1):
+                for x in range(-rr, rr + 1):
+                    if x * x + y * y <= rr * rr + rr:
+                        V.set(cx + x, cy + y, h + 1 + k, pal["roof"][(x + y + k) % 3])
+        V.set(cx, cy, h + cone + 3, pal["spire"][0]); V.set(cx, cy, h + cone + 4, pal["spire"][1])
+    else:
+        for y in range(-r, r + 1):
+            for x in range(-r, r + 1):
+                d = x * x + y * y
+                if r * r - r <= d <= r * r + r and (x + y) % 2 == 0:
+                    V.set(cx + x, cy + y, h + 1, pal["wall"][1])
+
+
+def keep(V, pal, x0, x1, y0, y1, h):
+    """A square keep with a roof (or a parapet, flat-roofed), its windows dark."""
+    for z in range(1, h + 1):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                c = _wallc(pal, x, y, z)
+                if (x in (x0, x1) or y in (y0, y1)) and z % 5 == 3 and (x + y) % 4 == 0:
+                    c = DARK
+                V.set(x, y, z, c)
+    if pal["flat"]:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if (x in (x0, x1) or y in (y0, y1)) and (x + y) % 2 == 0:
+                    V.set(x, y, h + 1, pal["wall"][1])
+    else:
+        mid, half = (x0 + x1) / 2, (x1 - x0) / 2
+        for x in range(x0 - 1, x1 + 2):
+            rz = h + 1 + int(round(max(0.0, half + 0.5 - abs(x - mid)) * 0.8))
+            for y in range(y0 - 1, y1 + 2):
+                for z in range(h + 1, rz + 1):
+                    if z == rz or y in (y0 - 1, y1 + 1):
+                        V.set(x, y, z, pal["roof"][(x // 2 + y + z) % 3] if z == rz else _wallc(pal, x, y, z))
+
+
+def flag(V, x, y, z, colours=("#e8b84a", "#c9962e")):
+    for k in range(6):
+        V.set(x, y, z + k, DARK)
+    for i in range(1, 5):
+        for k in (4, 5):
+            V.set(x + i, y, z + k, colours[0] if k == 5 else colours[1])
+
+
+def gun(V, x, y, z, along=(0, 1)):
+    for i in range(5):
+        V.set(x + along[0] * i, y + along[1] * i, z, IRON)
+
+
+def courtyard(V, r, rnd):
+    for y in range(-r, r + 1):
+        for x in range(-r, r + 1):
+            V.set(x, y, 0, EARTH[int(rnd.random() * 3)])
+
+
+def build_castle(style: str) -> Vol:
+    """Curtain walls on a square 64 across, a tower at each corner, a keep, a gate to seaward."""
+    pal, rnd = WALLS[style], np.random.default_rng(11)
+    V = C(80, 80, 40)
+    courtyard(V, 30, rnd)
+    curtain(V, pal, -30, 30, -30, 30, 12, t=4, gate=(-4, 4))
+    for (tx, ty) in ((-30, -30), (30, -30), (-30, 30), (30, 30)):
+        tower(V, pal, tx, ty, 7, 18)
+    tower(V, pal, -7, 30, 4, 15, roof=False); tower(V, pal, 7, 30, 4, 15, roof=False)    # the gatehouse
+    keep(V, pal, -11, 11, -20, 2, 24)
+    flag(V, 0, -9, 26 if pal["flat"] else 37)
+    for gx in (-20, -12, 12, 20):
+        gun(V, gx, 27, 13)
+    for gy in (-16, -4, 8, 18):
+        gun(V, -27, gy, 13, (-1, 0)); gun(V, 27, gy, 13, (1, 0))
+    if style == "brick":                     # a red-pillared hall in the yard
+        for (px, py) in ((-22, 8), (-14, 8), (-22, 18), (-14, 18)):
+            for z in range(1, 7):
+                V.set(px, py, z, RED)
+        V.box(-24, -12, 6, 20, 7, 7, lambda x, y, z: pal["roof"][(x + y) % 3])
+    return V.v.trimmed()
+
+
+def build_fort(style: str) -> Vol:
+    """A square redoubt with a bastion at each corner and a gun platform to seaward, a barrack inside."""
+    pal, rnd = WALLS[style], np.random.default_rng(5)
+    V = C(60, 60, 30)
+    courtyard(V, 20, rnd)
+    curtain(V, pal, -20, 20, -20, 20, 9, t=3, gate=(-3, 3))
+    for (bx, by) in ((-20, -20), (20, -20), (-20, 20), (20, 20)):
+        # a bastion: a diamond pointing out from the corner
+        for z in range(1, 10):
+            for y in range(-8, 9):
+                for x in range(-8, 9):
+                    if abs(x) + abs(y) <= 8:
+                        V.set(bx + x, by + y, z, _wallc(pal, bx + x, by + y, z))
+        for y in range(-8, 9):
+            for x in range(-8, 9):
+                if abs(x) + abs(y) in (7, 8) and (x + y) % 2 == 0:
+                    V.set(bx + x, by + y, 10, pal["wall"][1])
+        sx, sy = (1 if bx > 0 else -1), (1 if by > 0 else -1)
+        gun(V, bx + sx * 3, by + sy * 3, 10, (sx, 0)); gun(V, bx + sx * 3, by + sy * 3, 10, (0, sy))
+    if style == "laterite" or style == "brick":
+        keep(V, pal, -9, 9, -12, 2, 9)
+    else:
+        keep(V, pal, -9, 9, -12, 2, 11)
+    flag(V, 12, -12, 10)
+    for gx in (-10, 10):
+        gun(V, gx, 17, 10)
+    return V.v.trimmed()
+
+
+def build_outpost(style: str) -> Vol:
+    """A stockade round a watchtower, with a gun to seaward: timber for the tropics, stone elsewhere."""
+    pal, rnd = WALLS[style], np.random.default_rng(3)
+    V = C(42, 42, 30)
+    courtyard(V, 14, rnd)
+    timber = style == "laterite"
+    for a in range(0, 360, 4):
+        x, y = int(round(math.cos(math.radians(a)) * 14)), int(round(math.sin(math.radians(a)) * 14))
+        if y > 11 and abs(x) <= 2:
+            continue
+        h = 7 + (a // 4) % 2
+        for z in range(1, h + 1):
+            V.set(x, y, z, TRUNK[(x + y) % 2] if timber else _wallc(pal, x, y, z))
+    if timber:
+        for (px, py) in ((-3, -6), (3, -6), (-3, 0), (3, 0)):
+            for z in range(1, 19):
+                V.set(px, py, z, TRUNK[z % 2])
+        V.box(-4, 4, -7, 1, 19, 19, PLANK[1])
+        for k in range(4):
+            V.box(-5 + k, 5 - k, -8 + k, 2 - k, 20 + k, 20 + k, THATCH[k % 3])
+    else:
+        tower(V, pal, 0, -3, 5, 20)
+    gun(V, -2, 9, 2); gun(V, 4, 9, 2)
+    flag(V, 9, -9, 1)
+    return V.v.trimmed()
+
+
+def build_house(style: str, k: int) -> Vol:
+    """A house of a village: two of each style, the second the larger (a church, a temple, a chief's house)."""
+    V = C(26, 26, 22)
+    rnd = np.random.default_rng(31 + k)
+    if style == "timber":
+        # half-timbered, white plaster between dark beams, under a tiled roof
+        x0, x1, y0, y1, h = (-6, 6, -4, 4, 6) if k == 0 else (-9, 9, -5, 5, 7)
+        for z in range(1, h + 1):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if x in (x0, x1) or y in (y0, y1):
+                        beam = x in (x0, x1) or (x - x0) % 4 == 0 or z in (1, h) or (z == h // 2 + 1)
+                        V.set(x, y, z, DARK if beam else WHITE[(x + z) % 3])
+        mid, half = (y0 + y1) / 2, (y1 - y0) / 2
+        for y in range(y0 - 1, y1 + 2):
+            rz = h + 1 + int(round(max(0.0, half + 1 - abs(y - mid)) * 0.9))
+            for x in range(x0 - 1, x1 + 2):
+                V.set(x, y, rz, TILE[(x // 2 + y) % 3])
+                if x in (x0 - 1, x1 + 1):
+                    for z in range(h + 1, rz):
+                        V.set(x, y, z, WHITE[0])
+        for z in range(1, 4):
+            V.set(0, y1, z, PLANK[0])
+        if k == 1:                                   # a church tower at one end
+            V.box(x1 - 3, x1, y0, y0 + 3, 1, h + 9, lambda x, y, z: WHITE[(y + z) % 3])
+            for j in range(4):
+                V.box(x1 - 3 + j // 2, x1 - j // 2, y0 + j // 2, y0 + 3 - j // 2, h + 10 + j, h + 10 + j, "#5f9e8a")
+    elif style == "white":
+        # whitewashed cubes stepping up a slope, flat roofs behind a parapet, blue doors and shutters,
+        # a stair up to the roof; the larger a chapel with a blue dome and a bell gable
+        blocks = [(-6, 3, -5, 3, 6), (0, 7, -1, 6, 4)] if k == 0 else [(-6, 6, -6, 5, 7), (-3, 3, 5, 8, 4)]
+        for bi, (x0, x1, y0, y1, h) in enumerate(blocks):
+            V.box(x0, x1, y0, y1, 1, h, lambda x, y, z: WHITE[(x * 2 + y + z) % 3])
+            V.box(x0 + 1, x1 - 1, y0 + 1, y1 - 1, h, h, lambda x, y, z: ROOF[(x + y) % 2])
+            for x in range(x0, x1 + 1):                       # the parapet round the roof
+                for y in (y0, y1):
+                    V.set(x, y, h + 1, WHITE[2])
+            for y in range(y0, y1 + 1):
+                for x in (x0, x1):
+                    V.set(x, y, h + 1, WHITE[2])
+            for z in range(0, h + 1):                          # a grey plinth line at the foot, darker corners
+                for (cx, cy) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+                    V.set(cx, cy, z + 1 if z < h else h, WHITE[1])
+            V.box(x0, x1, y0, y1, 1, 1, lambda x, y, z: "#a9a08c")
+            dx = (x0 + x1) // 2
+            for z in range(1, 4):                              # a blue door, and shutters on two sides
+                V.set(dx, y1, z, BLUE[0])
+            for z in (3, 4):
+                V.set(x0 + 1, y1, z, BLUE[1]); V.set(x1 - 1, y1, z, BLUE[1])
+                V.set(x1, (y0 + y1) // 2, z, BLUE[1])
+            if bi == 0 and k == 0:                             # a stair climbing the end wall to the roof
+                for j in range(h - 1):
+                    V.set(x0 - 1, y1 - j, 1 + j, WHITE[1])
+            if bi == 0 and k == 0:                             # a chimney and a little pergola of vine
+                V.box(x0 + 2, x0 + 3, y0 + 1, y0 + 2, h + 1, h + 3, WHITE[0])
+                V.set(x0 + 2, y0 + 1, h + 4, DARK)
+                for x in range(x0 + 5, x1):
+                    V.set(x, y0 + 2, h + 3, "#4f7a34" if (x + k) % 3 else "#6a9a3e")
+                    V.set(x, y0 + 3, h + 3, "#4f7a34")
+                for (px, py) in ((x0 + 5, y0 + 2), (x1 - 1, y0 + 2)):
+                    V.set(px, py, h + 2, PLANK[0])
+        if k == 1:
+            for z in range(8, 14):                             # the dome, on a drum
+                r = max(0, int(round(math.sqrt(max(0, 25 - (z - 8) ** 2)))))
+                for y in range(-r - 1, r):
+                    for x in range(-r, r + 1):
+                        if x * x + (y + 1) ** 2 <= r * r:
+                            V.set(x, y - 0, z, BLUE[(x + y + z) % 2] if z > 8 else WHITE[1])
+            V.set(0, -1, 14, WHITE[2]); V.set(0, -1, 15, "#e8b84a")
+            for z in range(8, 12):                             # the bell gable over the door
+                for x in range(-2, 3):
+                    if not (z in (9, 10) and x == 0) and abs(x) <= 2 - (z - 8) // 2:
+                        V.set(x, 5, z, WHITE[2])
+            V.set(0, 5, 9, "#8a6a2a")
+    elif style == "thatch":
+        # a house on stilts, walls of woven palm, a steep thatched roof; the larger a long house
+        x0, x1, y0, y1 = (-5, 5, -4, 4) if k == 0 else (-9, 9, -5, 5)
+        for (px, py) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1), (0, y0), (0, y1)):
+            for z in range(1, 4):
+                V.set(px, py, z, TRUNK[0])
+        V.box(x0, x1, y0, y1, 4, 4, PLANK[1])
+        for z in range(5, 9):
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if x in (x0, x1) or y in (y0, y1):
+                        V.set(x, y, z, WOVEN[(x + y + z) % 3])
+        for z in range(5, 8):
+            V.set(0, y1, z, DARK)
+        for j in range(0, (y1 - y0) // 2 + 2):
+            for x in range(x0 - 2, x1 + 3):
+                for y in (y0 - 1 + j, y1 + 1 - j):
+                    V.set(x, y, 9 + j, THATCH[(x + j) % 3])
+        for z in range(1, 4):                       # the ladder up
+            V.set(0, y1 + 1, z, PLANK[0])
+    else:
+        # tile: grey brick walls, red doors and pillars, a dark tiled roof with its eaves turned up
+        x0, x1, y0, y1, h = (-6, 6, -4, 4, 5) if k == 0 else (-8, 8, -6, 6, 6)
+        V.box(x0, x1, y0, y1, 1, h, lambda x, y, z: ["#6c737c", "#7c838d", "#8d949e"][(x + y * 2 + z) % 3])
+        for x in (x0 + 1, x1 - 1):
+            for z in range(1, h + 1):
+                V.set(x, y1 + 1, z, RED)
+        for z in range(1, 4):
+            V.set(0, y1, z, RED); V.set(1, y1, z, RED)
+        mid, half = (y0 + y1) / 2, (y1 - y0) / 2 + 2
+        layers = 2 if k == 1 else 1
+        for L in range(layers):
+            base = h + 1 + L * 5
+            sx = 2 - L * 2
+            for y in range(y0 - 2 + L, y1 + 3 - L):
+                dy = abs(y - mid)
+                rz = base + int(round(max(0.0, half - dy) * 0.55))
+                for x in range(x0 - sx, x1 + sx + 1):
+                    end = x in (x0 - sx, x1 + sx)
+                    V.set(x, y, rz + (1 if end and dy > half - 2 else 0), ["#3a3f45", "#4a5057", "#2c3035"][(x + y) % 3])
+            if L == 0 and layers == 2:
+                V.box(x0 + 3, x1 - 3, y0 + 3, y1 - 3, base, base + 3, lambda x, y, z: ["#6c737c", "#7c838d"][(x + z) % 2])
+    return V.v.trimmed()
+
+
+def ruin(vol: Vol, seed: int) -> Vol:
+    """The same building stormed and burnt: broken down to stumps of wall, blackened, with rubble round it."""
+    rnd = np.random.default_rng(seed)
+    v = Vol(vol.W, vol.L, vol.H)
+    v.res = vol.res
+    v.a = vol.a.copy()
+    v.t = vol.t.copy()
+    H, L, W = vol.H, vol.L, vol.W
+    # a broken height for each column, wandering across the building
+    nz = noise2(max(W, L), seed, ((6, 1.0), (12, 0.5)))[:L, :W]
+    top = (2 + (0.25 + 0.55 * nz) * H * 0.6).astype(int)
+    alpha = v.a[..., 3] > 0
+    zs = np.arange(H)[:, None, None]
+    cut = zs > top[None, :, :]
+    fallen = alpha & cut
+    v.a[cut] = 0
+    v.t[cut] = 0
+    # what fell lies round about as rubble, a voxel or two high
+    cols = fallen.any(axis=0)
+    ys, xs = np.nonzero(cols)
+    for (y, x) in zip(ys, xs):
+        if rnd.random() < 0.35:
+            nx, ny = x + int(rnd.integers(-3, 4)), y + int(rnd.integers(-3, 4))
+            if 0 <= nx < W and 0 <= ny < L:
+                for z in range(1, 1 + int(rnd.integers(1, 3))):
+                    if not v.a[z, ny, nx, 3]:
+                        v.a[z, ny, nx, :3] = hexc(STONE[int(rnd.integers(0, 3))])
+                        v.a[z, ny, nx, 3] = 255
+    # scorched: darkened all over, black where it burned worst
+    a = v.a[..., :3].astype(np.float32)
+    burn = (rnd.random(a.shape[:3]) < 0.25)[..., None]
+    a = a * 0.72
+    a = np.where(burn, a * 0.45 + np.array(hexc(CHAR[0]), np.float32) * 0.4, a)
+    v.a[..., :3] = np.clip(a, 0, 255).astype(np.uint8)
+    return v.trimmed()
+
+
+def poi_items() -> dict[str, Vol]:
+    items: dict[str, Vol] = {}
+    for style in WALLS:
+        for kind, fn in (("castle", build_castle), ("fort", build_fort), ("outpost", build_outpost)):
+            vol = fn(style)
+            items[f"poi_{kind}_{style}"] = vol
+            items[f"poi_{kind}_{style}_ruin"] = ruin(vol, len(kind) * 31 + len(style))
+    for style in ("timber", "white", "thatch", "tile"):
+        for k in (0, 1):
+            items[f"poi_house_{style}_{k}"] = build_house(style, k)
+    return items
+
+
+# --------------------------------------------------------------------------
 # The buildings as they stand inside a cove, at the ship's resolution there
 # (she is drawn at half size, so four voxels to an art pixel): the same
 # buildings, filled in solid under their roofs so nothing shows through,
@@ -2446,6 +2836,7 @@ def main():
         items[f"rocks_{i}"] = build_rocks(seed, size)
     items.update(cove_items())
     items.update(cove_hd_items(items))
+    items.update(poi_items())
 
     manifest = {}
     for name, vol in items.items():
@@ -2456,6 +2847,8 @@ def main():
                               w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res, **extra.get(name, {}))
         if name.startswith("cove_hd_"):
             manifest[name]["lazy"] = True    # loaded the first time a captain goes ashore
+        if name.startswith("poi_"):
+            manifest[name]["voyage"] = True  # loaded only on a voyage
         if vol.has_tags():
             atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
             manifest[name]["tags"] = f"assets/{name}_t.png"

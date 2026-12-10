@@ -1,6 +1,8 @@
 /**
  * The NPC captains: merchantmen plying between ports, the Crown's navy
- * patrolling its waters, and pirates hunting the trade lanes.
+ * patrolling its waters, and pirates hunting the trade lanes. On a voyage
+ * (src/sim/voyage.js) some merchantmen sail with an escort, warships patrol
+ * round the forts (ai.patrol), and the pirates cruise the lanes (world.cruise).
  *
  * They sail the same ships by the same rules as the players: they have to
  * tack to get upwind, keep off the rocks, and bring a broadside to bear.
@@ -115,10 +117,10 @@ export function flee(ship, foe, env, world, ai) {
 }
 
 /** Look about for a ship to attack: the nearest she is hostile to, preferring the kind she hunts. */
-function lookout(ship, world, range, prefer) {
+function lookout(ship, world, range, prefer, by = ship) {
   let best = null, bd = Infinity;
   for (const o of world.shipsNear(ship.x, ship.y, range)) {
-    if (o === ship || o.gone || !hostile(ship, o, world.t)) continue;
+    if (o === ship || o === by || o.gone || !hostile(by, o, world.t)) continue;
     let d = Math.hypot(o.x - ship.x, o.y - ship.y);
     if (prefer && !prefer(o)) d += 350;
     if (d < bd) { bd = d; best = o; }
@@ -141,6 +143,7 @@ export function think(ship, world, env) {
   ai.look = (ai.look || 0) - 1;
   const foe = attacker(ship, world);
 
+  if (ai.role === 'escort') { escort(ship, world, env, ai, foe); return; }
   if (ai.role === 'trader') {
     if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
     if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }
@@ -169,8 +172,51 @@ export function think(ship, world, env) {
   if (!ai.route || followRoute(ship, ai, env)) ai.route = nextLeg(ship, world, ai);
 }
 
+/**
+ * An escort keeps station on her merchantman's quarter, and turns on whoever
+ * fires on either of them, or comes at her charge meaning harm. With her
+ * charge sunk or safe home, she patrols where she is.
+ */
+function escort(ship, world, env, ai, foe) {
+  const ward = world.ships.get(ai.ward);
+  let target = foe;
+  if (!target && ward?.aggro && world.t - ward.aggro.t < 60) target = world.ships.get(ward.aggro.by);
+  if (!target && ward && (ai.look || 0) <= 0) {
+    ai.look = 30;
+    target = lookout(ward, world, 380, null, ship);
+  }
+  if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1300) {
+    engage(ship, target, env, world, ai);
+    return;
+  }
+  if (ward?.ai?.arrived) { ai.arrived = true; return; }      // she goes off with her charge
+  if (!ward || ward.gone || ward.sinking) {
+    // her charge lost: she stays to patrol where it happened (not counted among the regular patrols)
+    ai.role = 'navy'; ai.patrol = { x: ship.x, y: ship.y }; ai.route = null; ai.extra = true;
+    return;
+  }
+  const side = ai.station || 1, fx = Math.cos(ward.heading), fy = Math.sin(ward.heading);
+  const sx = ward.x - fx * 150 - fy * side * 80, sy = ward.y - fy * 150 + fx * side * 80;
+  const d = Math.hypot(sx - ship.x, sy - ship.y);
+  ship.sail = d > 160 ? 2 : 1;
+  const h = d < 60 ? ward.heading : headingFor(ship, sx, sy, env.wind, ai);
+  steer(ship, avoid(ship, h, env, ai));
+}
+
 /** Where a hunter goes next: the navy patrols round its home port; pirates cruise between ports, lying in wait on the lanes. */
 function nextLeg(ship, world, ai) {
+  if (ai.role === 'navy' && ai.patrol) {
+    // on a voyage: a beat round the fort she guards
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2, r = 500 + Math.random() * 2200;
+      const x = ai.patrol.x + Math.cos(a) * r, y = ai.patrol.y + Math.sin(a) * r;
+      if (x > 200 && y > 200 && x < world.chart.frame.w - 200 && y < world.chart.frame.h - 200 && world.chart.dist(x, y) > 250) {
+        return world.nav.route(ship.x, ship.y, x, y) || [[x, y]];
+      }
+    }
+    return [[ai.patrol.x, ai.patrol.y]];
+  }
+  if (ai.role !== 'navy' && world.cruise) return world.cruise(ship);
   if (ai.role === 'navy') {
     const home = world.portById.get(ai.home);
     // a crown port it can patrol from: its own, or the nearest still held for the Crown

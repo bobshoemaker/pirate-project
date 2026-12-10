@@ -62,7 +62,7 @@ export function burst(x, y, z, cols, n, up, wind) {
       r0: rand(0.8, 1.5), r1: 0.7, life: 1.2, age: 0, col: cols[i % cols.length], g: GRAVITY, water: true,
     });
   }
-  for (let i = 0; i < Math.round(4 * smoke); i++) {
+  for (let i = 0; i < 4; i++) {
     air.push({
       x, y, z: z + 1, vx: rand(-8, 8) + wind.x * 6, vy: rand(-8, 8) + wind.y * 6, vz: rand(3, 9),
       r0: 2, r1: rand(3.5, 5.5), life: rand(0.7, 1.3), age: 0, g: 0, drag: 2, smoke: true,

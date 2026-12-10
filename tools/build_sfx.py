@@ -151,20 +151,53 @@ ORIGINS = {
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, me hearties! We sail with the tide!',)}),
     'colonial': ('OGyelsffwDyFULUhgXxj', {
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, boys! We sail with the tide!',)}),
-    'spanish': ('ukqjqyx9oKNML8iAX4SK', {
+    'spanish': ('KUVQh1RV8EprljOu0kIh', {
         'vo_fire': ('[shouting] ¡Fuego!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
         'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! ¡Vamos!'),
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, muchachos! We sail with the tide!',)}),
-    'french': ('Pd5ilyQlnlWqbJC3Alik', {
+    'french': ('KkfSyeir4BBaqFOmoLVg', {
         'vo_fire': ('[shouting] Feu!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
         'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! En avant!'),
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, mes amis! We sail with the tide!',)}),
 }
+# And a woman captain from each, described the same way but as a woman ("..., a woman in her forties ...";
+# the Spanish and French with a thick, heavy accent): their sets are vo_fire.spanish-f and so on, chosen by the
+# player's choice of voice. (An origin missing here would have no woman captain, and play the man's.)
+WOMEN = {'navy': 'bWZIfU4lHNkyW0xIkTtw', 'cockney': 'thC6oYomsD3Gyk7ZsUdt', 'westcountry': 'ylnrVNeRNKeTCWcmVfd4',
+         'colonial': 'iBj0ZB4h1yaGtxjkKuRM', 'spanish': 'yuHAB5WWv4L6JBvazBsd', 'french': 'DAWgMdVFlDUCV8se0B4r'}
+CAPTAIN = [n for n, s in list(S.items()) if s.get('voice') == 'captain']
 for o, (vid, own) in ORIGINS.items():
-    VOICES['captain.' + o] = vid
-    for n in [n for n, s in list(S.items()) if s.get('voice') == 'captain']:
-        lines = own.get(n, S[n]['lines'])
-        S[f'{n}.{o}'] = dict(n=len(lines), dur=0, voice='captain.' + o, lines=lines, prompt=' / '.join(lines), origin=o)
+    for key, voice in [(o, vid), (o + '-f', WOMEN.get(o))]:
+        if not voice: continue
+        VOICES['captain.' + key] = voice
+        for n in CAPTAIN:
+            lines = own.get(n, S[n]['lines'])
+            S[f'{n}.{key}'] = dict(n=len(lines), dur=0, voice='captain.' + key, lines=lines, prompt=' / '.join(lines), origin=key)
+# Lines of a captain who has taken a side: vo_fire.spanish-f.crown and so on. The game mixes them in with the
+# captain's usual lines (src/client/soundscape.js), and vo_join and vo_outlaw are heard only from these.
+# {lads} is how each captain hails the crew.
+LADS = {'navy': 'gentlemen', 'cockney': 'me lads', 'westcountry': 'me hearties', 'colonial': 'boys', 'spanish': 'muchachos', 'french': 'mes amis'}
+SIDES = {
+    'crown': {
+        'vo_setsail': ("[commanding] Weigh anchor and make sail, {lads}, in the King's name! We sail with the tide!",),
+        'vo_fire': ('[shouting] Fire, for King and country!',),
+        'vo_board': ("[roaring] Boarders away, in the King's name!", "[roaring] Take her, {lads}! She's a prize for the Crown!"),
+        'vo_join': ('[proud] A letter of marque, {lads}. We sail for the Crown now.',),
+        'vo_outlaw': ("[grim] They've named us outlaws. Every King's ship will want our necks now.",),
+    },
+    'pirate': {
+        'vo_setsail': ('[commanding] Weigh anchor and run up the black flag, {lads}! We sail with the tide!',),
+        'vo_fire': ("[shouting, fierce] Let 'em have it, and show no mercy!",),
+        'vo_board': ('[roaring] Boarders away! No quarter!', '[roaring] Take her, {lads}! Every man shares alike!'),
+        'vo_join': ("[gleeful] We've signed the Articles, {lads}. No flag but the black!",),
+    },
+}
+for o in ORIGINS:
+    for key in [k for k in (o, o + '-f') if 'captain.' + k in VOICES]:
+        for side, groups in SIDES.items():
+            for n, lines in groups.items():
+                lines = tuple(l.replace('{lads}', LADS[o]) for l in lines)
+                S[f'{n}.{key}.{side}'] = dict(n=len(lines), dur=0, voice='captain.' + key, lines=lines, prompt=' / '.join(lines), origin=key, side=side)
 # --- loops ------------------------------------------------------------------
 L = dict(loop=True, lufs=-20)
 sfx('amb_ocean', 1, 30, 'Open ocean ambience far out at sea: deep rolling swell, waves washing and breaking softly, gentle wind, no birds', **L)

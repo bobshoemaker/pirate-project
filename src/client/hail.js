@@ -5,7 +5,8 @@
  * line, so the choice is made by ear. See src/sim/origins.js for what an
  * origin means in the game.
  */
-import { ORIGINS } from '../sim/origins.js';
+import { ORIGINS, VOICE } from '../sim/origins.js';
+import { captainKey } from './audio.js';
 
 // the flags flown in 1715, drawn small (30 x 20)
 const UNION = '<rect width="15" height="10" fill="#2b4a7a"/><path d="M0 0L15 10M15 0L0 10" stroke="#f3e9cf" stroke-width="2.4"/><path d="M0 0L15 10M15 0L0 10" stroke="#a6301e" stroke-width="0.9"/><path d="M7.5 0V10M0 5H15" stroke="#f3e9cf" stroke-width="3.4"/><path d="M7.5 0V10M0 5H15" stroke="#a6301e" stroke-width="2"/>';
@@ -21,12 +22,31 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 /**
  * Ask. el: the #hailer panel; opening: the #opening element (dimmed meanwhile);
- * sound: the Soundscape; name, origin: what we have already. Resolves to
- * { name, origin }.
+ * sound: the Soundscape; name, origin, voice ('m' or 'f'): what we have
+ * already. Resolves to { name, origin, voice }.
  */
-export function askOrigin({ el, opening, sound, name = '', origin = null }) {
+export function askOrigin({ el, opening, sound, name = '', origin = null, voice = 'm' }) {
   const list = el.querySelector('#origins'), input = el.querySelector('#hailName'), go = el.querySelector('#hailGo');
   let chosen = ORIGINS[origin] ? origin : null;
+  const voices = el.querySelector('#voices');
+  voices.innerHTML = Object.entries(VOICE).map(([v, label]) => `<button type="button" class="voice" role="radio" data-v="${v}">${label}</button>`).join('');
+  const markVoice = () => {
+    for (const b of voices.children) { const on = b.dataset.v === voice; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; }
+    // an origin with no woman's voice yet says so, and plays the man's
+    for (const b of list.querySelectorAll('.origin')) b.querySelector('.say').textContent = voice === 'f' && captainKey(b.dataset.o, 'f') === b.dataset.o ? 'Hear the captain (a man for now)' : 'Hear the captain';
+  };
+  const setVoice = (v) => {
+    voice = v; sound.ui('click', 0.7); markVoice();
+    const b = list.querySelector(`[data-o="${chosen}"]`);
+    if (b) hear(b);
+  };
+  voices.onclick = (e) => { const b = e.target.closest('.voice'); if (b) setVoice(b.dataset.v); };
+  voices.onkeydown = (e) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const next = [...voices.children].find((b) => b.dataset.v !== voice);
+    next.focus(); setVoice(next.dataset.v);
+  };
   list.innerHTML = Object.entries(ORIGINS).map(([id, o]) => `
     <button type="button" class="origin" role="radio" aria-checked="false" data-o="${id}">
       ${flag(id)}<span><b>${esc(o.name)}</b><small>of ${esc(o.home)}</small></span>
@@ -45,7 +65,7 @@ export function askOrigin({ el, opening, sound, name = '', origin = null }) {
   const hear = async (b) => {
     buttons.forEach((x) => x.classList.remove('speaking'));
     b.classList.add('speaking');
-    const src = await sound.preview(b.dataset.o);
+    const src = await sound.preview(captainKey(b.dataset.o, voice));
     if (src) src.addEventListener('ended', () => b.classList.remove('speaking'), { once: true });
     else b.classList.remove('speaking');
   };
@@ -59,7 +79,7 @@ export function askOrigin({ el, opening, sound, name = '', origin = null }) {
     b.focus(); pick(b);
   };
   input.value = name;
-  mark();
+  mark(); markVoice();
   el.hidden = false; opening.classList.add('choosing');
   (name ? buttons.find((b) => b.tabIndex === 0) : input).focus();
   return new Promise((resolve) => {
@@ -67,7 +87,7 @@ export function askOrigin({ el, opening, sound, name = '', origin = null }) {
       if (!chosen) return;
       el.hidden = true; opening.classList.remove('choosing');
       sound.ui('page', 0.8);
-      resolve({ name: input.value.trim().slice(0, 20), origin: chosen });
+      resolve({ name: input.value.trim().slice(0, 20), origin: chosen, voice });
     };
     go.onclick = done;
     input.onkeydown = (e) => { if (e.key === 'Enter') { if (chosen) done(); else buttons[0].focus(); } };

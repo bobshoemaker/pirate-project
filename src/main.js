@@ -37,7 +37,8 @@ import { Raids } from './client/raid.js';
 import { drawnCoast } from './client/coast.js';
 import { Opening } from './client/opening.js';
 import { askOrigin } from './client/hail.js';
-import { ORIGINS, origin as originOf } from './sim/origins.js';
+import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
+import { captainKey } from './client/audio.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
 import { boardHull, BOARD_GAP } from './sim/boarding.js';
@@ -358,9 +359,13 @@ function onSnapshot(snap) {
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
 let coveSaved = null, shipAsked = false;
 function onMe(m) {
-  const wasSinking = profile?.ship.sinking;
+  const wasSinking = profile?.ship.sinking, prevMe = profile;
   profile = m;
-  if (m.origin && m.origin !== sound.audio.origin) sound.audio.setOrigin(m.origin);   // chosen on another device
+  if (m.origin && captainKey(m.origin, m.voice) !== sound.audio.origin) sound.audio.setOrigin(m.origin, m.voice);   // chosen on another device
+  // the captain marks the day they take a side, and the day the Crown names them outlaw
+  sound.setSide(m.faction);
+  if (prevMe && m.faction !== prevMe.faction && (m.faction === 'crown' || m.faction === 'pirate')) sound.say('vo_join', { prio: 3, sided: 1, delay: 0.6 });
+  if (prevMe && m.outlaw > 0 && !(prevMe.outlaw > 0)) sound.say('vo_outlaw', { prio: 3, sided: 1, delay: 0.6 });
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
@@ -1547,11 +1552,12 @@ async function askName() {
   const saved = params.get('name') || localStorage.getItem('pirate.name');
   const fresh = !localStorage.getItem('pirate.token');
   let origin = originOf(params.get('origin')) || originOf(localStorage.getItem('pirate.origin'));
+  let voice = voiceOf(params.get('voice') || localStorage.getItem('pirate.voice'));
   const anyRegion = () => REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
   if (params.has('name')) {
     const at = params.get('at')?.split(',').map(Number);   // ?at=x,y: a cove near that spot, for testing
-    if (origin) sound.audio.setOrigin(origin);
-    return { name: saved, origin, region: params.get('region') || anyRegion(), at: at?.length === 2 ? { x: at[0], y: at[1] } : null };
+    if (origin) sound.audio.setOrigin(origin, voice);
+    return { name: saved, origin, voice, region: params.get('region') || anyRegion(), at: at?.length === 2 ? { x: at[0], y: at[1] } : null };
   }
   const opening = window.__op = new Opening(   // window.__op: handy in the console
    document.getElementById('opening'), { chart, ports, cays });
@@ -1594,8 +1600,8 @@ async function askName() {
     if (origin) hail.querySelector('span').textContent = `A captain of ${ORIGINS[origin].home}.`;
   };
   const ask = async () => {
-    const r = await askOrigin({ el: whoEl, opening: openEl, sound, name: hud.name.value.trim(), origin });
-    origin = r.origin; sound.audio.setOrigin(origin);
+    const r = await askOrigin({ el: whoEl, opening: openEl, sound, name: hud.name.value.trim(), origin, voice });
+    origin = r.origin; voice = r.voice; sound.audio.setOrigin(origin, voice);
     if (r.name) hud.name.value = r.name;
     showHail();
   };
@@ -1616,9 +1622,9 @@ async function askName() {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
       sound.ui('bell', 0.8);
-      sound.say('vo_setsail', { prio: 3, delay: 0.8 });
+      sound.say('vo_setsail', { prio: 3, delay: 0.8, sided: 1 });
       opening.hide();
-      resolve({ name, origin, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
+      resolve({ name, origin, voice, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
     };
     hud.sail.addEventListener('click', go);
     hud.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -1763,14 +1769,14 @@ async function boot() {
   requestAnimationFrame(frame);
 
   // a voyage is sailed by the captain the open sea already knows
-  const { name, origin, region, at } = VOYAGE ? { name: params.get('name') || localStorage.getItem('pirate.name') || 'Captain', origin: sound.audio.origin, region: null, at: null } : await askName();
+  const { name, origin, voice, region, at } = VOYAGE ? { name: params.get('name') || localStorage.getItem('pirate.name') || 'Captain', origin: originOf(localStorage.getItem('pirate.origin')), voice: voiceOf(localStorage.getItem('pirate.voice')), region: null, at: null } : await askName();
   sound.mode = 'sea';
   showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your cove…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
-  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, origin, region, at });
+  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
   window.__game = { fx, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 

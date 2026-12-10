@@ -175,6 +175,57 @@ export default {
    "oars_0.mp3"
   ]
  },
+ "musket_shot": {
+  "files": [
+   "musket_shot_0.mp3",
+   "musket_shot_1.mp3",
+   "musket_shot_2.mp3",
+   "musket_shot_3.mp3",
+   "musket_shot_4.mp3"
+  ]
+ },
+ "sword_clash": {
+  "files": [
+   "sword_clash_0.mp3",
+   "sword_clash_1.mp3",
+   "sword_clash_2.mp3",
+   "sword_clash_3.mp3",
+   "sword_clash_4.mp3",
+   "sword_clash_5.mp3"
+  ]
+ },
+ "sword_fight": {
+  "files": [
+   "sword_fight_0.mp3",
+   "sword_fight_1.mp3",
+   "sword_fight_2.mp3"
+  ]
+ },
+ "battle_cry": {
+  "files": [
+   "battle_cry_0.mp3",
+   "battle_cry_1.mp3"
+  ]
+ },
+ "boat_beach": {
+  "files": [
+   "boat_beach_0.mp3",
+   "boat_beach_1.mp3"
+  ]
+ },
+ "fall_cry": {
+  "files": [
+   "fall_cry_0.mp3",
+   "fall_cry_1.mp3",
+   "fall_cry_2.mp3"
+  ]
+ },
+ "villagers_flee": {
+  "files": [
+   "villagers_flee_0.mp3",
+   "villagers_flee_1.mp3"
+  ]
+ },
  "gull": {
   "files": [
    "gull_0.mp3",

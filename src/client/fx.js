@@ -51,6 +51,65 @@ export const RIG_BITS = [[0.96, 0.93, 0.84], [0.86, 0.8, 0.66], [0.45, 0.3, 0.2]
 export const LAND_BITS = [[0.92, 0.85, 0.62], [0.55, 0.57, 0.62], [0.3, 0.56, 0.32]];
 
 /**
+ * Two hulls come together at (x, y): splinters and whole planks burst out of
+ * the blow, tumbling, and splash down round both ships; the sea is thrown up
+ * between them. (nx, ny) runs from one ship to the other; power is 0..1.
+ */
+export function ram(x, y, nx, ny, power, wind) {
+  const tx = -ny, ty = nx;                       // along the line where the hulls meet
+  const n = Math.round(10 + 50 * power), planks = Math.round(2 + 10 * power * power);
+  for (let i = 0; i < n; i++) {
+    // thrown out sideways from the blow, on both sides of the line where they meet, and up
+    const side = Math.random() < 0.5 ? -1 : 1, along = rand(-1, 1), s = rand(10, 30 + 50 * power);
+    const dx = tx * along + nx * side * rand(0.3, 1), dy = ty * along + ny * side * rand(0.3, 1);
+    air.push({
+      x: x + rand(-2, 2), y: y + rand(-2, 2), z: rand(3, 8), vx: dx * s, vy: dy * s, vz: rand(15, 35 + 55 * power),
+      r0: rand(0.8, 1.6), r1: 0.7, life: rand(0.9, 1.6), age: 0, col: HULL_BITS[i % 3], g: GRAVITY, water: true,
+    });
+  }
+  for (let i = 0; i < planks; i++) {
+    // a plank: a few discs in a row, spinning end over end as it flies
+    const side = Math.random() < 0.5 ? -1 : 1, s = rand(14, 26 + 40 * power), a = rand(-0.9, 0.9);
+    const dx = (tx * Math.sin(a) + nx * side * Math.cos(a)), dy = (ty * Math.sin(a) + ny * side * Math.cos(a));
+    air.push({
+      x, y, z: rand(4, 8), vx: dx * s, vy: dy * s, vz: rand(28, 40 + 50 * power),
+      r0: 0.9, r1: 0.9, life: 3, age: 0, col: HULL_BITS[i % 2 ? 1 : 0], g: GRAVITY, water: true,
+      plank: { len: rand(5, 8 + 6 * power), w: rand(1, 1.4), ang: rand(0, TAU), turn: rand(-14, 14), tumble: rand(0, TAU), roll: rand(6, 16) },
+    });
+  }
+  // the sea thrown up between the hulls
+  if (power > 0.2) {
+    for (let i = 0; i < Math.round(4 + 10 * power); i++) {
+      const a = rand(0, TAU), s = rand(4, 16);
+      air.push({
+        x: x + tx * rand(-6, 6), y: y + ty * rand(-6, 6), z: 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(20, 30 + 40 * power),
+        r0: rand(0.9, 1.6), r1: 0.8, life: 1.4, age: 0, col: i % 2 ? [0.93, 0.98, 0.96] : [0.64, 0.87, 0.9], g: GRAVITY, water: true,
+      });
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = rand(0, TAU), s = rand(3, 12);
+      foam.push({ x: x + tx * rand(-10, 10), y: y + ty * rand(-10, 10), vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.5, r1: 5, life: rand(1.2, 2.2), age: 0, k: 1, drag: 1.2 });
+    }
+  }
+  // a puff of dust and splintered paint
+  for (let i = 0; i < Math.round(1 + 3 * power); i++) {
+    air.push({
+      x, y, z: 6, vx: rand(-6, 6) + wind.x * 5, vy: rand(-6, 6) + wind.y * 5, vz: rand(2, 6),
+      r0: 1.6, r1: rand(3, 4.5), life: rand(0.5, 0.9), age: 0, g: 0, drag: 2.4, smoke: true,
+    });
+  }
+}
+
+/** Hulls grinding along each other: a spit of splinters and churned foam. */
+export function scrape(x, y, power) {
+  for (let i = 0; i < Math.round(2 + 5 * power); i++) {
+    const a = rand(0, TAU), s = rand(6, 20);
+    air.push({ x, y, z: rand(3, 6), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(10, 24), r0: rand(0.5, 1), r1: 0.5, life: 1, age: 0, col: HULL_BITS[i % 3], g: GRAVITY, water: true });
+  }
+  for (let i = 0; i < 3; i++) foam.push({ x: x + rand(-4, 4), y: y + rand(-4, 4), vx: rand(-4, 4), vy: rand(-4, 4), r0: 1.2, r1: 3.5, life: rand(0.8, 1.4), age: 0, k: 0.9, drag: 1.2 });
+}
+
+/**
  * A gun goes off: muzzle flash, a gout of smoke blown down the wind, and the
  * balls on their way. side is +1 port, -1 starboard; (rx, ry) points out of
  * that side, or is zero for a fort.
@@ -109,9 +168,11 @@ export function update(dt) {
     const p = air[i];
     p.age += dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= p.g * dt;
+    if (p.plank) { p.plank.ang += p.plank.turn * dt; p.plank.tumble += p.plank.roll * dt; }
     if (p.drag) { const k = Math.exp(-dt * p.drag); p.vx *= k; p.vy *= k; }
     if (p.age >= p.life || p.z < 0) {
       if (p.water && p.z < 0) foam.push({ x: p.x, y: p.y, vx: 0, vy: 0, r0: 1, r1: 2.6, life: 0.8, age: 0, k: 0.8 });
+      if (p.plank && p.z < 0) splash(p.x, p.y);
       air[i] = air[air.length - 1]; air.pop();
     }
   }
@@ -140,6 +201,17 @@ export function draw(renderer, cam, sun, b) {
     const [x, y] = renderer.project(cam, p.x, p.y, p.z);
     if (x < -20 || y < -40 || x > W + 20 || y > H + 20) continue;
     const a = p.age / p.life;
+    if (p.plank) {
+      // end over end: its length on the screen comes and goes as it tumbles, with its shadow on the water
+      const q = p.plank, L = q.len * (0.35 + 0.65 * Math.abs(Math.cos(q.tumble))), cx = Math.cos(q.ang), cy = Math.sin(q.ang) * SQUASH;
+      const dark = 0.75 + 0.25 * Math.abs(Math.sin(q.tumble)), [sx, sy] = renderer.project(cam, p.x - sun.x * p.z * SHADOW_LEN, p.y - sun.y * p.z * SHADOW_LEN);
+      for (let k = -2; k <= 2; k++) {
+        const f = k / 4;
+        b.shadows.add(sx + cx * L * f, sy + cy * L * f, 0.9, 0.9 * SQUASH, 1, 0, 0, 1);
+        b.air.add(x + cx * L * f, y + cy * L * f, q.w, q.w, p.col[0] * dark, p.col[1] * dark, p.col[2] * dark, 0.6);
+      }
+      continue;
+    }
     let r = p.r0 + (p.r1 - p.r0) * Math.sqrt(a);
     let col = p.col;
     if (p.smoke) {

@@ -13,13 +13,14 @@ import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
-import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
+import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
 import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
+import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue } from './boarding.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
@@ -107,6 +108,7 @@ export class World {
     this.players = new Map();
     this.events = [];
     this.grid = new Map();
+    this.contacts = new Map();        // ships touching, for one blow per meeting (collide.js)
     this.nextBall = 1;
     this.nextCrate = 1;
     this.nextPlayer = 1;
@@ -121,6 +123,7 @@ export class World {
       feed: (target, from, text, big = false, n = 0) => world.feed(target, from, text, big, n),
       explode: (ship) => world.explode(ship),
       onSinking: (ship) => world.onSinking(ship),
+      near: (x, y, r) => world.shipsNear(x, y, r),   // ships about a point, for the NPCs to keep clear of
     };
     this.populate();
     this.index();
@@ -1337,6 +1340,32 @@ export class World {
     }
   }
 
+  /** Hulls never pass through each other, and a hard blow does harm (src/sim/collide.js). */
+  collisions() {
+    collide(this.ships.values(), (x, y, r) => this.shipsNear(x, y, r), this.t, this.contacts, (ev) => this.emit(ev),
+      (s, by, pts, part, other, close) => this.rammed(s, by, pts, part, close, other),
+      (s) => { if (!s.sinking) ground(s, this.env); },
+      // two ships lashed together for boarding lie where the boarding puts them (src/sim/boarding.js)
+      (a, b) => this.boardings.size > 0 && [...this.boardings.values()].some((x) => (x.a === a && x.d === b) || (x.a === b && x.d === a)));
+  }
+
+  /** She took a blow from another hull: by is the ship that ran into her, if it was the other. */
+  rammed(s, by, pts, part, close, other) {
+    // a captain's prizes keep station on her: they bump, but they don't hole each other
+    const fleet = (x) => x.prizeOf ?? x.owner;
+    if ((s.prizeOf || other.prizeOf) && fleet(s) === fleet(other)) return;
+    // NPCs jostling in a convoy or a harbour mouth knock each other about, but don't wreck the traffic
+    if (!s.owner && !other.owner && other.ai?.target !== s.id && s.ai?.target !== other.id) pts *= 0.25;
+    const r = blowHarm(s, pts, part);
+    if (r.text) {
+      // by is null when she did the ramming: her own bow is only news if it was badly hurt
+      if (s.owner && (by || pts > 5)) this.emit({ t: 'feed', to: s.owner, us: true, text: by ? `${r.text}: the ${by.name} ran into us` : 'Our bow is stove in by the blow', big: pts > 8, n: r.killed });
+      if (by?.owner) this.emit({ t: 'feed', to: by.owner, us: false, text: `Rammed the ${s.name}! ${pts > 8 ? 'Her side caves in' : 'Planking stove in'}`, big: pts > 8, n: r.killed });
+    }
+    // deliberately running into her is an attack: she fights back, and the Crown takes note. NPCs jostling don't start a war
+    if (by && pts > 1.5 && (by.owner || by.ai?.target === s.id)) this.struck(s, { from: by });
+  }
+
   // -------------------------------------------------------------------------
   // The step
   // -------------------------------------------------------------------------
@@ -1350,6 +1379,7 @@ export class World {
     updateBoarding(this, dt);
     updateFleet(this, dt);
     this.index();
+    this.collisions();
 
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const p = this.pending[i];

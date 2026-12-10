@@ -18,7 +18,6 @@ import manifest from '../../assets/manifest.js';
 /** How big her own ship is drawn ashore, against the terrain (1: as at sea). */
 const SHIP_SIZE = 0.5;
 const PAN = 170;                          // art px a second
-const QUARTER = Math.PI / 2;
 const TURN_STEP = 15;                     // degrees a press of R turns a building
 
 /** The build bar's tabs, and what is built under each. */
@@ -61,7 +60,6 @@ export class Inside {
     this.scene = null;                    // its terrain, built the first time
     this.seaChart = null;
     this.view = null;                     // the game's camera, while ashore
-    this.turnTo = 0;
     this.keys = new Set();
     this.ghost = null;                    // { id, a, move, at } while placing a building (at: set while pressing to turn it)
     this.selected = null;
@@ -92,7 +90,6 @@ export class Inside {
     this.renderer.chart = this.scene.chart;
     this.active = true;
     this.view = cam;
-    this.turnTo = Math.round(cam.angle / QUARTER) * QUARTER;
     cam.x = this.cove.moor.x; cam.y = this.cove.moor.y - 30; cam.spin = 0;
     this.ghost = null; this.selected = null;
     this.keys.clear();
@@ -113,16 +110,13 @@ export class Inside {
   /** A key went down: true if it was ours. */
   keyDown(e, actions) {
     const c = e.code;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) { this.keys.add(c); return true; }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(c)) { this.keys.add(c); return true; }
     if (c === 'KeyR' && this.ghost) { this.turn(e.shiftKey ? -TURN_STEP : TURN_STEP); return true; }
     if (e.repeat) return true;
-    if (c === 'KeyQ') this.turnTo -= QUARTER;
-    else if (c === 'KeyE') this.turnTo += QUARTER;
-    else if (c === 'Escape') { if (this.ghost) this.ghost = null; else this.selected = null; }
+    if (c === 'Escape') { if (this.ghost) this.ghost = null; else this.selected = null; }
     else if (c === 'KeyH') this.send({ c: 'exit' });
     else if (c === 'KeyY') actions.yard();
     else if (c === 'KeyM') actions.map();
-    else if (c === 'KeyV') actions.water();
     else if (/^Digit[1-9]$/.test(c) && GROUPS[+c.slice(5) - 1]) this.tab = GROUPS[+c.slice(5) - 1].id;
     else return false;
     return true;
@@ -151,9 +145,10 @@ export class Inside {
     const m = MARGIN * HCELL;
     cam.x = Math.max(m, Math.min(HW - m, cam.x));
     cam.y = Math.max(m, Math.min(HH - m, cam.y));
-    // turn in quarter turns, easing into each, so the terrain's tiles meet on whole pixels when it stops
-    const d = this.turnTo - cam.angle;
-    cam.angle = Math.abs(d) < 0.002 ? this.turnTo : cam.angle + d * (1 - Math.exp(-dt * 9));
+    // Q / E swing the camera round freely, as at sea (the on-screen buttons do too)
+    const want = (k.has('KeyE') || this.held?.has('camRight') ? 1 : 0) - (k.has('KeyQ') || this.held?.has('camLeft') ? 1 : 0);
+    cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
+    cam.angle += cam.spin * dt;
   }
 
   /** The ground under a point on the canvas (client px): { x, y } in art px, or null. Looks from the highest terrace down. */
@@ -439,7 +434,7 @@ export class Inside {
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
     html += btn('Put to sea (H)', { c: 'exit' }, 'crown');
-    html += '<p class="hint">Build from the bar below. WASD or drag to look around, Q / E to turn, wheel to zoom. Your people build on while you are at sea.</p>';
+    html += '<p class="hint">Build from the bar below. WASD or drag to look around, Q / E or a right-drag to turn, wheel to zoom. Your people build on while you are at sea.</p>';
     return html;
   }
 

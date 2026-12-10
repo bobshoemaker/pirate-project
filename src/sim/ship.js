@@ -145,6 +145,25 @@ export class Ship {
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
   get rigging() { return this.rigs.reduce((a, r) => a + r.drive * r.hp / 100, 0); }
+  /**
+   * How fast the sea comes in and the pumps put it back, in hold (0..100) a
+   * second: shot holes, a shattered hull (below a quarter it lets the sea in
+   * everywhere), and no one left to work her; the pumps go slower with fewer
+   * hands and when they are smashed. The HUD shows the same numbers.
+   */
+  waterFlow() {
+    const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;
+    const inflow = this.leak + weak + (this.crew <= 0 ? 0.5 : 0);
+    const pumps = 1.6 * this.stats.pump * this.crewFrac * this.pumping;
+    return { inflow, pumps };
+  }
+  // what damage does to her, as shares of what she can do whole (the HUD shows these too)
+  get canvasDrive() { return 0.15 + 0.85 * this.rigging; }     // shot-away canvas drives less
+  get waterDrag() { return 1 - 0.4 * this.water / 100; }       // water in the hold makes her sluggish
+  get steering() { return 0.3 + 0.7 * this.rudderHp / 100; }   // a damaged rudder answers slowly
+  get pumping() { return 0.25 + 0.75 * this.pumpsHp / 100; }   // smashed pumps clear the hold slowly
+  /** How fast a fire grows (above 0) or is being put out (below), a second. */
+  fireTrend() { return 0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac; }
   /** How badly she needs the yard: 0 sound .. 1 a wreck. */
   get wear() {
     const guns = 1 - (this.gunsReady(-1) + this.gunsReady(1)) / (this.guns.length * 2);
@@ -243,11 +262,9 @@ export class Ship {
   damage(dt, env) {
     if (this.gone) return;
     if (!this.sinking) {
-      const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;   // a shattered hull lets the sea in everywhere
-      this.water += (this.leak + weak) * dt;
-      this.water = Math.max(0, this.water - 1.6 * this.stats.pump * this.crewFrac * (0.25 + 0.75 * this.pumpsHp / 100) * dt);   // the pumps
+      const { inflow, pumps } = this.waterFlow();
+      this.water = Math.max(0, this.water + (inflow - pumps) * dt);
       this.leak = Math.max(0, this.leak - 0.012 * this.stats.plug * this.crewFrac * dt); // the carpenter plugging shot holes
-      if (this.crew <= 0) this.water += 0.5 * dt;                       // no one left to work her
       if (this.water >= 100) this.founder(env);
       else this.sunk = this.water / 100 * 1.5 + this.stats.draft;      // she settles as she fills, and sits deeper laden
       this.burn(dt, env);
@@ -274,7 +291,7 @@ export class Ship {
    */
   burn(dt, env) {
     if (this.fire <= 0) return;
-    this.fire += (0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac) * dt;
+    this.fire += this.fireTrend() * dt;
     this.hull = Math.max(0, this.hull - 1.0 * this.fire * this.hullScale * dt);
     if (Math.random() < this.fire * 0.08 * dt) this.crew = Math.max(0, this.crew - 1);
     if (this.fire <= 0) {
@@ -377,7 +394,7 @@ export class Ship {
     // shot-away canvas drives less, and water in the hold makes her sluggish
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
-      * (0.15 + 0.85 * this.rigging) * (1 - 0.4 * this.water / 100) * (this.sinking ? 0 : 1);
+      * this.canvasDrive * this.waterDrag * (this.sinking ? 0 : 1);
     if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
       const target = drive * this.maxSpeed * this.stats.polar(this.off);
@@ -387,7 +404,7 @@ export class Ship {
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
     const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
-    this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * (0.3 + 0.7 * this.rudderHp / 100) * dt;
+    this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
     if (this.wreck) {
       // a fallen mast dragging alongside slows her and pulls her round towards it
       this.speed *= Math.exp(-dt * 0.35);

@@ -288,22 +288,25 @@ function coastField(cove) {
 export function buildHideout(renderer, cove) {
   const V = sculpt(cove);
   const tiles = [];
+  // each tile takes a voxel of its neighbours' ground all round, so they overlap and no gap opens between them as the camera turns
+  const P = 1, T = TILE + 2 * P;
   for (let ty = 0; ty < HH / TILE; ty++) for (let tx = 0; tx < HW / TILE; tx++) {
+    const x0 = tx * TILE - P, y0 = ty * TILE - P;
     let count = 0;
     for (let z = ZMAX - 1; z >= 0 && !count; z--) {
       for (let y = 0; y < TILE && !count; y++) for (let x = 0; x < TILE; x++) if (V.get(tx * TILE + x, ty * TILE + y, z)) { count = z + 1; break; }
     }
     if (!count) continue;
-    const W = TILE * count, img = new ImageData(W, TILE), nrm = new ImageData(W, TILE);
-    for (let z = 0; z < count; z++) for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const gx = tx * TILE + x, gy = ty * TILE + y, c = V.get(gx, gy, z);
+    const W = T * count, img = new ImageData(W, T), nrm = new ImageData(W, T);
+    for (let z = 0; z < count; z++) for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const gx = x0 + x, gy = y0 + y, c = V.get(gx, gy, z);
       if (!c) continue;
       const open = !V.get(gx - 1, gy, z) || !V.get(gx + 1, gy, z) || !V.get(gx, gy - 1, z) || !V.get(gx, gy + 1, z) || !V.get(gx, gy, z + 1);
-      const o = (y * W + z * TILE + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];   // buried voxels are never seen
+      const o = (y * W + z * T + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];   // buried voxels are never seen
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
       nrm.data[o] = (nx * 0.5 + 0.5) * 255; nrm.data[o + 1] = (ny * 0.5 + 0.5) * 255; nrm.data[o + 2] = (nz * 0.5 + 0.5) * 255; nrm.data[o + 3] = 255;
     }
-    const meta = { file: `hideout ${tx},${ty}`, w: TILE, h: TILE, count, cols: count, res: 1 };
+    const meta = { file: `hideout ${tx},${ty}`, w: T, h: T, count, cols: count, res: 1 };
     tiles.push({ tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: -1, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
   }
   const f = coastField(cove);

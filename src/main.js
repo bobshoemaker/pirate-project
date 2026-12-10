@@ -16,7 +16,7 @@ import { AMMO, AMMO_ORDER } from './damage.js';
 import { Chart, CELL, WORLD_W, WORLD_H, project, unproject } from './sim/chart.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
-import { FACTIONS, portOwner } from './sim/factions.js';
+import { FACTIONS, portOwner, welcome } from './sim/factions.js';
 import { decodeSnapshot } from './sim/protocol.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
@@ -27,6 +27,8 @@ import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, plotAt, unpackLevels, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
+import { shipReport, bearing, pointName, miles, clockWords } from './client/hud.js';
+import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
@@ -36,10 +38,12 @@ const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const hud = {
-  sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'), water: $('water'),
-  anchor: $('anchor'), hull: $('hullBar'), rig: $('rigBar'), hold: $('waterBar'), rudderBar: $('rudderBar'), pumpBar: $('pumpBar'),
-  fireBar: $('fireBar'), guns: $('guns'), feed: $('feed'), crew: $('crew'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
-  windArrow: $('windArrow'), pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
+  sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
+  anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
+  rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
+  shipState: $('shipState'), shipPlan: $('shipPlan'), reloadBar: $('reloadBar'), advice: $('advice'),
+  compass: $('compass'), heading: $('heading'), windFrom: $('windFrom'), homeWay: $('homeWay'), portWay: $('portWay'), homeMark: $('homeMark'),
+  pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
@@ -56,8 +60,8 @@ let pixScale = 4;                       // the renderer's scale this frame
 let freeCam = false;
 const panKeys = new Set();
 const PAN_KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
-let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
+let waterDetail = 14;                   // wave octaves for the water; drops if the frame rate suffers
+let landDouble = true;                  // the land at the ships' double density; the last thing shed
 let wantSail = 0;
 let wantAmmo = 'round';
 const orders = [];
@@ -75,7 +79,6 @@ const actions = {
   ammo1: () => { wantAmmo = 'round'; },
   ammo2: () => { wantAmmo = 'chain'; },
   ammo3: () => { wantAmmo = 'grape'; },
-  water: () => { realWater = !realWater; hudState = ''; },
   map: () => map?.toggle(),
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
@@ -84,7 +87,7 @@ const actions = {
   ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
   KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam' };
 
 function setFreeCam(on) {
@@ -124,7 +127,7 @@ canvas.addEventListener('wheel', (e) => {
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -133,7 +136,8 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
   if (drag.turn) { inside.pressMove(e.clientX, e.clientY, cam, e.shiftKey); return; }
-  if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
+  if (inside?.active && drag.button !== 0) cam.angle -= dx * 0.006;   // ashore, a right (or middle) drag swings the camera as at sea
+  else if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
   else if (freeCam) {
     const k = Math.min(window.devicePixelRatio || 1, 2) / pixScale, u = -dx * k, v = -dy * k / SQUASH;
     cam.x += u * cam.cos - v * cam.sin; cam.y += u * cam.sin + v * cam.cos;
@@ -144,10 +148,11 @@ canvas.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.ghost && (inside.ghost.at = null); }
-  else if (e.type === 'pointerup' && drag.moved <= 4 && inside?.active) inside.click(e.clientX, e.clientY, cam);
+  else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
 };
 canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('contextmenu', (e) => { if (inside?.active) e.preventDefault(); });
 canvas.addEventListener('pointercancel', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
@@ -470,7 +475,7 @@ function coveFlats() {
   const key = near.map((b) => b.id).join();
   if (key !== flatsKey) {
     flatsKey = key;
-    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), 64]; });
+    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), Math.round(b.jx), Math.round(b.jy)]; });
   }
   return flatsList;
 }
@@ -481,7 +486,7 @@ function draw(renderer, t) {
   if (inside?.active && profile && me) {
     const stacks = inside.stacks(profile.base, me, t, frameDt, wind, batches);
     renderer.render({
-      cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, trueDepth: true,
+      cam, time: t, sun: SUN, wind, stacks, waterDetail, trueDepth: true,
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     });
     return;
@@ -496,7 +501,7 @@ function draw(renderer, t) {
     batches.foam.add(...renderer.project(cam, c.x, c.y), 3.5, 3.5 * SQUASH, 0, 0.35 + 0.15 * Math.sin(t * 3 + c.id), 0, 1);
   }
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
-  const dot = realWater ? 0.42 : 0.62;
+  const dot = 0.42;
   for (const v of views.values()) {
     cablePts.length = 0;
     v.cablePoints(cablePts);
@@ -510,7 +515,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, flats: coveFlats(),
+    cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -569,51 +574,97 @@ function toast(text) {
 function showMsg(text) { hud.msg.textContent = text; hud.msg.hidden = false; }
 
 const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
-let damageState = '';
-function drawDamage() {
+let damageState = '', planT = 0;
+/** The ship's condition: a plan of her, each part in plain words, and the one thing most worth knowing. */
+function drawDamage(t) {
   const p = me;
   if (!p) return;
-  const st = [p.hull, p.rigging * 100, p.water, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
-    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
+  // the plan flickers while she burns; otherwise it is redrawn only when something changes
+  const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
+    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
+    p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reload * 4]
+    .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
+  if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
   if (st === damageState) return;
   damageState = st;
-  bar(hud.hull, p.hull); bar(hud.rig, p.rigging * 100); bar(hud.hold, p.water);
-  hud.hold.closest('#damage').classList.toggle('warn', p.water > 1);
-  bar(hud.rudderBar, p.rudderHp); bar(hud.pumpBar, p.pumpsHp); bar(hud.fireBar, p.fire * 100);
-  hud.hold.closest('#damage').classList.toggle('burning', p.fire > 0);
-  hud.guns.textContent = `P${p.gunsReady(1)} · S${p.gunsReady(-1)}`;
-  hud.crew.textContent = p.crew + (p.wounded ? ` +${p.wounded}` : '');
-  hud.crew.title = p.wounded ? `${p.wounded} wounded, back to duty soon` : '';
+  const r = shipReport(p);
+  for (const [k, el] of Object.entries(hud.rows)) {
+    const row = r.rows[k];
+    if (k === 'fire') el.hidden = p.fire <= 0;
+    el.className = 'row ' + row.lvl;
+    bar(el.children[1].firstChild, row.v);
+    if (el._t !== row.text) { el._t = row.text; el.children[2].textContent = row.text; }
+  }
+  hud.shipState.textContent = r.state;
+  hud.shipState.className = 'chip ' + r.stateLvl;
+  hud.advice.hidden = !r.advice;
+  hud.advice.textContent = r.advice;
+  hud.advice.className = r.stateLvl === 'bad' ? '' : 'warn';
+  hud.guns.textContent = `Port ${p.gunsReady(1)} · Stbd ${p.gunsReady(-1)}`;
+  bar(hud.reloadBar, p.reload > 0 ? 100 * (1 - p.reload / p.reloadTime) : 100);
   hud.shipName.textContent = p.stats.name;
   hud.ammo.textContent = AMMO[wantAmmo].name;
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
+  drawShipPlan(hud.shipPlan, p, t);
 }
 
-let hudState = '', arrowDeg = null;
+/** The nearest port that will have her, if any. */
+function friendlyPort(x, y) {
+  if (!profile) return null;
+  let best = null, bd = Infinity;
+  for (const q of ports) {
+    if (!welcome(portOwner(q.control), profile.faction, profile.outlaw > 0)) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/** How long to cover a distance at full sail, roughly: as the crow flies, on a good point of sail. */
+const sailTime = (p, d) => d / (p.maxSpeed * 0.85);
+
+let hudState = '';
+// the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
+document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
+const compass = new Compass(hud.compass);
 function drawHud() {
-  // the wind arrow, as the wind looks from where the camera is
-  const a = wind.angle - cam.angle;
-  const deg = Math.round(Math.atan2(Math.sin(a) * SQUASH, Math.cos(a)) * 180 / Math.PI);
-  if (deg !== arrowDeg) { arrowDeg = deg; hud.windArrow.style.transform = `rotate(${deg}deg)`; }
-  if (!me) return;
   const p = me;
+  const base = profile?.base, port = p ? friendlyPort(p.x, p.y) : null;
+  const home = p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
+  const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
+  if (!p) return;
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? unproject(cam.x, cam.y) : unproject(p.x, p.y);   // the free camera's spot, while it's out
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw].join(':') : '';
-  const state = wantSail + ':' + knots + ':' + realWater + ':' + pos + ':' + anchor + ':' + ll + ':' + freeCam + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
+  const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
+  const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
+  let homeText = 'No cove yet', portText = 'None will have you';
+  if (home) {
+    const d = Math.hypot(home.dx, home.dy);
+    homeText = profile.atBase === base.id || d < 250 ? 'You are home' : `${pointName(bearing(home.dx, home.dy))} · ${miles(d)} · ~${clockWords(sailTime(p, d))}`;
+  }
+  if (port) {
+    const d = Math.hypot(toPort.dx, toPort.dy);
+    portText = profile.atPort === port.id || d < 320 ? `In ${port.name}` : `${port.name} · ${pointName(bearing(toPort.dx, toPort.dy))} ${miles(d)}`;
+  }
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, homeText, portText].join(':');
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < wantSail));
   hud.speed.textContent = knots + ' kn';
-  hud.water.textContent = realWater ? 'Water: 3D' : 'Water: pixel';
   hud.pos.textContent = anchor ? '' : pos;
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
+  hud.heading.textContent = `${pointName(hdg)} ${String(hdg).padStart(3, '0')}°`;
+  hud.windFrom.textContent = 'from ' + from;
+  hud.homeWay.textContent = homeText;
+  hud.portWay.textContent = portText;
   if (profile) {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
     hud.who.textContent = profile.name;
@@ -625,6 +676,25 @@ function drawHud() {
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
   hud.net.textContent = net?.mode === 'online' ? `Online · ${Math.round(rtt * 1000)} ms` : 'Offline: sailing alone';
+}
+
+/** A pointer on a ring round the ship towards home, while the cove is out of sight. */
+function drawHomeMark(renderer) {
+  const el = hud.homeMark, base = profile?.base, p = me;
+  if (!base || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
+  const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
+  const W = window.innerWidth, H = window.innerHeight;
+  let [x, y] = renderer.project(cam, base.x, base.y, 0);
+  x *= k; y *= k;
+  const IN = 60;
+  if (x > IN && y > IN && x < W - IN && y < H - IN) { el.hidden = true; return; }
+  // on a ring round the middle of the screen, where the ship is, clear of the panels at the edges
+  const cx = W / 2, cy = H / 2, a = Math.atan2(y - cy, x - cx), R = Math.min(W, H) * 0.36;
+  el.hidden = false;
+  el.style.transform = `translate(${Math.round(cx + Math.cos(a) * R)}px, ${Math.round(cy + Math.sin(a) * R)}px) translate(-50%, -50%)`;
+  el.firstChild.style.transform = `rotate(${Math.round(a * 180 / Math.PI + 90)}deg)`;
+  const text = `Home · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
+  if (el._t !== text) { el._t = text; el.lastChild.textContent = text; }
 }
 
 /** Names over the ships in sight and the ports nearby, as floating labels. */
@@ -927,7 +997,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
   });
-  inside = new Inside({ renderer, tex, images, canvas, chart, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
+  inside = new Inside({ renderer, tex, images, canvas, chart, held, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
@@ -938,10 +1008,13 @@ async function boot() {
     const raw = (now - last) / 1000;
     const dt = Math.min(0.05, raw);
     last = now;
-    // if the 3D water is too heavy for this machine, shed wave detail a step at a time
-    if (realWater && raw < 0.5) {
+    // if the water is too heavy for this machine, shed wave detail a step at a time
+    if (raw < 0.5) {
       slow = slow * 0.97 + raw * 0.03;
-      if (slow > 1 / 38 && waterDetail > 8 && !window.__lockDetail && now - lastDrop > 2500) { waterDetail -= 3; lastDrop = now; slow = 1 / 60; }
+      if (slow > 1 / 38 && !window.__lockDetail && now - lastDrop > 2500) {
+        if (waterDetail > 8) waterDetail -= 3; else if (landDouble) landDouble = false;
+        lastDrop = now; slow = 1 / 60;
+      }
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -955,7 +1028,8 @@ async function boot() {
     update(dt, t);
     draw(renderer, t);
     drawHud();
-    drawDamage();
+    drawDamage(t);
+    drawHomeMark(renderer);
     drawFeed();
     drawLabels(renderer);
     drawHarbour();

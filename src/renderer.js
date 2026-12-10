@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -66,7 +66,6 @@ export class Renderer {
     this.canvas = canvas;
     this.stack = program(gl, STACK_VS, STACK_FS);
     this.disc = program(gl, DISC_VS, DISC_FS);
-    this.ocean = program(gl, FULL_VS, OCEAN_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
@@ -146,10 +145,14 @@ export class Renderer {
     if (!chart?.terrain) return null;
     const gl = this.gl, { cam } = scene;
     const radius = Math.hypot(this.w / 2, this.h / 2 / SQUASH) + 90;
-    let N = 1024;
-    while (N < 2 * radius + 700 && N < 4096) N *= 2;
+    // The land is drawn at the ships' double density (two texels per art px),
+    // if a map of at most 4096 texels still reaches well past the screen; else at art density.
+    const size = (D) => { let N = 1024; while (N < D * (2 * radius + 700) && N < 4096) N *= 2; return N; };
+    let D = scene.landDouble !== false ? 2 : 1, N = size(D);
+    if (D === 2 && N / 2 < 2 * radius + 300) { D = 1; N = size(1); }
+    const span = N / D;            // art px of the world the map covers
     let T = this.terr;
-    if (!T || T.N !== N || T.chart !== chart) {
+    if (!T || T.N !== N || T.D !== D || T.chart !== chart) {
       if (T) for (const m of T.maps) { gl.deleteTexture(m.tex); gl.deleteFramebuffer(m.fbo); }
       const maps = [0, 1].map(() => {
         const tex = gl.createTexture();
@@ -162,26 +165,26 @@ export class Renderer {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
         return { tex, fbo, origin: null };
       });
-      T = this.terr = { N, chart, maps, front: 0, next: null, row: 0, flats: '' };
+      T = this.terr = { N, D, chart, maps, front: 0, next: null, row: 0, flats: '' };
     }
     const flats = (scene.flats || []).slice(0, 8);
     const key = JSON.stringify(flats);
     const front = T.maps[T.front], back = T.maps[1 - T.front];
-    const corner = () => [Math.round(cam.x - N / 2), Math.round(cam.y - N / 2)];
+    const corner = () => [Math.round(cam.x - span / 2), Math.round(cam.y - span / 2)];
     const inside = (m, margin) => m.origin && cam.x - m.origin[0] > margin && cam.y - m.origin[1] > margin
-      && m.origin[0] + N - cam.x > margin && m.origin[1] + N - cam.y > margin;
+      && m.origin[0] + span - cam.x > margin && m.origin[1] + span - cam.y > margin;
     if (!inside(front, radius + 8) || key !== T.flats) {
       // nothing usable (the start, a long jump, a cove built or lost): paint it all now
       front.origin = corner();
       T.flats = key;
       T.next = null;
       this._paintTerrain(front, 0, N, flats);
-    } else if (!T.next && !inside(front, N / 2 - N / 8)) {
+    } else if (!T.next && !inside(front, span / 2 - span / 8)) {
       T.next = corner();        // drifting off-centre: start on the next one
       T.row = 0;
     }
     if (T.next) {
-      const rows = N / 32;     // about half a second of frames to paint the next one
+      const rows = N / (D === 2 ? 64 : 32);     // half a second to a second of frames to paint the next one
       back.origin = T.next;
       this._paintTerrain(back, T.row, rows, flats);
       T.row += rows;
@@ -208,13 +211,22 @@ export class Renderer {
     gl.uniform2f(u.uOrigin, c.origin[0], c.origin[1]);
     gl.uniform1f(u.uRough, c.rough);
     gl.uniform2f(u.uMapOrigin, m.origin[0], m.origin[1]);
-    const f = new Float32Array(24);
-    flats.forEach((p, i) => f.set(p, i * 3));
-    gl.uniform3fv(u['uFlats[0]'], f);
-    gl.uniform1i(u.uFlatCount, flats.length);
+    gl.uniform1f(u.uDen, this.terr.D);
+    this._setFlats(u, flats);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.SCISSOR_TEST);
   }
+
+  /** The coves near the camera, as the land shaders want them: yard x, y, shore x, y. */
+  _setFlats(u, flats) {
+    const f = new Float32Array(32);
+    flats.forEach((p, i) => f.set(p.slice(0, 4), i * 4));
+    this.gl.uniform4fv(u['uFlats[0]'], f);
+    this.gl.uniform1i(u.uFlatCount, flats.length);
+  }
+
+  /** Land pixels per art px: the terrain map's density while there is one. */
+  _landDen() { return this.chart?.terrain && this.terr?.maps[this.terr.front].origin ? this.terr.D : 1; }
 
   _blitLand() {
     const gl = this.gl, u = this.landBlit.u;
@@ -223,7 +235,9 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.targets.land.tex);
     gl.uniform1i(u.uLand, 0);
-    gl.uniform2f(u.uLandSize, this.w + 2, this.h + 2);
+    const D = this._landDen();
+    gl.uniform2f(u.uLandSize, this.w * D + 2, this.h * D + 2);
+    gl.uniform1f(u.uDen, D);
     gl.uniform1f(u.uPix, this.scale);
     gl.uniform1f(u.uTargetH, this.canvas.height);
     gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
@@ -242,20 +256,22 @@ export class Renderer {
     gl.uniform1f(u.uCell, this.chart.cell);
     gl.uniform2f(u.uOrigin, this.chart.origin[0], this.chart.origin[1]);
     gl.uniform1f(u.uRough, this.chart.rough);
+    this._setFlats(u, this.chart.terrain ? (scene.flats || []).slice(0, 8) : []);
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1i(u.uGrid, grid === true ? 1 : grid || 0);
     gl.uniform1f(u.uPix, this.scale);
-    gl.uniform1f(u.uTargetH, grid === 2 ? this.h + 2 : this.canvas.height);
+    const D = this._landDen();
+    gl.uniform1f(u.uDen, D);
+    gl.uniform1f(u.uTargetH, grid === 2 ? this.h * D + 2 : this.canvas.height);
     // anchor the land's art pixels to the world, so they slide with it rather than shimmer
     const ax = Math.round(cam.x / 1024) * 1024, ay = Math.round(cam.y / 1024) * 1024;
     const [sx, sy] = this.project(cam, ax, ay);
     this._anchor = [sx - Math.floor(sx), sy - Math.floor(sy)];
     gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
     gl.uniform1i(u.uMode, mode);
-    gl.uniform1i(u.uBands, scene.realWater ? 0 : 1);
     gl.uniform2f(u.uSun, scene.sun.x, scene.sun.y);
     gl.uniform1f(u.uTime, scene.time);
     const map = this.chart.terrain && this.terr ? this.terr.maps[this.terr.front] : null;
@@ -344,7 +360,7 @@ export class Renderer {
     this.scale = scale;
     const drop = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); };
     if (!this.hi || canvasChanged) {
-      // the sprite layer for the 3D water, at the canvas's full resolution
+      // the sprite layer, at the canvas's full resolution
       if (this.hi) drop(this.hi);
       this.hi = this._target(cw, ch, gl.NEAREST, true);
     }
@@ -352,9 +368,8 @@ export class Renderer {
     if (this.targets) for (const t of Object.values(this.targets)) drop(t);
     this.w = w; this.h = h;
     this.targets = {
-      mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h, gl.NEAREST, true),
-      scene: this._target(w, h), mirror: this._target(w, h, gl.LINEAR, true),
-      land: this._target(w + 2, h + 2),     // the land at art resolution, for the 3D water's full-resolution layer
+      mask: this._target(w, h, gl.LINEAR), mirror: this._target(w, h, gl.LINEAR, true),
+      land: this._target(w * 2 + 2, h * 2 + 2),     // the land at up to double density, for the full-resolution layer
     };
   }
 
@@ -373,11 +388,10 @@ export class Renderer {
   }
 
   /**
-   * place: 'snap' rounds the stack to whole art pixels (pixel water),
-   * 'grid' anchors its own pixel grid to the nearest screen pixel (3D water),
+   * place: 'grid' anchors its own pixel grid to the nearest screen pixel,
    * 'free' leaves it where it is (soft masks and reflections).
    */
-  _stackUniforms(cam, s, sun, place = 'snap') {
+  _stackUniforms(cam, s, sun, place = 'grid') {
     const gl = this.gl, u = this.stack.u, t = s.tex, res = t.res / (s.size || 1);   // size < 1 draws the stack smaller all round
     this._res = res;
     const turn = s.heading - Math.PI / 2;          // strips are drawn nose-down
@@ -439,8 +453,7 @@ export class Renderer {
       gl.uniform2f(u.uCenter, gx, ly);
       gl.uniform1f(u.uLift, 0);
     } else {
-      if (place === 'snap') gl.uniform2f(u.uCenter, ...snapTo(1));
-      else gl.uniform2f(u.uCenter, px, py);
+      gl.uniform2f(u.uCenter, px, py);
       gl.uniform1f(u.uLift, bob);
     }
     gl.uniform2f(u.uRot, sc, ss);
@@ -555,11 +568,9 @@ export class Renderer {
     this._useStack();
 
     gl.colorMask(false, false, true, false);
-    // pixel water wants four flat bands; realistic water wants a smooth ramp to blur into a depth
-    const rings = scene.realWater
-      ? Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12])
-      : [[2.05, 0.3], [1.62, 0.55], [1.3, 0.8], [1.12, 1.0]];
-    const maskPlace = scene.realWater ? 'free' : 'snap';
+    // a smooth ramp of rings, for the water to blur into a depth
+    const rings = Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12]);
+    const maskPlace = 'free';
     for (const [k, v] of rings) {
       for (const s of visible) {
         if (!s.shallows) continue;
@@ -596,77 +607,41 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.colorMask(true, true, true, true);
 
-    // ---- pass 2: the stacks, whole objects sorted back to front.
-    // With 3D water they are drawn at full resolution, each on its own art-pixel
-    // grid, so they move one screen pixel at a time along with the water.
-    const grid = !!scene.realWater;
-    if (grid) {
-      // the land is worked out once per art pixel, then laid onto the canvas
-      const lt = this.targets.land;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, lt.fbo);
-      gl.viewport(0, 0, W + 2, H + 2);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      this._land(scene, 0, 2);
-    }
-    if (grid) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    } else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
-    }
+    // ---- pass 2: the stacks, whole objects sorted back to front, drawn at full
+    // resolution, each on its own art-pixel grid, so they move one screen pixel
+    // at a time along with the water.
+    // The land is worked out once per land pixel, then laid onto the canvas.
+    const lt = this.targets.land;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, lt.fbo);
+    const D = this._landDen();
+    gl.viewport(0, 0, W * D + 2, H * D + 2);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    this._land(scene, 0, 2);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (grid) this._blitLand(); else this._land(scene, 0, 0);   // the land first, under everything that floats
+    this._blitLand();   // the land first, under everything that floats
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
-    this._useStack(grid);
+    this._useStack(true);
     for (const s of visible) {
-      this._stackUniforms(cam, s, sun, grid ? 'grid' : 'snap');
+      this._stackUniforms(cam, s, sun, 'grid');
       this._drawAfloat(s, 0);
     }
-    this._drawDiscs(scene.cable, grid, true);   // anchor cables, depth-tested against the ships
+    this._drawDiscs(scene.cable, true, true);   // anchor cables, depth-tested against the ships
     gl.disable(gl.DEPTH_TEST);
-    this._drawDiscs(scene.air, grid);
+    this._drawDiscs(scene.air, true);
     gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };
-    if (scene.realWater) this._realWater(scene, visible, shake);
-    else this._pixelWater(scene, shake);
+    this._water(scene, visible, shake);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
   }
 
-  /** Pixel-art ocean, drawn in the art-pixel buffer and scaled up with nearest filtering. */
-  _pixelWater(scene, shake) {
-    const gl = this.gl, { cam } = scene, W = this.w, H = this.h;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.scene.fbo);
-    gl.useProgram(this.ocean.p);
-    gl.bindVertexArray(this.quadVao);
-    const u = this.ocean.u;
-    gl.uniform2f(u.uRes, W, H);
-    gl.uniform2f(u.uCam, cam.x, cam.y);
-    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
-    gl.uniform1f(u.uSquash, SQUASH);
-    gl.uniform1f(u.uTime, scene.time * WATER_PACE);
-    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.targets.mask.tex);
-    gl.uniform1i(u.uMask, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.targets.sprites.tex);
-    gl.uniform1i(u.uSprites, 1);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.activeTexture(gl.TEXTURE0);
-
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.targets.scene.fbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    const k = this.scale, ox = shake.x * k, oy = shake.y * k;
-    const top = this.canvas.height;   // keep the buffer's top row on the canvas's top row
-    gl.blitFramebuffer(0, 0, W, H, ox, top - H * k - oy, W * k + ox, top - oy, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-  }
-
-  /** Realistic ocean, shaded per screen pixel at the canvas's full resolution. */
-  _realWater(scene, visible, shake) {
+  /** The ocean, shaded per screen pixel at the canvas's full resolution. */
+  _water(scene, visible, shake) {
     const gl = this.gl, { cam, sun } = scene, W = this.w, H = this.h;
 
     // the stacks again, hanging downwards, for the water to reflect

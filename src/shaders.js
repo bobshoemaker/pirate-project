@@ -312,6 +312,101 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------------------
+// Debris: planks, broken timbers and splinters as real boxes, tumbling in 3D.
+// Each is a quad over where it can fall on the screen; the fragment shader
+// casts the camera's ray through the middle of each art-pixel cell into the
+// box, so it comes out crisp pixel art at any angle, lit in the same steps as
+// the sprite stacks.
+// ---------------------------------------------------------------------------
+export const BOX_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+layout(location=1) in vec4 aA;      // screen x, y (art px), world height, nearness of the centre
+layout(location=2) in vec4 aB;      // half sizes along its own axes, and a seed for the grain
+layout(location=3) in vec3 aR0;     // its rotation, by rows: world = R * local
+layout(location=4) in vec3 aR1;
+layout(location=5) in vec3 aR2;
+layout(location=6) in vec4 aC;      // colour, and 1 to cut it off at the waterline
+uniform vec2 uRes;
+uniform float uSquash;
+flat out vec4 vA;
+flat out vec4 vB;
+flat out mat3 vRt;
+flat out vec4 vC;
+void main() {
+  float rad = length(aB.xyz);
+  vec2 ext = vec2(rad, rad * (uSquash + 1.0)) + 1.0;
+  vec2 p = aA.xy + (aPos * 2.0 - 1.0) * ext;
+  vec2 c = p / uRes * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+  vA = aA; vB = aB; vC = aC;
+  vRt = mat3(aR0, aR1, aR2);        // columns are R's rows: this is R transposed, world to local
+}`;
+
+export const BOX_FS = `#version 300 es
+precision highp float;
+uniform float uPix;
+uniform float uTargetH;
+uniform float uCell;       // art px per cell: 0.5, the ships' double density
+uniform float uSquash;
+uniform vec2 uCam;         // the camera's turn: cos, sin
+uniform vec2 uSun;         // horizontal direction towards the sun
+uniform int uDepthMode;    // 0: by nearness to the camera (in the air); 1: by height, like the stacks (afloat, under the ships)
+flat in vec4 vA;
+flat in vec4 vB;
+flat in mat3 vRt;
+flat in vec4 vC;
+out vec4 o;
+vec3 toWorld(vec3 a) { return vec3(a.x * uCam.x - a.y * uCam.y, a.x * uCam.y + a.y * uCam.x, a.z); }
+float hash(vec3 q) {
+  uvec3 u = uvec3(ivec3(floor(q)) + 4096);
+  uint h = u.x * 73856093u ^ u.y * 19349663u ^ u.z * 83492791u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float(h & 1023u) / 1023.0;
+}
+void main() {
+  vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  vec2 q = (floor((fa - vA.xy) / uCell) + 0.5) * uCell;
+  // the line of sight through this cell, from high above, in screen-aligned ground axes (u across, v down the screen, z up)
+  const float ZT = 60.0;
+  vec3 P0 = vec3(q.x, (q.y + ZT) / uSquash, ZT);
+  vec3 D = vec3(0.0, -1.0 / uSquash, -1.0);
+  vec3 p = vRt * toWorld(P0), d = vRt * toWorld(D);
+  vec3 h = vB.xyz;
+  vec3 inv = 1.0 / mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
+  vec3 t1 = (-h - p) * inv, t2 = (h - p) * inv;
+  vec3 tn3 = min(t1, t2), tf3 = max(t1, t2);
+  float tn = max(max(tn3.x, tn3.y), tn3.z), tf = min(min(tf3.x, tf3.y), tf3.z);
+  if (tn > tf || tf < 0.0) discard;
+  // the face it enters by
+  vec3 nl = tn == tn3.x ? vec3(-sign(d.x), 0.0, 0.0) : (tn == tn3.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z)));
+  vec3 hit = p + d * tn;
+  float zw = vA.z + ZT - tn;                       // its height above the sea there
+  if (vC.a > 0.5 && zw < -0.05) discard;           // under the water
+  if (uDepthMode == 1) gl_FragDepth = 0.5 - max(zw, 0.0) / 1024.0;
+  else gl_FragDepth = clamp(0.5 - (vA.w + (P0.y + D.y * tn) / uSquash + zw - vA.z) / 8192.0, 0.0, 1.0);
+
+  // lit in a few flat steps, warm light and cool shade, as the stacks are
+  vec3 n = transpose(vRt) * nl;
+  float dl = dot(n, vec3(uSun * 0.66, 0.75));
+  float k; vec3 tint = vec3(1.0);
+  if (dl > 0.86)       { k = 1.14; tint = vec3(1.04, 1.02, 0.95); }
+  else if (dl > 0.50)  { k = 1.05; }
+  else if (dl > 0.12)  { k = 0.95; }
+  else if (dl > -0.25) { k = 0.85; tint = vec3(0.95, 0.96, 1.04); }
+  else                 { k = 0.75; tint = vec3(0.91, 0.93, 1.07); }
+  // the grain runs along it, and the broken ends and edges are darker
+  float g = hash(vec3(hit.x * 0.9, hit.y * 2.5, hit.z * 2.5) + vB.w * 17.0);
+  k *= 0.94 + 0.1 * g;
+  vec3 e = h - abs(hit);
+  vec3 a = abs(nl);
+  float edge = min(a.x > 0.5 ? 9.0 : (h.x > 0.6 ? e.x : 9.0), min(a.y > 0.5 ? 9.0 : (h.y > 0.6 ? e.y : 9.0), a.z > 0.5 ? 9.0 : (h.z > 0.6 ? e.z : 9.0)));
+  if (edge < uCell * 0.7) k *= 0.8;
+  if (a.x > 0.5 && h.x > h.y * 1.8) k *= 0.82;     // the splintered end grain of a plank
+  o = vec4(vC.rgb * k * tint, 1.0);
+}`;
+
+// ---------------------------------------------------------------------------
 // Full-screen passes: the ocean, with the sprites composited over it, and the land.
 // ---------------------------------------------------------------------------
 export const FULL_VS = `#version 300 es

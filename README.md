@@ -46,7 +46,7 @@ On a touch screen the same actions are on-screen buttons. The panel at the top r
 
 ## The Caribbean
 
-The map is the Caribbean from 90°W to 59°W and 8°N to 28°N, drawn from Natural Earth's coastlines (`npm run chart` rebuilds `assets/chart.js`). At full sail it takes about 20 minutes to cross from Belize to Barbados, and 3 or 4 to run from Port Royal to Tortuga. Around 900 cays and rocks lie off the coasts, the same for everyone. The trade wind blows from the east-north-east and wanders slowly round.
+The map is the Caribbean from 90°W to 59°W and 8°N to 28°N, drawn from Natural Earth's coastlines (`npm run chart` rebuilds `assets/chart.js`) at 4,000 art px to a degree of latitude (`SCALE` in `src/sim/chart.js`), so a frigate is a speck beside Cuba. At full sail it takes about 40 minutes to cross from Belize to Barbados, and 7 or 8 to run from Port Royal to Tortuga. Around 2,400 cays and rocks lie off the coasts, the same for everyone. The trade wind blows from the east-north-east and wanders slowly round.
 
 **Ports.** Each port leans one way or the other, from all pirate to all Crown. Past a point it changes hands, and its fort opens fire on the other side's ships that come within range. Port Royal (the Crown) and Tortuga (the Brethren) are strongholds that never fall. The rest start out:
 
@@ -69,7 +69,7 @@ Switching sides costs your standing with the side you left. NPC fights don't mov
 
 **The opening chart.** The game opens on an old chart of the West Indies, painted in the game's own pixels: parchment, hand-coloured coasts, rhumb lines, compass roses, a cartouche and a sea serpent. The coasts are the game's own, inked with a wobble, so they're roughly right rather than exact. A new captain marks the chart where they want to live. The mark snaps to the nearest free cove, and the card says which waters those are, how far it is to the nearest port and who holds it, and how many captains live nearby. Other captains' coves show as dots. "Let the wind decide" leaves the choice to the server. A returning captain sees their own cove marked instead. On a phone the card says the game is best played in a desktop browser, though the touch buttons work. The chart is drawn in `src/client/opening.js`.
 
-**Your cove.** The server gives a new captain the free berth nearest their mark. Each cove is a yard on the shore with a jetty and a berth off it, and belongs to one of seven regions: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. There are some 560 sites along the coasts, each with up to three berths, for about 1,600 in all. They are kept clear of ports and cays, and berths whose yard would stand on dry land are handed out first. With no mark (or with `?region=`), the server picks a free berth in the region about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
+**Your cove.** The server gives a new captain the free berth nearest their mark. Each cove is a yard on the shore with a jetty and a berth off it, and belongs to one of seven regions: the Bahamas, Cuba, Hispaniola, Jamaica, the Lesser Antilles, the Spanish Main or the Bay of Honduras. There are some 1,300 sites along the coasts, each with up to three berths, for about 3,800 in all. They are kept clear of ports and cays, and berths whose yard would stand on dry land are handed out first. With no mark (or with `?region=`), the server picks a free berth in the region about 1,200 art px from the nearest captain who has played in the last week, so neighbours are close enough to meet but not on top of each other. In an empty region it picks the berth nearest its middle. A cove whose captain hasn't come back in two weeks is given up for someone else (the strongroom stays with the captain).
 
 You put to sea from your cove, and a fresh ship waits there when you are sunk. Lie still off it and the cove panel opens:
 
@@ -95,7 +95,7 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 
 **Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
-**The NPCs.** Forty merchantmen ply between the ports that will trade with them, carrying cargo. Twelve navy frigates patrol the waters round the Crown's ports and hunt pirates. Sixteen pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
+**The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
 ## Multiplayer
 
@@ -104,7 +104,7 @@ One server runs one world for everyone, at 30 steps a second, and decides everyt
 - **Only what you can see.** Each browser gets a snapshot of the ships and floating cargo within about 1,300 art px, 15 times a second. Snapshots are binary, about 50 bytes a ship, so a captain costs around 15 kB/s. Shots, hits and splashes are sent as events to those near enough to see them, and the browser plays them out, cannonballs included.
 - **Your own ship answers at once.** The browser sails your ship ahead of the server with the same code (prediction), and corrects itself quietly when the server's word arrives (reconciliation). Under 500 ms of round trip the corrections stay a few pixels.
 - **Everyone else is drawn smoothly**, 150 ms in the past, between two snapshots already received (interpolation).
-- **The world is cheap to run.** About 70 ships take some 0.25 ms a step on one core, so one server process has room for many hundreds of ships. A crowd in one place is the limit, not the size of the sea; see the plan below.
+- **The world is cheap to run.** About 150 ships take some 0.6 ms a step on one core, so one server process has room for many hundreds of ships. A crowd in one place is the limit, not the size of the sea; see the plan below.
 
 A player is identified by a random token kept in the browser's local storage. There are no passwords yet.
 
@@ -244,7 +244,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - **A database** in place of the JSON files.
 - **Art for ports and forts**, and flags that show a ship's side.
 - **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level. Inside, every captain gets the same hideout for now: a few hideout layouts to choose from (or one made from the cove's real coast), more buildings to fill the terraces, and a raid you could watch from ashore would make it more their own.
-- **Cove sites are numbered** in the order they are found along the chart. If the chart is ever rebuilt, saved coves need moving to the new sites.
+- **Cove sites are numbered** in the order they are found along the chart, so a rebuilt chart renumbers them. Saved coves keep their longitude and latitude, and on loading each goes back to the free berth nearest where it stood (a save from before that is placed from `src/sim/legacy-coves.js`, the berths as they were when the world was drawn at half the scale).
 - **Ships that cost gold**: today the shipyard is free and a lost ship is replaced for nothing. Pricing ships (and what losing one costs) would make the extraction loop bite.
 - **Contracts in port**: escort a convoy, hunt a named pirate, carry dispatches, with rewards in gold and standing.
 

@@ -65,7 +65,7 @@ const CAY_KINDS = ['island_a', 'island_b', 'island_b', 'island_c', 'island_c', '
  * Small islands and rocks off the coasts, the same every time, so the server
  * and every browser agree on where they are. Indexed on a grid for collisions.
  */
-export function placeCays(chart, ports, count = 900) {
+export function placeCays(chart, ports, count = 2400) {
   let seed = 1715;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const list = [];
@@ -84,7 +84,7 @@ export function placeCays(chart, ports, count = 900) {
   for (let tries = 0; list.length < count && tries < count * 400; tries++) {
     const x = rnd() * W, y = rnd() * H, d = chart.dist(x, y);
     // most lie in the shallows close in; a few stand further out
-    if (d < 140 || d > (rnd() < 0.85 ? 900 : 2600)) continue;
+    if (d < 140 || d > (rnd() < 0.85 ? 1300 : 4500)) continue;
     if (ports.some((p) => Math.hypot(p.x - x, p.y - y) < 700)) continue;
     if (near(x, y, tmp).some((o) => Math.hypot(o.x - x, o.y - y) < 260)) continue;
     const kind = CAY_KINDS[Math.floor(rnd() * CAY_KINDS.length)];

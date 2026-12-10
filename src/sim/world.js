@@ -9,7 +9,8 @@
  */
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
-import { Chart } from './chart.js';
+import { Chart, project, unproject } from './chart.js';
+import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
@@ -35,7 +36,7 @@ const BASE_ACTIVE = 7 * 24 * 3600 * 1000;      // a base whose captain came by t
 const BASE_ABANDONED = 14 * 24 * 3600 * 1000;  // after this long without its captain, a base is given up
 const NEIGHBOUR = 1200;                  // art px a new base likes to be from the nearest lived-in one
 const BG = 1024;                         // art px per cell of the base index
-export const NPC_COUNTS = { trader: 40, navy: 12, raider: 16 };
+export const NPC_COUNTS = { trader: 90, navy: 26, raider: 36 };
 
 const NAMES = {
   trader: ['Good Hope', 'Mary Ann', 'Prosperous', 'Endeavour', 'Swift', 'Dolphin', 'Providence', 'Charming Sally', 'Expedition',
@@ -84,9 +85,25 @@ export class World {
     this.sites = placeSites(this.chart, this.ports, this.cays);
     this.bases = new Map();
     this.baseGrid = new Map();
-    for (const b of opts.saved?.bases || []) {
-      const slot = this.sites[b.site]?.slots[b.slot];
-      if (slot) this.addBase({ ...b, ...slot, battery: 0 });
+    // a saved cove goes back to the free berth nearest where it stood, so coves
+    // survive the chart being redrawn (the most recently seen captains first)
+    const saved = [...(opts.saved?.bases || [])].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+    const taken = new Set();
+    for (const b of saved) {
+      const ll = b.lon != null ? [b.lon, b.lat] : LEGACY_COVES[b.site]?.[b.slot];
+      if (!ll) continue;
+      const [tx, ty] = project(ll[0], ll[1]);
+      let best = null, bd = Infinity;
+      for (const site of this.sites) {
+        if (Math.abs(site.x - tx) > bd + 300 || Math.abs(site.y - ty) > bd + 300) continue;
+        site.slots.forEach((slot, i) => {
+          const d = Math.hypot(slot.x - tx, slot.y - ty);
+          if (d < bd && !taken.has(site.id + '.' + i)) { bd = d; best = { site, i, slot }; }
+        });
+      }
+      if (!best) continue;
+      taken.add(best.site.id + '.' + best.i);
+      this.addBase({ ...b, id: best.site.id + '.' + best.i, site: best.site.id, slot: best.i, region: best.site.region, ...best.slot, battery: 0 });
     }
     this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
@@ -200,7 +217,7 @@ export class World {
       // between two ports that will trade with her (not pirate havens), well apart
       const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
       from = pick(ok);
-      const far = ok.filter((p) => p !== from && Math.hypot(p.x - from.x, p.y - from.y) > 6000);
+      const far = ok.filter((p) => p !== from && Math.hypot(p.x - from.x, p.y - from.y) > 12000);
       const to = pick(far.length ? far : ok.filter((p) => p !== from));
       ship.ai.dest = to.id;
       ship.cargo = Math.round(rand(150, 500));
@@ -226,7 +243,7 @@ export class World {
       ship.ai.route.splice(0, k);
     } else if (anywhere) {
       for (let i = 0; i < 20; i++) {
-        const a = rand(0, TAU), r = rand(1500, 6000);
+        const a = rand(0, TAU), r = rand(2000, 12000);
         if (this.chart.dist(from.x + Math.cos(a) * r, from.y + Math.sin(a) * r) > 300) { x = from.x + Math.cos(a) * r; y = from.y + Math.sin(a) * r; break; }
       }
     }
@@ -364,8 +381,10 @@ export class World {
   assignBase(p, region, at = null) {
     const MISFIT = 1500;
     const prof = p.profile, now = Date.now();
-    const had = this.bases.get(prof.base);
-    if (had && had.owner === prof.uid) { this.touchBase(had, p); return had; }
+    let had = this.bases.get(prof.base);
+    // a cove moved to another berth when the chart was redrawn is still theirs
+    if (!had || had.owner !== prof.uid) had = [...this.bases.values()].find((b) => b.owner === prof.uid) || had;
+    if (had && had.owner === prof.uid) { prof.base = had.id; prof.region = had.region; this.touchBase(had, p); return had; }
     if (at) {
       // the region is the one of the cove nearest the mark
       let near = null, nd = Infinity;
@@ -1150,7 +1169,10 @@ export class World {
   save() {
     return {
       ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control * 10) / 10])),
-      bases: [...this.bases.values()].map(({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout }) => ({ id, site, slot, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout })),
+      bases: [...this.bases.values()].map(({ id, site, slot, x, y, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout }) => {
+        const [lon, lat] = unproject(x, y).map((v) => Math.round(v * 1e5) / 1e5);
+        return { id, site, slot, lon, lat, region, owner, name, faction, warehouse, raidedAt, lastSeen, log, lv, build, layout };
+      }),
     };
   }
 

@@ -13,7 +13,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
-import { Chart, CELL, unproject } from './sim/chart.js';
+import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner } from './sim/factions.js';
@@ -218,7 +218,11 @@ function onMe(m) {
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = ''; worksOpen = false;
   }
-  if (m.base) { const c = JSON.stringify({ x: Math.round(m.base.x), y: Math.round(m.base.y) }); if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c); }
+  if (m.base) {
+    // kept as longitude and latitude, so it still holds if the chart's scale changes
+    const [lon, lat] = unproject(m.base.x, m.base.y), c = JSON.stringify({ lon: +lon.toFixed(5), lat: +lat.toFixed(5) });
+    if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c);
+  }
   const st = m.ship;
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
   if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
@@ -794,7 +798,11 @@ async function askName() {
    document.getElementById('opening'), { chart, ports, cays });
   const info = document.getElementById('pickInfo');
   let live = {}, chosen = null;
-  if (!fresh) try { opening.mine = JSON.parse(localStorage.getItem('pirate.cove') || 'null'); } catch { /* an old save */ }
+  if (!fresh) try {
+    const c = JSON.parse(localStorage.getItem('pirate.cove') || 'null');
+    // an older save is in world px from when the chart was drawn at half the scale
+    if (c) opening.mine = c.lon != null ? (([x, y]) => ({ x, y }))(project(c.lon, c.lat)) : { x: c.x * 2, y: c.y * 2 };
+  } catch { /* an old save */ }
 
   /** What a captain would find at the cove they've marked. */
   const describe = (s) => {

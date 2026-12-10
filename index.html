@@ -89,6 +89,55 @@
   /* ashore at your own cove: no helm, no guns */
   body.inside #status, body.inside #damage, body.inside #wind, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: crosshair; }
+  body.inside #feed { display: none; }
+  body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 230px); }
+  body.inside #toast { bottom: 196px; }
+  /* the build bar along the bottom ashore: tabs of groups, a card for each building, its details on hover */
+  #build { left: 50%; bottom: 12px; transform: translateX(-50%); pointer-events: auto; padding: 0; width: 600px; max-width: calc(100vw - 24px); box-sizing: border-box; }
+  #build[hidden], #pick[hidden] { display: none; }
+  #build button { font: inherit; color: inherit; }
+  #build .tabs { display: flex; align-items: stretch; border-bottom: 2px solid #f3e9cf; }
+  #build .tabs button { background: transparent; border: 0; border-right: 1px solid rgba(243, 233, 207, 0.25); padding: 3px 12px; cursor: pointer; opacity: 0.7; }
+  #build .tabs button:hover { opacity: 1; }
+  #build .tabs button.on { background: #e8b84a; color: #121320; opacity: 1; }
+  #build .work { margin-left: auto; padding: 3px 10px; display: flex; gap: 6px; align-items: center; white-space: nowrap; opacity: 0.85; }
+  #build .work b { color: #e8b84a; font-weight: 400; }
+  .prog { display: inline-block; width: 70px; height: 5px; background: #233552; vertical-align: middle; }
+  #pick .prog { display: block; width: auto; margin: 4px 0; }
+  .prog i { display: block; height: 100%; width: 0; background: #e8b84a; }
+  #build .placing { padding: 3px 10px; background: rgba(232, 184, 74, 0.16); border-bottom: 1px solid rgba(243, 233, 207, 0.25); font-size: 10px; }
+  #build .placing b { color: #e8b84a; font-weight: 400; }
+  #build .cards { display: flex; gap: 6px; padding: 6px; }
+  .bcard { position: relative; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px 4px 5px; background: rgba(243, 233, 207, 0.06); border: 2px solid rgba(243, 233, 207, 0.25); cursor: pointer; line-height: 1.5; text-align: center; }
+  .bcard:hover { border-color: #f3e9cf; background: rgba(243, 233, 207, 0.12); }
+  .bcard.sel { border-color: #e8b84a; background: rgba(232, 184, 74, 0.18); }
+  .bcard.off .pic, .bcard.off > b, .bcard.off .lvl { opacity: 0.45; }
+  .bcard .pic { width: 72px; height: 64px; display: flex; align-items: flex-end; justify-content: center; }
+  .bcard .pic img { max-width: 72px; max-height: 64px; image-rendering: pixelated; }
+  .bcard > b { font-weight: 400; color: #e8b84a; font-size: 10px; }
+  .bcard .lvl { font-size: 9px; opacity: 0.8; }
+  .bcard .cost { font-size: 9px; white-space: nowrap; }
+  .bcard .cost b { color: #e8b84a; font-weight: 400; }
+  .bcard.placed::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; background: #6fd08a; box-shadow: 0 0 0 1px #121320; }
+  .bcard.busy { border-color: #6fd0f0; }
+  .coin { display: inline-block; width: 6px; height: 6px; margin-right: 3px; background: #e8b84a; box-shadow: 0 0 0 1px #121320; border-radius: 50%; vertical-align: 0; }
+  .bcard .tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: 210px; padding: 6px 8px; text-align: left; background: rgba(11, 26, 48, 0.95); border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; font-size: 10px; line-height: 1.6; pointer-events: none; z-index: 2; }
+  .bcard:hover .tip { display: block; }
+  .bcard .tip > * { display: block; }
+  .bcard .tip > b { display: inline; color: #e8b84a; font-weight: 700; }
+  .bcard .tip .to { display: inline; opacity: 0.85; }
+  .bcard .tip .blurb { opacity: 0.8; margin: 2px 0 4px; }
+  .bcard .tip .why { margin-top: 4px; color: #6fd08a; }
+  .bcard .tip .why.no { color: #f08a6a; }
+  /* the building picked out */
+  #pick { top: 12px; left: 12px; width: 230px; pointer-events: auto; line-height: 1.6; }
+  #pick h2 { font-size: 13px; margin: 0; font-weight: 700; color: #e8b84a; }
+  #pick p { margin: 2px 0 6px; }
+  #pick .lvl { opacity: 0.85; }
+  #pick .hint { opacity: 0.75; font-size: 9px; }
+  #pick button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: #121320; background: #e8b84a; border: 0; padding: 4px 7px; cursor: pointer; }
+  #pick button.alt { background: #f3e9cf; }
+  #pick button:disabled { opacity: 0.45; cursor: default; }
   #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
   #map[hidden] { display: none; }
   #opening { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }

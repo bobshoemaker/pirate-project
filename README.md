@@ -40,7 +40,8 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
-| K | Debug: spawn an enemy ship nearby, already coming for you (also the red button top left). A pirate captain gets a navy frigate, anyone else a pirate brig; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
+| K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
+| G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 
 On a touch screen the same actions are on-screen buttons. The panel at the top right gives your latitude and longitude.
 

@@ -108,6 +108,7 @@ const actions = {
   jettison: () => orders.push({ act: 'jettison' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
+  windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
     if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
@@ -280,6 +281,7 @@ const sentAt = new Map();               // seq -> when it was sent, to estimate 
 let rtt = 0;
 let clockOffset = null;                 // server time minus local time
 let shake = 0;
+let windShift = 0;                 // the server's turn of the wind (its debug order puts the wind astern)
 const wind = windAt(0);
 let predEnv = null;
 
@@ -301,6 +303,7 @@ function onMessage(data) {
   if (msg.t === 'welcome') {
     localStorage.setItem('pirate.token', msg.token);
     shipId = msg.ship;
+    windShift = msg.windShift || 0;
     for (const p of msg.ports) { const local = ports.find((q) => q.id === p.id); if (local) local.control = p.control; }
     bases.clear();
     for (const b of msg.bases || []) bases.set(b.id, b);
@@ -400,6 +403,7 @@ function onEvent(ev) {
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
   else if (ev.t === 'toast') toast(ev.text);
+  else if (ev.t === 'wind') windShift = ev.shift || 0;
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
   else if (ev.t === 'skirmish') raids?.skirmish(ev.site, ev.lost);
@@ -516,7 +520,7 @@ function stepInputs(dt) {
     pending.push(inp);
     sentAt.set(inp.seq, nowS());
     if (me && !me.sinking) {
-      windAt(serverNow() + rtt / 2, predEnv.wind);
+      windAt(serverNow() + rtt / 2, predEnv.wind, windShift);
       applyLocal(inp);
       me.step(DT, predEnv, true);
       keepClear(me, hullsNear());
@@ -547,7 +551,7 @@ function update(dt, t) {
   if (inside?.active) {
     // ashore: nothing to steer; the camera is the captain's to move
     inside.update(dt, cam);
-    windAt(serverNow(), wind);
+    windAt(serverNow(), wind, windShift);
     fx.update(dt);
     return;
   }
@@ -556,7 +560,7 @@ function update(dt, t) {
   interpolate(renderT);
   queued.sort((a, b) => a.time - b.time);
   while (queued.length && queued[0].time <= renderT) playEvent(queued.shift());
-  windAt(serverNow(), wind);
+  windAt(serverNow(), wind, windShift);
 
   const want = (held.has('camRight') ? 1 : 0) - (held.has('camLeft') ? 1 : 0);
   cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
@@ -1642,6 +1646,7 @@ async function boot() {
     raids = new Raids({
       chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; },
       texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
+      camAngle: () => cam.angle,
       coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),
     });
   } else {
@@ -1650,7 +1655,7 @@ async function boot() {
     ports = placePorts(chart);
     cays = placeCays(chart, ports);
   }
-  predEnv = { wind: windAt(0), chart, cays };
+  predEnv = { wind: windAt(0, {}, windShift), chart, cays };
   map = new MapView(hud.map, { chart, ports, cays, voyage: VOYAGE, sites: voyage.sites, edges: voyage.edges });
   shipyard = new Shipyard(document.getElementById('yard'), {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
@@ -1722,7 +1727,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
-  window.__game = { get aimHot() { return aimHot; }, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

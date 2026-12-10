@@ -69,8 +69,9 @@ export function pointOfSail(off, st) {
  * wandering slowly round over a few minutes. `angle` is the way it blows to.
  */
 export const WIND_BASE = Math.atan2(0.37, -0.93);
-export function windAt(t, out = {}) {
-  out.angle = WIND_BASE + 0.35 * Math.sin(t / 70) + 0.15 * Math.sin(t / 23 + 1);
+/** The wind at time t: angle is the way it blows towards. shift turns it all round (the debug order that puts it astern). */
+export function windAt(t, out = {}, shift = 0) {
+  out.angle = WIND_BASE + shift + 0.35 * Math.sin(t / 70) + 0.15 * Math.sin(t / 23 + 1);
   out.x = Math.cos(out.angle); out.y = Math.sin(out.angle);
   return out;
 }

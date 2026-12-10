@@ -100,6 +100,7 @@ export class World {
     this.buildScale = opts.buildScale > 0 ? opts.buildScale : 1;   // < 1 builds faster, for testing
     this.buildClock = 0;
     this.t = 0;
+    this.windShift = 0;        // the debug order turns the wind round by this much (see debugWind)
     this.wind = windAt(0);
     this.ships = new Map();
     this.balls = [];
@@ -651,6 +652,7 @@ export class World {
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
+    if (msg.c === 'debugWind') return this.debugWind(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     const port = p.atPort && this.portById.get(p.atPort);
@@ -777,6 +779,22 @@ export class World {
     this.ships.set(e.id, e);
     this.index();
     say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);
+  }
+
+  /**
+   * Debug: bring the wind round to blow the way a captain's ship is heading, dead
+   * astern of her. It goes on veering and backing a little as it always does,
+   * from there; everyone on this sea gets the same wind.
+   */
+  debugWind(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    const s = p.ship;
+    if (!s || s.sinking || s.gone || p.inside) return say('You need a ship at sea');
+    const now = windAt(this.t, {}, 0).angle;
+    this.windShift = wrap(s.heading - now);
+    windAt(this.t, this.wind, this.windShift);
+    this.emit({ t: 'wind', all: true, shift: this.windShift });
+    say('The wind comes round to blow from dead astern');
   }
 
   debugShip(p, cls, say) {
@@ -1389,7 +1407,7 @@ export class World {
   tick() {
     const dt = DT;
     this.t += dt;
-    windAt(this.t, this.wind);
+    windAt(this.t, this.wind, this.windShift);
     this.takeInputs();
     for (const s of this.ships.values()) if (s.ai) think(s, this, this.env);
     for (const s of this.ships.values()) s.step(dt, this.env);

@@ -31,11 +31,13 @@ export class Raids {
   /**
    * o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y]] where a site's houses stand,
    *      texture(image, meta, normals) and dropTexture(tex): the renderer's, for the boats,
-   *      coast(x, y) -> the coast as drawn, negative ashore (src/client/coast.js) }
+   *      coast(x, y) -> the coast as drawn, negative ashore (src/client/coast.js),
+   *      camAngle() -> which way the camera is turned }
    */
   constructor(o) {
     this.chart = o.chart; this.audio = o.audio; this.homes = o.homes;
     this.coast = o.coast || ((x, y) => o.chart.dist(x, y));
+    this.camAngle = o.camAngle || (() => 0);
     this.texture = o.texture; this.dropTexture = o.dropTexture;
     this.list = new Map();       // site id -> the fight there
     this.sparks = [];
@@ -140,6 +142,7 @@ export class Raids {
    */
   landing(q, sx, sy) {
     const coast = this.coast, far = q.radius * 2.5 + 90;
+    const ca = Math.cos(this.camAngle()), sa = Math.sin(this.camAngle());   // screen-down, in the world: (-sa, ca)
     let best = null;
     for (let k = 0; k < 48; k++) {
       const a = (k / 48) * Math.PI * 2, cx = Math.cos(a), cy = Math.sin(a);
@@ -157,8 +160,9 @@ export class Raids {
       const d = Math.hypot(wx - sx, wy - sy);
       let blocked = 0;
       for (let s = 6; s < d - 6; s += 4) if (coast(sx + (wx - sx) * s / d, sy + (wy - sy) * s / d) < 0) blocked++;
-      // the camera looks north (screen-down is +y), so a shore with the sea to its south is the one in view
-      const score = d + 0.6 * Math.hypot(bx - q.fx, by - q.fy) - uy * 80 + (uy < 0.2 ? 400 : 0) + blocked * 300;
+      // a shore with the sea on the camera's side of it (screen-down) is the one in view
+      const facing = -ux * sa + uy * ca;
+      const score = d + 0.6 * Math.hypot(bx - q.fx, by - q.fy) - facing * 80 + (facing < 0.2 ? 400 : 0) + blocked * 300;
       if (!best || score < best.score) best = { score, bx, by, wx, wy, ux, uy };
     }
     if (best) return best;

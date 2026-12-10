@@ -80,6 +80,7 @@ python3 -m http.server 8000
 | / | Fold the list of controls (bottom left) down to its heading, or open it again. Clicking the heading does the same; the choice is remembered |
 | B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked) |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
+| (button) | Debug: wind astern (the red button under the ship panel). The wind comes round to blow the way your ship is heading, for everyone on that sea, and goes on veering and backing a little from there as usual. Refused under `NO_DEBUG=1` |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 
 On a touch screen the same actions are on-screen buttons.

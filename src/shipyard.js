@@ -4,6 +4,7 @@
  * the new one back through apply(); the game decides what fitting out means.
  */
 import { CLASSES, PLAYABLE, BATTERY, UPGRADES, SLOTS, SLOT_NAMES, computeStats, moveLoadout } from './ships.js';
+import { CARGO_PER_HOLD } from './sim/ship.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => Math.round(v * 100) + '%';
@@ -111,6 +112,7 @@ export class Shipyard {
             ${row('Broadside', st.reload, was.reload, (v) => v.toFixed(1) + 's', -1)}
             ${row('Gun power', st.power, was.power, pct)}
             ${row('Best upwind', st.bestUpwind, was.bestUpwind, deg, -1)}
+            ${row('Hold', Math.round(st.hold * CARGO_PER_HOLD), Math.round(was.hold * CARGO_PER_HOLD), (v) => v.toLocaleString())}
             ${row('At risk', st.value, was.value, (v) => v.toLocaleString(), -1)}
           </div>
           <div class="ton"><span>Tonnage ${st.weight.toFixed(1)} / ${st.tonnage}</span>

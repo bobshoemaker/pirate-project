@@ -21,12 +21,26 @@ export const CLASSES = {
     hold: 10, tonnage: 10, value: 1500,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
   },
+  schooner: {
+    name: 'Schooner', art: 'schooner', rig: 'foreaft',
+    blurb: 'The raider. Long, low and narrow under two raked masts: the fastest ship there is on a reach and close to the wind, and she turns well, but her light hull will not stand a slugging match.',
+    hull: 55, crew: 28, speed: 1.1, turn: 1.35, inertia: 0.55, reload: 2.6,
+    hold: 14, tonnage: 13, value: 2500,
+    battery: 'light', slots: { hull: 1, rig: 2, guns: 1, crew: 1, hold: 1 },
+  },
   brig: {
     name: 'Brig', art: 'brig', rig: 'square',
     blurb: 'The all-rounder. Two masts, four guns a side, room for a few upgrades in every department.',
     hull: 70, crew: 35, speed: 1.0, turn: 1.2, inertia: 0.7, reload: 2.8,
     hold: 25, tonnage: 18, value: 3500,
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 1 },
+  },
+  fluyt: {
+    name: 'Fluyt', art: 'fluyt', rig: 'square',
+    blurb: 'The hauler. A broad Dutch hull that leans in to a narrow deck, with more than twice a frigate’s hold: slow and lightly gunned, but she brings the most home.',
+    hull: 85, crew: 30, speed: 0.82, turn: 0.85, inertia: 1.15, reload: 3.4,
+    hold: 80, tonnage: 20, value: 4500,
+    battery: 'light', slots: { hull: 2, rig: 1, guns: 1, crew: 1, hold: 3 },
   },
   frigate: {
     name: 'Frigate', art: 'frigate', rig: 'square',
@@ -43,7 +57,7 @@ export const CLASSES = {
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 3 },
   },
 };
-export const PLAYABLE = ['sloop', 'brig', 'frigate'];
+export const PLAYABLE = ['sloop', 'schooner', 'brig', 'fluyt', 'frigate'];
 
 /**
  * The guns themselves. weight is per gun (one each side). power scales what a

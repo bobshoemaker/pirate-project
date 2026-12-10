@@ -45,12 +45,15 @@ const NAMES = {
   raider: ['Revenge', 'Ranger', 'Fancy', 'Night Rambler', 'Black Joke', 'Happy Delivery', 'Royal Fortune', 'Flying Dragon',
     'Delight', 'Good Fortune', 'Defiance', 'Bachelor’s Delight', 'Scowrer', 'Kingston'],
 };
-// what each kind of NPC sails: merchantmen, navy frigates, and pirate brigs with swivels for boarding range
+// what each kind of NPC sails: merchantmen, navy frigates, and pirate brigs and
+// schooners with swivels for boarding range (one of the list, at random)
 const LOADOUT_OF = {
-  trader: { cls: 'trader', battery: 'light', upgrades: [] },
-  navy: { cls: 'frigate', battery: 'medium', upgrades: ['locks', 'marines'] },
-  raider: { cls: 'brig', battery: 'medium', upgrades: ['swivels'] },
+  trader: [{ cls: 'trader', battery: 'light', upgrades: [] }],
+  navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks', 'marines'] }],
+  raider: [{ cls: 'brig', battery: 'medium', upgrades: ['swivels'] },
+    { cls: 'schooner', battery: 'light', upgrades: ['swivels'] }],
 };
+const npcLoadout = (role) => pick(LOADOUT_OF[role]);
 const CHASE_RELOAD = 6;                  // seconds for a full crew to reload the chase guns
 const CHASER = { power: 0.9, falloff: 0.6, speed: 1.2, spread: 0.6 };   // they are long guns
 const SWIVEL_RANGE = 60, MUSKET_RANGE = 75;
@@ -208,7 +211,7 @@ export class World {
   // NPCs
   // -------------------------------------------------------------------------
   spawnNpc(role, anywhere = false) {
-    const ship = new Ship(LOADOUT_OF[role]);
+    const ship = new Ship(npcLoadout(role));
     ship.faction = FACTION_OF[role];
     ship.name = (role === 'navy' ? 'HMS ' : '') + pick(NAMES[role]);
     ship.ai = { role };
@@ -262,7 +265,7 @@ export class World {
 
   /**
    * Debug: put an enemy ship to sea a little way off a captain's ship, already
-   * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig.
+   * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig or schooner.
    */
   spawnEnemy(p, say) {
     const s = p.ship;
@@ -278,7 +281,7 @@ export class World {
     }
     if (!at) return say('No open water nearby to put an enemy');
     const role = p.profile.faction === 'pirate' ? 'navy' : 'raider';
-    const e = new Ship(LOADOUT_OF[role]);
+    const e = new Ship(npcLoadout(role));
     e.faction = FACTION_OF[role];
     e.name = (role === 'navy' ? 'HMS ' : '') + pick(NAMES[role]);
     e.ai = { role, debug: p.id, target: s.id, look: 30, hunting: true };
@@ -289,7 +292,7 @@ export class World {
     e.aggro = { by: s.id, t: this.t };      // she comes for this captain, not the nearest merchantman
     this.ships.set(e.id, e);
     this.index();
-    say(`Debug: ${role === 'navy' ? 'a navy frigate' : 'a pirate brig'}, the ${e.name}, bears down on you`);
+    say(`Debug: ${role === 'navy' ? 'a navy' : 'a pirate'} ${SHIP_CLASSES[e.cls].name.toLowerCase()}, the ${e.name}, bears down on you`);
   }
 
   // -------------------------------------------------------------------------

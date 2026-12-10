@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, COMPOSITE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -107,6 +107,7 @@ export class Renderer {
     this.box = program(gl, BOX_VS, BOX_FS);
     this.spray = program(gl, SPRAY_VS, SPRAY_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
+    this.composite = program(gl, FULL_VS, COMPOSITE_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
     this.landBlit = program(gl, FULL_VS, LAND_BLIT_FS);
@@ -342,13 +343,16 @@ export class Renderer {
   /** Land pixels per art px: the terrain map's density while there is one. */
   _landDen() { return this.chart?.terrain && this.terr?.maps[this.terr.front].origin ? this.terr.D : 1; }
 
-  _blitLand() {
+  /** Lay the land onto the canvas: from the ring it is kept in (ring: see _landRing), or from this frame's land layer. */
+  _blitLand(ring = null) {
     const gl = this.gl, u = this.landBlit.u;
     gl.useProgram(this.landBlit.p);
     gl.bindVertexArray(this.quadVao);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.targets.land.tex);
+    gl.bindTexture(gl.TEXTURE_2D, ring ? ring.tex : this.targets.land.tex);
     gl.uniform1i(u.uLand, 0);
+    gl.uniform1i(u.uRing, ring ? ring.N : 0);
+    if (ring) gl.uniform2f(u.uS, ring.S[0], ring.S[1]);
     const D = this._landDen();
     gl.uniform2f(u.uLandSize, this.w * D + 2, this.h * D + 2);
     gl.uniform1f(u.uDen, D);
@@ -358,7 +362,73 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  _land(scene, mode, grid) {
+  /**
+   * The land is the same from one frame to the next but for where the camera
+   * is, and working it out is costly (each pixel looks up through the terrain
+   * for what stands in it), so it is kept in a ring: a texture whose texels are
+   * counted from a point fixed in the world, wrapping round. As the camera
+   * moves only the strips coming into view are drawn; the rest is reused.
+   * Turning the camera, another density or chart, or a cove changing starts it
+   * afresh. Returns { tex, N, S } for _blitLand, or null to draw the land the
+   * old way, every frame (no terrain map yet, or a view too big for the ring).
+   */
+  _landRing(scene) {
+    const gl = this.gl, cam = scene.cam, D = this._landDen();
+    if (!this.chart?.terrain || D !== this.terr?.D || !this.terr.maps[this.terr.front].origin) return null;
+    const ax = Math.round(cam.x / 1024) * 1024, ay = Math.round(cam.y / 1024) * 1024;
+    const S = this.project(cam, ax, ay);
+    // the land pixels the screen needs, counted from the anchor, with a pixel to spare all round
+    const win = [Math.floor((-1 - S[0]) * D), Math.ceil((this.w + 1 - S[0]) * D), Math.floor((-1 - S[1]) * D), Math.ceil((this.h + 1 - S[1]) * D)];
+    const need = Math.max(win[1] - win[0], win[3] - win[2]);
+    let R = this._ring;
+    if (!R || R.N < need) {
+      let N = 512;
+      while (N < need) N *= 2;
+      if (N > Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE))) return null;
+      if (R) { gl.deleteTexture(R.t.tex); gl.deleteFramebuffer(R.t.fbo); }
+      R = this._ring = { t: this._target(N, N), N, key: '', valid: null };
+    }
+    const key = [ax, ay, cam.angle, D, this.terr.flats, scene.sun.x, scene.sun.y].join() + (this.chart.id ??= Math.random());
+    if (key !== R.key) { R.key = key; R.valid = null; }
+    // what is missing: the window less what the ring already holds
+    const v = R.valid, todo = [];
+    const add = (x0, x1, y0, y1) => { if (x1 > x0 && y1 > y0) todo.push([x0, x1, y0, y1]); };
+    if (!v || v[0] >= win[1] || v[1] <= win[0] || v[2] >= win[3] || v[3] <= win[2]) add(...win);
+    else {
+      add(win[0], Math.max(win[0], v[0]), win[2], win[3]);
+      add(Math.min(win[1], v[1]), win[1], win[2], win[3]);
+      const mx0 = Math.max(win[0], v[0]), mx1 = Math.min(win[1], v[1]);
+      add(mx0, mx1, win[2], Math.max(win[2], v[2]));
+      add(mx0, mx1, Math.min(win[3], v[3]), win[3]);
+    }
+    R.valid = win;
+    if (todo.length) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.t.fbo);
+      gl.viewport(0, 0, R.N, R.N);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
+      const N = R.N, mod = (a) => ((a % N) + N) % N;
+      for (const [x0, x1, y0, y1] of todo) {
+        // in pieces that don't run across the ring's seams
+        for (let xs = x0; xs < x1;) {
+          const xe = Math.min(x1, (Math.floor(xs / N) + 1) * N);
+          for (let ys = y0; ys < y1;) {
+            const ye = Math.min(y1, (Math.floor(ys / N) + 1) * N);
+            const tx = mod(xs), ty = mod(ys);
+            gl.scissor(tx, ty, xe - xs, ye - ys);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            this._land(scene, 0, 3, { S, off: [xs - tx, ys - ty] });
+            ys = ye;
+          }
+          xs = xe;
+        }
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    return { tex: R.t.tex, N: R.N, S };
+  }
+
+  _land(scene, mode, grid, ring = null) {
     if (!this.chart) return;
     const gl = this.gl, u = this.landProg.u, { cam } = scene;
     gl.useProgram(this.landProg.p);
@@ -385,6 +455,7 @@ export class Renderer {
     const [sx, sy] = this.project(cam, ax, ay);
     this._anchor = [sx - Math.floor(sx), sy - Math.floor(sy)];
     gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
+    if (ring) { gl.uniform2f(u.uS, ring.S[0], ring.S[1]); gl.uniform2i(u.uGOff, ring.off[0], ring.off[1]); }
     gl.uniform1i(u.uMode, mode);
     gl.uniform2f(u.uSun, scene.sun.x, scene.sun.y);
     gl.uniform1f(u.uTime, scene.time);
@@ -773,17 +844,20 @@ export class Renderer {
     // resolution, each on its own art-pixel grid, so they move one screen pixel
     // at a time along with the water.
     // The land is worked out once per land pixel, then laid onto the canvas.
-    const lt = this.targets.land;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, lt.fbo);
-    const D = this._landDen();
-    gl.viewport(0, 0, W * D + 2, H * D + 2);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    this._land(scene, 0, 2);
+    const ring = window.__noLandRing ? null : this._landRing(scene);
+    if (!ring) {
+      const lt = this.targets.land;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lt.fbo);
+      const D = this._landDen();
+      gl.viewport(0, 0, W * D + 2, H * D + 2);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      this._land(scene, 0, 2);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this._blitLand();   // the land first, under everything that floats
+    this._blitLand(ring);   // the land first, under everything that floats
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     this._drawBoxes(scene.flotsam, cam, sun, 1);   // wreckage afloat, under the ships that sail through it
@@ -826,11 +900,27 @@ export class Renderer {
     gl.uniform1i(this.stack.u.uMirror, 0);
     gl.disable(gl.DEPTH_TEST);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    // the water at the canvas's resolution, or (scene.waterRes < 1, a slow machine) into a smaller
+    // buffer that is blended up under the stacks, which stay at full resolution
+    const res = scene.waterRes || 1, cw = this.canvas.width, ch = this.canvas.height;
+    let wb = null;
+    if (res < 1) {
+      const bw = Math.ceil(cw * res), bh = Math.ceil(ch * res);
+      if (!this.wbuf || this.wbuf.w !== bw || this.wbuf.h !== bh) {
+        if (this.wbuf) { gl.deleteTexture(this.wbuf.t.tex); gl.deleteFramebuffer(this.wbuf.t.fbo); }
+        this.wbuf = { w: bw, h: bh, t: this._target(bw, bh, gl.LINEAR) };
+      }
+      wb = this.wbuf;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, wb.t.fbo);
+      gl.viewport(0, 0, wb.w, wb.h);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+    }
     gl.useProgram(this.water.p);
     gl.bindVertexArray(this.quadVao);
     const u = this.water.u;
+    gl.uniform1f(u.uWRes, wb ? wb.w / cw : 1);
     gl.uniform2f(u.uRes, W, H);
     gl.uniform2f(u.uBuf, this.buf.w, this.buf.h);
     gl.uniform2f(u.uCanvas, this.canvas.width, this.canvas.height);
@@ -853,6 +943,18 @@ export class Renderer {
     bind(1, this.hi.tex, u.uSprites);
     bind(2, this.targets.mirror.tex, u.uRefl);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (wb) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.useProgram(this.composite.p);
+      const c = this.composite.u;
+      gl.uniform2f(c.uCanvas, cw, ch);
+      gl.uniform1f(c.uScale, this.scale);
+      gl.uniform2f(c.uShake, shake.x, shake.y);
+      bind(0, wb.t.tex, c.uWater);
+      bind(1, this.hi.tex, c.uSprites);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     gl.activeTexture(gl.TEXTURE0);
   }
 }

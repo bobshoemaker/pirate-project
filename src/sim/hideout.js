@@ -398,8 +398,21 @@ export class Cove {
   levelAtPx(x, y) { return this.levelAt(Math.floor(x / HCELL), Math.floor(y / HCELL)); }
 
   /** The art-px centre of a placed building, and the heading its art faces. */
+  /**
+   * The level a building stands at: that of most of the ground under it (the
+   * higher, if it is even). The rest is cut down or built up to it.
+   */
+  standLevel(id, pos) {
+    if (id === 'slipway') return 1;
+    const n = new Array(LEVEL_Z.length).fill(0);
+    for (const [cx, cy] of cellsOf(id, pos)) n[this.levelAt(cx, cy)]++;
+    let best = 1;
+    for (let l = 1; l < n.length; l++) if (n[l] >= n[best]) best = l;
+    return best;
+  }
+
   placedAt(id, pos) {
-    const l = id === 'slipway' ? 1 : Math.max(1, this.levelAt(Math.floor(pos.x), Math.floor(pos.y)));
+    const l = this.standLevel(id, pos);
     return { x: pos.x * HCELL, y: pos.y * HCELL, heading: Math.PI / 2 + pos.a * Math.PI / 180, z: LEVEL_Z[l] };
   }
 
@@ -412,7 +425,7 @@ export class Cove {
     if (!goodPos(pos)) return 'Where?';
     const cells = cellsOf(id, pos), [, d] = FOOT[id];
     if (!cells.length) return 'Where?';
-    let level = -1;
+    const level = this.standLevel(id, pos);
     for (const [cx, cy, , v] of cells) {
       if (cx < MARGIN || cy < MARGIN || cx >= GW - MARGIN || cy >= GH - MARGIN) return 'That’s too far off';
       const k = cy * GW + cx, L = this.levels[k];
@@ -423,8 +436,7 @@ export class Cove {
         continue;
       }
       if (!this.ground[k]) return L === 0 ? 'That’s in the water' : this.reserved[k] ? 'Something is already there' : 'Too near the water';
-      if (level < 0) level = L;
-      else if (L !== level) return 'The ground isn’t level there';
+      if (Math.abs(L - level) > 1) return 'Too steep there';   // one terrace up or down is cut or built up
     }
     const mine = new Set(cells.map(([x, y]) => y * GW + x));
     for (const [other, p] of Object.entries(layout || {})) {

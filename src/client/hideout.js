@@ -95,42 +95,39 @@ function tree(V, x, y, z0, rad, r) {
 function sculpt(cove, covered = null) {
   const V = new Vox(), N = HW * HH;
   const levelAt = (cx, cy) => cove.levelAt(cx, cy), levelAtPx = (x, y) => cove.levelAtPx(x, y), FLAT = covered ? cove.flat.map((f, i) => f | covered[i]) : cove.flat;
-  // each terrace's height, then its edges cut back into slopes that step down a voxel at a
-  // time, steeper in some places than others (a chamfer sweep, both ways)
-  const H0 = new Float32Array(N), H = new Float32Array(N), K = new Float32Array(N);
-  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
-    const i = y * HW + x;
-    H0[i] = H[i] = pxHeight(cove, x, y);
-    K[i] = 1.6 + vnoise(x * 0.045, y * 0.045, 55) * 2.4;
-  }
-  const relax = (x, y, nx, ny, d) => {
-    if (nx < 0 || ny < 0 || nx >= HW || ny >= HH) return;
-    const i = y * HW + x, v = H[ny * HW + nx] + K[i] * d;
-    if (v < H[i]) H[i] = v;
-  };
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) { relax(x, y, x - 1, y, 1); relax(x, y, x, y - 1, 1); relax(x, y, x - 1, y - 1, 1.41); relax(x, y, x + 1, y - 1, 1.41); }
-    for (let y = HH - 1; y >= 0; y--) for (let x = HW - 1; x >= 0; x--) { relax(x, y, x + 1, y, 1); relax(x, y, x, y + 1, 1); relax(x, y, x + 1, y + 1, 1.41); relax(x, y, x - 1, y + 1, 1.41); }
-  }
-  // ground that can be built on, and the ends of the bridges, keep their full height
   const nearBridge = (cx, cy) => cove.bridges.some(([a, b]) => [a, b].some(([bx, by]) => Math.abs(cx - bx) <= 2 && Math.abs(cy - by) <= 2));
-  const keep = (x, y) => {
-    const cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
-    return !!FLAT[cy * GW + cx] || nearBridge(cx, cy);
+  // T: the top voxel of each column, -1 for water. Each terrace's height, then its edges cut back
+  // into slopes that step down a voxel at a time, steeper in some places than others (a chamfer
+  // sweep, both ways). Ground that can be built on and the ends of the bridges keep their full
+  // height; so does a building's pad, cut or built up to the level it stands at (cov: level + 1
+  // for each cell under a building, 255 under a careenage, which keeps the ground as it is).
+  const K = new Float32Array(N);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) K[y * HW + x] = 1.6 + vnoise(x * 0.045, y * 0.045, 55) * 2.4;
+  const tops = (cov) => {
+    const H0 = new Float32Array(N), H = new Float32Array(N), T = new Int16Array(N);
+    for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+      const i = y * HW + x, c = cov ? cov[Math.floor(y / HCELL) * GW + Math.floor(x / HCELL)] : 0;
+      H0[i] = H[i] = c && c !== 255 ? LEVEL_Z[c - 1] : pxHeight(cove, x, y);
+    }
+    const relax = (x, y, nx, ny, d) => {
+      if (nx < 0 || ny < 0 || nx >= HW || ny >= HH) return;
+      const i = y * HW + x, v = H[ny * HW + nx] + K[i] * d;
+      if (v < H[i]) H[i] = v;
+    };
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) { relax(x, y, x - 1, y, 1); relax(x, y, x, y - 1, 1); relax(x, y, x - 1, y - 1, 1.41); relax(x, y, x + 1, y - 1, 1.41); }
+      for (let y = HH - 1; y >= 0; y--) for (let x = HW - 1; x >= 0; x--) { relax(x, y, x + 1, y, 1); relax(x, y, x, y + 1, 1); relax(x, y, x + 1, y + 1, 1.41); relax(x, y, x - 1, y + 1, 1.41); }
+    }
+    for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+      const i = y * HW + x, cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL), c = cov ? cov[cy * GW + cx] : 0;
+      const pad = c && c !== 255;
+      if (levelAtPx(x, y) === 0 && H0[i] === 0 && !pad) { T[i] = -1; continue; }
+      const h = pad || cove.flat[cy * GW + cx] || nearBridge(cx, cy) ? H0[i] : Math.floor(H[i]);
+      T[i] = Math.max(0, h - 1);
+    }
+    return T;
   };
-  const keepWild = (x, y) => {
-    const cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
-    return !!cove.flat[cy * GW + cx] || nearBridge(cx, cy);
-  };
-  // T: the top voxel of each column, -1 for water
-  const T = new Int16Array(N), Tw = covered ? new Int16Array(N) : T;
-  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
-    const i = y * HW + x;
-    if (levelAtPx(x, y) === 0 && H0[i] === 0) { T[i] = Tw[i] = -1; continue; }
-    const h = keep(x, y) ? H0[i] : Math.floor(H[i]);
-    T[i] = Math.max(0, h - 1);
-    Tw[i] = covered ? Math.max(0, (keepWild(x, y) ? H0[i] : Math.floor(H[i])) - 1) : T[i];
-  }
+  const T = tops(covered), Tw = covered ? tops(null) : T;   // Tw: as if nothing were built, for where the trees grow
   const t = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? -1 : T[y * HW + x]);
   const tw = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? -1 : Tw[y * HW + x]);   // as if nothing were built
 
@@ -227,17 +224,17 @@ function sculpt(cove, covered = null) {
   for (let k = 0; k < 9000; k++) {
     const x = 3 + Math.floor(r() * (HW - 6)), y = 3 + Math.floor(r() * (HH - 6));
     const top = tw(x, y), cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
-    if (top < 0 || cove.flat[cy * GW + cx] || cove.reserved[cy * GW + cx] || keepWild(x, y)) continue;   // as if nothing were built, so the trees stand where they always did
+    if (top < 0 || cove.flat[cy * GW + cx] || cove.reserved[cy * GW + cx] || nearBridge(cx, cy)) continue;   // as if nothing were built, so the trees stand where they always did
     if (Math.min(tw(x - 2, y), tw(x + 2, y), tw(x, y - 2), tw(x, y + 2)) < 0) continue;      // not right on the waterline
     if (top <= 1 && beach(x, y)) {
       if (!clear(x, y, 9) || r() > 0.5) continue;
       placed.push([x, y]);
-      palm(felled(x, y, 9) ? NOWHERE : V, x, y, top + 1, 7 + Math.floor(r() * 6), 2 + r() * 3, r);
+      palm(felled(x, y, 14) ? NOWHERE : V, x, y, top + 1, 7 + Math.floor(r() * 6), 2 + r() * 3, r);
     } else {
       const rad = 3 + Math.floor(r() * 3);
       if (!clear(x, y, rad + 3)) continue;
       placed.push([x, y]);
-      tree(felled(x, y, rad + 1) ? NOWHERE : V, x, y, top + 1, rad, r);
+      tree(felled(x, y, rad + 3) ? NOWHERE : V, x, y, top + 1, rad, r);
     }
   }
   return V;
@@ -317,7 +314,8 @@ export function buildHideout(renderer, cove, layout = null, old = null) {
     const pos = normPos(id, p);
     if (!pos) continue;
     covered ??= new Uint8Array(GW * GH);
-    for (const [cx, cy] of cellsOf(id, pos)) if (cx >= 0 && cy >= 0 && cx < GW && cy < GH) covered[cy * GW + cx] = 1;
+    const mark = id === 'slipway' ? 255 : cove.standLevel(id, pos) + 1;   // a careenage keeps its beach as it is
+    for (const [cx, cy] of cellsOf(id, pos)) if (cx >= 0 && cy >= 0 && cx < GW && cy < GH) covered[cy * GW + cx] = mark;
   }
   const V = sculpt(cove, covered);
   const tiles = [], kept = new Set();

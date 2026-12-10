@@ -5,8 +5,8 @@
  * off the open sea). The captain looks around with the camera (pan, turn
  * freely as at sea, zoom) and builds from the build bar along the bottom of
  * the screen: pick a building, then click where it should stand, turned any
- * way (tap R for a step, hold it to turn smoothly, or press and drag to face
- * it). A building that stands can be picked out, upgraded, dragged somewhere
+ * way (R one way and T the other: tap for a step, hold to turn smoothly; or
+ * press and drag to face it). A building that stands can be picked out, upgraded, dragged somewhere
  * else and turned where it stands. Buildings are drawn with the fine art
  * (cove_hd_*, four voxels to an art pixel, as fine as her ship here), which
  * comes the first time a captain goes ashore.
@@ -122,14 +122,14 @@ export class Inside {
   keyDown(e, actions) {
     const c = e.code;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(c)) { this.keys.add(c); return true; }
-    if (c === 'KeyR') {
-      // a tap turns a step; held, it turns smoothly. On a building picked out, it turns it where it stands
+    if (c === 'KeyR' || c === 'KeyT') {
+      // R turns it one way and T the other (Shift swaps them): a tap turns a step; held, it turns smoothly. On a building picked out, it turns it where it stands
       if (e.repeat || this.turning) return true;
       if (!this.ghost && this.selected && this.layout?.[this.selected] && this.profile?.base?.build?.id !== this.selected) {
         const pos = normPos(this.selected, this.layout[this.selected]);
         this.ghost = { id: this.selected, a: pos.a, move: true, at: { x: pos.x, y: pos.y }, inPlace: true };
       }
-      if (this.ghost) this.turning = { dir: e.shiftKey ? -1 : 1, t0: performance.now(), from: this.ghost.a };
+      if (this.ghost) this.turning = { key: c, dir: (c === 'KeyT') !== e.shiftKey ? -1 : 1, t0: performance.now(), from: this.ghost.a };
       return true;
     }
     if (e.repeat) return true;
@@ -143,7 +143,7 @@ export class Inside {
   }
   keyUp(e) {
     this.keys.delete(e.code);
-    if (e.code !== 'KeyR' || !this.turning) return;
+    if (!this.turning || e.code !== this.turning.key) return;
     const tr = this.turning, g = this.ghost;
     this.turning = null;
     if (!g) return;
@@ -217,7 +217,7 @@ export class Inside {
     this.ghost = { id, a: normPos(id, this.layout?.[id])?.a ?? 0, move, at: null };
     this.selected = id;
     const what = BUILDING[id].levels[Math.max(1, this.lv?.[id] || 0)].name.toLowerCase();
-    this.toast(`Click where the ${what} should stand. Press and drag to face it; tap R to turn it ${TURN_STEP}°, hold R to turn it smoothly; Esc puts it back`);
+    this.toast(`Click where the ${what} should stand. Press and drag to face it; R and T turn it either way (tap for ${TURN_STEP}°, hold to turn smoothly); Esc puts it back`);
   }
 
   /** Try to set the ghost down at pos. */
@@ -427,7 +427,7 @@ export class Inside {
     html += '</span></div>';
     if (this.ghost) {
       const name = BUILDING[this.ghost.id].levels[Math.max(1, this.lv?.[this.ghost.id] || 0)].name;
-      html += `<div class="placing"><b>${this.ghost.move ? 'Moving' : 'Placing'}: ${name}</b> · click to set it down · press and drag to face it · R: tap to turn ${TURN_STEP}°, hold to turn (Shift: the other way) · Esc to cancel</div>`;
+      html += `<div class="placing"><b>${this.ghost.move ? 'Moving' : 'Placing'}: ${name}</b> · click to set it down · press and drag to face it · R / T turn it either way: tap for ${TURN_STEP}°, hold to turn smoothly · Esc to cancel</div>`;
     }
     html += '<div class="cards">';
     for (const id of GROUPS.find((g) => g.id === this.tab).builds) {
@@ -459,7 +459,7 @@ export class Inside {
     else if (next) html += `<button data-up${st.why ? ' disabled' : ''}>Upgrade: ${next.name} · ${money(next.cost)} · ${next.mins} min</button>${st.why ? `<p class="hint">${st.why}</p>` : ''}`;
     else html += '<p class="hint">Built as far as it goes.</p>';
     if (!st.here) html += '<button data-move class="alt">Move or turn it</button>';
-    if (!st.here) html += '<p class="hint">Drag it on the ground to move it. Hold R to turn it where it stands (Shift+R the other way), or tap R for a step.</p>';
+    if (!st.here) html += '<p class="hint">Drag it on the ground to move it. Hold R or T to turn it where it stands, one way or the other, or tap for a step.</p>';
     return html;
   }
 

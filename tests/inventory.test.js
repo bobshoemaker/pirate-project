@@ -155,3 +155,30 @@ test('stash footprints never straddle chest pages', async () => {
   const layout=pack({jewels:12,upgrade_gunners:5},'stash');
   layout.forEach((id,i)=> { if(id) assert.ok(cellsFor(id,i,'stash').every(c=>Math.floor(c/30)===Math.floor(i/30))); });
 });
+
+test('items turn a quarter round in place or while moved, and keep their turn on save', () => {
+  const p = make(), inv = p.profile.inventory; w.me(p);
+  inv.stash.fruit = 1; w.me(p);
+  const from = inv.layout.stash.indexOf('fruit');
+  // turned on the way into the hold: 1 wide, 2 deep, so it fits the last column
+  w.command(p.id, { c: 'inventory', action: 'move', source: 'stash', destination: 'cargo', from, to: 3, turned: true });
+  assert.equal(inv.layout.cargo[3], 'fruit~'); assert.equal(inv.cargo.fruit, 1); assert.equal(inv.stash.fruit, undefined);
+  // turning it back would wrap past the edge of the hold
+  w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 3 });
+  assert.equal(inv.layout.cargo[3], 'fruit~');
+  w.command(p.id, { c: 'inventory', action: 'move', source: 'cargo', destination: 'cargo', from: 3, to: 0 });
+  assert.equal(inv.layout.cargo[0], 'fruit~');
+  w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 0 });
+  assert.equal(inv.layout.cargo[0], 'fruit');
+  w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 0 });
+  assert.equal(inv.layout.cargo[0], 'fruit~');
+  // square items never take a turn mark
+  inv.stash.repair = 4; w.me(p);
+  w.command(p.id, { c: 'inventory', action: 'move', source: 'stash', destination: 'cargo', from: inv.layout.stash.indexOf('repair'), to: 7, turned: true });
+  assert.equal(inv.layout.cargo[7], 'repair');
+  w.checkpoint(p); const q = w.join(structuredClone(p.profile));
+  assert.equal(q.profile.inventory.layout.cargo[0], 'fruit~'); assert.equal(q.profile.inventory.cargo.fruit, 1);
+  // a forged turn mark on an item the bag doesn't hold is dropped, not counted
+  q.profile.inventory.layout.cargo[11] = 'jewels~'; w.me(q);
+  assert.equal(q.profile.inventory.cargo.jewels, undefined); assert.ok(!q.profile.inventory.layout.cargo.includes('jewels~'));
+});

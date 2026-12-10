@@ -230,18 +230,18 @@ const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); retu
  */
 export const POLARS = {
   square(off) {
-    if (off < 0.6) return 0.24;
-    if (off < 0.85) return 0.24 + (0.45 - 0.24) * smoothstep(0.6, 0.85, off);
-    if (off < 1.25) return 0.45 + (0.75 - 0.45) * (off - 0.85) / 0.4;
-    if (off < 1.85) return 0.75 + 0.25 * (off - 1.25) / 0.6;
+    if (off < 0.6) return 0.32;
+    if (off < 0.95) return 0.32 + (0.68 - 0.32) * smoothstep(0.6, 0.95, off);
+    if (off < 1.35) return 0.68 + (0.9 - 0.68) * (off - 0.95) / 0.4;
+    if (off < 1.85) return 0.9 + 0.1 * (off - 1.35) / 0.5;
     if (off < 2.4) return 1;
     return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
   },
   foreaft(off) {
-    if (off < 0.42) return 0.26;
-    if (off < 0.65) return 0.26 + (0.55 - 0.26) * smoothstep(0.42, 0.65, off);
-    if (off < 1.1) return 0.55 + (0.85 - 0.55) * (off - 0.65) / 0.45;
-    if (off < 1.8) return 0.85 + 0.15 * (off - 1.1) / 0.7;
+    if (off < 0.42) return 0.36;
+    if (off < 0.65) return 0.36 + (0.6 - 0.36) * smoothstep(0.42, 0.65, off);
+    if (off < 1.1) return 0.6 + (0.92 - 0.6) * (off - 0.65) / 0.45;
+    if (off < 1.8) return 0.92 + 0.08 * (off - 1.1) / 0.7;
     if (off < 2.4) return 1 - 0.05 * (off - 1.8) / 0.6;
     return 0.95 - 0.23 * (off - 2.4) / (Math.PI - 2.4);
   },

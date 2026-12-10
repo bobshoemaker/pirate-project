@@ -163,8 +163,9 @@ ORIGINS = {
 # And a woman captain from each, described the same way but as a woman ("..., a woman in her forties ...";
 # the Spanish and French with a thick, heavy accent): their sets are vo_fire.spanish-f and so on, chosen by the
 # player's choice of voice. (An origin missing here would have no woman captain, and play the man's.)
+# Spain's and France's are the third of the three voices the design gave, as with their men.
 WOMEN = {'navy': 'bWZIfU4lHNkyW0xIkTtw', 'cockney': 'thC6oYomsD3Gyk7ZsUdt', 'westcountry': 'ylnrVNeRNKeTCWcmVfd4',
-         'colonial': 'iBj0ZB4h1yaGtxjkKuRM', 'spanish': 'yuHAB5WWv4L6JBvazBsd', 'french': 'DAWgMdVFlDUCV8se0B4r'}
+         'colonial': 'iBj0ZB4h1yaGtxjkKuRM', 'spanish': 'UDaKUso6n5ZAEJ98DMQh', 'french': '9ht0uRsZSbhZOrwkBt3z'}
 CAPTAIN = [n for n, s in list(S.items()) if s.get('voice') == 'captain']
 for o, (vid, own) in ORIGINS.items():
     for key, voice in [(o, vid), (o + '-f', WOMEN.get(o))]:

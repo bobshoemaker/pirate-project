@@ -134,7 +134,7 @@ export class Inside {
     }
     if (e.repeat) return true;
     if (c === 'Escape') { if (this.ghost) { this.ghost = null; this.turning = null; } else this.selected = null; }
-    else if (c === 'KeyH') this.send({ c: 'exit' });
+    else if (c === 'KeyH' || c === 'KeyV') actions.voyages();     // out to sea means out on a voyage
     else if (c === 'KeyY') actions.yard();
     else if (c === 'KeyM') actions.map();
     else if (/^Digit[1-9]$/.test(c) && GROUPS[+c.slice(5) - 1]) this.tab = GROUPS[+c.slice(5) - 1].id;
@@ -494,7 +494,7 @@ export class Inside {
     html += '<p>Your stash and reserve ships are safe here. Choose equipment and supplies before departure.</p><button data-inventory>Inventory and loadout (I)</button>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
-    html += btn('Launch private raid (H)', { c: 'exit' }, 'crown');
+    html += '<button data-voyages class="crown">Choose a voyage (V)</button>';
     html += '<p class="hint">Build from the bar below. WASD or drag to look around, Q / E or a right-drag to turn, wheel to zoom. Your people build on while you are at sea.</p>';
     return html;
   }

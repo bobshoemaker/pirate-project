@@ -68,7 +68,8 @@ async function offline(handlers, chart, voyage) {
     last = now;
   }, 1000 / 60);
   setInterval(() => { host.saveAll(); if (!voyage) localStorage.setItem('pirate.world', JSON.stringify(world.save())); }, 15000);
-  if (voyage) addEventListener('pagehide', () => host.saveAll());
+  // leaving the page (for a voyage, or home from one) saves the captain first, for the next page to pick up
+  addEventListener('pagehide', () => host.saveAll());
   window.__world = world;   // handy in the console
   return { mode: 'offline', send: (obj) => { const s = JSON.stringify(obj); later(() => session.receive(s)); } };
 }

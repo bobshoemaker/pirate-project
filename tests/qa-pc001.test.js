@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
 import {raidLoot, occupiedSlots, ITEMS} from '../src/sim/inventory.js';
-const options={npcs:{trader:0,navy:0,raider:0}};
+const options={freeRoam:true,npcs:{trader:0,navy:0,raider:0}};
 // PC-001 packing examples use an owned 12-cell sloop, not the new 8-cell beginner.
 const legacySloop=()=>({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
 // PC-001 tests retain baseline tier-I Tom prices and identify the actual buyback owner.

@@ -1,5 +1,6 @@
 /**
- * The game server: a private Caribbean and private map voyages for each captain.
+ * The game server: a private cove on the Caribbean for each captain (home only: nobody sails
+ * there, see World's freeRoam), and private map voyages they put to sea on from it.
  *
  *   npm install && npm start          then open http://localhost:8080
  *

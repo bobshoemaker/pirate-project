@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
 import {Host} from '../src/sim/host.js';
 import {ITEMS, cellsFor, syncLayout, weight} from '../src/sim/inventory.js';
-const w = new World({npcs:{trader:0,navy:0,raider:0}});
+const w = new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}});
 // Legacy sloop fixture preserves the original 12-cell packing contract.
 const legacySloop=()=>({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
 // These are pre-trader regressions: explicitly unlock purchase owners, retaining tier-I loot sales.
@@ -76,7 +76,7 @@ test('QA migration: oversized version-2 mixed cargo is conserved and migration i
   const again=w.join(structuredClone(q.profile));assert.deepEqual(bagTotal(again),before);validGrid(again);
 });
 function hostFixture(){
-  const world=new World({chart:w.chart,npcs:{trader:0,navy:0,raider:0}});let saved;
+  const world=new World({chart:w.chart,freeRoam:true,npcs:{trader:0,navy:0,raider:0}});let saved;
   const token='b'.repeat(32),host=new Host(world,{load:()=>saved&&structuredClone(saved),save:(_,p)=>{saved=structuredClone(p);},token:()=>token});
   const open=()=>{const s=host.open(()=>{});s.receive(JSON.stringify({t:'hello',token}));return s;};
   return {world,host,open};
@@ -92,7 +92,7 @@ test('QA-001: second connection must resume the latest live ship state',()=>{
   a.player.ship.hull=31;const b=open();assert.equal(b.player.ship.hull,31);
 });
 test('QA-002: reconnect must preserve recent-hit extraction restriction',()=>{
-  const world=new World({chart:w.chart,npcs:{trader:0,navy:0,raider:0}}),p=world.join({});
+  const world=new World({chart:w.chart,freeRoam:true,npcs:{trader:0,navy:0,raider:0}}),p=world.join({});
   world.command(p.id,{c:'exit'});p.ship.lastHit={by:999,t:world.t};
   world.command(p.id,{c:'enter'});assert.equal(p.inside,false);
   world.checkpoint(p);const saved=structuredClone(p.profile);world.leave(p.id);

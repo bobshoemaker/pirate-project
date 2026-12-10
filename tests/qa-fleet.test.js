@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
 import {equipmentIds} from '../src/sim/inventory.js';
-const quiet={npcs:{trader:0,navy:0,raider:0}};
+const quiet={freeRoam:true,npcs:{trader:0,navy:0,raider:0}};
 const chart=new World(quiet).chart;
 const setup=(profile={},saved)=>{const w=new World({...quiet,chart,saved}),p=w.join(profile);return {w,p};};
 // Fleet/resource regressions explicitly unlock the purchase trader; tier gates are tested separately.

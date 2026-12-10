@@ -107,7 +107,7 @@ Slow to a stop within a few hundred yards of a port that will have you and the h
 **Choosing a side.** You start unaligned. In a Crown port you can accept a **letter of marque**; in a pirate haven you can **sign the Articles**. Every choice you make in port moves that port:
 
 - **Selling cargo.** A port held by a side deals only through it. At a free port you decide: declare the cargo to the Crown's customs (85% of its value) or fence it to the smugglers (all of it). Either way the buyer gains sway over the port. Your own side pays 10% more.
-- **Spending gold.** Pay the garrison, or stand the taverns a round, for 100 pieces of eight: a direct push for your side.
+- **Spending gold.** Pay the garrison, or stand the taverns a round, for 100 gold: a direct push for your side.
 - **Sinking ships.** Sinking an enemy near a port pushes it your way. The Crown pays a bounty on pirates.
 - **Piracy.** A Crown captain who fires on merchantmen or on the Crown's own ships is declared an outlaw for five minutes. Crown forts and the navy treat outlaws as pirates.
 
@@ -231,7 +231,7 @@ The merchantman is a sixth class, the trader: a deep hold and a stout hull (110)
 - Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (repairs faster and further: rudder to 85%, pumps to 90%), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
 - Hold: an extra hold (half as much cargo again) and a strongbox (when she sinks, a fifth of her cargo is saved and turns up in your cove's warehouse).
 
-A hold unit is 24 pieces of eight of cargo: a sloop carries 240, a schooner 336, a brig 600, a frigate 720, a fluyt 1,920.
+A hold unit is 24 gold's worth of cargo: a sloop carries 240, a schooner 336, a brig 600, a frigate 720, a fluyt 1,920.
 
 **Tonnage.** Guns and upgrades together must fit her tonnage, and the more of it is used the slower she sails and turns and the deeper she sits. A frigate with heavy guns and a full set of upgrades is about 5% slower than a bare one.
 

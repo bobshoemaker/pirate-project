@@ -876,7 +876,7 @@ function drawBase() {
 }
 /** The works at her own cove: each building, what it does, and what the next level costs. One job at a time. */
 function drawWorks(b, btn) {
-  let html = `<h2>Works at your cove</h2><p>${profile.gold.toLocaleString('en')} pieces of eight. One job at a time; your people work on while you are at sea.</p>`;
+  let html = `<h2>Works at your cove</h2><p>${profile.gold.toLocaleString('en')} gold. One job at a time; your people work on while you are at sea.</p>`;
   for (const d of BUILDINGS) {
     const n = b.lv[d.id] || 0, next = nextLevel(b.lv, d.id), here = b.build?.id === d.id;
     html += `<div class="work"><div class="store"><span>${d.name}</span><span>${d.levels[n].name}</span></div>`;

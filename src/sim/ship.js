@@ -29,7 +29,7 @@ const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a s
 const SHIP_INERTIA = 280;                // the frigate's resistance to being swung round, against a mass of 1
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
 export const SAIL_TIME = 2.2;            // seconds to set or take in a group of sails, every mast included
-export const CARGO_PER_HOLD = 24;        // pieces of eight of cargo per unit of a class's hold (ships.js)
+export const CARGO_PER_HOLD = 24;        // gold's worth of cargo per unit of a class's hold (ships.js)
 
 /**
  * The rigs of a hull in the manifest: what can be shot through, which mast
@@ -105,7 +105,7 @@ export class Ship {
     this.faction = 'trade';
     this.name = c.name;
     this.owner = null;                // the player sailing her, if any
-    this.cargo = 0;                   // pieces of eight of plunder or trade goods in the hold
+    this.cargo = 0;                   // gold's worth of plunder or trade goods in the hold
     this.refit(x, y, heading);
   }
 

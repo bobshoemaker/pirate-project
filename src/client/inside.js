@@ -392,7 +392,7 @@ export class Inside {
     if (here) why = 'Your people are at work on it';
     else if (!next) why = 'Built as far as it goes';
     else if (b.build) why = `Your people are busy with the ${BUILDING[b.build.id].name.toLowerCase()}`;
-    else if (p.gold < next.cost) why = `Wants ${money(next.cost)} pieces of eight`;
+    else if (p.gold < next.cost) why = `Wants ${money(next.cost)} gold`;
     return { d, n, next, here, placed, why, built: n > 0 || !d.levels[0].none };
   }
 
@@ -442,7 +442,7 @@ export class Inside {
       html += '<span class="tip">';
       html += `<b>${d.name}</b>${next ? ` <span class="to">→ ${next.name}</span>` : ''}<span class="blurb">${d.blurb}</span>`;
       html += `<span class="eff">Now: ${st.built ? effect(id, n) : 'none'}</span>`;
-      if (next) html += `<span class="eff">Next: ${effect(id, next.n)}</span><span class="eff">${money(next.cost)} pieces of eight · ${next.mins} min</span>`;
+      if (next) html += `<span class="eff">Next: ${effect(id, next.n)}</span><span class="eff">${money(next.cost)} gold · ${next.mins} min</span>`;
       const hint = st.why || (st.placed ? 'Click to pick it out, then upgrade, move or turn it' : 'Click, then click where it should stand');
       html += `<span class="why${st.why ? ' no' : ''}">${hint}</span>`;
       html += '</span></button>';
@@ -490,7 +490,7 @@ export class Inside {
   /** The right-hand panel ashore: the stores and the ship. The works are in the build bar. */
   panel(profile, btn, bar) {
     const b = profile.base, cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-    let html = `<h2>Ashore at your cove</h2><p>${money(profile.gold)} pieces of eight. Your ship lies safe in the lagoon.</p>`;
+    let html = `<h2>Ashore at your cove</h2><p>${money(profile.gold)} gold. Your ship lies safe in the lagoon.</p>`;
     html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
     html += `<div class="store"><span>Strongroom</span><span>${profile.vault} / ${profile.vaultMax}</span></div>${bar(profile.vault, profile.vaultMax, 'vault')}`;
     html += `<div class="store"><span>In your hold</span><span>${cargo} / ${profile.ship.holdMax}</span></div>`;

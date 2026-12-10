@@ -601,16 +601,16 @@ export class World {
       prof.standing[buyer] = (prof.standing[buyer] || 0) + Math.round(value / 100);
       s.cargo = 0;
       this.shiftPort(port, (buyer === 'crown' ? 1 : -1) * Math.min(12, value / 50), p);
-      say(buyer === 'crown' ? `Declared to the Crown’s customs for ${gold} pieces of eight` : `Fenced to the smugglers for ${gold} pieces of eight`);
+      say(buyer === 'crown' ? `Declared to the Crown’s customs for ${gold} gold` : `Fenced to the smugglers for ${gold} gold`);
     } else if (msg.c === 'repair') {
       const cost = Math.round(s.wear * 400);
       if (cost <= 0) return say('She needs nothing the yard can give');
-      if (prof.gold < cost) return say(`The yard wants ${cost} pieces of eight`);
+      if (prof.gold < cost) return say(`The yard wants ${cost} gold`);
       prof.gold -= cost;
       const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo };
       s.refit(keep.x, keep.y, keep.heading);
       Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
-      say(`Refitted for ${cost} pieces of eight`);
+      say(`Refitted for ${cost} gold`);
     } else if (msg.c === 'join') {
       const f = msg.faction;
       if (f !== 'crown' && f !== 'pirate') return;
@@ -627,7 +627,7 @@ export class World {
       if (b) this.touchBase(b, p);
     } else if (msg.c === 'donate') {
       if (prof.faction !== 'crown' && prof.faction !== 'pirate') return say('Choose a side first');
-      if (prof.gold < 100) return say('That takes 100 pieces of eight');
+      if (prof.gold < 100) return say('That takes 100 gold');
       prof.gold -= 100;
       prof.standing[prof.faction] += 2;
       this.shiftPort(port, prof.faction === 'crown' ? 4 : -4, p);
@@ -735,7 +735,7 @@ export class World {
       if (b.build) return say(`Your people are still at work on the ${BUILDING[b.build.id].name.toLowerCase()}`);
       const next = nextLevel(b.lv, msg.b);
       if (!next) return say(BUILDING[msg.b] ? 'That is built as far as it goes' : 'Build what?');
-      if (prof.gold < next.cost) return say(`That wants ${next.cost} pieces of eight`);
+      if (prof.gold < next.cost) return say(`That wants ${next.cost} gold`);
       // something new needs a place inside the cove: where the captain chose, or the first that fits
       const cove = this.coveOf(b), layout = this.layoutOf(b);
       if (FOOT[msg.b] && !layout[msg.b]) {
@@ -816,7 +816,7 @@ export class World {
       b.log.unshift({ at: b.raidedAt, by: p.profile.name, amount: n });
       b.log.length = Math.min(b.log.length, 10);
       p.raid = null;
-      say(`Your party comes back with ${n} worth of plunder`);
+      say(`Your party comes back with ${n} gold's worth of plunder`);
       const owner = this.online(b.owner);
       if (owner) this.emit({ t: 'toast', to: owner.id, text: `${p.profile.name} carried off ${n} from your warehouse` });
       this.news(`${p.profile.name} plundered ${b.name}’s cove`);
@@ -1090,7 +1090,7 @@ export class World {
       if (kp) {
         const bounty = ship.owner ? 150 : 80;
         kp.profile.gold += bounty; kp.profile.standing.crown += 5;
-        this.emit({ t: 'toast', to: kp.id, text: `The Crown pays a bounty of ${bounty} pieces of eight` });
+        this.emit({ t: 'toast', to: kp.id, text: `The Crown pays a bounty of ${bounty} gold` });
       }
       if (close && kp) this.shiftPort(close, 3, kp);
     } else if (killer.faction === 'pirate' && ship.faction !== 'pirate') {
@@ -1111,7 +1111,7 @@ export class World {
         if (s.sinking || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
         const take = Math.min(c.value, s.holdMax - s.cargo);
         s.cargo += take; c.value -= take;
-        if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} pieces of eight in cargo` });
+        if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} gold's worth of cargo` });
         if (c.value <= 0) { this.crates.delete(c.id); break; }
       }
     }

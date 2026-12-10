@@ -14,7 +14,9 @@
  *   caller last asked for.
  * - The captain speaks in the voice of where the player hails from: those
  *   sets (marked `origin` in the manifest) are loaded only for that origin,
- *   and voiced() picks the line from the set when it has it.
+ *   and voiced() picks the line from the set when it has it, and now and
+ *   then (or always, for a line only a side has) the line of the side they
+ *   have taken: vo_fire.spanish.crown.
  * - Nothing can play until the page has had a click or a key press (the
  *   browser's rule): unlock() is called on the first one.
  */
@@ -25,6 +27,8 @@ const XF = 1.5;                               // seconds a bed's passes overlap
 const CURVE_IN = new Float32Array(33).map((_, i) => Math.sin(i / 32 * Math.PI / 2));
 const CURVE_OUT = CURVE_IN.slice().reverse();
 const MAX_VOICES = 48;
+/** The set of captain lines for an origin and a voice ('m' or 'f'): 'spanish-f', or the man's where there's no woman's yet. */
+export const captainKey = (origin, voice) => (!origin ? null : voice === 'f' && SFX[`vo_setsail.${origin}-f`] ? `${origin}-f` : origin);
 export const ONE_SHOTS = Object.keys(SFX).filter((n) => !SFX[n].loop).length;
 
 export class Audio {
@@ -35,7 +39,7 @@ export class Audio {
     this.voices = new Map();                  // name -> how many are sounding
     this.total = 0;
     this.beds = new Map();
-    this.origin = localStorage.getItem('pirate.origin') || null;
+    this.origin = captainKey(localStorage.getItem('pirate.origin'), localStorage.getItem('pirate.voice'));   // the captain's set: 'spanish' or 'spanish-f'
     this.loading = new Map();                 // name -> promise of its takes
     this.muted = localStorage.getItem('pirate.mute') === '1' || new URLSearchParams(location.search).has('mute');
     this.volume = 0.8;
@@ -86,17 +90,23 @@ export class Audio {
     return this.loading.get(name);
   }
 
-  /** The player hails from here now: load that captain's lines. */
-  setOrigin(o) {
-    this.origin = o || null;
-    if (o) localStorage.setItem('pirate.origin', o);
-    if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === o) this.fetch(n);
+  /** The player hails from here now, with this voice ('m' or 'f'): load that captain's lines. */
+  setOrigin(origin, voice = 'm') {
+    const key = this.origin = captainKey(origin, voice);
+    if (origin) { localStorage.setItem('pirate.origin', origin); localStorage.setItem('pirate.voice', voice); }
+    if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === key) this.fetch(n);
   }
 
-  /** The take of a line to play: our origin's captain's, once it has loaded, else the plain one. */
-  voiced(name) {
-    const own = this.origin && `${name}.${this.origin}`;
-    return own && this.buffers.get(own)?.length ? own : name;
+  /**
+   * The line to play: our captain's (once it has loaded) or else the plain one,
+   * and, if they have taken a side ('crown' or 'pirate'), that side's own line
+   * `share` of the time, or whenever it is the only one there is.
+   */
+  voiced(name, side = null, share = 0.5) {
+    const has = (n) => !!this.buffers.get(n)?.length;
+    const own = this.origin && `${name}.${this.origin}`, plain = own && has(own) ? own : name;
+    const sided = own && side && `${own}.${side}`;
+    return sided && has(sided) && (Math.random() < share || !has(plain)) ? sided : plain;
   }
 
   setMuted(m) {

@@ -26,7 +26,7 @@ import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
 import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue } from './boarding.js';
-import { origin as originOf } from './origins.js';
+import { origin as originOf, voiceOf } from './origins.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -698,9 +698,9 @@ export class World {
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     const s = p.ship, prof = p.profile;
     if (prof.fleet.pendingLoss && msg.c !== 'name' && msg.c !== 'origin') return say('Your deployed ship was lost. Recovery is underway.');
-    if (msg.c === 'origin') {                // where the captain hails from: their voice, nothing more
+    if (msg.c === 'origin') {                // where the captain hails from, and a man's voice or a woman's: nothing more
       const o = originOf(msg.origin);
-      if (o) prof.origin = o;
+      if (o) { prof.origin = o; prof.voice = voiceOf(msg.voice); }
       return;
     }
     if (msg.c === 'name') {
@@ -1666,7 +1666,7 @@ export class World {
     if (!p.voyage?.done) syncLayout(p.profile.inventory, s.holdMax);
     return {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
-      name: p.profile.name, origin: p.profile.origin || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
+      name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),

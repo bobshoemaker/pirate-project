@@ -34,12 +34,13 @@ API = 'https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_192
 MODEL = 'eleven_text_to_sound_v2'
 MUSIC = 'https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192'
 TTS = 'https://api.elevenlabs.io/v1/text-to-speech/{}?output_format=mp3_44100_192'
-# The crew's voices: original voices made with ElevenLabs' Voice Design (none is anyone real) and kept in
-# the account's voice library under these names. The descriptions they were designed from:
-#   captain: a grizzled pirate captain of the 1700s in his fifties, deep gravelly commanding voice, strong West Country accent
-#   bosun:   a burly, loud ship's bosun from the 1700s, rough booming barrel-chested voice, thick Cornish accent
-#   crew:    a wiry young pirate sailor from the 1700s, raspy excitable voice, rough Cockney accent, a wild cackle
-VOICES = {'captain': 'FNekyHcgeOF7UJ8JtUxG', 'bosun': 'QxfR5DFn0Sy4SPb11cel', 'crew': 'em7hIbvxpf2Q19SJbtsM'}
+# The crew's voices: original voices made with ElevenLabs' Voice Design (eleven_ttv_v3; none is anyone real)
+# and kept in the account's voice library as "Pirate Project: Captain (British)" and so on. Each was
+# designed as a 1700s pirate with a light British English accent:
+#   captain: a grizzled captain in his fifties, deep, gravelly and commanding
+#   bosun:   a burly, loud bosun in his forties, rough, booming and barrel-chested
+#   crew:    a wiry young sailor, raspy and excitable, with a wild cackle
+VOICES = {'captain': 'aIGoXBcYiI8LnfCN6AJS', 'bosun': 'XchQ4hdHeCu1GPuJ0YJX', 'crew': 'HaGVDAneBoMpsH3VyYka'}
 
 # name: (takes, seconds, prompt, options). options: loop, infl (prompt influence 0..1), lufs (loudness target),
 # music (made by ElevenLabs' music model rather than the sound-effects one: at least 10 s, kept in stereo)

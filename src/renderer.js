@@ -169,6 +169,7 @@ export class Renderer {
     }
     const flats = (scene.flats || []).slice(0, 8);
     const key = JSON.stringify(flats);
+    if (key !== T.flats) this._coveFields(scene);
     const front = T.maps[T.front], back = T.maps[1 - T.front];
     const corner = () => [Math.round(cam.x - span / 2), Math.round(cam.y - span / 2)];
     const inside = (m, margin) => m.origin && cam.x - m.origin[0] > margin && cam.y - m.origin[1] > margin
@@ -217,12 +218,50 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  /** The coves near the camera, as the land shaders want them: yard x, y, shore x, y. */
+  /**
+   * The coves' marks (their coasts, and how cleared their ground is), one under
+   * another in one texture, for the land shaders: scene.coveFields[i] (or null, not worked out yet) goes with
+   * scene.flats[i]; scene.coveBox is the box each covers [x0, y0, w, h].
+   */
+  _coveFields(scene) {
+    const gl = this.gl, box = scene.coveBox, fields = scene.coveFields || [];
+    this._miniOn = 0;
+    if (!box) return;
+    const [, , w, h] = box;
+    if (!this._miniTex || this._miniTex.w !== w || this._miniTex.h !== h) {
+      if (this._miniTex) gl.deleteTexture(this._miniTex.tex);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, w, h * 8);
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this._miniTex = { tex, w, h };
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this._miniTex.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    fields.slice(0, 8).forEach((f, i) => {
+      if (!f) return;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i * h, w, h, gl.RG, gl.UNSIGNED_BYTE, f);
+      this._miniOn |= 1 << i;
+    });
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this._miniBox = box;
+  }
+
+  /** The coves near the camera, as the land shaders want them: shore x, y, and cos, sin of their heading. */
   _setFlats(u, flats) {
-    const f = new Float32Array(32);
+    const gl = this.gl, f = new Float32Array(32);
     flats.forEach((p, i) => f.set(p.slice(0, 4), i * 4));
-    this.gl.uniform4fv(u['uFlats[0]'], f);
-    this.gl.uniform1i(u.uFlatCount, flats.length);
+    gl.uniform4fv(u['uFlats[0]'], f);
+    gl.uniform1i(u.uFlatCount, flats.length);
+    const on = flats.length && this._miniTex ? this._miniOn : 0;
+    gl.uniform1i(u.uMiniOn, on);
+    gl.uniform4fv(u.uMiniBox, this._miniBox || [0, 0, 1, 1]);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this._miniTex?.tex || null);
+    gl.uniform1i(u.uMiniMap, 3);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** Land pixels per art px: the terrain map's density while there is one. */

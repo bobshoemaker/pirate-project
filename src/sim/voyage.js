@@ -1,0 +1,586 @@
+/**
+ * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
+ * captains sail out to from the open world and compete over.
+ *
+ * Each captain comes in by one of the ways in on the chart's edge, with an
+ * empty hold, and the clock starts. Ashore stand castles, forts and outposts
+ * whose guns must be silenced (their walls take round shot) before a landing
+ * party can storm them for their stores and set their prisoners free, and
+ * villages a party can land at for plunder and for men who'll sign on.
+ * Merchantmen sail the lanes, some with an escort; the garrison's warships
+ * patrol round the forts; pirates cruise for the same prizes. A captain keeps
+ * what's in her hold only if she gets out by one of the ways out before the
+ * time is up: sunk, or still on the chart when it runs out, and the haul is lost.
+ *
+ * It is a World (src/sim/world.js) with its own chart and none of the open
+ * world's ports or coves, so the ships, guns, damage and AI all work the same.
+ * The server runs one per sitting (server/server.js); offline, the browser runs one.
+ */
+import { World, NAMES, pick, rand } from './world.js';
+import { CLASSES, classesIn } from '../ships.js';
+import { Chart, CELL } from './chart.js';
+import { Ship, TAU, DT } from './ship.js';
+import { placeCays } from './places.js';
+import { Nav } from './nav.js';
+import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
+import { loseCrew, poisson } from '../damage.js';
+
+const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
+const EXIT_TIME = 10;          // seconds she must hold inside it to get clear away
+const LAND_RANGE = 330;        // art px from a site's anchorage within which a party can land
+const LAND_SPEED = 14;         // px/s: she must be hove to or at anchor to put a boat over
+const BREAK_RANGE = 420;       // ...and if she drifts this far off, the party comes back aboard
+const ALARM_RANGE = 3200;      // patrols this near a site come when it is attacked
+const WALL_TOP = 16;           // a ball lower than this over a fort strikes its walls
+const OUTWORKS = 46;           // art px beyond its walls a fort's outworks run, taking shot too
+const EDGE_IN = 300;           // art px inside the chart's edge a way out is centred
+const WARN = [300, 120, 60];   // seconds left when everyone is told
+
+const r1 = (v) => Math.round(v * 10) / 10;
+
+/** The deterministic random numbers a voyage places things with: the same map comes out the same. */
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+/** A site on the shore nearest its real place: its anchorage off the shore, its walls on the land behind. */
+function placeSite(chart, map, s) {
+  const kind = SITE_KINDS[s.kind];
+  const [tx, ty] = chart.frame.project(s.lon, s.lat);
+  let best = null, bd = Infinity;
+  for (let r = 0; r <= 4000 && !best; r += 30) {
+    for (let a = 0; a < TAU; a += 0.1) {
+      const x = tx + Math.cos(a) * r, y = ty + Math.sin(a) * r, d = chart.dist(x, y);
+      if (d > 110 && d < 220 && r < bd && x > 400 && y > 400 && x < chart.frame.w - 400 && y < chart.frame.h - 400) { bd = r; best = [x, y]; }
+    }
+  }
+  if (!best) throw new Error(`${map.name}: no anchorage for ${s.name}`);
+  const [x, y] = best;
+  const [nx, ny] = chart.normal(x, y);
+  // the walls stand inland of the shore, far enough that they are all on dry land, or on
+  // a narrow headland (the Rock of Gibraltar) as far from the water as it goes
+  let fx = x, fy = y, low = Infinity, lx = x, ly = y;
+  for (let k = 0; k < 120; k++) {
+    fx -= nx * 6; fy -= ny * 6;
+    const d = chart.dist(fx, fy);
+    if (d < low) { low = d; lx = fx; ly = fy; }
+    if (d < -(kind.radius * 0.85 + 6) || (low < 0 && d > low + 12)) break;
+  }
+  fx = lx; fy = ly;
+  const rnd = seeded(s.id.length * 7919 + Math.round(tx));
+  return {
+    id: s.id, kind: s.kind, name: s.name, x, y, fort: { x: fx, y: fy }, heading: Math.atan2(ny, nx),
+    walls: s.walls || map.walls, houses: map.houses, snap: Math.round(bd),
+    hpMax: kind.hp, hp: kind.hp, guns: kind.guns, range: kind.range, reload: kind.reload, radius: kind.radius,
+    loot: Math.round(kind.loot[0] + rnd() * (kind.loot[1] - kind.loot[0])),
+    people: Math.round(kind.people[0] + rnd() * (kind.people[1] - kind.people[0])),
+    storm: kind.storm, fortClock: rnd() * 3, seed: Math.floor(rnd() * 1e6), warn: `${s.name} opens fire!`,
+  };
+}
+
+/** A way in and out, on the chart's edge: the open water nearest where the map puts it. */
+function placeEdge(chart, map, e) {
+  const { w, h } = chart.frame;
+  const [px, py] = chart.frame.project(e.lon, e.lat);
+  // which side it is on, and the way inward from there
+  const sides = [[Math.abs(px), 1, 0], [Math.abs(px - w), -1, 0], [Math.abs(py), 0, 1], [Math.abs(py - h), 0, -1]].sort((a, b) => a[0] - b[0]);
+  const [, ix, iy] = sides[0];
+  // as wide a stretch of open water as there is near the spot: a river mouth or a narrow channel will do if that's all there is
+  let best = null, bd = Infinity;
+  for (const [clear, mouth] of [[420, 200], [260, 110], [170, 60]]) {
+    for (let off = 0; off <= 3000 && !best; off += 40) {
+      for (const sgn of [1, -1]) {
+        const ax = ix ? (ix > 0 ? 0 : w) : Math.min(w, Math.max(0, px + sgn * off));
+        const ay = iy ? (iy > 0 ? 0 : h) : Math.min(h, Math.max(0, py + sgn * off));
+        const x = ax + ix * EDGE_IN, y = ay + iy * EDGE_IN;
+        if (x < EDGE_IN || y < EDGE_IN || x > w - EDGE_IN || y > h - EDGE_IN) continue;
+        if (chart.dist(x, y) > clear && chart.dist(ax + ix * 40, ay + iy * 40) > mouth && off < bd) { bd = off; best = [x, y]; }
+      }
+    }
+    if (best) break;
+  }
+  if (!best) throw new Error(`${map.name}: no open water for the way out ${e.name}`);
+  return { id: e.id, name: e.name, x: best[0], y: best[1], inward: Math.atan2(iy, ix), snap: Math.round(bd) };
+}
+
+// What a voyage's ships sail, from the classes that belong in its waters: the carriers trade, the handy and
+// the fast go raiding, the big and the well-gunned keep the peace for the forts. RICHES: a carrier's cargo, against a trader's.
+const ROLE_CLASSES = {
+  trader: ['trader', 'fluyt', 'galleon', 'junk', 'dhow'],
+  raider: ['piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'junk'],
+  navy: ['frigate', 'galleon', 'brig', 'xebec', 'junk'],
+};
+const FALLBACK = { trader: 'trader', raider: 'brig', navy: 'frigate' };
+const RICHES = { galleon: 2, fluyt: 1.6, junk: 1.2, dhow: 0.8 };
+
+/** A loadout for one of a map's ships: role is trader, raider or navy (patrols and escorts). */
+export function fleetLoadout(map, role) {
+  const here = [...new Set(map.waters.flatMap((w) => classesIn(w, true)))].filter((c) => ROLE_CLASSES[role].includes(c));
+  const cls = here.length ? pick(here) : FALLBACK[role];
+  const C = CLASSES[cls], guns = C.slots.guns > 0;
+  // raiders carry swivels for boarding range, warships gunlocks
+  return { cls, battery: C.battery, upgrades: role === 'raider' && guns ? ['swivels'] : role === 'navy' && guns ? ['locks'] : [] };
+}
+
+/**
+ * Where everything on a voyage's map stands: its sites on the real shore, its
+ * ways out on the chart's edge, and the cays, the same every time, so the
+ * browser works out the same as the server. map: from src/sim/maps.js; chart: its Chart.
+ */
+export function layout(map, chart) {
+  const places = map.sites.map((s) => placeSite(chart, map, s));
+  const edges = map.edges.map((e) => placeEdge(chart, map, e));
+  const points = new Map();      // id -> { x, y }: every site and way out, for routes
+  for (const p of [...places, ...edges]) points.set(p.id, p);
+  const cays = placeCays(chart, [...places, ...edges], Math.round(chart.frame.w * chart.frame.h / 4e6));
+  return { places, edges, points, cays };
+}
+
+export class Voyage extends World {
+  /**
+   * map: a map's id (src/sim/maps.js); polys: its coastline (assets/maps/<id>.js).
+   * opts.chart: its Chart if already built; opts.debug as for a World; opts.minutes to shorten it for testing.
+   */
+  constructor(map, polys, opts = {}) {
+    const def = MAP_BY_ID[map];
+    if (!def) throw new Error(`No voyage map called ${map}`);
+    const frame = mapFrame(def);
+    super({ ...opts, chart: opts.chart || new Chart(polys, frame), map: def });
+    this.length = (opts.minutes || SIZES[def.size].minutes) * 60;
+    this.endsAt = this.length;
+    this.warned = new Set();
+    this.over = false;
+    this.created = Date.now();
+    this.results = [];            // how each captain's voyage ended, for the news
+  }
+
+  // -------------------------------------------------------------------------
+  // Placing it all on the real shore
+  // -------------------------------------------------------------------------
+  place(opts) {
+    const map = this.map = opts.map, chart = this.chart;
+    this.size = SIZES[map.size];
+    this.ports = []; this.portById = new Map(); this.sites = [];
+    const L = layout(map, chart);
+    this.places = L.places; this.edges = L.edges; this.points = L.points; this.cays = L.cays;
+    this.nav = new Nav(chart);
+    this.lanes = map.lanes.map((l) => this.placeLane(l));
+    const t = map.traffic;
+    this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders };
+  }
+
+  /** A lane's whole route, from its first point to its last, round the land. */
+  placeLane(lane) {
+    const pts = lane.map((p) => {
+      if (typeof p === 'string') {
+        const q = this.points.get(p);
+        if (!q) throw new Error(`${this.map.name}: a lane goes to ${p}, which isn't on the map`);
+        return [q.x, q.y];
+      }
+      let [x, y] = this.chart.frame.project(p[0], p[1]);
+      // a point that fell on the land: the nearest open water
+      for (let r = 0; this.chart.dist(x, y) < 260 && r < 3000; r += 40) {
+        let found = false;
+        for (let a = 0; a < TAU && !found; a += 0.2) {
+          const cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r;
+          if (this.chart.dist(cx, cy) >= 260) { x = cx; y = cy; found = true; }
+        }
+        if (found) break;
+      }
+      return [x, y];
+    });
+    const route = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const leg = this.nav.route(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) || [pts[i]];
+      route.push(...leg);
+    }
+    return { from: lane[0], to: lane[lane.length - 1], route };
+  }
+
+  // -------------------------------------------------------------------------
+  // NPCs: merchantmen on the lanes (some escorted), patrols round the forts, pirates
+  // -------------------------------------------------------------------------
+  populate() {
+    for (const [role, n] of Object.entries(this.npcCounts)) for (let i = 0; i < n; i++) this.spawnNpc(role, true);
+  }
+
+  spawnNpc(role, anywhere = false) {
+    const loadout = fleetLoadout(this.map, role);
+    const ship = new Ship(loadout);
+    ship.ai = { role };
+    ship.faction = role === 'trader' ? 'trade' : role === 'navy' ? 'garrison' : 'pirate';
+    ship.name = pick(NAMES[role]);
+    let x, y, heading = rand(0, TAU);
+    if (role === 'trader') {
+      const lane = pick(this.lanes);
+      const route = lane.route.map((p) => p.slice());
+      ship.ai.dest = lane.to;
+      ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
+      let k = 1;
+      if (anywhere && route.length > 2) k = 1 + Math.floor(rand(0, route.length - 2));
+      const [ax, ay] = route[k - 1], [bx, by] = route[k];
+      const f = anywhere ? Math.random() : 0;
+      x = ax + (bx - ax) * f; y = ay + (by - ay) * f;
+      heading = Math.atan2(by - ay, bx - ax);
+      ship.ai.route = route.slice(k);
+    } else if (role === 'navy') {
+      const forts = this.places.filter((p) => p.hpMax > 0);
+      const home = forts.length ? pick(forts) : pick(this.places);
+      ship.ai.patrol = { x: home.x, y: home.y };
+      ship.ai.home = home.id;
+      ship.cargo = Math.round(rand(40, 120));
+      [x, y] = this.openNear(home.x, home.y, anywhere ? 2000 : 600);
+    } else {
+      const lane = pick(this.lanes), p = pick(lane.route);
+      ship.cargo = Math.round(rand(100, 300));
+      if (anywhere) [x, y] = this.openNear(p[0], p[1], 1500);
+      else { const e = this.points.get(lane.from); x = e.x; y = e.y; }
+    }
+    ship.refit(x, y, heading);
+    ship.sail = 2; ship.set = [1, 1]; ship.speed = 20;
+    this.ships.set(ship.id, ship);
+    // some merchantmen sail with a warship on their quarter
+    if (role === 'trader' && Math.random() < this.map.traffic.escorts) {
+      const e = new Ship(fleetLoadout(this.map, 'navy'));
+      e.ai = { role: 'escort', ward: ship.id, station: Math.random() < 0.5 ? 1 : -1 };
+      e.faction = 'garrison';
+      e.name = pick(NAMES.navy);
+      e.cargo = Math.round(rand(30, 90));
+      const fx = Math.cos(heading), fy = Math.sin(heading);
+      let ex = x - fx * 150 - fy * 80, ey = y - fy * 150 + fx * 80;
+      if (this.chart.dist(ex, ey) < 120) { ex = x - fx * 180; ey = y - fy * 180; }
+      e.refit(ex, ey, heading);
+      e.sail = 2; e.set = [1, 1]; e.speed = 20;
+      this.ships.set(e.id, e);
+    }
+    return ship;
+  }
+
+  /** Open water within r of a point, clear of the land and the edge. */
+  openNear(x0, y0, r) {
+    const { w, h } = this.chart.frame;
+    for (let i = 0; i < 40; i++) {
+      const a = rand(0, TAU), d = rand(r * 0.3, r);
+      const x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d;
+      if (x > 300 && y > 300 && x < w - 300 && y < h - 300 && this.chart.dist(x, y) > 220) return [x, y];
+    }
+    return [x0, y0];
+  }
+
+  /** Where a pirate cruises next: somewhere off a lane, lying in wait. (src/sim/ai.js asks.) */
+  cruise(ship) {
+    const p = pick(pick(this.lanes).route);
+    const [x, y] = this.openNear(p[0], p[1], 900);
+    return this.nav.route(ship.x, ship.y, x, y) || [[x, y]];
+  }
+
+  /** A merchantman's way to where she was bound, after she ran from a fight. */
+  routeTo(ship, id) {
+    const p = this.points.get(id) || this.edges[0];
+    return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
+  }
+
+  restock() {
+    const have = { trader: 0, navy: 0, raider: 0 };
+    for (const s of this.ships.values()) if (s.ai && !s.sinking && !s.ai.debug && !s.ai.extra && have[s.ai.role] !== undefined) have[s.ai.role]++;
+    if (this.over) return;
+    for (const role of Object.keys(have)) if (have[role] < this.npcCounts[role]) { this.spawnNpc(role); break; }
+  }
+
+  // -------------------------------------------------------------------------
+  // Captains
+  // -------------------------------------------------------------------------
+  /** A captain comes in by the way in furthest from the others, hold empty. */
+  join(profile) {
+    const p = this.newPlayer(profile);
+    const others = [...this.players.values()].filter((o) => o !== p && !o.voyage?.done).map((o) => o.ship);
+    let edge = this.edges[0], far = -1;
+    for (const e of this.edges) {
+      const d = others.length ? Math.min(...others.map((s) => Math.hypot(s.x - e.x, s.y - e.y))) : rand(0, 1);
+      if (d > far) { far = d; edge = e; }
+    }
+    // side by side if someone else is already there
+    let x = edge.x, y = edge.y;
+    const across = edge.inward + Math.PI / 2;
+    for (const k of [0, 1, -1, 2, -2, 3, -3]) {
+      const cx = edge.x + Math.cos(across) * k * 90, cy = edge.y + Math.sin(across) * k * 90;
+      if (this.chart.dist(cx, cy) > 120 && !this.shipsNear(cx, cy, 60).some((o) => o !== p.ship)) { x = cx; y = cy; break; }
+    }
+    this.fitOut(p, x, y, edge.inward);
+    p.voyage = { from: edge.id, landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
+    this.news(`${p.profile.name} comes in from ${edge.name}`);
+    this.emit({ t: 'toast', to: p.id, text: `${this.map.name}: ${Math.round((this.endsAt - this.t) / 60)} minutes to plunder what you can and get out` });
+    return p;
+  }
+
+  /** A captain who leaves before getting out leaves her haul behind. */
+  leave(id) {
+    const p = this.players.get(id);
+    if (p && !p.voyage?.done) this.finish(p, 'abandoned');
+    super.leave(id);
+  }
+
+  /** Sunk on a voyage: the haul is lost, and the voyage is over (World calls this some seconds after she goes down). */
+  lost(p) {
+    if (!p.voyage?.done) this.finish(p, 'sunk');
+  }
+
+  /** A captain whose voyage is over gives no more orders. */
+  applyInput(p, inp) {
+    if (p.voyage?.done) { p.ack = inp.seq; return; }
+    super.applyInput(p, inp);
+  }
+
+  /**
+   * A captain's voyage is over. Only a captain who got out keeps her haul:
+   * it is banked to her name (the plunder a captain brings home from a voyage
+   * goes through here, for whatever the hideout does with it).
+   */
+  finish(p, result) {
+    const s = p.ship, v = p.voyage;
+    const haul = result === 'escaped' ? Math.round(s.cargo) : 0;
+    const prof = p.profile;
+    const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
+    rec.made++;
+    if (result === 'escaped') {
+      rec.escaped++; rec.plunder += haul; rec.best = Math.max(rec.best, haul);
+      prof.gold += haul;
+    } else rec.lost++;
+    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk };
+    v.landing = null; v.exit = null;
+    if (!s.sinking) this.ships.delete(s.id);
+    p.inputs.length = 0;
+    this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
+    const words = { escaped: `got out with ${haul} pieces of eight`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage' };
+    this.news(`${prof.name} ${words[result]}`);
+    this.results.push({ name: prof.name, result, haul });
+  }
+
+  command(id, msg) {
+    const p = this.players.get(id);
+    if (!p || !msg) return;
+    const say = (text) => this.emit({ t: 'toast', to: id, text });
+    if (p.voyage?.done) return;
+    if (msg.c === 'land') return this.land(p, say);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy') return super.command(id, msg);
+    say('That can wait till you are home');
+  }
+
+  /** Put a landing party ashore at the site she lies off. */
+  land(p, say) {
+    const s = p.ship, v = p.voyage;
+    if (s.sinking) return;
+    if (v.landing) { v.landing = null; return say('Your party comes back aboard'); }
+    let site = null, bd = LAND_RANGE;
+    for (const q of this.places) { const d = Math.hypot(q.x - s.x, q.y - s.y); if (d < bd) { bd = d; site = q; } }
+    if (!site) return say('Bring her in close off a fort or a village to land a party');
+    if (site.loot < 10 && site.people <= 0) return say(`There is nothing left at ${site.name}`);
+    if (site.hp > 0) return say(`Silence the guns of ${site.name} before you land`);
+    if (s.speed > LAND_SPEED) return say('Heave to or let go the anchor before you put the boats over');
+    if (s.crew < s.crewMax * 0.3) return say('Too few hands to spare for a landing party');
+    v.landing = { site: site.id, t: 0, clock: 0 };
+    this.alarm(site, s);
+    say(site.kind === 'village' ? `Your party goes ashore at ${site.name}` : `Your party storms ${site.name}`);
+  }
+
+  /** Word of an attack goes round: the patrols nearby come for the ship that made it. */
+  alarm(site, ship) {
+    for (const o of this.ships.values()) {
+      if (o.ai?.role !== 'navy' || o.sinking || Math.hypot(o.x - site.x, o.y - site.y) > ALARM_RANGE) continue;
+      o.aggro = { by: ship.id, t: this.t };
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The forts' walls and guns
+  // -------------------------------------------------------------------------
+  /** A ball over a fort's walls, low enough to strike them. (World.updateBalls asks.) */
+  hitSite(b) {
+    if (b.z >= WALL_TOP) return null;
+    for (const q of this.places) {
+      if (q.hpMax <= 0 || b.fort === q) continue;
+      // its walls, and the outworks and batteries running down to the shore in front of them
+      const R = q.radius + OUTWORKS;
+      if (Math.abs(b.x - q.fort.x) > R || Math.abs(b.y - q.fort.y) > R || Math.hypot(b.x - q.fort.x, b.y - q.fort.y) > R) continue;
+      if (q.hp > 0 && b.from) {
+        q.hp = Math.max(0, q.hp - b.ammo.hull * 2 * (b.power ?? 1));
+        q.lastHit = { by: b.from.id, t: this.t };
+        if (!q.alarmed || this.t - q.alarmed > 30) { q.alarmed = this.t; this.alarm(q, b.from); }
+        if (q.hp <= 0) {
+          this.news(`The guns of ${q.name} fall silent`);
+          if (b.from.owner) this.emit({ t: 'toast', to: b.from.owner, text: `${q.name} is silenced. Lie off it and land a party (H) to storm it` });
+        }
+        this.siteChanged(q);
+      }
+      return { k: 'land', site: q.id };
+    }
+    return null;
+  }
+
+  updateForts(dt) {
+    for (const q of this.places) {
+      if (q.hp <= 0) continue;
+      q.fortClock -= dt;
+      if (q.fortClock > 0) continue;
+      q.fortClock = q.reload * rand(0.9, 1.1);
+      let best = null, bd = q.range;
+      for (const s of this.shipsNear(q.fort.x, q.fort.y, q.range)) {
+        if (s.gone || s.sinking || !(s.owner || s.faction === 'pirate')) continue;
+        const d = Math.hypot(s.x - q.fort.x, s.y - q.fort.y);
+        if (d < bd) { bd = d; best = s; }
+      }
+      if (!best) continue;
+      // fewer guns answer as the walls come down, two balls to a gun's crew
+      const guns = Math.ceil(q.guns * q.hp / q.hpMax);
+      for (let i = 0; i < Math.ceil(guns / 2); i++) this.fortFire(q, best, 10 + bd * 0.07);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The step
+  // -------------------------------------------------------------------------
+  tick() {
+    super.tick();
+    const { w, h } = this.chart.frame;
+    for (const s of this.ships.values()) {
+      // the chart's edge: only the ways out lead off it
+      if (s.x < 20 || s.y < 20 || s.x > w - 20 || s.y > h - 20) {
+        s.x = Math.min(w - 20, Math.max(20, s.x)); s.y = Math.min(h - 20, Math.max(20, s.y));
+        s.speed *= 0.9;
+        if (s.owner && !s.edgeWarned) { s.edgeWarned = true; this.emit({ t: 'toast', to: s.owner, text: 'The chart ends here. Make for one of the ways out' }); }
+      }
+      if (s.ai && s.ai.role === 'trader' && (s.x < 60 || s.y < 60 || s.x > w - 60 || s.y > h - 60)) s.ai.arrived = true;
+    }
+    for (const p of this.players.values()) {
+      const v = p.voyage, s = p.ship;
+      if (!v || v.done) continue;
+      if (s.sinking) { v.landing = null; v.exit = null; continue; }
+      this.updateLanding(p);
+      this.updateExit(p);
+    }
+    // the sunk captains' wrecks go down and are gone
+    for (const p of this.players.values()) if (p.voyage?.done && p.ship.sinking && this.t - p.ship.sunkTime > 30) this.ships.delete(p.ship.id);
+    const left = this.endsAt - this.t;
+    for (const wn of WARN) {
+      if (left <= wn && !this.warned.has(wn)) {
+        this.warned.add(wn);
+        this.news(wn >= 120 ? `${wn / 60} minutes left to get out` : 'One minute left to get out!');
+      }
+    }
+    if (left <= 0 && !this.over) {
+      this.over = true;
+      for (const p of this.players.values()) if (!p.voyage?.done) this.finish(p, 'lost');
+    }
+  }
+
+  updateLanding(p) {
+    const v = p.voyage, s = p.ship, L = v.landing;
+    if (!L) return;
+    const q = this.points.get(L.site);
+    if (Math.hypot(q.x - s.x, q.y - s.y) > BREAK_RANGE || s.speed > LAND_SPEED + 6) {
+      v.landing = null;
+      this.emit({ t: 'toast', to: p.id, text: 'She drifted off: your party scrambles back aboard empty-handed' });
+      return;
+    }
+    L.t += DT;
+    // the garrison's survivors, or the villagers, fight back
+    if ((L.clock -= DT) <= 0) {
+      L.clock = 4;
+      const n = loseCrew(s, poisson(q.kind === 'village' ? 0.5 : q.kind === 'castle' ? 1.3 : 0.8));
+      if (n) {
+        this.feed(s, null, q.kind === 'village' ? 'Musket fire from the houses' : 'The garrison fights back');
+        this.feed(s, null, 'crew down', false, n);
+      }
+      if (s.crew < s.crewMax * 0.2) {
+        v.landing = null;
+        this.emit({ t: 'toast', to: p.id, text: `Your party is driven off from ${q.name}` });
+        return;
+      }
+    }
+    if (L.t < q.storm) return;
+    // carried: what the hold will take, and the people
+    v.landing = null;
+    const take = Math.max(0, Math.min(q.loot, s.holdMax - s.cargo));
+    s.cargo += take; q.loot -= take;
+    const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
+    s.crew += join; q.people -= join;
+    v.taken.push(q.id);
+    const who = q.kind === 'village' ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
+    const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
+    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} pieces of eight${join ? ` and ${who}` : ''}.${left}` });
+    this.news(`${p.profile.name} sacked ${q.name}`);
+    this.siteChanged(q);
+  }
+
+  updateExit(p) {
+    const v = p.voyage, s = p.ship;
+    let edge = null;
+    for (const e of this.edges) if (Math.hypot(e.x - s.x, e.y - s.y) < EXIT_RADIUS) edge = e;
+    // she comes in on a way out, so the ways out only open once she has stood clear of them
+    if (!v.clear) { if (!edge) v.clear = true; return; }
+    if (!edge) { if (v.exit) this.emit({ t: 'toast', to: p.id, text: 'Back from the way out: she must stay in it to get clear' }); v.exit = null; return; }
+    if (!v.exit || v.exit.id !== edge.id) v.exit = { id: edge.id, t: 0 };
+    v.exit.t += DT;
+    if (v.exit.t >= EXIT_TIME) this.finish(p, 'escaped');
+  }
+
+  /** Sinking someone on a voyage counts on her record, then World's usual reckoning. */
+  onSinking(ship) {
+    const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
+    const kp = killer?.owner && this.players.get(killer.owner);
+    if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
+    super.onSinking(ship);
+  }
+
+  // -------------------------------------------------------------------------
+  // What the captains are told
+  // -------------------------------------------------------------------------
+  siteChanged(q) { this.emit({ t: 'site', all: true, site: this.siteState(q) }); }
+
+  siteState(q) {
+    return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people };
+  }
+
+  /** The voyage as a captain first needs it: the map, its sites and ways out. */
+  voyageInfo() {
+    return {
+      map: this.map.id, ends: this.endsAt,
+      sites: this.places.map((q) => ({
+        id: q.id, kind: q.kind, name: q.name, x: r1(q.x), y: r1(q.y), fx: r1(q.fort.x), fy: r1(q.fort.y), heading: Math.round(q.heading * 1000) / 1000,
+        walls: q.walls, houses: q.houses, hpMax: q.hpMax, range: q.range, radius: q.radius, seed: q.seed, ...this.siteState(q),
+      })),
+      edges: this.edges.map((e) => ({ id: e.id, name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS })),
+    };
+  }
+
+  me(p) {
+    const out = super.me(p);
+    const v = p.voyage;
+    if (!v) return out;
+    const site = v.landing && this.points.get(v.landing.site);
+    out.voyage = {
+      left: Math.max(0, Math.ceil(this.endsAt - this.t)),
+      landing: site ? { name: site.name, left: Math.ceil(site.storm - v.landing.t), total: site.storm } : null,
+      exit: v.exit ? { name: this.points.get(v.exit.id).name, left: Math.ceil(EXIT_TIME - v.exit.t) } : null,
+      done: v.done,
+    };
+    return out;
+  }
+
+  /** The ports a player first needs: none, on a voyage. */
+  portList() { return []; }
+  baseList() { return []; }
+  save() { return null; }
+
+  /** For the matchmaker: can another captain still join this one? */
+  joinable() {
+    const live = [...this.players.values()].filter((p) => !p.voyage?.done).length;
+    return !this.over && live < this.size.captains && this.t < this.length * 0.4;
+  }
+
+  /** Over, and nobody left aboard: the server can let it go. */
+  finished() { return this.over && ![...this.players.values()].some((p) => !p.voyage?.done); }
+}
+
+export { EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED, CELL };

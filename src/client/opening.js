@@ -7,7 +7,7 @@
  * really is. Everything else, the compass roses, the rhumb lines, the serpent,
  * is decoration.
  */
-import { WORLD_W, WORLD_H, SCALE, project } from '../sim/chart.js';
+import { WORLD_W, SCALE } from '../sim/chart.js';
 import { REGIONS, placeSites } from '../sim/places.js';
 import { C, BAYER, hash, vnoise, fbm, Pix as BasePix, measure, text } from './pix.js';
 
@@ -15,6 +15,8 @@ import { C, BAYER, hash, vnoise, fbm, Pix as BasePix, measure, text } from './pi
 const WASH = {
   bahamas: [140, 178, 162], cuba: [156, 176, 104], hispaniola: [206, 140, 118], jamaica: [222, 180, 88],
   antilles: [172, 146, 172], main: [212, 152, 90], honduras: [178, 170, 98],
+  // a voyage's chart is washed by its climate (src/sim/maps.js)
+  tropical: [156, 176, 104], subtropical: [178, 170, 98], mediterranean: [212, 152, 90], northern: [140, 178, 162],
 };
 // little pictures, a character per pixel: k ink, L light paper, D shade, r red, b hull, g/G serpent
 const SPRITES = {
@@ -39,17 +41,22 @@ const SPRITES = {
 const SPRITE_COL = { k: C.ink, L: C.paperHi, D: C.faded, r: C.red, b: C.hull, g: C.serpent, G: C.serpentLo };
 
 /** The chart's pixels, whose little pictures are named. */
-class Pix extends BasePix {
+export class Pix extends BasePix {
   sprite(name, x, y, flip = false, k = 1) { super.sprite(SPRITES[name], x, y, flip, k, SPRITE_COL); }
 }
 
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export class Opening {
-  /** el: the container; world: { chart, ports, cays }. */
+  /**
+   * el: the container; world: { chart, ports, cays }, and for a voyage's chart
+   * (src/sim/maps.js) voyage: its map, which is painted without the Caribbean's
+   * regions, names and pictures.
+   */
   constructor(el, world) {
     this.el = el;
     this.world = world;
+    this.F = world.chart.frame;      // the stretch of the world it covers
     this.base = el.querySelector('canvas.base');
     this.pins = el.querySelector('canvas.pins');
     this.coves = [];
@@ -97,7 +104,7 @@ export class Opening {
   layout() {
     const [fw, fh] = this.fill || [0.97, 0.95];      // how much of the window it may take
     const availW = window.innerWidth * fw, availH = window.innerHeight * fh;
-    const A = WORLD_W / WORLD_H, B = 8;
+    const A = this.F.w / this.F.h, B = 8;
     // about 450 chart pixels tall: whole screen pixels each once there's room for two, a fraction below that
     const fit = Math.min(availH, availW / A) / 450;
     const s = fit >= 2 ? Math.floor(fit) : Math.max(1, fit);
@@ -106,20 +113,20 @@ export class Opening {
     const W = mw + 2 * B, H = mh + 2 * B;
     for (const c of [this.base, this.pins]) { c.width = W; c.height = H; c.style.width = W * s + 'px'; c.style.height = H * s + 'px'; }
     this.el.querySelector('.sheet').style.width = W * s + 'px';
-    if (this.W !== W || this.H !== H) { this.W = W; this.H = H; this.B = B; this.k = mw / WORLD_W; const t0 = performance.now(); this.paint(); this.paintMs = Math.round(performance.now() - t0); }
+    if (this.W !== W || this.H !== H) { this.W = W; this.H = H; this.B = B; this.k = mw / this.F.w; const t0 = performance.now(); this.paint(); this.paintMs = Math.round(performance.now() - t0); }
     this.base.getContext('2d').putImageData(this.pix.img, 0, 0);
     this.drawPins();
   }
 
   /** Where a world point falls on the chart, in chart pixels. */
   at(x, y) { return [this.B + x * this.k, this.B + y * this.k]; }
-  atLL(lon, lat) { const [x, y] = project(lon, lat); return this.at(x, y); }
+  atLL(lon, lat) { const [x, y] = this.F.project(lon, lat); return this.at(x, y); }
 
   slotAt(e) {
     const r = this.pins.getBoundingClientRect();
     const ix = (e.clientX - r.left) / r.width * this.W, iy = (e.clientY - r.top) / r.height * this.H;
     const wx = (ix - this.B) / this.k, wy = (iy - this.B) / this.k;
-    if (wx < 0 || wy < 0 || wx > WORLD_W || wy > WORLD_H) return null;
+    if (wx < 0 || wy < 0 || wx > this.F.w || wy > this.F.h) return null;
     const taken = (s) => this.coves.some((c) => Math.hypot(c.x - s.x, c.y - s.y) < 20);
     let best = null, bd = Infinity;
     // as the server chooses: a berth whose yard fits on land, unless there's none within fifteen leagues
@@ -133,8 +140,9 @@ export class Opening {
     const pix = this.pix = new Pix(W, H);
     const dm = this.dm = new Float32Array(W * H);
     const per = 1 / k;
-    const G = SCALE / 2000;      // the wobble is the same on the parchment whatever the world's scale
-    const regions = REGIONS.map((r) => ({ id: r.id, x: r.x, y: r.y }));
+    const G = SCALE / 2000 * this.F.w / WORLD_W;      // the wobble is the same on the parchment whatever the world's scale
+    const voyage = this.world.voyage;
+    const regions = voyage ? [{ id: voyage.climate, x: 0, y: 0 }] : REGIONS.map((r) => ({ id: r.id, x: r.x, y: r.y }));
     // ---- the coasts, wobbled like a hand-drawn line, and the paper under everything
     for (let py = 0; py < H; py++) {
       for (let px = 0; px < W; px++) {
@@ -172,6 +180,7 @@ export class Opening {
     }
     const sea = (x, y, m = 1.5) => { x |= 0; y |= 0; return x >= B && y >= B && x < W - B && y < H - B && dm[y * W + x] > m; };
 
+    if (voyage) { this.paintVoyage(pix, sea); return; }
     // ---- the decorations' places, in degrees, so they sit in open water whatever the size
     const rose = this.atLL(-70.3, 24.9), rose2 = this.atLL(-76.3, 13.6);
     const R = Math.max(18, Math.round(1.6 * SCALE * k)), R2 = Math.round(R * 0.55);
@@ -259,22 +268,72 @@ export class Opening {
       }
     }
 
-    // ---- the frame: a double rule with the degrees marked off in black and white
-    const ink = C.ink;
+    this.paintFrame(pix);
+  }
+
+  /** The frame: a double rule with the degrees (or tenths, on a small chart) marked off in black and white. */
+  paintFrame(pix) {
+    const { W, H, B } = this, b = this.F.bounds, ink = C.ink;
+    const span = Math.max(b.east - b.west, b.north - b.south), step = span > 8 ? 1 : span > 2 ? 0.25 : 0.1;
     for (let x = 0; x < W; x++) for (let y = 0; y < B; y++) { pix.plot(x, y, C.paperLo); pix.plot(x, H - 1 - y, C.paperLo); }
     for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) { pix.plot(x, y, C.paperLo); pix.plot(W - 1 - x, y, C.paperLo); }
     pix.line(1, 1, W - 2, 1, ink); pix.line(1, H - 2, W - 2, H - 2, ink); pix.line(1, 1, 1, H - 2, ink); pix.line(W - 2, 1, W - 2, H - 2, ink);
     pix.line(B - 1, B - 1, W - B, B - 1, ink); pix.line(B - 1, H - B, W - B, H - B, ink); pix.line(B - 1, B - 1, B - 1, H - B, ink); pix.line(W - B, B - 1, W - B, H - B, ink);
-    for (let lon = -90; lon < -59; lon++) {
-      const [x0] = this.atLL(lon, 0), [x1] = this.atLL(lon + 1, 0);
-      if (lon % 2) continue;
+    const first = (v) => Math.floor(v / step + 1e-9);
+    for (let i = first(b.west); i * step < b.east; i++) {
+      if (i % 2) continue;
+      const [x0] = this.atLL(Math.max(b.west, i * step), 0), [x1] = this.atLL(Math.min(b.east, (i + 1) * step), 0);
       for (let x = Math.round(x0); x < Math.round(x1); x++) for (let y = 3; y < B - 3; y++) { pix.plot(x, y, ink); pix.plot(x, H - 1 - y, ink); }
     }
-    for (let lat = 8; lat < 28; lat++) {
-      const [, y0] = this.atLL(0, lat + 1), [, y1] = this.atLL(0, lat);
-      if (lat % 2) continue;
+    for (let i = first(b.south); i * step < b.north; i++) {
+      if (i % 2) continue;
+      const [, y0] = this.atLL(0, Math.min(b.north, (i + 1) * step)), [, y1] = this.atLL(0, Math.max(b.south, i * step));
       for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = 3; x < B - 3; x++) { pix.plot(x, y, ink); pix.plot(W - 1 - x, y, ink); }
     }
+  }
+
+  /**
+   * A voyage's chart: a compass rose in its widest open water, its name in spaced
+   * letters, hills inland and waves at sea, then the frame. Its sites and ways out
+   * are marks, drawn by the map view (src/client/map.js).
+   */
+  paintVoyage(pix, sea) {
+    const { W, H, B, dm } = this;
+    // the widest open water for the rose, and somewhere else open for the name
+    let best = null, bd = 0;
+    for (let y = B + 20; y < H - B - 20; y += 3) for (let x = B + 20; x < W - B - 20; x += 3) if (dm[y * W + x] > bd) { bd = dm[y * W + x]; best = [x, y]; }
+    const boxes = [];
+    let R = 0;
+    if (best && bd > 16) {
+      R = Math.round(Math.min(34, bd * 0.75));
+      this.paintRose(pix, best[0], best[1], R, R > 22);
+      boxes.push({ x: best[0] - R - 4, y: best[1] - R - 12, w: 2 * R + 8, h: 2 * R + 16 });
+      const far = Math.hypot(W, H);
+      for (let j = 0; j < 16; j++) {
+        const t = j / 16 * Math.PI * 2, main = j % 2 === 0;
+        pix.line(best[0] + Math.cos(t) * (R + 2), best[1] + Math.sin(t) * (R + 2), best[0] + Math.cos(t) * far, best[1] + Math.sin(t) * far,
+          main ? C.red : C.faded, main ? 0.45 : 0.3, (x, y) => sea(x, y, 2.2));
+      }
+    }
+    for (let gy = B; gy < H - B; gy += 9) for (let gx = B; gx < W - B; gx += 10) {
+      const x = gx + Math.floor(hash(gx, gy, 31) * 6), y = gy + Math.floor(hash(gx, gy, 37) * 5);
+      if (hash(gx, gy, 41) < 0.45) continue;
+      const ok = [0, 3, 6].every((i) => { const q = dm[(y + 4) * W + x + i]; return q !== undefined && q < -4.5; });
+      if (ok) pix.sprite('hill', x, y, hash(gx, gy, 43) < 0.5);
+    }
+    for (let gy = B; gy < H - B; gy += 24) for (let gx = B; gx < W - B; gx += 30) {
+      const x = gx + Math.floor(hash(gx, gy, 51) * 18), y = gy + Math.floor(hash(gx, gy, 53) * 14);
+      if (hash(gx, gy, 57) < 0.55 || !sea(x, y, 14) || !sea(x + 7, y + 2, 14)) continue;
+      if (best && Math.hypot(best[0] - x, best[1] - y) < R + 10) continue;
+      for (const [j, row] of SPRITES.wave.entries()) for (let i = 0; i < row.length; i++) if (row[i] === 'k') pix.plot(x + i, y + j, C.faded, 0.75);
+    }
+    // the name, on a slip of paper along the top
+    const name = this.world.voyage.name.toUpperCase(), w = measure(name, 8, 2) + 14;
+    const x0 = Math.round(B + 6), y0 = Math.round(B + 6);
+    for (let y = y0; y <= y0 + 14; y++) for (let x = x0; x <= x0 + w; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
+    pix.line(x0, y0, x0 + w, y0, C.ink); pix.line(x0, y0 + 14, x0 + w, y0 + 14, C.ink); pix.line(x0, y0, x0, y0 + 14, C.ink); pix.line(x0 + w, y0, x0 + w, y0 + 14, C.ink);
+    text(pix, name, x0 + w / 2, y0 + 7, { spacing: 2, col: C.red, halo: null });
+    this.paintFrame(pix);
   }
 
   paintRose(pix, cx, cy, R, big) {

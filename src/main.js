@@ -8,12 +8,18 @@
  * the server's word arrives (prediction and reconciliation). Every other
  * ship is drawn a little in the past, smoothly between two snapshots the
  * server has already sent (interpolation).
+ *
+ * With ?voyage=<map id> (src/sim/maps.js) the same game sails one of the
+ * voyage maps instead (src/sim/voyage.js): its own chart, forts and villages
+ * ashore, ways out on the edge, and the clock running; V picks one from the open world.
  */
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
-import { Chart, CELL, WORLD_W, WORLD_H, project, unproject } from './sim/chart.js';
+import { Chart, CELL, project, unproject } from './sim/chart.js';
+import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
+import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner, welcome } from './sim/factions.js';
@@ -37,6 +43,7 @@ const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, 
 const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
 const INTERP = 0.15;                     // seconds in the past other ships are drawn
 const params = new URLSearchParams(location.search);
+const VOYAGE = MAP_BY_ID[params.get('voyage')] || null;    // the voyage map this page sails, if any
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -89,13 +96,17 @@ const actions = {
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   freeCam: () => setFreeCam(!freeCam),                            // debug
-  ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
+  ashore: () => {
+    if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
+    if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' });
+  },
+  voyages: () => toggleVoyages(),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages' };
 
 function setFreeCam(on) {
   if (inside?.active) on = false;         // ashore the camera is free already
@@ -117,6 +128,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
+  if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
   if (freeCam) {                          // the pan keys move the camera, not the ship
     if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
     if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
@@ -195,6 +207,9 @@ const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
 const images = {};                      // the cove buildings' slice strips, as loaded
 let chart, ports, cays, net = null;
+let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
+// on a voyage: its sites and ways out, as the server keeps them (sites by id), and how it ended for us
+const voyage = { sites: [], edges: [], byId: new Map(), done: null };
 const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
 let me = null, meView = null;           // our ship, as predicted here, and how she looks
@@ -235,6 +250,11 @@ function onMessage(data) {
     for (const p of msg.ports) { const local = ports.find((q) => q.id === p.id); if (local) local.control = p.control; }
     bases.clear();
     for (const b of msg.bases || []) bases.set(b.id, b);
+    if (msg.voyage) {
+      voyage.sites = msg.voyage.sites; voyage.edges = msg.voyage.edges;
+      voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
+      map.world.sites = voyage.sites; map.world.edges = voyage.edges;
+    }
     decorAt = -1;
     clockOffset = msg.time - nowS();
     hud.msg.hidden = true;
@@ -319,6 +339,8 @@ function onEvent(ev) {
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
   else if (ev.t === 'toast') toast(ev.text);
   else if (ev.t === 'news') newsPush(ev.text);
+  else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; } }
+  else if (ev.t === 'voyageEnd') voyageEnd(ev);
   else if (ev.t === 'port') { const p = ports.find((q) => q.id === ev.id); if (p) p.control = ev.control; harbourState = ''; }
   else if (ev.t === 'base') {
     if (ev.gone) bases.delete(ev.id); else bases.set(ev.base.id, ev.base);
@@ -448,8 +470,8 @@ function update(dt, t) {
     // a steady speed across the screen, whatever the zoom
     const speed = 900 / pixScale * (held.has('fast') ? 4 : 1);
     const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
-    cam.x = clamp(cam.x + (right * c - down * s) * speed * dt, 0, WORLD_W);
-    cam.y = clamp(cam.y + (right * s + down * c) * speed * dt, 0, WORLD_H);
+    cam.x = clamp(cam.x + (right * c - down * s) * speed * dt, 0, chart.frame.w);
+    cam.y = clamp(cam.y + (right * s + down * c) * speed * dt, 0, chart.frame.h);
   } else if (meView) { cam.x = meView.x; cam.y = meView.y; }
   fx.update(dt);
   shake = Math.max(0, shake - dt);
@@ -470,12 +492,44 @@ function nearbyCays(t) {
     tex: tex[c.kind], x: c.x, y: c.y, heading: c.heading, ao: c.kind.startsWith('island') ? 0 : 3,
     shallows: c.kind.startsWith('island'), foamRing: c.kind.startsWith('island') ? 0 : 0.42,
   });
+  // a voyage's forts and villages
+  for (const q of voyage.sites) {
+    if (Math.abs(q.fx - cam.x) > 1400 || Math.abs(q.fy - cam.y) > 1400) continue;
+    decor.push(...siteStacks(q));
+  }
   // captains' coves: a sketch of each one's inside on the shore, its buildings round its lagoon
   for (const b of bases.values()) {
     if (Math.abs(b.x - cam.x) > 1400 || Math.abs(b.y - cam.y) > 1400) continue;
     decor.push(...seaCoves.stacks(b));
   }
   return decor;
+}
+
+/**
+ * What stands at a voyage's site, as sprite stacks: a fort in its region's
+ * stone (a ruin once its guns are silenced), or a village of its region's
+ * houses scattered over the ground behind the shore, the same every time.
+ */
+function siteStacks(q) {
+  const ruin = q.kind !== 'village' && q.hp <= 0;
+  if (q.stack && q.stack.ruin === ruin) return q.stack.list;
+  const turn = q.heading - Math.PI / 2, list = [];
+  const add = (name, x, y, heading) => { const t = tex[name]; if (t) list.push({ tex: t, x, y, heading, ao: 2, shallows: false, foamRing: 0 }); };
+  if (q.kind !== 'village') add(`poi_${q.kind}_${q.walls}${ruin ? '_ruin' : ''}`, q.fx, q.fy, turn);
+  else {
+    let seed = q.seed >>> 0;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const placed = [];
+    for (let i = 0; i < 80 && placed.length < 7; i++) {
+      const a = rnd() * Math.PI * 2, r = (placed.length ? 8 + rnd() * q.radius : 0);
+      const x = q.fx + Math.cos(a) * r, y = q.fy + Math.sin(a) * r;
+      if (chart.dist(x, y) > -8 || placed.some((o) => Math.hypot(o[0] - x, o[1] - y) < 17)) continue;
+      placed.push([x, y]);
+      add(`poi_house_${q.houses}_${placed.length === 1 ? 1 : 0}`, x, y, turn + (rnd() - 0.5) * 0.9);
+    }
+  }
+  q.stack = { ruin, list };
+  return list;
 }
 
 /**
@@ -650,21 +704,26 @@ document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
 function drawHud() {
   const p = me;
-  const base = profile?.base, port = p ? friendlyPort(p.x, p.y) : null;
-  const home = p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
+  const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
+  const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
+  const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
   compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
   if (!p) return;
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
-  const [lon, lat] = freeCam ? unproject(cam.x, cam.y) : unproject(p.x, p.y);   // the free camera's spot, while it's out
+  const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
   let homeText = 'No cove yet', portText = 'None will have you';
-  if (home) {
+  if (out) {
+    const d = Math.hypot(home.dx, home.dy), v = profile?.voyage;
+    homeText = d < out.r ? `${out.name}: hold her here` : `${out.name} · ${pointName(bearing(home.dx, home.dy))} ${miles(d)}`;
+    portText = !v ? '' : v.done ? 'The voyage is over' : `${clock(v.left)} left${v.left < 120 ? ': make for a way out!' : ''}`;
+  } else if (home) {
     const d = Math.hypot(home.dx, home.dy);
     homeText = profile.atBase === base.id || d < 250 ? 'You are home' : `${pointName(bearing(home.dx, home.dy))} · ${miles(d)} · ~${clockWords(sailTime(p, d))}`;
   }
@@ -701,7 +760,8 @@ function drawHud() {
 
 /** A pointer on a ring round the ship towards home, while the cove is out of sight. */
 function drawHomeMark(renderer) {
-  const el = hud.homeMark, base = profile?.base, p = me;
+  const el = hud.homeMark, p = me;
+  const base = VOYAGE ? p && nearestWayOut(p.x, p.y) : profile?.base;   // on a voyage, the nearest way out
   if (!base || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth, H = window.innerHeight;
@@ -714,7 +774,7 @@ function drawHomeMark(renderer) {
   el.hidden = false;
   el.style.transform = `translate(${Math.round(cx + Math.cos(a) * R)}px, ${Math.round(cy + Math.sin(a) * R)}px) translate(-50%, -50%)`;
   el.firstChild.style.transform = `rotate(${Math.round(a * 180 / Math.PI + 90)}deg)`;
-  const text = `Home · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
+  const text = `${VOYAGE ? 'Way out' : 'Home'} · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
   if (el._t !== text) { el._t = text; el.lastChild.textContent = text; }
 }
 
@@ -773,6 +833,34 @@ function drawLabels(renderer) {
     el.children[2].hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
+  for (const q of voyage.sites) {
+    if (Math.abs(q.fx - cam.x) > 1500 || Math.abs(q.fy - cam.y) > 1500) continue;
+    const [x, y] = renderer.project(cam, q.fx, q.fy, q.kind === 'castle' ? 40 : q.kind === 'village' ? 22 : 30);
+    if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
+    const el = label();
+    el.classList.add('port');
+    if (el._t !== q.name) { el._t = q.name; el.children[0].textContent = q.name; }
+    const sub = siteWords(q);
+    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    el.style.color = q.kind === 'village' ? '#f3e9cf' : q.hp > 0 ? FACTIONS.crown.color : '#e8b84a';
+    const walls = q.hpMax > 0 && q.hp > 0 && q.hp < q.hpMax;
+    el.children[2].hidden = !walls;
+    if (walls) el.children[2].firstChild.style.width = Math.round(q.hp / q.hpMax * 100) + '%';
+    el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
+  }
+  for (const e of voyage.edges) {
+    if (Math.abs(e.x - cam.x) > 1500 || Math.abs(e.y - cam.y) > 1500) continue;
+    const [x, y] = renderer.project(cam, e.x, e.y, 0);
+    if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
+    const el = label();
+    el.classList.add('port');
+    if (el._t !== e.name) { el._t = e.name; el.children[0].textContent = e.name; }
+    const sub = 'Way out: hold here 10 s';
+    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    el.style.color = '#8fd08a';
+    el.children[2].hidden = true;
+    el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
+  }
   const mine = profile?.base?.id;
   for (const b of bases.values()) {
     if (Math.abs(b.x - cam.x) > 1500 || Math.abs(b.y - cam.y) > 1500) continue;
@@ -792,9 +880,134 @@ function drawLabels(renderer) {
   for (let i = n; i < labelPool.length; i++) labelPool[i].hidden = true;
 }
 
+// ---------------------------------------------------------------------------
+// Voyages
+// ---------------------------------------------------------------------------
+/** The way off the voyage's chart nearest a point. */
+function nearestWayOut(x, y) {
+  let best = null, bd = Infinity;
+  for (const e of voyage.edges) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+/** A site's state, in a few words. */
+function siteWords(q) {
+  if (q.loot < 10 && q.people <= 0) return 'Sacked';
+  if (q.kind === 'village') return `Village · ${q.loot} plunder`;
+  const kind = q.kind[0].toUpperCase() + q.kind.slice(1);
+  return q.hp > 0 ? `${kind} · ${Math.round(q.hp / q.hpMax * 100)}% · ${SITE_KINDS[q.kind].guns} guns` : `${kind} · silenced · ${q.loot} plunder`;
+}
+/** The panel on a voyage: the site she lies off, the landing party, the way out. */
+function drawVoyagePanel() {
+  const p = me, v = profile?.voyage;
+  let q = null, bd = 900;
+  if (p && !v?.done) for (const s of voyage.sites) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; q = s; } }
+  const near = q && bd < LAND_RANGE;
+  const key = ['v', q?.id, q?.hp, q?.loot, q?.people, near, Math.round(p?.speed > LAND_SPEED), v?.landing?.left, v?.exit?.left, v?.exit?.name,
+    Math.round(profile?.ship.cargo || 0), profile?.ship.crew].join(':');
+  if (key === harbourState) return;
+  harbourState = key;
+  hud.harbour.hidden = !(q || v?.exit);
+  if (hud.harbour.hidden) return;
+  const k = q && SITE_KINDS[q.kind];
+  let html = '';
+  if (v?.exit) {
+    html += `<h2>${v.exit.name}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`;
+    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${Math.round(profile.ship.cargo)} in the hold</p>`;
+  }
+  if (q) {
+    const sacked = q.loot < 10 && q.people <= 0;
+    html += `<h2>${q.name}</h2>`;
+    if (v?.landing) {
+      html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>`;
+      html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.landing.left / v.landing.total))}%"></i></div><p>${v.landing.left} s to go</p>`;
+      html += btn('Call the party back (H)', { c: 'land' }, 'alt');
+    } else if (sacked) {
+      html += '<p>Sacked: there is nothing left here.</p>';
+    } else if (q.kind !== 'village' && q.hp > 0) {
+      html += `<p>${k.guns} guns behind ${q.walls === 'laterite' ? 'red stone' : q.walls} walls, reaching ${miles(k.range)}. Batter them silent from the water, then land a party.</p>`;
+      html += `<div class="fill"><i style="width:${Math.round(q.hp / q.hpMax * 100)}%"></i></div>`;
+      html += `<p class="hint">About ${q.loot} in plunder${q.people ? `, and ${q.people} prisoner${q.people === 1 ? '' : 's'} in the cells who would sign on with you` : ''}.</p>`;
+    } else {
+      html += `<p>${q.kind === 'village' ? 'A village: no guns, but its people will fight for it.' : 'Her guns are silent. The garrison is still in there.'} About ${q.loot} in plunder${q.people ? `, and ${q.people} ${q.kind === 'village' ? (q.people === 1 ? 'man who might sign on' : 'men who might sign on') : q.people === 1 ? 'prisoner to free' : 'prisoners to free'}` : ''}.</p>`;
+      html += btn(near ? `Land a party · ${k.storm} s` : 'Bring her in closer to land', { c: 'land' }, 'crown', !near || p.speed > LAND_SPEED);
+      html += `<p class="hint">${near && p.speed > LAND_SPEED ? 'Heave to or anchor first. ' : ''}The fight ashore costs crew; under a fifth of your men left and they are thrown back. Patrols nearby will come for you.</p>`;
+    }
+  }
+  hud.harbour.innerHTML = html;
+}
+const btn = (label, cmd, cls = '', disabled = false) => `<button data-cmd='${JSON.stringify(cmd)}' class="${cls}"${disabled ? ' disabled' : ''}>${label}</button>`;
+
+/** The voyage picker: the maps, by size, with how many are out on each now. Opened with V on the open sea. */
+function toggleVoyages() {
+  const el = document.getElementById('voyages');
+  if (!el.hidden) { el.hidden = true; sound.ui('page', 0.8); return; }
+  if (VOYAGE) { toast('You are on a voyage: finish it first'); return; }
+  held.clear();
+  sound.ui('page', 0.8);
+  el.hidden = false;
+  const ready = profile && (profile.atPort || (profile.base && profile.atBase === profile.base.id));
+  const draw = (live = {}) => {
+    let html = '<h2>Voyages</h2><p class="hint">Sail out to a far sea with an empty hold. Plunder its forts, villages and shipping, then get out by a way off the chart before time runs out. Sink, or stay too long, and the haul is lost. Other captains will be there too.</p>';
+    if (profile?.voyages?.made) { const r = profile.voyages; html += `<p class="hint">Your record: ${r.made} made, ${r.escaped} got out, ${r.plunder.toLocaleString('en')} plundered, best ${r.best.toLocaleString('en')}.</p>`; }
+    for (const size of Object.keys(SIZES)) {
+      const z = SIZES[size];
+      html += `<h3>${size[0].toUpperCase() + size.slice(1)} · ${z.minutes} min · up to ${z.captains} captains</h3><div class="maps">`;
+      for (const m of MAPS.filter((q) => q.size === size)) {
+        const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'village').length, villages = m.sites.length - forts;
+        html += `<button class="map" data-voyage="${m.id}"${ready ? '' : ' disabled'}><b>${m.name}</b><small>${m.region}</small><span>${m.blurb}</span>`
+          + `<small>${forts} strongholds · ${villages} villages${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
+      }
+      html += '</div>';
+    }
+    html += ready ? '' : '<p class="hint">Voyages set out from a port, or from your own cove.</p>';
+    html += '<button data-close class="alt">Close (V)</button>';
+    el.innerHTML = html;
+  };
+  draw();
+  if (net?.mode === 'online') fetch('voyages').then((r) => (r.ok ? r.json() : null)).then((list) => {
+    if (!list || el.hidden) return;
+    const live = {};
+    for (const v of list) live[v.id] = v.captains;
+    draw(live);
+  }).catch(() => {});
+}
+document.getElementById('voyages').addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) { toggleVoyages(); return; }
+  const b = e.target.closest('button[data-voyage]');
+  if (b && !b.disabled) sailTo(b.dataset.voyage);
+});
+/** Leave this sea for another: the page reloads on that map (or back on the open sea), keeping test flags. */
+function sailTo(id) {
+  sound.ui('bell', 0.8);
+  const q = new URLSearchParams(location.search);
+  q.delete('voyage'); q.delete('name'); q.delete('at'); q.delete('region');
+  if (id) q.set('voyage', id);
+  const s = q.toString();
+  location.href = location.pathname + (s ? '?' + s.replace(/=(&|$)/g, '$1') : '');
+}
+/** How the voyage ended for us. */
+function voyageEnd(ev) {
+  const el = document.getElementById('voyageEnd');
+  const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
+  const words = {
+    escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> pieces of eight, now in your purse.`,
+    sunk: 'She went to the bottom, and her haul with her. Your cove has her made good again.',
+    lost: 'The time ran out with you still on the chart. The haul is lost.',
+    abandoned: 'You left the voyage, and its haul behind.',
+  }[ev.result] || '';
+  const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
+  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}.</p>`
+    + '<div class="row"><button data-home class="crown">Back to the open sea</button><button data-again class="alt">Sail again</button></div>';
+  el.hidden = false;
+  el.querySelector('[data-home]').onclick = () => sailTo(null);
+  el.querySelector('[data-again]').onclick = () => sailTo(VOYAGE.id);
+  sound.ui(ev.result === 'escaped' ? 'bell' : 'page', 0.9);
+}
+
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';
 function drawHarbour() {
+  if (VOYAGE) return drawVoyagePanel();
   if (!profile?.atPort && (profile?.atBase || profile?.raid)) return drawBase();
   const pid = profile?.atPort;
   const port = pid && ports.find((p) => p.id === pid);
@@ -1018,18 +1231,39 @@ async function boot() {
     tex[n] = renderer.texture(img, m, nrm, tags);
     if (n.startsWith('cove_') && !m.lazy) images[n] = img;   // for the build bar's pictures
   };
-  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy).map(load));
+  // the forts and villages of the voyages are only wanted on one
+  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && (!manifest[n].voyage || VOYAGE)).map(load));
   // the fine buildings for inside a cove come the first time a captain goes ashore
   let lazy = null;
   const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));
-  showMsg('Charting the Caribbean…');
+  showMsg(VOYAGE ? `Charting ${VOYAGE.name}…` : 'Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
-  chart = new Chart(polys);
-  renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });
-  ports = placePorts(chart);
-  cays = placeCays(chart, ports);
+  let coast = polys;
+  if (VOYAGE) {
+    coast = (await import(`../assets/maps/${VOYAGE.id}.js`)).default;
+    chart = new Chart(coast, mapFrame(VOYAGE));
+    toLL = chart.frame.unproject;
+    const c = CLIMATES[VOYAGE.climate];
+    const lay = layout(VOYAGE, chart);
+    renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true, clime: [c.moist, c.palms, c.cliffs], sea: c.sea,
+      sites: lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]) });
+    ports = [];
+    cays = lay.cays;
+    // until the server's word comes, the sites as they stand at the start
+    voyage.edges = lay.edges.map((e) => ({ id: e.id, name: e.name, x: e.x, y: e.y, r: EXIT_RADIUS }));
+    voyage.sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, name: q.name, x: q.x, y: q.y, fx: q.fort.x, fy: q.fort.y, heading: q.heading,
+      walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
+    voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
+    document.querySelector('#nav .home span').textContent = '⇱ Out';
+    document.querySelector('#nav .port span').textContent = '⌛ Time';
+  } else {
+    chart = new Chart(polys);
+    renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });
+    ports = placePorts(chart);
+    cays = placeCays(chart, ports);
+  }
   predEnv = { wind: windAt(0), chart, cays };
-  map = new MapView(hud.map, { chart, ports, cays });
+  map = new MapView(hud.map, { chart, ports, cays, voyage: VOYAGE, sites: voyage.sites, edges: voyage.edges });
   shipyard = new Shipyard(document.getElementById('yard'), {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => { net?.send({ t: 'cmd', c: 'yard', loadout }); sound.ui('hammer', 0.8); },
@@ -1040,8 +1274,8 @@ async function boot() {
     if (cmd.c === 'build') sound.ui(cmd.x === undefined ? 'build' : 'hammer', 0.8);   // an upgrade starts, or a new building is set down
     else if (cmd.c === 'move') sound.ui('hammer', 0.6);
   }, toast });
-  // until we're aboard, the camera looks over Port Royal
-  const start = ports.find((p) => p.id === 'port-royal');
+  // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
+  const start = VOYAGE ? voyage.edges[0] : ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
   hud.msg.hidden = true;
   muteButton();
@@ -1084,13 +1318,14 @@ async function boot() {
   };
   requestAnimationFrame(frame);
 
-  const { name, region, at } = await askName();
+  // a voyage is sailed by the captain the open sea already knows
+  const { name, region, at } = VOYAGE ? { name: params.get('name') || localStorage.getItem('pirate.name') || 'Captain', region: null, at: null } : await askName();
   sound.mode = 'sea';
-  showMsg('Putting to sea…');
+  showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Putting to sea…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),
-  }, chart);
+  }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
   window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }

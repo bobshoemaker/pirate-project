@@ -55,7 +55,7 @@ export class Host {
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({
         t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT,
-        ports: w.portList(), bases: w.baseList(),
+        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null,
       }));
       return;
     }
@@ -91,7 +91,12 @@ export class Host {
       for (const se of this.sessions) {
         const p = se.player;
         if (!p) continue;
-        if (ev.to !== undefined) { if (ev.to === p.id) se.outbox.push(ev); continue; }
+        if (ev.to !== undefined) {
+          if (ev.to !== p.id) continue;
+          se.outbox.push(ev);
+          if (ev.t === 'voyageEnd') this.store.save(se.token, p.profile);    // a voyage's haul is banked at once
+          continue;
+        }
         if (ev.all || (Math.abs(ev.x - p.ship.x) < HEAR && Math.abs(ev.y - p.ship.y) < HEAR)) se.outbox.push(ev);
       }
     }

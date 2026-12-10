@@ -130,7 +130,12 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain };
+    // opts.clime: the land's climate [lush, palms, cliffs] and opts.sea the sea's tint (src/sim/maps.js); the Caribbean's by default
+    // opts.sites: a voyage's forts and villages, [x, y, radius] each (24 at most), kept clear of rivers and woods
+    const sites = new Float32Array(24 * 4);
+    (opts.sites || []).slice(0, 24).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
+    return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain, clime: opts.clime || [0, 1, 0], sea: opts.sea || [1, 1, 1],
+      sites, siteCount: Math.min(24, opts.sites?.length || 0) };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
@@ -213,6 +218,7 @@ export class Renderer {
     gl.uniform1f(u.uRough, c.rough);
     gl.uniform2f(u.uMapOrigin, m.origin[0], m.origin[1]);
     gl.uniform1f(u.uDen, this.terr.D);
+    gl.uniform3fv(u.uClime, c.clime || [0, 1, 0]);
     this._setFlats(u, flats);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.SCISSOR_TEST);
@@ -255,6 +261,9 @@ export class Renderer {
     flats.forEach((p, i) => f.set(p.slice(0, 4), i * 4));
     gl.uniform4fv(u['uFlats[0]'], f);
     gl.uniform1i(u.uFlatCount, flats.length);
+    const c = this.chart;   // a voyage's sites (makeChart's opts.sites)
+    gl.uniform1i(u.uSiteCount, c?.siteCount || 0);
+    if (c?.siteCount) gl.uniform4fv(u['uSites[0]'], c.sites);
     const on = flats.length && this._miniTex ? this._miniOn : 0;
     gl.uniform1i(u.uMiniOn, on);
     gl.uniform4fv(u.uMiniBox, this._miniBox || [0, 0, 1, 1]);
@@ -718,6 +727,7 @@ export class Renderer {
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.uniform2f(u.uSun, sun.x, sun.y);
     gl.uniform1i(u.uDetail, scene.waterDetail || 14);
+    gl.uniform3fv(u.uSeaTint, this.chart?.sea || [1, 1, 1]);
     const bind = (unit, tex, loc) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, tex);

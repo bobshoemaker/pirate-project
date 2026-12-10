@@ -341,6 +341,7 @@ uniform int uDetail;     // swell octaves; lowered on slow machines
 uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
 uniform sampler2D uSprites;
 uniform sampler2D uRefl;     // the stacks mirrored in the water
+uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
 out vec4 o;
 
 const float WAVE_SCALE = 0.05;    // world art px to wave space
@@ -480,9 +481,9 @@ void main() {
   vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
   float depth = fbm(bed * 0.0035 + 3.0);                       // broad deeper and shallower water
   float weed = smoothstep(0.52, 0.70, fbm(bed * 0.013 + 11.0)) * smoothstep(0.35, 0.60, vnoise(bed * 0.004 + 2.0));
-  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth));
+  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth)) * uSeaTint;
   deep *= 1.0 - weed * 0.32;                                   // dark patches of weed and reef
-  vec3 scatter = vec3(0.180, 0.800, 0.690);
+  vec3 scatter = vec3(0.180, 0.800, 0.690) * uSeaTint;
   vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.18 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.22);
   body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.30;      // the lit and shaded faces of each ripple
   float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0));
@@ -494,7 +495,7 @@ void main() {
   float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
   float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
   float caustic = pow(ca * cb, 3.0);
-  vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh));
+  vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh)) * uSeaTint;
   lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
   body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
   if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22 * up);   // fresh water off the land, a little greener
@@ -601,6 +602,8 @@ uniform float uRough;      // how much to roughen the coast (1 for the Caribbean
 uniform vec4 uFlats[8];    // the coves nearby: their shore point (xy), and the cos and sin of the way they face (zw)
 uniform int uFlatCount;
 uniform int uMiniOn;       // bit i: cove i's mark is worked out, and its coast is in uMiniMap
+uniform vec4 uSites[24];   // a voyage's forts and villages: x, y, radius; dry ground under them, no river through them, no wood over them
+uniform int uSiteCount;
 uniform sampler2D uMiniMap;  // the marks, one under another: R their coast (the lagoon let in), 128 at the shore, two px a step; G how cleared the ground is
 uniform vec4 uMiniBox;     // the box a cove's mark keeps within, across and seaward from its shore point: corner, size
 
@@ -654,9 +657,25 @@ vec2 coveUV(int i, vec2 l) {
 // the shore, roughened so it isn't the smooth curve of the distance field.
 // Not at a cove: there it is the coast of its mark, with its lagoon let in,
 // blended into the chart's across the rim of its box.
+// 1 on a voyage's site, fading to 0 a little way beyond its walls
+float siteClear(vec2 w) {
+  float c = 0.0;
+  for (int i = 0; i < 24; i++) {
+    if (i >= uSiteCount) break;
+    vec4 q = uSites[i];
+    c = max(c, 1.0 - smoothstep(q.z * 1.25, q.z * 2.2, length(w - q.xy)));
+  }
+  return c;
+}
 float coast(vec2 w) {
   float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
   float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
+  // a fort or a village on a narrow point stands on ground of its own, a little way round its walls
+  for (int i = 0; i < 24; i++) {
+    if (i >= uSiteCount) break;
+    vec4 q = uSites[i];
+    d = min(d, length(w - q.xy) - q.z * 1.15 - 8.0 + (fbm(w * 0.05 + 17.0) - 0.5) * 10.0);
+  }
   for (int i = 0; i < 8; i++) {
     if (i >= uFlatCount) break;
     if ((uMiniOn & (1 << i)) == 0) continue;
@@ -691,10 +710,11 @@ precision highp float;
 precision highp int;
 uniform vec2 uMapOrigin;   // the world point at the corner of texel 0, 0
 uniform float uDen;        // texels per art px: 2 to match the ships' double density, else 1
+uniform vec3 uClime;       // the climate (src/sim/maps.js CLIMATES): lusher (+x) or drier, palms (y, 0..1), cliffier (+z); the Caribbean 0, 1, 0
 out vec4 o;
 ${LAND_NOISE}
 
-float moisture(vec2 w) { return fbm(w * 0.0021 + 77.0); }
+float moisture(vec2 w) { return fbm(w * 0.0021 + 77.0) + uClime.x; }
 
 void main() {
   vec2 w = uMapOrigin + gl_FragCoord.xy / uDen;
@@ -705,13 +725,14 @@ void main() {
   // river or wood in it, and the ground rising gently away all round
   float cd = coveDist(w);
   float clr = coveClear(w);
+  float sc = siteClear(w);
   float fl = 1.0 - clr;
   float near = smoothstep(0.0, 160.0, cd);
 
   // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland.
   // How cliffy the coast is comes and goes gradually: dunes and low banks behind a wide beach,
   // then bluffs, then sheer walls with only a strip of shingle at their foot.
-  float cl = smoothstep(0.48, 0.76, fbm(w * 0.0015 + 31.0)) * near;       // 0 a beach coast .. 1 a cliff coast
+  float cl = smoothstep(0.48 - uClime.z, 0.76 - uClime.z, fbm(w * 0.0015 + 31.0)) * near;       // 0 a beach coast .. 1 a cliff coast
   float tall = smoothstep(0.12, 0.90, cl);                                  // how high the cliffs have grown
   float bw = mix(mix(8.0, 32.0, fbm(w * 0.004 + 5.0)), 2.0, smoothstep(0.30, 0.95, cl));
   bw = mix(bw, 9.0, 1.0 - near) + (vnoise(w * 0.15) - 0.5) * 3.0;          // beach width, with a ragged back
@@ -730,7 +751,7 @@ void main() {
   // ---- rivers wind down to the sea, in a valley of their own
   vec2 q = w * 0.0024 + vec2(fbm(w * 0.006 + 11.0), fbm(w * 0.006 + 23.0)) * 1.4;
   float rd = abs(fbm(q) - 0.5);
-  float rw = (0.0035 + 0.013 * (1.0 - smoothstep(40.0, 900.0, e))) * smoothstep(0.40, 0.50, fbm(w * 0.0011 + 51.0)) * (1.0 - smoothstep(30.0, 42.0, h)) * near;
+  float rw = (0.0035 + 0.013 * (1.0 - smoothstep(40.0, 900.0, e))) * smoothstep(0.40, 0.50, fbm(w * 0.0011 + 51.0)) * (1.0 - smoothstep(30.0, 42.0, h)) * near * (1.0 - sc);
   bool water = false, bank = false;
   if (rw > 0.0005) {
     h = mix(min(h, 1.0), h, smoothstep(rw, rw * 4.0 + 0.006, rd));
@@ -785,7 +806,7 @@ void main() {
       vec2 cell = c0 + vec2(i, j);
       float h1 = hash(cell + 0.37), h2 = hash(cell * 1.7 + 7.1), h3 = hash(cell * 2.3 + 3.3);
       vec2 ctr = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.7) * 9.0;
-      if (rawDist(ctr) > -34.0 || coveClear(ctr) > 0.05 + 0.3 * h1) continue;
+      if (rawDist(ctr) > -34.0 || coveClear(ctr) > 0.05 + 0.3 * h1 || siteClear(ctr) > 0.2 + 0.5 * h1) continue;
       float dens = smoothstep(0.40, 0.58, moisture(ctr)) * (mat == 12 ? 0.25 : 1.0);
       if (h3 > dens * 0.92 + 0.05) continue;
       bool big = dens > 0.55 && h3 < dens * 0.8;
@@ -803,7 +824,7 @@ void main() {
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 cell = c0 + vec2(i, j);
       float h1 = hash(cell + 5.5), h2 = hash(cell * 1.3 + 9.2), h3 = hash(cell * 0.7 + 1.9);
-      if (h3 > 0.55) continue;
+      if (h3 > 0.55 * uClime.y) continue;
       vec2 foot = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.5) * 13.0;
       float rb = rawDist(foot);
       if (rb > -16.0 || rb < -80.0 || coveClear(foot) > 0.05 + 0.2 * h2) continue;

@@ -72,7 +72,6 @@ export class Inside {
     else if (c === 'KeyH') this.send({ c: 'exit' });
     else if (c === 'KeyY') actions.yard();
     else if (c === 'KeyM') actions.map();
-    else if (c === 'KeyV') actions.water();
     else return false;
     return true;
   }

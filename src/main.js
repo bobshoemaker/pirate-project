@@ -36,7 +36,7 @@ const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const hud = {
-  sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'), water: $('water'),
+  sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
   anchor: $('anchor'), hull: $('hullBar'), rig: $('rigBar'), hold: $('waterBar'), rudderBar: $('rudderBar'), pumpBar: $('pumpBar'),
   fireBar: $('fireBar'), guns: $('guns'), feed: $('feed'), crew: $('crew'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   windArrow: $('windArrow'), pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
@@ -50,9 +50,8 @@ const hud = {
 // ---------------------------------------------------------------------------
 const held = new Set();
 let zoomSteps = 0;
-let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
-let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
-let landDouble = true;                  // the land at the ships' double density (3D water only); the last thing shed
+let waterDetail = 14;                   // wave octaves for the water; drops if the frame rate suffers
+let landDouble = true;                  // the land at the ships' double density; the last thing shed
 let wantSail = 0;
 let wantAmmo = 'round';
 const orders = [];
@@ -70,7 +69,6 @@ const actions = {
   ammo1: () => { wantAmmo = 'round'; },
   ammo2: () => { wantAmmo = 'chain'; },
   ammo3: () => { wantAmmo = 'grape'; },
-  water: () => { realWater = !realWater; hudState = ''; },
   map: () => map?.toggle(),
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
@@ -78,7 +76,7 @@ const actions = {
   ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight' };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
   KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy' };
 
 window.addEventListener('keydown', (e) => {
@@ -436,7 +434,7 @@ function draw(renderer, t) {
   if (inside?.active && profile && me) {
     const stacks = inside.stacks(profile.base, me, t, frameDt, wind, batches);
     renderer.render({
-      cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, trueDepth: true,
+      cam, time: t, sun: SUN, wind, stacks, waterDetail, trueDepth: true,
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     });
     return;
@@ -451,7 +449,7 @@ function draw(renderer, t) {
     batches.foam.add(...renderer.project(cam, c.x, c.y), 3.5, 3.5 * SQUASH, 0, 0.35 + 0.15 * Math.sin(t * 3 + c.id), 0, 1);
   }
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
-  const dot = realWater ? 0.42 : 0.62;
+  const dot = 0.42;
   for (const v of views.values()) {
     cablePts.length = 0;
     v.cablePoints(cablePts);
@@ -465,7 +463,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, landDouble, flats: coveFlats(),
+    cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -559,13 +557,12 @@ function drawHud() {
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw].join(':') : '';
-  const state = wantSail + ':' + knots + ':' + realWater + ':' + pos + ':' + anchor + ':' + ll + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
+  const state = wantSail + ':' + knots + ':' + pos + ':' + anchor + ':' + ll + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < wantSail));
   hud.speed.textContent = knots + ' kn';
-  hud.water.textContent = realWater ? 'Water: 3D' : 'Water: pixel';
   hud.pos.textContent = anchor ? '' : pos;
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
@@ -889,8 +886,8 @@ async function boot() {
     const raw = (now - last) / 1000;
     const dt = Math.min(0.05, raw);
     last = now;
-    // if the 3D water is too heavy for this machine, shed wave detail a step at a time
-    if (realWater && raw < 0.5) {
+    // if the water is too heavy for this machine, shed wave detail a step at a time
+    if (raw < 0.5) {
       slow = slow * 0.97 + raw * 0.03;
       if (slow > 1 / 38 && !window.__lockDetail && now - lastDrop > 2500) {
         if (waterDetail > 8) waterDetail -= 3; else if (landDouble) landDouble = false;

@@ -1,0 +1,332 @@
+/**
+ * Boarding and prizes.
+ *
+ * A ship shot down to BOARD_HULL or less can be boarded: run alongside her,
+ * near enough and slow enough, and send the boarders over (the 'board'
+ * order). The two ships are lashed together and the crews fight it out for a
+ * few seconds. Who wins turns on how many men each side has, what kind of
+ * men they are (merchant seamen, a navy's drilled crews, pirates, marines),
+ * and above all on the state of the two ships: the one with the sounder hull
+ * has a big advantage.
+ *
+ *   - The boarders win: everything in her hold is theirs, and her stores and
+ *     fittings besides (STORES of what she is worth), far more than sinking
+ *     her would float free. Then either her people strike and she is taken as
+ *     a prize, or they fight to the last and the hulk is fired.
+ *   - The boarders are thrown back: they lose men, and the lashings are cut.
+ *
+ * A prize joins the captain's fleet: she follows in her wake, keeping up
+ * whatever the captain's speed, but with a scratch crew and a battered hull
+ * (PRIZE_HULL) she fights weakly. On a voyage the prizes that get out with
+ * their captain are sold, with what they carry; in the open world they are
+ * sold with the cargo in port. A prize whose captain is sunk is scuttled.
+ *
+ * The World (src/sim/world.js) calls in here each step; only captains board,
+ * and only NPC ships can be boarded.
+ */
+import { CLASSES } from '../ships.js';
+import { loseCrew, poisson } from '../damage.js';
+import { clamp, wrap, TAU } from './ship.js';
+
+export const BOARD_HULL = 40;        // hull (of 100) at or below which she can be boarded
+export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
+const ROUND = 1;                     // seconds a round of the fight takes
+const MAX_ROUNDS = 12;
+const RATE = 0.08;                   // men a fighting man puts down a round, before quality and the ships' state
+export const STORES = 0.12;          // her stores and fittings, as a share of what she is worth, on top of her hold
+export const PRIZE_SALE = 0.2;       // what a prize fetches, as a share of what she is worth new
+export const PRIZE_HULL = 30;        // a prize's hull, at best
+const PRIZE_CREW = 0.25;             // her crew's share left to sail her
+const PRIZE_WEAK = 0.35;             // a prize's guns and men fight at this
+const WAKE_STEP = 14;                // art px between points of the captain's wake her prizes follow
+const WAKE_MAX = 260;
+
+/** What kind of fighting men she carries. */
+export function crewQuality(s) {
+  const role = s.ai?.role;
+  let q = s.prizeOf ? PRIZE_WEAK : s.owner ? 1 : role === 'trader' ? 0.6 : role === 'raider' ? 1.25 : role === 'navy' || role === 'escort' ? 1.1 : 1;
+  q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * (s.stats.swivels || 0);
+  return q;
+}
+
+/** The boarders' edge from the state of the two ships, up to three to one: above 1 when hers is the sounder hull. */
+export const hullEdge = (a, d) => clamp(((a.hull + 20) / (d.hull + 20)) ** 1.3, 1 / 3, 3);
+/** Each side's fighting strength: her men, what kind of men, and half the hull edge each way (so the edge counts once). */
+const strength = (s, edge) => s.crew * crewQuality(s) * Math.sqrt(edge);
+
+/** How near two ships must lie to board, centre to centre. */
+export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25;
+
+/** What she is worth taken: her hold, and her stores and fittings. */
+export const plunderOf = (d) => Math.round(d.cargo + STORES * (CLASSES[d.cls]?.value || 0));
+/** What a prize fetches sold, with what she carries. */
+export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0));
+
+/** Can this ship be boarded at all? (Not how near she is.) */
+export const boardable = (d) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull <= BOARD_HULL && d.crew > 0;
+
+/** Why `a` can't board `d` just now, or null if she can. */
+export function boardBlock(world, a, d) {
+  if (!boardable(d)) return d.hull > BOARD_HULL ? `Batter her below ${BOARD_HULL}% first` : 'She can’t be boarded';
+  if (Math.hypot(d.x - a.x, d.y - a.y) > boardRange(a, d)) return 'Run alongside her to board';
+  const rel = Math.hypot(Math.cos(a.heading) * a.speed - Math.cos(d.heading) * d.speed, Math.sin(a.heading) * a.speed - Math.sin(d.heading) * d.speed);
+  if (rel > BOARD_SPEED) return 'Match her speed to board';
+  if (a.crew < a.crewMax * 0.3) return 'Too few hands to board';
+  if ([...world.boardings.values()].some((b) => b.d === d)) return 'She is already boarded';
+  return null;
+}
+
+/** The ship she could board, nearest first: { ship, block } with block null if she can board her now. */
+export function boardTarget(world, a) {
+  let best = null, bd = Infinity;
+  for (const d of world.shipsNear(a.x, a.y, 320)) {
+    if (d === a || !boardable(d)) continue;
+    const dist = Math.hypot(d.x - a.x, d.y - a.y);
+    if (dist < bd) { bd = dist; best = d; }
+  }
+  return best && { ship: best, block: boardBlock(world, a, best) };
+}
+
+/** The 'board' order: grapple and send the boarders over, or, while they are over, call them back. */
+export function startBoarding(world, p, say) {
+  const a = p.ship;
+  if (a.sinking) return;
+  const on = world.boardings.get(a.id);
+  if (on) { endBoarding(world, on); return say('Cut the lashings! The boarders scramble back'); }
+  const t = boardTarget(world, a);
+  if (!t) return say(`Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
+  if (t.block) return say(t.block);
+  const d = t.ship;
+  world.boardings.set(a.id, { a, d, p, t: 0, clock: 0.6, round: 0, startA: a.crew, startD: d.crew, side: sideOf(a, d) });
+  a.held = d.held = true;
+  world.struck(d, { from: a });                    // an attack: she remembers, and her escort comes; a Crown captain is a pirate for it
+  world.feed(d, a, `Boarders away! Grapnels over the ${d.name}`, true);
+  world.emit({ t: 'board', ship: a.id, at: d.id, x: a.x, y: a.y });
+}
+
+/** Which side of `a` she lies on: +1 port, -1 starboard. */
+function sideOf(a, d) {
+  const dx = d.x - a.x, dy = d.y - a.y;
+  return -dx * Math.sin(a.heading) + dy * Math.cos(a.heading) > 0 ? 1 : -1;
+}
+
+function endBoarding(world, b) {
+  world.boardings.delete(b.a.id);
+  b.a.held = false;
+  if (!b.d.prizeOf) b.d.held = false;
+}
+
+/** Each step: the lashed ships drift together, and every ROUND the crews trade blows. */
+export function updateBoarding(world, dt) {
+  for (const b of [...world.boardings.values()]) {
+    const { a, d } = b;
+    if (a.sinking || d.sinking || a.gone || d.gone || !world.ships.has(a.id) || !world.ships.has(d.id) || b.p.ship !== a) { endBoarding(world, b); continue; }
+    // lashed together: way comes off them both, and she is hauled in alongside
+    a.speed *= Math.exp(-dt * 1.5); d.speed = a.speed;
+    a.slip = 0; d.slip = 0;
+    const gap = a.info.beam + d.info.beam + 3;
+    const tx = a.x - Math.sin(a.heading) * gap * b.side, ty = a.y + Math.cos(a.heading) * gap * b.side;
+    const k = 1 - Math.exp(-dt * 2);
+    d.x += (tx - d.x) * k; d.y += (ty - d.y) * k;
+    d.heading = wrap(d.heading + wrap(a.heading - d.heading) * k);
+    b.t += dt;
+    if ((b.clock -= dt) > 0) continue;
+    b.clock = ROUND;
+    b.round++;
+    const edge = hullEdge(a, d);
+    const fa = strength(a, edge), fd = strength(d, 1 / edge);
+    // swivels loaded with musket balls sweep the deck as the boarders go over
+    const opening = b.round === 1 ? poisson(1.5 * ((a.stats.swivels || 0) + (a.stats.marines || 0))) : 0;
+    const downD = loseCrew(d, poisson(RATE * fa) + opening), downA = loseCrew(a, poisson(RATE * fd));
+    if (downD) world.feed(d, a, 'Cut down in the boarding', false, downD);
+    if (downA) world.feed(a, d, 'Boarders fall', false, downA);
+    b.last = { downA, downD };
+    // the smoke and crack of pistols and muskets both ways across the rails
+    world.emit({ t: 'volley', ship: a.id, at: d.id, n: 4, x: Math.round(a.x), y: Math.round(a.y) });
+    world.emit({ t: 'volley', ship: d.id, at: a.id, n: 3, x: Math.round(d.x), y: Math.round(d.y) });
+    // her people break when they are cut to pieces or plainly beaten; the boarders give up sooner, being far from home
+    const fa2 = strength(a, edge), fd2 = strength(d, 1 / edge);
+    const broke = d.crew <= 0 || d.crew < b.startD * 0.5 || (fd2 < fa2 * 0.5 && Math.random() < 0.35);
+    const repelled = a.crew < b.startA * 0.55 || (fa2 < fd2 * 0.5 && Math.random() < 0.35);
+    if (broke && !repelled) win(world, b, d.crew > 0 && (d.crew >= b.startD * 0.3 || Math.random() < 0.5));
+    else if (repelled) repel(world, b);
+    else if (b.round >= MAX_ROUNDS) (fa2 >= fd2 ? win(world, b, Math.random() < 0.4) : repel(world, b));
+  }
+}
+
+/** The boarders carry her. struck: her people threw down their arms, rather than being cut down to a man. */
+function win(world, b, struck) {
+  const { a, d, p } = b;
+  endBoarding(world, b);
+  // a merchant crew is quicker to strike than a man-of-war's, and a beaten one quicker than a fresh one
+  const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1), 0.1, 0.9);
+  const surrender = d.crew > 0 && Math.random() < chance;
+  const loot = plunderOf(d);
+  const take = Math.max(0, Math.min(loot, a.holdMax - a.cargo));
+  a.cargo += take;
+  let rest = loot - take;
+  d.cargo = 0;
+  const name = d.name;
+  if (surrender) {
+    makePrize(world, d, p);
+    d.cargo = rest; rest = 0;
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colours! ${take} gold's worth carried aboard${d.cargo ? `, ${Math.round(d.cargo)} left in her hold` : ''}. She follows you as a prize.` });
+    world.news(`${p.profile.name} took the ${name} as a prize`);
+  } else {
+    // the last of them fought it out: the hulk is fired and left to go down
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} is carried: her crew fought to the last. ${take} gold's worth carried aboard; she is fired and left to sink.` });
+    world.news(`${p.profile.name} carried the ${name} by boarding`);
+    d.crew = 0;
+    d.lastHit = { by: a.id, t: world.t };
+    d.founder(world.env);
+  }
+  // what the hold won't take floats alongside, to be hauled aboard if there's room
+  if (rest > 0) {
+    const n = Math.max(1, Math.min(4, Math.round(rest / 90)));
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * TAU, r = 20 + Math.random() * 25;
+      const c = { id: world.nextCrate++, x: d.x + Math.cos(ang) * r, y: d.y + Math.sin(ang) * r, value: Math.round(rest / n), t0: world.t };
+      world.crates.set(c.id, c);
+    }
+  }
+  if (p.voyage) p.voyage.boarded = (p.voyage.boarded || 0) + 1;
+}
+
+function repel(world, b) {
+  const { a, d, p } = b;
+  endBoarding(world, b);
+  world.emit({ t: 'toast', to: p.id, text: `Boarders thrown back from the ${d.name}! ${b.startA - a.crew} men lost.` });
+  world.feed(d, a, 'Boarders repelled', true);
+}
+
+/** She has struck: a scratch crew under a prize master, her hull patched to swim, and she follows her captain. */
+function makePrize(world, d, p) {
+  d.ai = { role: 'prize' };
+  d.prizeOf = p.id;
+  d.faction = p.ship.faction;
+  d.outlawUntil = 0;
+  d.aggro = null; d.lastHit = null;
+  d.hull = Math.min(d.hull, PRIZE_HULL);
+  d.leak = 0; d.water = Math.min(d.water, 15); d.fire = 0; d.wreck = null;
+  d.crew = Math.max(3, Math.round(d.crewMax * PRIZE_CREW)); d.wounded = 0;
+  d.weak = PRIZE_WEAK;
+  d.held = true;
+  d.anchored = false; d.anchorAt = null; d.club = null; d.drop = 0; d.cableOut = 0;
+  world.emit({ t: 'info', ship: d.id, x: d.x, y: d.y });
+}
+
+/** A captain's prizes, in the order they follow her. */
+export function prizesOf(world, p) {
+  const out = [];
+  for (const s of world.ships.values()) if (s.prizeOf === p.id && !s.sinking) out.push(s);
+  return out.sort((x, y) => x.id - y.id);
+}
+
+/** Her prizes go: 'remove' takes them off the sea (she got out with them, or left); 'scuttle' sends them down. */
+export function dismissFleet(world, p, how) {
+  for (const s of prizesOf(world, p)) {
+    if (how === 'scuttle') { s.held = false; s.prizeOf = null; s.ai = { role: 'prize', adrift: true }; s.founder(world.env); }
+    else world.ships.delete(s.id);
+  }
+  p.wake = null;
+}
+
+/** A prize, firing what guns she can on whoever is fighting her captain or her. */
+function prizeFire(world, s, L) {
+  if (s.reloadPort > 0 && s.reloadStbd > 0) return;
+  for (const o of world.shipsNear(s.x, s.y, 170)) {
+    if (o === s || o === L || o.sinking || o.prizeOf) continue;
+    const fighting = o.aggro?.by === L.id || o.aggro?.by === s.id || L.aggro?.by === o.id || s.aggro?.by === o.id;
+    if (!fighting) continue;
+    const dx = o.x - s.x, dy = o.y - s.y, fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+    const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx, side = Math.sign(ac) || 1;
+    if (Math.abs(al) < s.half && s.reloadOf(side) <= 0) {
+      s.ammo = Math.hypot(dx, dy) < 75 ? 'grape' : 'round';
+      world.fireBroadsides(s, [side]);
+      return;
+    }
+  }
+}
+
+/**
+ * Each step: every prize keeps her place in the line astern of her captain,
+ * following the wake she has sailed (so a prize goes round a headland, not
+ * over it) at whatever speed her captain makes, catching up when she falls back.
+ */
+export function updateFleet(world, dt) {
+  const lines = new Map();
+  for (const s of world.ships.values()) {
+    if (!s.prizeOf || s.sinking) continue;
+    const p = world.players.get(s.prizeOf);
+    if (!p) { world.ships.delete(s.id); continue; }
+    if (!lines.has(p)) lines.set(p, []);
+    lines.get(p).push(s);
+  }
+  for (const [p, line] of lines) {
+    const L = p.ship;
+    const away = p.inside || p.voyage?.done || !world.ships.has(L.id);
+    if (L.sinking) {
+      for (const s of line) world.feed(L, null, `The ${s.name}'s prize crew scuttles her`);
+      dismissFleet(world, p, 'scuttle');
+      continue;
+    }
+    if (away) { for (const s of line) s.speed *= Math.exp(-dt); continue; }
+    // her wake: points WAKE_STEP apart, newest first
+    const w = p.wake ||= [[L.x, L.y]];
+    if (Math.hypot(L.x - w[0][0], L.y - w[0][1]) > 400) w.length = 0, w.push([L.x, L.y]);    // a new ship, or put somewhere else
+    if (Math.hypot(L.x - w[0][0], L.y - w[0][1]) >= WAKE_STEP) { w.unshift([L.x, L.y]); if (w.length > WAKE_MAX) w.length = WAKE_MAX; }
+    line.sort((x, y) => x.id - y.id);
+    let back = L.half;
+    for (const s of line) {
+      back += s.half + 28;
+      // the point that far back along her wake (past its end, straight on astern of the last point)
+      let tx, ty, run = 0, i = 0;
+      let px = L.x, py = L.y;
+      for (; i < w.length; i++) {
+        const seg = Math.hypot(w[i][0] - px, w[i][1] - py);
+        if (run + seg >= back || i === w.length - 1) {
+          const f = seg > 0 ? clamp((back - run) / seg, 0, 1) : 0;
+          tx = px + (w[i][0] - px) * f; ty = py + (w[i][1] - py) * f;
+          break;
+        }
+        run += seg; px = w[i][0]; py = w[i][1];
+      }
+      if (tx === undefined) { tx = L.x - Math.cos(L.heading) * back; ty = L.y - Math.sin(L.heading) * back; }
+      back += s.half;
+      const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+      s.held = true;
+      // steer for her station; once on it, lie the way her captain does
+      const want = d > 18 ? Math.atan2(dy, dx) : L.heading;
+      const turn = clamp(wrap(want - s.heading), -1.4 * dt, 1.4 * dt);
+      s.heading = wrap(s.heading + turn);
+      s.rudder = clamp(turn / dt / 1.4, -1, 1);
+      // her captain's speed, and more while she is behind her station, less while she is ahead of it
+      const ahead = dx * Math.cos(s.heading) + dy * Math.sin(s.heading);
+      s.speed = clamp(L.speed + ahead * 0.7, 0, Math.max(L.speed, 10) + 45);
+      s.slip = 0;
+      s.sail = Math.max(1, L.sail);
+      prizeFire(world, s, L);
+    }
+  }
+}
+
+/** For the captain's own HUD: the fight she is in, the ship she could board, and her fleet. */
+export function boardInfo(world, p) {
+  const a = p.ship;
+  const b = world.boardings.get(a.id);
+  const fleet = prizesOf(world, p).map((s) => ({ id: s.id, name: s.name, cls: s.cls, hull: Math.round(s.hull), cargo: Math.round(s.cargo), value: prizeValue(s) }));
+  if (b) {
+    return {
+      fleet,
+      boarding: { name: b.d.name, ours: a.crew, theirs: b.d.crew, startOurs: b.startA, startTheirs: b.startD, round: b.round, edge: Math.round(hullEdge(a, b.d) * 100) / 100 },
+    };
+  }
+  const t = !a.sinking && boardTarget(world, a);
+  const target = t ? {
+    id: t.ship.id, name: t.ship.name, block: t.block, ours: a.crew, theirs: t.ship.crew,
+    // her odds, roughly, as the fight's sums see them now
+    odds: Math.round(strength(a, hullEdge(a, t.ship)) / Math.max(0.5, strength(t.ship, 1 / hullEdge(a, t.ship))) * 100) / 100,
+    loot: plunderOf(t.ship),
+  } : null;
+  return { fleet, target };
+}

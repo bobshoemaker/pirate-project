@@ -24,6 +24,7 @@ import { placeCays } from './places.js';
 import { Nav } from './nav.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { loseCrew, poisson } from '../damage.js';
+import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
 const EXIT_TIME = 10;          // seconds she must hold inside it to get clear away
@@ -35,6 +36,7 @@ const WALL_TOP = 16;           // a ball lower than this over a fort strikes its
 const OUTWORKS = 46;           // art px beyond its walls a fort's outworks run, taking shot too
 const EDGE_IN = 300;           // art px inside the chart's edge a way out is centred
 const WARN = [300, 120, 60];   // seconds left when everyone is told
+const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when she gets out go with her
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -339,7 +341,11 @@ export class Voyage extends World {
    */
   finish(p, result) {
     const s = p.ship, v = p.voyage;
-    const haul = result === 'escaped' ? Math.round(s.cargo) : 0;
+    // the prizes in company with her get out too, and are sold with what they carry; the rest are lost
+    const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
+    const prizeList = prizes.map((q) => ({ name: q.name, cls: q.cls, value: prizeValue(q) }));
+    dismissFleet(this, p, result === 'escaped' || result === 'abandoned' ? 'remove' : 'scuttle');
+    const haul = result === 'escaped' ? Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.value, 0) : 0;
     const prof = p.profile;
     const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
     rec.made++;
@@ -347,7 +353,7 @@ export class Voyage extends World {
       rec.escaped++; rec.plunder += haul; rec.best = Math.max(rec.best, haul);
       prof.gold += haul;
     } else rec.lost++;
-    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk };
+    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
     v.landing = null; v.exit = null;
     if (!s.sinking) this.ships.delete(s.id);
     p.inputs.length = 0;
@@ -363,7 +369,7 @@ export class Voyage extends World {
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
     if (msg.c === 'land') return this.land(p, say);
-    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip') return super.command(id, msg);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugBoardable' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
 

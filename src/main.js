@@ -32,6 +32,7 @@ import { MapView } from './client/map.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
+import { BOARD_HULL } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
@@ -60,7 +61,7 @@ const hud = {
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
-  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
+  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
 
@@ -110,13 +111,14 @@ const actions = {
     if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' });
   },
   voyages: () => toggleVoyages(),
+  board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board' };
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -944,11 +946,13 @@ function drawLabels(renderer) {
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;
-    const text = (info?.player ? '⚑ ' : '') + (info?.name || '');
+    const ours = s.prize && profile?.fleet?.some((q) => q.id === id);   // one of our prizes, following us
+    const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const sub = s.sinking ? 'Sinking' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= BOARD_HULL && s.crew > 0;
+    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
-    el.style.color = f.color;
+    el.style.color = ours ? '#8fd08a' : f.color;
     const hurt = s.hull < 99 && !s.sinking;
     el.children[2].hidden = !hurt;
     if (hurt) el.children[2].firstChild.style.width = Math.round(s.hull) + '%';
@@ -1137,6 +1141,8 @@ function toggleDebugPanel() {
     + Object.keys(CLASSES).map((k) => `<button data-dbg-ship="${k}" class="${k === cur ? 'on' : ''}">${esc(CLASSES[k].name)}${CLASSES[k].npc ? ' (NPC)' : ''}</button>`).join('')
     + `</div><h3>Map · now ${esc(mapName(here))}</h3><div class="row">`
     + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
+    + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
+    + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
@@ -1148,6 +1154,9 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   if (t.dataset.dbgShip) {
     net?.send({ t: 'cmd', c: 'debugShip', cls: t.dataset.dbgShip });
     sound.ui('hammer', 0.8);
+    el.hidden = true;
+  } else if (t.dataset.dbgBoard) {
+    net?.send({ t: 'cmd', c: 'debugBoardable', role: t.dataset.dbgBoard });
     el.hidden = true;
   } else if (t.dataset.dbgMap) {
     sound.ui('bell', 0.8);
@@ -1173,13 +1182,45 @@ function voyageEnd(ev) {
     abandoned: 'You left the voyage, and its haul behind.',
   }[ev.result] || '';
   const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
-  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}.</p>`
+  const prizes = ev.prizes?.length ? `<p class="hint">Prizes brought out and sold: ${ev.prizes.map((q) => `the ${esc(q.name)} (${CLASSES[q.cls]?.name.toLowerCase() || q.cls}, ${q.value.toLocaleString('en')})`).join(', ')}.</p>` : '';
+  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Back to the open sea</button><button data-again class="alt">Sail again</button></div>';
   el.hidden = false;
   el.querySelector('[data-home]').onclick = () => sailTo(null);
   el.querySelector('[data-again]').onclick = () => sailTo(VOYAGE.id);
   sound.ui(ev.result === 'escaped' ? 'bell' : 'page', 0.9);
 }
+
+/**
+ * The boarding panel, over the toasts: a crippled ship near enough to board,
+ * with the odds as the fight's sums see them; or the fight itself, our men
+ * against hers. The rules are in src/sim/boarding.js.
+ */
+let boardState = '';
+function drawBoard() {
+  const b = profile?.boarding, t = !b && profile?.target;
+  const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
+  if (key === boardState) return;
+  boardState = key;
+  const el = hud.board;
+  el.hidden = !b && !t;
+  if (el.hidden) return;
+  const bar = (cls, f) => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i></div>`;
+  let html;
+  if (b) {
+    const edge = b.edge > 1.3 ? 'your sounder ship gives your men the edge' : b.edge < 0.77 ? 'her sounder ship favours her crew' : 'the ships are evenly matched';
+    html = `<h2>Boarding the ${esc(b.name)}</h2>`
+      + `<div class="vs">${bar('ours', b.ours / b.startOurs)}<b>${b.ours} : ${b.theirs}</b>${bar('theirs', b.theirs / b.startTheirs)}</div>`
+      + `<p class="hint">Hand to hand on her deck · ${edge}</p><button class="alt" data-board>Cut the lashings (T)</button>`;
+  } else {
+    const odds = t.odds >= 2 ? 'good odds' : t.odds >= 1.25 ? 'fair odds' : t.odds >= 0.8 ? 'even odds' : 'poor odds';
+    html = `<h2>The ${esc(t.name)} can be boarded</h2><p>Your ${t.ours} men against her ${t.theirs}: ${odds}</p>`
+      + `<p class="hint">Carry her for about ${t.loot.toLocaleString('en')} in plunder, and her crew may strike and follow you as a prize.</p>`
+      + `<button data-board${t.block ? ' disabled' : ''}>${t.block ? esc(t.block) : 'Board her (T)'}</button>`;
+  }
+  el.innerHTML = html;
+}
+hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
 
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';
@@ -1501,6 +1542,7 @@ async function boot() {
     drawFeed();
     drawLabels(renderer);
     drawHarbour();
+    drawBoard();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     if (news.length) renderNews();

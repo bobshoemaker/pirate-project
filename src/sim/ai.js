@@ -139,7 +139,7 @@ function attacker(ship, world) {
 /** One step of an NPC captain's thinking. */
 export function think(ship, world, env) {
   const ai = ship.ai;
-  if (ship.sinking) { ship.helm = 0; return; }
+  if (ship.sinking || ai.role === 'prize') { ship.helm = 0; return; }   // a prize follows her captain (src/sim/boarding.js)
   ai.look = (ai.look || 0) - 1;
   const foe = attacker(ship, world);
 

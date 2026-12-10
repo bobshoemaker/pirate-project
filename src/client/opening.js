@@ -7,7 +7,7 @@
  * really is. Everything else, the compass roses, the rhumb lines, the serpent,
  * is decoration.
  */
-import { WORLD_W, WORLD_H, project } from '../sim/chart.js';
+import { WORLD_W, WORLD_H, SCALE, project } from '../sim/chart.js';
 import { REGIONS, placeSites } from '../sim/places.js';
 
 const C = {
@@ -225,14 +225,16 @@ export class Opening {
     const pix = this.pix = new Pix(W, H);
     const dm = this.dm = new Float32Array(W * H);
     const per = 1 / k;
+    const G = SCALE / 2000;      // the wobble is the same on the parchment whatever the world's scale
     const regions = REGIONS.map((r) => ({ id: r.id, x: r.x, y: r.y }));
     // ---- the coasts, wobbled like a hand-drawn line, and the paper under everything
     for (let py = 0; py < H; py++) {
       for (let px = 0; px < W; px++) {
         const i = py * W + px;
         const wx0 = (px - B + 0.5) * per, wy0 = (py - B + 0.5) * per;
-        const wx = wx0 + (fbm(wx0 / 2600, wy0 / 2600, 1, 3) - 0.47) * 560 + (vnoise(wx0 / 520, wy0 / 520, 3) - 0.5) * 110;
-        const wy = wy0 + (fbm(wx0 / 2600, wy0 / 2600, 7, 3) - 0.47) * 560 + (vnoise(wx0 / 520, wy0 / 520, 5) - 0.5) * 110;
+        const ux = wx0 / G, uy = wy0 / G;
+        const wx = wx0 + ((fbm(ux / 2600, uy / 2600, 1, 3) - 0.47) * 560 + (vnoise(ux / 520, uy / 520, 3) - 0.5) * 110) * G;
+        const wy = wy0 + ((fbm(ux / 2600, uy / 2600, 7, 3) - 0.47) * 560 + (vnoise(ux / 520, uy / 520, 5) - 0.5) * 110) * G;
         const d = dm[i] = chart.dist(wx, wy) * k;
         const th = BAYER[(py & 3) * 4 + (px & 3)];
         // the paper: blotchy, stained here and there, browned towards the edges
@@ -264,7 +266,7 @@ export class Opening {
 
     // ---- the decorations' places, in degrees, so they sit in open water whatever the size
     const rose = this.atLL(-70.3, 24.9), rose2 = this.atLL(-76.3, 13.6);
-    const R = Math.max(18, Math.round(1.6 * 2000 * k)), R2 = Math.round(R * 0.55);
+    const R = Math.max(18, Math.round(1.6 * SCALE * k)), R2 = Math.round(R * 0.55);
     const boxes = [];
     const avoid = (b) => boxes.push(b);
     avoid({ x: rose[0] - R - 4, y: rose[1] - R - 12, w: 2 * R + 8, h: 2 * R + 16 });

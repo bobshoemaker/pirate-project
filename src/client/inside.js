@@ -7,8 +7,11 @@
  * anywhere it fits on the grid of src/sim/hideout.js, and any building can be
  * moved. The server checks every placement again.
  */
-import { buildHideout, plate, CENTRE } from './hideout.js';
-import { HCELL, HW, HH, LEVEL_Z, FOOT, FALL, MOOR, footprint, placedAt, canPlace, levelAtPx } from '../sim/hideout.js';
+import { buildHideout, plate } from './hideout.js';
+import { HCELL, HW, HH, MARGIN, LEVEL_Z, FOOT, footprint, coveFor } from '../sim/hideout.js';
+
+/** How big her own ship is drawn ashore, against the terrain (1: as at sea). */
+const SHIP_SIZE = 0.5;
 import { BUILDINGS, BUILDING, nextLevel, effect } from '../sim/bases.js';
 import { SQUASH, SPACING } from '../renderer.js';
 
@@ -20,12 +23,13 @@ const artFor = (id, n) => (id === 'palisade' ? (n ? `cove_gate_${n}` : null) : i
 
 export class Inside {
   /**
-   * opts: { renderer, tex, makeView(loadout), send(cmd), toast(text), canvas }
+   * opts: { renderer, tex, chart, makeView(loadout), send(cmd), toast(text), canvas }
    */
   constructor(opts) {
     Object.assign(this, opts);
     this.active = false;
-    this.scene = null;                    // the terrain, built the first time
+    this.cove = null;                     // the cove's ground (src/sim/hideout.js)
+    this.scene = null;                    // its terrain, built the first time
     this.seaChart = null;
     this.view = null;                     // the game's camera, while ashore
     this.turnTo = 0;
@@ -39,15 +43,16 @@ export class Inside {
     this.mooredKey = '';
   }
 
-  /** Go ashore: swap in the cove's coast and look over the anchorage. */
-  enter(cam) {
-    if (!this.scene) this.scene = buildHideout(this.renderer);
+  /** Go ashore: make (once) the inside of this cove, swap in its coast and look over the anchorage. base: { id, jx, jy, heading }. */
+  enter(cam, base) {
+    const cove = coveFor(this.chart, base);
+    if (cove !== this.cove) { this.cove = cove; this.scene = buildHideout(this.renderer, cove); this.builtKey = ''; }
     this.seaChart = this.renderer.chart;
     this.renderer.chart = this.scene.chart;
     this.active = true;
     this.view = cam;
     this.turnTo = Math.round(cam.angle / QUARTER) * QUARTER;
-    cam.x = CENTRE.x; cam.y = CENTRE.y; cam.spin = 0;
+    cam.x = this.cove.moor.x; cam.y = this.cove.moor.y - 30; cam.spin = 0;
     this.ghost = null; this.selected = null;
     this.keys.clear();
   }
@@ -91,8 +96,9 @@ export class Inside {
     const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
     cam.x += (right * c - down * s) * PAN * dt;
     cam.y += (right * s + down * c) * PAN * dt;
-    cam.x = Math.max(20, Math.min(HW - 20, cam.x));
-    cam.y = Math.max(20, Math.min(HH - 20, cam.y));
+    const m = MARGIN * HCELL;
+    cam.x = Math.max(m, Math.min(HW - m, cam.x));
+    cam.y = Math.max(m, Math.min(HH - m, cam.y));
     // turn in quarter turns, easing into each, so the terrain's tiles meet on whole pixels when it stops
     const d = this.turnTo - cam.angle;
     cam.angle = Math.abs(d) < 0.002 ? this.turnTo : cam.angle + d * (1 - Math.exp(-dt * 9));
@@ -110,7 +116,7 @@ export class Inside {
     for (let l = LEVEL_Z.length - 1; l >= 1; l--) {
       if (l > 1 && LEVEL_Z[l] === LEVEL_Z[l - 1]) continue;
       const p = at(LEVEL_Z[l]);
-      const here = levelAtPx(p.x, p.y);
+      const here = this.cove.levelAtPx(p.x, p.y);
       if (l === 1 ? true : LEVEL_Z[here] === LEVEL_Z[l]) return p;
     }
     return null;
@@ -135,7 +141,7 @@ export class Inside {
     if (!p) return;
     if (this.ghost) {
       const pos = this.ghostPos(p);
-      const why = canPlace(this.layout, this.ghost.id, pos);
+      const why = this.cove.canPlace(this.layout, this.ghost.id, pos);
       if (why) { this.toast(why); return; }
       this.send(this.ghost.move ? { c: 'move', b: this.ghost.id, ...pos } : { c: 'build', b: this.ghost.id, ...pos });
       this.ghost = null;
@@ -162,7 +168,7 @@ export class Inside {
       this.builtKey = key;
       this.built = [];
       for (const [id, pos] of Object.entries(this.layout)) {
-        const at = placedAt(id, pos), lift = id === 'slipway' ? 0 : Math.max(0, at.z - 1);
+        const at = this.cove.placedAt(id, pos), lift = id === 'slipway' ? 0 : Math.max(0, at.z - 1);
         const name = artFor(id, this.lv[id] || 0), tx = name && this.tex[name];
         if (tx) this.built.push({ tex: tx, x: at.x, y: at.y, heading: at.heading, lift, ao: 2, shallows: false, foamRing: 0, id });
         if (base.build?.id === id) this.built.push({ tex: this.tex.cove_scaffold, x: at.x, y: at.y, heading: at.heading, lift, ao: 0, shallows: false, foamRing: 0, id });
@@ -174,7 +180,7 @@ export class Inside {
     if (this.ghost && this.hover) {
       const p = this.pick(this.hover.x, this.hover.y, this.view);
       if (p) {
-        const pos = this.ghostPos(p), ok = !canPlace(this.layout, this.ghost.id, pos), at = placedAt(this.ghost.id, pos);
+        const pos = this.ghostPos(p), ok = !this.cove.canPlace(this.layout, this.ghost.id, pos), at = this.cove.placedAt(this.ghost.id, pos);
         const [w, d] = footprint(this.ghost.id, pos.r);
         const lift = this.ghost.id === 'slipway' ? 0 : Math.max(0, at.z - 1);
         out.push({ tex: plate(this.renderer, w, d, ok), x: at.x, y: at.y, heading: Math.PI / 2, lift: at.z + 0.5, ao: 0, shallows: false, foamRing: 0 });
@@ -182,29 +188,35 @@ export class Inside {
         if (tx) out.push({ tex: tx, x: at.x, y: at.y, heading: at.heading, lift: lift + (ok ? 0 : 1), ao: 0, shallows: false, foamRing: 0 });
       }
     } else if (this.selected && this.layout[this.selected]) {
-      const pos = this.layout[this.selected], at = placedAt(this.selected, pos), [w, d] = footprint(this.selected, pos.r);
+      const pos = this.layout[this.selected], at = this.cove.placedAt(this.selected, pos), [w, d] = footprint(this.selected, pos.r);
       out.push({ tex: plate(this.renderer, w, d, true), x: at.x, y: at.y, heading: Math.PI / 2, lift: at.z + 0.5, ao: 0, shallows: false, foamRing: 0 });
     }
 
     // her own ship at anchor in the lagoon, as she is fitted and as battered as she is
-    const mk = JSON.stringify(ship.loadout || ship.cls);
+    const mk = JSON.stringify(ship.loadout || ship.cls) + this.cove.id;
     if (mk !== this.mooredKey) {
       this.mooredKey = mk;
       this.moored = this.makeView(ship.loadout || ship.cls);
-      Object.assign(this.moored.ship, { x: MOOR.x, y: MOOR.y, heading: MOOR.heading, speed: 0, sail: 0, set: [0, 0] });
+      const M = this.cove.moor;
+      Object.assign(this.moored.ship, { x: M.x, y: M.y, heading: M.heading, speed: 0, sail: 0, set: [0, 0] });
     }
     const m = this.moored.ship;
     for (const k of ['hull', 'masts', 'felled']) if (ship[k] !== undefined) m[k] = ship[k];
     for (const r of m.rigs) { const o = ship.rigs?.find((q) => q.name === r.name); if (o) { r.hp = o.hp; r.felled = o.felled; } }
     this.moored.animate(dt, t, wind);
-    out.push(...this.moored.stacks);
+    // drawn at half size, so she sits in the bay among hills and buildings at their scale
+    const M = this.cove.moor;
+    for (const s of this.moored.stacks) out.push({ ...s, x: M.x + (s.x - M.x) * SHIP_SIZE, y: M.y + (s.y - M.y) * SHIP_SIZE, lift: (s.lift || 0) * SHIP_SIZE, size: SHIP_SIZE });
 
-    // white water where the falls come down into the lagoon
-    const fx = FALL.x * HCELL + 2, fy = FALL.y1 * HCELL + 5;
-    for (let i = 0; i < 5; i++) {
-      const a = t * 1.7 + i * 1.3;
-      const [sx, sy] = this.renderer.project(this.view, fx + Math.sin(a) * 4, fy + Math.cos(a * 0.7) * 2 + i * 1.5);
-      batches.foam.add(sx, sy, 4 + i, (4 + i) * SQUASH, 0, 0.5 + 0.3 * Math.sin(a * 2), 0, 1);
+    // white water where the stream comes down into the bay
+    const fall = this.cove.fall;
+    if (fall) {
+      const [ex, ey] = fall[fall.length - 1], fx = (ex + 0.5) * HCELL, fy = (ey + 0.5) * HCELL;
+      for (let i = 0; i < 5; i++) {
+        const a = t * 1.7 + i * 1.3;
+        const [sx, sy] = this.renderer.project(this.view, fx + Math.sin(a) * 4, fy + Math.cos(a * 0.7) * 2 + i * 1.2);
+        batches.foam.add(sx, sy, 4 + i, (4 + i) * SQUASH, 0, 0.5 + 0.3 * Math.sin(a * 2), 0, 1);
+      }
     }
     return out;
   }

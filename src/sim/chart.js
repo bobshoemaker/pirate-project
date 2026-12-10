@@ -14,7 +14,7 @@
 // The sea the game covers, and the projection from longitude and latitude to
 // world units: equirectangular, true to scale at 18°N, north up (y grows south).
 export const BOUNDS = { west: -90, east: -59, south: 8, north: 28 };
-export const SCALE = 2000;                               // art px per degree of latitude
+export const SCALE = 4000;                               // art px per degree of latitude
 const KX = SCALE * Math.cos(18 * Math.PI / 180);
 export const WORLD_W = Math.ceil((BOUNDS.east - BOUNDS.west) * KX);
 export const WORLD_H = Math.ceil((BOUNDS.north - BOUNDS.south) * SCALE);
@@ -50,17 +50,23 @@ function edt1(f, n, d, v, z) {
 /** Squared distance from every cell to the nearest cell where `mask` is set. */
 function edt(mask, w, h) {
   const out = new Float32Array(w * h);
-  const n = Math.max(w, h);
-  const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) f[y] = mask[y * w + x] ? 0 : FAR;
-    edt1(f, h, d, v, z);
-    for (let y = 0; y < h; y++) out[y * w + x] = d[y];
+  // down each column first: a plain distance in cells to the nearest set cell above or below,
+  // scanned a row at a time so it runs through memory in order
+  for (let x = 0; x < w; x++) out[x] = mask[x] ? 0 : FAR;
+  for (let y = 1; y < h; y++) {
+    for (let x = 0, i = y * w; x < w; x++, i++) out[i] = mask[i] ? 0 : out[i - w] + 1;
   }
+  for (let y = h - 2; y >= 0; y--) {
+    for (let x = 0, i = y * w; x < w; x++, i++) if (out[i + w] + 1 < out[i]) out[i] = out[i + w] + 1;
+  }
+  for (let i = 0; i < w * h; i++) out[i] = out[i] >= FAR ? FAR : out[i] * out[i];
+  // then along each row, the exact transform over those squared column distances
+  const f = new Float64Array(w), d = new Float64Array(w), v = new Int32Array(w), z = new Float64Array(w + 1);
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) f[x] = out[y * w + x];
+    const o = y * w;
+    for (let x = 0; x < w; x++) f[x] = out[o + x];
     edt1(f, w, d, v, z);
-    for (let x = 0; x < w; x++) out[y * w + x] = d[x];
+    for (let x = 0; x < w; x++) out[o + x] = d[x];
   }
   return out;
 }
@@ -91,6 +97,7 @@ export class Chart {
         }
         xs.sort((a, b) => a - b);
         for (let k = 0; k + 1 < xs.length; k += 2) {
+          if (xs[k + 1] <= xs[k]) continue;   // no width: an outline doubling back on itself (one runs up and down the chart's west edge)
           const c0 = Math.max(0, Math.ceil(xs[k] / CELL)), c1 = Math.min(w - 1, Math.floor(xs[k + 1] / CELL));
           for (let c = c0; c <= c1; c++) land[r * w + c] = 1;
         }

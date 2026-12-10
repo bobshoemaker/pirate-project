@@ -392,7 +392,7 @@ export class Renderer {
    * 'free' leaves it where it is (soft masks and reflections).
    */
   _stackUniforms(cam, s, sun, place = 'grid') {
-    const gl = this.gl, u = this.stack.u, t = s.tex, res = t.res;
+    const gl = this.gl, u = this.stack.u, t = s.tex, res = t.res / (s.size || 1);   // size < 1 draws the stack smaller all round
     this._res = res;
     const turn = s.heading - Math.PI / 2;          // strips are drawn nose-down
     const c = Math.cos(turn), sn = Math.sin(turn);

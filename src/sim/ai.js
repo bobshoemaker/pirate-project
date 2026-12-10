@@ -180,13 +180,13 @@ function nextLeg(ship, world, ai) {
       ai.home = base.id;
     }
     for (let i = 0; i < 20; i++) {
-      const a = Math.random() * Math.PI * 2, r = 600 + Math.random() * 2800;
+      const a = Math.random() * Math.PI * 2, r = 900 + Math.random() * 5000;
       const x = base.x + Math.cos(a) * r, y = base.y + Math.sin(a) * r;
       if (world.chart.dist(x, y) > 250) return world.nav.route(ship.x, ship.y, x, y) || [[x, y]];
     }
     return [[base.x, base.y]];
   }
-  const ports = world.ports.filter((p) => Math.hypot(p.x - ship.x, p.y - ship.y) < 16000 && Math.hypot(p.x - ship.x, p.y - ship.y) > 2500);
+  const ports = world.ports.filter((p) => Math.hypot(p.x - ship.x, p.y - ship.y) < 32000 && Math.hypot(p.x - ship.x, p.y - ship.y) > 2500);
   const p = ports[Math.floor(Math.random() * ports.length)] || world.ports[Math.floor(Math.random() * world.ports.length)];
   // lie off the port rather than sail into its fort's range
   const a = Math.random() * Math.PI * 2;

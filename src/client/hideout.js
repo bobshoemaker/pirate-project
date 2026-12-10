@@ -1,26 +1,29 @@
 /**
- * The inside of a captain's cove, as the browser draws it: the cliffs and
- * terraces of src/sim/hideout.js sculpted as voxels (rock in layers, grass on
- * top, vines down the faces, palms, a waterfall, rope bridges), cut into
- * tiles of sprite stacks, and the coastline as a small chart for the land and
- * shallows shader. Built once, the first time a captain goes ashore.
+ * The inside of a captain's cove, as the browser draws it: the terraces of
+ * src/sim/hideout.js sculpted as voxels in the same style as the islands at
+ * sea (tools/build_assets.py build_island): bright grass that lightens with
+ * height, slopes that step down a voxel at a time, grey rock where they are
+ * steep, sand round the shore, round leafy trees and palms, soft lighting.
+ * Then the waterfall and the rope bridges, all cut into tiles of sprite
+ * stacks, and the coastline as a small chart for the land and shallows
+ * shader. Built once, the first time a captain goes ashore.
  */
-import { HCELL, GW, GH, HW, HH, LEVELS, LEVEL_Z, levelAt, levelAtPx, vnoise, BRIDGES, FALL, FLAT, MOOR } from '../sim/hideout.js';
+import { HCELL, GW, GH, HW, HH, LEVEL_Z, vnoise } from '../sim/hideout.js';
 
 export const TILE = 32;                    // art px a terrain tile covers
 const ZMAX = 64;
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-// the palette: index 0 is empty
+// the palette (the islands' own colours): index 0 is empty
 const PAL = [[0, 0, 0]];
 const C = {};
 function color(name, list) { C[name] = list.map((h) => { PAL.push(hex(h)); return PAL.length - 1; }); }
-color('rock', ['#9b917f', '#ab9f8b', '#8b8172', '#b6aa94', '#7f7668']);
-color('wet', ['#5f5a52', '#6c665b']);
-color('grass', ['#5f9e48', '#6cb052', '#4f8c40', '#7cbd5c']);
-color('moss', ['#4c7d3a', '#3f6c33']);
+color('sand', ['#d9c182', '#ecd99f', '#f3e4b4']);
+color('grass', ['#3f8f4a', '#4fa652', '#62b85a', '#79c766', '#8fd472']);
+color('rock', ['#5d626c', '#747a85', '#8d939d', '#a7adb6']);
 color('leaf', ['#2f7a45', '#3f9650', '#58b05c', '#7cc76a']);
 color('trunk', ['#6b4a2e', '#7d5836']);
+color('dirt', ['#7a6a4a']);
 color('water', ['#6fc7e0', '#9adcec', '#e8f8fb', '#4fb0d2']);
 color('plank', ['#8f6a42', '#7d5836', '#6b4a2e']);
 color('rope', ['#c9b07a']);
@@ -31,11 +34,11 @@ function hash(x, y, z) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** The terrain's height in art px at a pixel, with its edges roughened so the cliffs aren't blocky. */
-function pxHeight(x, y) {
+/** The level's height in art px at a pixel, with its edges roughened so the terraces aren't blocky. */
+function pxHeight(cove, x, y) {
   const wx = x + (vnoise(x * 0.11, y * 0.11, 91) - 0.5) * 7 + (vnoise(x * 0.37, y * 0.37, 92) - 0.5) * 2.5;
   const wy = y + (vnoise(x * 0.11, y * 0.11, 93) - 0.5) * 7 + (vnoise(x * 0.37, y * 0.37, 94) - 0.5) * 2.5;
-  return LEVEL_Z[levelAtPx(wx, wy)];
+  return LEVEL_Z[cove.levelAtPx(wx, wy)];
 }
 
 class Vox {
@@ -46,15 +49,21 @@ class Vox {
     if (x >= 0 && y >= 0 && z >= 0 && x < HW && y < HH && z < ZMAX) this.v[this.i(x, y, z)] = c;
   }
   get(x, y, z) { return x >= 0 && y >= 0 && z >= 0 && x < HW && y < HH && z < ZMAX ? this.v[this.i(x, y, z)] : 0; }
+  ball(cx, cy, cz, r, col) {
+    for (let dz = -Math.ceil(r); dz <= Math.ceil(r); dz++) for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+      if (dx * dx + dy * dy + dz * dz <= r * r + 0.3) this.set(cx + dx, cy + dy, cz + dz, col(dx, dy, dz));
+    }
+  }
 }
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
+/** A palm, as on the islands: a leaning trunk and drooping fronds. */
 function palm(V, x, y, z0, h, lean, r) {
   const a = r() * Math.PI * 2, lx = Math.cos(a) * lean, ly = Math.sin(a) * lean;
   for (let i = 0; i < h; i++) {
-    const t = i / Math.max(1, h - 1), px = x + lx * t * t, py = y + ly * t * t;
-    V.set(px, py, z0 + i, C.trunk[i % 2]); V.set(px + 1, py, z0 + i, C.trunk[i % 2]);
+    const t = i / Math.max(1, h - 1), px = x + lx * t * t, py = y + ly * t * t, c = C.trunk[i % 2];
+    V.set(px, py, z0 + i, c); V.set(px + 1, py, z0 + i, c); V.set(px, py + 1, z0 + i, c);
   }
   const tx = x + lx, ty = y + ly, tz = z0 + h;
   for (let k = 0; k < 7; k++) {
@@ -62,28 +71,62 @@ function palm(V, x, y, z0, h, lean, r) {
     for (let d = 0; d < 8; d++) {
       const droop = Math.round((d / 7) ** 2 * 4), col = C.leaf[Math.min(3, d > 1 ? 3 - (droop >> 1) : 2)];
       const px = tx + Math.cos(b) * d, py = ty + Math.sin(b) * d;
-      V.set(px, py, tz - droop, col); V.set(px + 1, py, tz - droop, col);
+      V.set(px, py, tz - droop, col); V.set(px + 1, py, tz - droop, col); V.set(px, py + 1, tz - droop, col);
     }
   }
-  for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-    if (dx * dx + dy * dy + dz * dz <= 2) V.set(tx + dx, ty + dy, tz + dz, C.leaf[dz >= 0 ? 2 : 1]);
-  }
+  V.ball(tx, ty, tz, 1.5, (dx, dy, dz) => C.leaf[dz >= 0 ? 2 : 1]);
 }
 
-function bush(V, x, y, z0, rad) {
-  for (let dz = -rad; dz <= rad; dz++) for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
-    if (dx * dx + dy * dy + dz * dz > rad * rad + 0.5) continue;
+/** A round leafy tree, as on the islands: a short trunk under a ball of leaves, lit from above. */
+function tree(V, x, y, z0, rad, r) {
+  const trunk = 2 + Math.floor(r() * 3);
+  for (let i = 0; i < trunk; i++) { V.set(x, y, z0 + i, C.trunk[0]); V.set(x + 1, y, z0 + i, C.trunk[0]); }
+  V.ball(x, y, z0 + trunk + rad * 0.6, rad, (dx, dy, dz) => {
     const k = (dz + rad) / (2 * rad);
-    V.set(x + dx, y + dy, z0 + rad + dz, C.leaf[k < 0.35 ? 0 : k < 0.6 ? 1 : k < 0.85 ? 2 : 3]);
-  }
+    let i = k < 0.3 ? 0 : k < 0.55 ? 1 : k < 0.82 ? 2 : 3;
+    if ((((dx * 3 + dy * 5 + dz * 7) % 11) + 11) % 11 === 0 && i > 0) i--;
+    return C.leaf[i];
+  });
 }
 
 /** Sculpt the whole cove as voxels. */
-function sculpt() {
-  const V = new Vox(), H = new Uint8Array(HW * HH);
-  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) H[y * HW + x] = pxHeight(x, y);
-  const h = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? 0 : H[y * HW + x]);
-  // how far each cell is from the water, so the low ground can have a beach in front of its grass
+function sculpt(cove) {
+  const V = new Vox(), N = HW * HH;
+  const levelAt = (cx, cy) => cove.levelAt(cx, cy), levelAtPx = (x, y) => cove.levelAtPx(x, y), FLAT = cove.flat;
+  // each terrace's height, then its edges cut back into slopes that step down a voxel at a
+  // time, steeper in some places than others (a chamfer sweep, both ways)
+  const H0 = new Float32Array(N), H = new Float32Array(N), K = new Float32Array(N);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+    const i = y * HW + x;
+    H0[i] = H[i] = pxHeight(cove, x, y);
+    K[i] = 1.6 + vnoise(x * 0.045, y * 0.045, 55) * 2.4;
+  }
+  const relax = (x, y, nx, ny, d) => {
+    if (nx < 0 || ny < 0 || nx >= HW || ny >= HH) return;
+    const i = y * HW + x, v = H[ny * HW + nx] + K[i] * d;
+    if (v < H[i]) H[i] = v;
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) { relax(x, y, x - 1, y, 1); relax(x, y, x, y - 1, 1); relax(x, y, x - 1, y - 1, 1.41); relax(x, y, x + 1, y - 1, 1.41); }
+    for (let y = HH - 1; y >= 0; y--) for (let x = HW - 1; x >= 0; x--) { relax(x, y, x + 1, y, 1); relax(x, y, x, y + 1, 1); relax(x, y, x + 1, y + 1, 1.41); relax(x, y, x - 1, y + 1, 1.41); }
+  }
+  // ground that can be built on, and the ends of the bridges, keep their full height
+  const keep = (x, y) => {
+    const cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
+    if (FLAT[cy * GW + cx]) return true;
+    return cove.bridges.some(([a, b]) => [a, b].some(([bx, by]) => Math.abs(cx - bx) <= 2 && Math.abs(cy - by) <= 2));
+  };
+  // T: the top voxel of each column, -1 for water
+  const T = new Int16Array(N);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
+    const i = y * HW + x;
+    if (levelAtPx(x, y) === 0 && H0[i] === 0) { T[i] = -1; continue; }
+    const h = keep(x, y) ? H0[i] : Math.floor(H[i]);
+    T[i] = Math.max(0, h - 1);
+  }
+  const t = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? -1 : T[y * HW + x]);
+
+  // how far each cell is from the water, for the beaches
   const wd = new Float32Array(GW * GH).fill(1e9), queue = [];
   for (let cy = 0; cy < GH; cy++) for (let cx = 0; cx < GW; cx++) if (!levelAt(cx, cy)) { wd[cy * GW + cx] = 0; queue.push(cx, cy); }
   for (let q = 0; q < queue.length; q += 2) {
@@ -94,106 +137,146 @@ function sculpt() {
       wd[ny * GW + nx] = d + 1; queue.push(nx, ny);
     }
   }
+  const beach = (x, y) => wd[Math.floor(y / HCELL) * GW + Math.floor(x / HCELL)] * HCELL < 12 + vnoise(x * 0.09, y * 0.09, 31) * 14;
+
   for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
-    if (H[y * HW + x] || levelAtPx(x, y) !== 1) continue;
-    const cd = wd[Math.floor(y / HCELL) * GW + Math.floor(x / HCELL)] * HCELL;
-    if (cd > 14 + vnoise(x * 0.09, y * 0.09, 31) * 14) V.set(x, y, 0, hash(x, y, 1) < 0.06 ? C.moss[0] : C.grass[Math.floor(vnoise(x * 0.3, y * 0.3, 5) * 2.4 + hash(x, y, 2) * 1.6) % 4]);
-  }
-  for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
-    const top = H[y * HW + x];
-    if (!top) continue;
-    const low = Math.min(h(x - 1, y), h(x + 1, y), h(x, y - 1), h(x, y + 1));
-    const face = low < top;
-    // a vine hangs down some of the faces
-    const vine = face && hash(x, y, 7) < 0.16 ? 2 + Math.floor(hash(x, y, 8) * Math.min(12, top - low)) : 0;
-    for (let z = 0; z < top; z++) {
+    const top = T[y * HW + x];
+    if (top < 0) continue;
+    const low = Math.min(t(x - 1, y), t(x + 1, y), t(x, y - 1), t(x, y + 1));
+    const steep = top - low >= 3;
+    const cell = Math.floor(y / HCELL) * GW + Math.floor(x / HCELL);
+    const sandy = top <= 1 && beach(x, y);
+    const rocky = !FLAT[cell] && top >= 8 && vnoise(x * 0.06, y * 0.06, 77) + (hash(x, y, 4) - 0.5) * 0.08 > 0.64;
+    for (let z = 0; z <= top; z++) {
       let c;
-      if (z === top - 1) c = hash(x, y, 1) < 0.08 ? C.moss[0] : C.grass[Math.floor(vnoise(x * 0.3, y * 0.3, 5) * 2.4 + hash(x, y, 2) * 1.6) % 4];
-      else if (z === top - 2 && face && hash(x, y, z) < 0.6) c = C.moss[(x + y) & 1];
-      else if (vine && z >= top - 1 - vine) c = C.leaf[(z + x) % 3 === 0 ? 0 : 1];
-      else if (z < 2) c = C.wet[(x + y + z) & 1];
-      else {
-        const band = Math.floor((z + vnoise(x * 0.08, y * 0.08, 11) * 3) / 3);
-        c = C.rock[(band * 3 + (hash(x, y, z) < 0.2 ? 1 : 0)) % 5];
-      }
+      if (sandy) c = C.sand[z === top ? (vnoise(x * 0.3, y * 0.3, 8) + hash(x, y, 5) * 0.3 > 0.75 ? 2 : 1) : 0];
+      else if (z === top) {
+        if (rocky) c = C.rock[hash(x, y, 6) < 0.3 ? 2 : 3];
+        else {
+          let g = Math.max(1, Math.min(4, 2 + Math.floor((top + (vnoise(x * 0.05, y * 0.05, 9) - 0.5) * 14) / 12)));   // the low ground bright too, in soft patches
+          if ((x * 5 + y * 3) % 13 === 0) g = Math.min(4, g + 1);
+          c = C.grass[g];
+        }
+      } else if (z >= top - 1 && !rocky) c = C.grass[0];
+      else if (steep || rocky) {
+        const f = z / Math.max(1, top);
+        let i = z < 2 ? 0 : f < 0.45 ? 1 : f < 0.8 ? 2 : 3;
+        if ((x * 3 + y * 7 + z * 5) % 9 === 0) i = Math.max(0, i - 1);
+        c = C.rock[i];
+      } else c = C.dirt[0];
       V.set(x, y, z, c);
     }
-    // tufts on the grass
-    if (hash(x, y, 9) < 0.05 && !face) V.set(x, y, top, C.grass[3]);
   }
 
-  // the waterfall: a stream along the heights, falling over each cliff on its way to the lagoon
-  for (let y = FALL.y0 * HCELL; y <= FALL.y1 * HCELL + 3; y++) {
-    const fx0 = FALL.x * HCELL + 1 + Math.round(Math.sin(y * 0.11) * 2.5 + Math.sin(y * 0.037 + 1) * 2);
-    for (let x = fx0 - 1; x <= fx0 + 2; x++) {
-      const here = h(x, y), next = h(x, y + 1);
-      if (here > 0) V.set(x, y, here - 1, C.water[hash(x, y, 3) < 0.25 ? 2 : (x + y) % 2]);
-      if (next < here) for (let z = next; z < here; z++) V.set(x, y + 1, z, C.water[hash(x, z, y) < 0.35 ? 2 : 1]);
+  // the stream: along its path from the heights, falling over each step on its way down to the bay
+  const path = cove.fall || [];
+  const pts = [];
+  for (let k = 0; k + 1 < path.length; k++) {
+    const [ax, ay] = path[k], [bx, by] = path[k + 1];
+    for (let f = 0; f < HCELL; f++) pts.push([(ax + (bx - ax) * f / HCELL + 0.5) * HCELL, (ay + (by - ay) * f / HCELL + 0.5) * HCELL]);
+  }
+  for (let k = 0; k < pts.length; k++) {
+    // it wanders a little across its course
+    const [px, py] = pts[k], [qx, qy] = pts[Math.min(pts.length - 1, k + 1)];
+    const len = Math.hypot(qx - px, qy - py) || 1, nx = -(qy - py) / len, ny = (qx - px) / len;
+    const w = Math.sin(k * 0.11) * 2 + Math.sin(k * 0.037 + 1) * 1.5;
+    for (let s = -1.5; s <= 1.5; s += 0.5) {
+      const x = Math.round(px + nx * (w + s)), y = Math.round(py + ny * (w + s));
+      const x2 = Math.round(qx + nx * (w + s)), y2 = Math.round(qy + ny * (w + s));
+      const here = t(x, y), next = t(x2, y2);
+      if (here >= 0) V.set(x, y, here, C.water[hash(x, y, 3) < 0.25 ? 2 : (x + y) % 2]);
+      if (next < here) for (let z = Math.max(0, next + 1); z <= here; z++) V.set(x2, y2, z, C.water[hash(x, z, y) < 0.35 ? 2 : 1]);
     }
   }
 
   // rope bridges, sagging between the heights
-  for (const [[ax, ay], [bx, by]] of BRIDGES) {
+  for (const [[ax, ay], [bx, by]] of cove.bridges) {
     const x0 = ax * HCELL + 2, y0 = ay * HCELL + 2, x1 = bx * HCELL + 2, y1 = by * HCELL + 2;
     const z0 = LEVEL_Z[levelAt(ax, ay)], z1 = LEVEL_Z[levelAt(bx, by)];
     const len = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(len * 2), sag = len * 0.07;
     const px = -(y1 - y0) / len, py = (x1 - x0) / len;
     for (let i = 0; i <= n; i++) {
-      const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t - sag * Math.sin(Math.PI * t);
-      const plank = Math.floor(t * len) % 3 !== 2;
-      for (let s = -1.5; s <= 1.5; s += 0.5) if (plank) V.set(x + px * s, y + py * s, z, C.plank[Math.floor(t * len) % 2]);
-      for (const s of [-2, 2]) V.set(x + px * s, y + py * s, z + 3 - Math.sin(Math.PI * t), C.rope[0]);
+      const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + (z1 - z0) * f - sag * Math.sin(Math.PI * f);
+      const plank = Math.floor(f * len) % 3 !== 2;
+      for (let s = -1.5; s <= 1.5; s += 0.5) if (plank) V.set(x + px * s, y + py * s, z, C.plank[Math.floor(f * len) % 2]);
+      for (const s of [-2, 2]) V.set(x + px * s, y + py * s, z + 3 - Math.sin(Math.PI * f), C.rope[0]);
     }
     for (const [x, y, z] of [[x0, y0, z0], [x1, y1, z1]]) for (const s of [-2, 2]) for (let k = 0; k < 5; k++) V.set(x + px * s, y + py * s, z + k, C.plank[2]);
   }
 
-  // palms and bushes on ground nothing can be built on: cliff lips, the backs of beaches
-  const r = rng(1715);
-  for (let cy = 0; cy < GH; cy++) for (let cx = 0; cx < GW; cx++) {
-    const l = levelAt(cx, cy);
-    if (l < 1 || FLAT[cy * GW + cx]) continue;
-    const x = cx * HCELL + 1 + Math.floor(r() * 2), y = cy * HCELL + 1 + Math.floor(r() * 2), z = h(x, y);
-    if (LEVEL_Z[l] !== z || Math.abs(cx - FALL.x) < 3) continue;
-    const roll = r();
-    if (roll < 0.11) palm(V, x, y, z, 8 + Math.floor(r() * 5), 1.5 + r() * 2.5, r);
-    else if (roll < 0.2 && l > 1) bush(V, x, y, z, 1 + Math.floor(r() * 2));
+  // trees on everything that can't be built on, palms along the beaches; none on the stream or the bridge ends
+  const r = rng(1715), placed = [];
+  const clear = (x, y, d) => placed.every(([px, py]) => (x - px) ** 2 + (y - py) ** 2 >= d * d);
+  for (let k = 0; k < 9000; k++) {
+    const x = 3 + Math.floor(r() * (HW - 6)), y = 3 + Math.floor(r() * (HH - 6));
+    const top = t(x, y), cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
+    if (top < 0 || FLAT[cy * GW + cx] || cove.reserved[cy * GW + cx] || keep(x, y)) continue;
+    if (Math.min(t(x - 2, y), t(x + 2, y), t(x, y - 2), t(x, y + 2)) < 0) continue;      // not right on the waterline
+    if (top <= 1 && beach(x, y)) {
+      if (!clear(x, y, 9) || r() > 0.5) continue;
+      placed.push([x, y]);
+      palm(V, x, y, top + 1, 7 + Math.floor(r() * 6), 2 + r() * 3, r);
+    } else {
+      const rad = 3 + Math.floor(r() * 3);
+      if (!clear(x, y, rad + 3)) continue;
+      placed.push([x, y]);
+      tree(V, x, y, top + 1, rad, r);
+    }
   }
   return V;
 }
 
-/** Normals from which faces of each voxel are open to the air. */
+/**
+ * Soft normals, as the islands have: from the shape of the solid around each
+ * voxel (2 voxels each way), so slopes and treetops shade smoothly. Whatever
+ * stands on the ground continues into it.
+ */
+const W5 = [1, 2, 3, 2, 1];
 function normalOf(V, x, y, z) {
   let nx = 0, ny = 0, nz = 0;
-  if (!V.get(x - 1, y, z)) nx -= 1;
-  if (!V.get(x + 1, y, z)) nx += 1;
-  if (!V.get(x, y - 1, z)) ny -= 1;
-  if (!V.get(x, y + 1, z)) ny += 1;
-  if (!V.get(x, y, z + 1)) nz += 1.2;
-  if (!nx && !ny && !nz) nz = 1;
+  for (let dz = -2; dz <= 2; dz++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    if (!dx && !dy && !dz) continue;
+    const zz = z + dz;
+    if (!(zz < 0 || V.get(x + dx, y + dy, zz))) continue;
+    const w = W5[dx + 2] * W5[dy + 2] * W5[dz + 2];
+    nx -= dx * w; ny -= dy * w; nz -= dz * w;
+  }
   const l = Math.hypot(nx, ny, nz);
-  return [nx / l, ny / l, nz / l];
+  return l < 1e-3 ? [0, 0, 1] : [nx / l, ny / l, nz / l];
 }
 
 /**
  * The coast as a distance field, in the chart format the land shader reads
- * (one byte a cell, 128 at the shore, 2 art px a step), reaching MARGIN cells
+ * (one byte a cell, 128 at the shore, 2 art px a step), reaching PAD cells
  * out beyond the cove so the sea deepens away from it.
  */
-const MARGIN = 40;
-function coastField() {
-  const land = (x, y) => levelAt(x, y) > 0;
-  const edge = [];
-  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    const l = land(x, y);
-    if (land(x - 1, y) !== l || land(x + 1, y) !== l || land(x, y - 1) !== l || land(x, y + 1) !== l) edge.push([x, y, l]);
+const PAD = 40;
+function coastField(cove) {
+  const w = GW + 2 * PAD, h = GH + 2 * PAD;
+  const L = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) L[j * w + i] = cove.landAt(i - PAD, j - PAD) ? 1 : 0;
+  // how far each cell is from the nearest cell of the other kind (land or sea): a chamfer sweep, both ways
+  const D = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const x = i % w, y = (i / w) | 0, l = L[i];
+    const other = (x > 0 && L[i - 1] !== l) || (x < w - 1 && L[i + 1] !== l) || (y > 0 && L[i - w] !== l) || (y < h - 1 && L[i + w] !== l);
+    D[i] = other ? 1 : 1e9;
   }
-  const w = GW + 2 * MARGIN, h = GH + 2 * MARGIN, bytes = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const x = i - MARGIN, y = j - MARGIN, l = land(x, y);
-    let best = 1e9;
-    for (const [ex, ey, el] of edge) if (el !== l) { const d = (ex - x) ** 2 + (ey - y) ** 2; if (d < best) best = d; }
-    const d = (Math.sqrt(best) - 0.5) * HCELL * (l ? -1 : 1);
-    bytes[j * w + i] = Math.max(0, Math.min(255, Math.round(128 + d / 2)));
+  const step = (i, j, c) => { if (L[j] === L[i] && D[j] + c < D[i]) D[i] = D[j] + c; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (x > 0) step(i, i - 1, 1);
+    if (y > 0) { step(i, i - w, 1); if (x > 0) step(i, i - w - 1, Math.SQRT2); if (x < w - 1) step(i, i - w + 1, Math.SQRT2); }
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (x < w - 1) step(i, i + 1, 1);
+    if (y < h - 1) { step(i, i + w, 1); if (x < w - 1) step(i, i + w + 1, Math.SQRT2); if (x > 0) step(i, i + w - 1, Math.SQRT2); }
+  }
+  const bytes = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const d = (Math.min(D[i], 200) - 0.5) * HCELL * (L[i] ? -1 : 1);
+    bytes[i] = Math.max(0, Math.min(255, Math.round(128 + d / 2)));
   }
   return { bytes, w, h };
 }
@@ -202,8 +285,8 @@ function coastField() {
  * Build the cove's terrain for a renderer: { tiles: [stack], chart } where
  * chart is the renderer's chart object for the cove's coast.
  */
-export function buildHideout(renderer) {
-  const V = sculpt();
+export function buildHideout(renderer, cove) {
+  const V = sculpt(cove);
   const tiles = [];
   for (let ty = 0; ty < HH / TILE; ty++) for (let tx = 0; tx < HW / TILE; tx++) {
     let count = 0;
@@ -215,15 +298,16 @@ export function buildHideout(renderer) {
     for (let z = 0; z < count; z++) for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
       const gx = tx * TILE + x, gy = ty * TILE + y, c = V.get(gx, gy, z);
       if (!c) continue;
-      const o = (y * W + z * TILE + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = normalOf(V, gx, gy, z);
+      const open = !V.get(gx - 1, gy, z) || !V.get(gx + 1, gy, z) || !V.get(gx, gy - 1, z) || !V.get(gx, gy + 1, z) || !V.get(gx, gy, z + 1);
+      const o = (y * W + z * TILE + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];   // buried voxels are never seen
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
       nrm.data[o] = (nx * 0.5 + 0.5) * 255; nrm.data[o + 1] = (ny * 0.5 + 0.5) * 255; nrm.data[o + 2] = (nz * 0.5 + 0.5) * 255; nrm.data[o + 3] = 255;
     }
     const meta = { file: `hideout ${tx},${ty}`, w: TILE, h: TILE, count, cols: count, res: 1 };
-    tiles.push({ tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: 0, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
+    tiles.push({ tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: -1, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
   }
-  const f = coastField();
-  const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-MARGIN * HCELL, -MARGIN * HCELL] });
+  const f = coastField(cove);
+  const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-PAD * HCELL, -PAD * HCELL], terrain: true });
   return { tiles, chart };
 }
 
@@ -247,6 +331,3 @@ export function plate(renderer, w, d, ok) {
   return t;
 }
 
-/** The cove's middle, where the camera starts. */
-export const CENTRE = { x: HW / 2, y: HH / 2 + 8 };
-export { MOOR };

@@ -65,7 +65,7 @@ const CAY_KINDS = ['island_a', 'island_b', 'island_b', 'island_c', 'island_c', '
  * Small islands and rocks off the coasts, the same every time, so the server
  * and every browser agree on where they are. Indexed on a grid for collisions.
  */
-export function placeCays(chart, ports, count = 900) {
+export function placeCays(chart, ports, count = 2400) {
   let seed = 1715;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const list = [];
@@ -84,7 +84,7 @@ export function placeCays(chart, ports, count = 900) {
   for (let tries = 0; list.length < count && tries < count * 400; tries++) {
     const x = rnd() * W, y = rnd() * H, d = chart.dist(x, y);
     // most lie in the shallows close in; a few stand further out
-    if (d < 140 || d > (rnd() < 0.85 ? 900 : 2600)) continue;
+    if (d < 140 || d > (rnd() < 0.85 ? 1300 : 4500)) continue;
     if (ports.some((p) => Math.hypot(p.x - x, p.y - y) < 700)) continue;
     if (near(x, y, tmp).some((o) => Math.hypot(o.x - x, o.y - y) < 260)) continue;
     const kind = CAY_KINDS[Math.floor(rnd() * CAY_KINDS.length)];
@@ -126,8 +126,10 @@ export const SLOTS = [0, 85, -85]; // berths along the shore at each site: a sit
 export function placeSites(chart, ports, cays) {
   const G = SITE_GAP, grid = new Map(), sites = [];
   const key = (gx, gy) => gx * 100000 + gy;
+  const EDGE = 300;   // not hard by the edge of the world, where a berth would be half off the chart
   for (let y = 0; y < chart.h * CELL; y += 48) {
     for (let x = 0; x < chart.w * CELL; x += 48) {
+      if (x < EDGE || y < EDGE || x > chart.w * CELL - EDGE || y > chart.h * CELL - EDGE) continue;
       const d = chart.dist(x, y);
       if (d < 115 || d > 175) continue;
       if (ports.some((p) => Math.hypot(p.x - x, p.y - y) < 900)) continue;

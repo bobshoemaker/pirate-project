@@ -246,7 +246,7 @@ void main() {
   else if (d > 0.12)  { k = 0.95; }
   else if (d > -0.25) { k = 0.85; tint = vec3(0.95, 0.96, 1.04); }
   else                { k = 0.75; tint = vec3(0.91, 0.93, 1.07); }
-  k *= mix(0.74, 1.0, clamp(zw / max(uAO, 0.001), 0.0, 1.0));
+  if (uAO >= 0.0) k *= mix(0.74, 1.0, clamp(zw / max(uAO, 0.001), 0.0, 1.0));   // ao below 0: no darkening at the foot at all
   k *= 1.0 + 0.075 * sh;
 
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit

@@ -45,53 +45,63 @@ export class Nav {
     if (key && this.cache.has(key)) return this.cache.get(key).map((p) => p.slice());
     const a = this.nearestOpen(x0, y0), b = this.nearestOpen(x1, y1);
     if (a < 0 || b < 0) return null;
-    const { w, h } = this;
-    const g = new Float32Array(w * h).fill(Infinity), from = new Int32Array(w * h).fill(-1);
-    const closed = new Uint8Array(w * h);
+    const { w, h } = this, n = w * h;
+    // search buffers kept between routes: a cell's g and from count only if its stamp is this search's
+    if (!this.g) {
+      this.g = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Uint32Array(n);
+      this.heapF = new Float32Array(1024); this.heapI = new Int32Array(1024); this.search = 0;
+    }
+    const { g, from, stamp, open } = this;
+    const run = ++this.search * 2, done = run + 1;      // stamp run: g is set; done: closed
     const bx = b % w, by = (b / w) | 0;
-    const heur = (i) => { const dx = Math.abs(i % w - bx), dy = Math.abs(((i / w) | 0) - by); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
-    // a binary heap of [f, cell]
-    const heap = [];
+    const heur = (i) => { const dx = Math.abs(i % w - bx), dy = Math.abs(((i / w) | 0) - by); return dx > dy ? dx + 0.414 * dy : dy + 0.414 * dx; };
+    // a binary heap of (f, cell) in two typed arrays
+    let hf = this.heapF, hi = this.heapI, size = 0;
     const push = (f, i) => {
-      heap.push([f, i]);
-      let k = heap.length - 1;
-      while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; }
+      if (size === hf.length) {
+        const nf = new Float32Array(size * 2), ni = new Int32Array(size * 2);
+        nf.set(hf); ni.set(hi); this.heapF = hf = nf; this.heapI = hi = ni;
+      }
+      let k = size++;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hf[p] <= f) break;
+        hf[k] = hf[p]; hi[k] = hi[p]; k = p;
+      }
+      hf[k] = f; hi[k] = i;
     };
     const pop = () => {
-      const top = heap[0], last = heap.pop();
-      if (heap.length) {
-        heap[0] = last;
-        let k = 0;
-        while (true) {
-          const l = k * 2 + 1, r = l + 1;
-          let m = k;
-          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-          if (m === k) break;
-          [heap[m], heap[k]] = [heap[k], heap[m]]; k = m;
-        }
+      const top = hi[0], lf = hf[--size], li = hi[size];
+      let k = 0;
+      while (true) {
+        const l = k * 2 + 1;
+        if (l >= size) break;
+        const m = l + 1 < size && hf[l + 1] < hf[l] ? l + 1 : l;
+        if (hf[m] >= lf) break;
+        hf[k] = hf[m]; hi[k] = hi[m]; k = m;
       }
+      hf[k] = lf; hi[k] = li;
       return top;
     };
-    g[a] = 0;
+    g[a] = 0; from[a] = -1; stamp[a] = run;
     push(heur(a), a);
-    const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1], COST = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
     let found = false;
-    while (heap.length) {
-      const [, i] = pop();
-      if (closed[i]) continue;
+    while (size) {
+      const i = pop();
+      if (stamp[i] === done) continue;
       if (i === b) { found = true; break; }
-      closed[i] = 1;
-      const x = i % w, y = (i / w) | 0;
-      for (const [dx, dy, c] of DIRS) {
-        const nx = x + dx, ny = y + dy;
+      stamp[i] = done;
+      const x = i % w, y = (i / w) | 0, gi = g[i];
+      for (let d = 0; d < 8; d++) {
+        const dx = DX[d], dy = DY[d], nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const n = ny * w + nx;
-        if (!this.open[n] || closed[n]) continue;
+        const c = ny * w + nx;
+        if (!open[c] || stamp[c] === done) continue;
         // no cutting the corner of a headland
-        if (dx && dy && (!this.open[y * w + nx] || !this.open[ny * w + x])) continue;
-        const ng = g[i] + c;
-        if (ng < g[n]) { g[n] = ng; from[n] = i; push(ng + heur(n), n); }
+        if (dx && dy && (!open[y * w + nx] || !open[ny * w + x])) continue;
+        const ng = gi + COST[d];
+        if (stamp[c] !== run || ng < g[c]) { g[c] = ng; from[c] = i; stamp[c] = run; push(ng + heur(c), c); }
       }
     }
     if (!found) return null;

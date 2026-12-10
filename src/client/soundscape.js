@@ -60,6 +60,17 @@ export class Soundscape {
         else if (ev.k === 'land') a.play('hit_land', { x, y, range: 220, vol: 0.9, voices: 4 });
         else a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 });
         break;
+      case 'ram': {
+        // the crunch: a heavy blow is deeper and louder, with the timbers groaning after it
+        const p = ev.p, range = own ? 450 : 300;
+        a.play('hit_hull', { x, y, range, vol: 0.5 + 0.6 * p, rate: 1.05 - 0.4 * p, voices: 4 });
+        if (p > 0.25) a.play('hit_hull', { x, y, range, vol: 0.4 + 0.5 * p, rate: 0.8 - 0.25 * p, delay: 0.05, voices: 4 });
+        if (p > 0.15) a.play('grind', { x, y, range, vol: 0.4 + 0.6 * p, delay: 0.04, voices: 2 });
+        if (p > 0.35) a.play('creak', { x, y, range, vol: 0.5 + 0.5 * p, rate: 0.8, delay: 0.35, voices: 2 });
+        if (p > 0.45) a.play('splash', { x, y, range: 220, vol: 0.8, delay: 0.1, voices: 8 });
+        break;
+      }
+      case 'scrape': a.play('grind', { x, y, range: own ? 320 : 200, vol: 0.3 + 0.5 * ev.p, rate: 1.1, voices: 2 }); break;
       case 'splash': a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 }); break;
       case 'volley': a.play('swivel', { x, y, range: 260, vol: 0.8, voices: 4 }); break;
       case 'fell': a.play('mast_fall', { x, y, range: 420, voices: 2, spread: 0.03 }); break;

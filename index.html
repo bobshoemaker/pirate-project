@@ -209,6 +209,10 @@
   }
   #keys { bottom: 12px; left: 12px; }
   #keys b { display: inline-block; min-width: 5.4em; color: var(--val); font-weight: 400; }
+  #keysToggle { grid-column: 1 / -1; display: block; width: 100%; font: inherit; text-align: left; color: var(--red); letter-spacing: 0.12em; background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; pointer-events: auto; cursor: pointer; }
+  #keysToggle:hover { color: var(--val); }
+  #keys.min { display: block; }
+  #keys.min > div { display: none; }
   /* on a shorter screen the keys go into two columns, below the ship's panel */
   @media (max-height: 960px) { #keys { display: grid; grid-template-columns: auto auto; column-gap: 18px; font-size: 9px; line-height: 1.65; } }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
@@ -400,6 +404,7 @@
 <div id="homeMark" hidden><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8L7 6L0 2L-7 6Z" fill="#a6301e" stroke="#382616" stroke-width="2" stroke-linejoin="round"/></svg><span>Home</span></div>
 
 <div id="keys" class="panel">
+  <button id="keysToggle" data-tap="keys" aria-expanded="true" title="Hide or show the controls (/)">CONTROLS ▾ <small>(/ to hide)</small></button>
   <div><b>A / D</b>steer</div>
   <div><b>W / S</b>raise or lower sails (they trim to the wind)</div>
   <div><b>Q / E</b>swing the camera (or drag)</div>
@@ -416,6 +421,7 @@
   <div><b>Wheel</b>zoom</div>
   <div><b>M</b>the chart</div>
   <div><b>N</b>sound on or off</div>
+  <div><b>/</b>hide or show this list</div>
   <div><b>K</b>debug: spawn an enemy ship nearby</div>
   <div><b>G</b>debug: free camera to look around</div>
   <div class="debugOnly" hidden><b>B</b>debug: change ship or map</div>

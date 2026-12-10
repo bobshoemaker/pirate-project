@@ -820,7 +820,7 @@ function drawLabels(renderer) {
     const f = FACTIONS[s.faction] || FACTIONS.none;
     const text = (info?.player ? '⚑ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const sub = s.sinking ? 'Sinking' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
+    const sub = s.sinking ? 'Sinking' : s.struck ? 'Struck her colours' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
     el.style.color = f.color;
     const hurt = s.hull < 99 && !s.sinking;

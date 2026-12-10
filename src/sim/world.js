@@ -28,6 +28,8 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
+const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
@@ -1190,6 +1192,46 @@ export class World {
     }
   }
 
+  /** A merchantman gives up to `by`: she heaves to, and whoever comes alongside may plunder her. */
+  strike(ship, by) {
+    ship.ai.struck = { t: this.t, seen: this.t, by: by.id, stripped: 0, took: {} };
+    ship.sail = 0;
+    if (by.owner) {
+      const what = ship.cargo >= 1 ? 'Come alongside to plunder her' : 'Her hold is empty';
+      this.emit({ t: 'feed', to: by.owner, us: false, text: `The ${ship.name} strikes her colours! ${what}`, big: true, n: 0 });
+    }
+  }
+
+  /**
+   * Struck merchantmen: a ship that lies alongside (players and pirates) has her
+   * people carry the cargo across, a few seconds for the lot.
+   */
+  updatePrizes(dt) {
+    for (const s of this.ships.values()) {
+      const st = s.ai?.struck;
+      if (!st || s.sinking || st.stripped) continue;
+      if (s.cargo < 1) { st.stripped = this.t; continue; }
+      for (const o of this.shipsNear(s.x, s.y, PRIZE_RANGE)) {
+        if (o === s || o.sinking || (!o.owner && o.faction !== 'pirate')) continue;
+        if (Math.hypot(o.x - s.x, o.y - s.y) > PRIZE_RANGE || o.speed > 35) continue;
+        st.seen = this.t;
+        const room = o.holdMax - o.cargo;
+        if (room < 1) { if (o.owner && !st.took[o.id + 'full']) { st.took[o.id + 'full'] = 1; this.emit({ t: 'toast', to: o.owner, text: 'Your hold is full' }); } continue; }
+        if (!st.took[o.id]) { st.took[o.id] = 0; if (o.owner) this.emit({ t: 'toast', to: o.owner, text: `Your people swarm aboard the ${s.name}` }); }
+        const n = Math.min(s.cargo, room, PRIZE_RATE * dt);
+        s.cargo -= n; o.cargo += n; st.took[o.id] += n;
+        if (s.cargo < 1) {
+          o.cargo += s.cargo; st.took[o.id] += s.cargo; s.cargo = 0; st.stripped = this.t;
+          for (const [id, got] of Object.entries(st.took)) {
+            const by = this.ships.get(Number(id));
+            if (by?.owner && got >= 1) this.emit({ t: 'toast', to: by.owner, text: `The ${s.name} is stripped: ${Math.round(got)} gold's worth of plunder aboard` });
+          }
+        }
+        break;
+      }
+    }
+  }
+
   updateCrates(dt) {
     for (const c of this.crates.values()) {
       c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
@@ -1240,6 +1282,7 @@ export class World {
     this.updateBalls(dt);
     this.smallArms(dt);
     this.updateJettison(dt);
+    this.updatePrizes(dt);
     this.updateCrates(dt);
     this.updateForts(dt);
 

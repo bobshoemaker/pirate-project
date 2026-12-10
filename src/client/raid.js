@@ -9,11 +9,13 @@
  * and when men of the party fall ('skirmish'); the fight is staged around that
  * and paced so the last defender goes down as the place is carried.
  *
- * The people are drawn as little pixel figures on a see-through canvas over the
- * game's, on its art-pixel grid; the smoke and the boats' wakes go into the
- * game's own effects (src/client/fx.js).
+ * The boats are voxel stacks drawn among the ships (src/client/rowboat.js), with
+ * their crews at the oars. The people ashore are little pixel figures on a
+ * see-through canvas over the game's, on its art-pixel grid; the smoke and the
+ * boats' wakes go into the game's own effects (src/client/fx.js).
  */
 import { foam, air, rand } from './fx.js';
+import { buildRowboat, FRAMES } from './rowboat.js';
 
 const ROW = 30;                 // art px a second, a boat under oars
 const RUN = 16;                 // art px a second, a man running on sand
@@ -26,11 +28,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Raids {
-  /** o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y]] where a site's houses stand } */
+  /**
+   * o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y]] where a site's houses stand,
+   *      texture(image, meta, normals) and dropTexture(tex): the renderer's, for the boats }
+   */
   constructor(o) {
     this.chart = o.chart; this.audio = o.audio; this.homes = o.homes;
+    this.texture = o.texture; this.dropTexture = o.dropTexture;
     this.list = new Map();       // site id -> the fight there
     this.sparks = [];
+    this.boatTex = new Map();    // what a boat looks like (her crew, her oars, her plunder) -> its stack texture
   }
 
   /** A site's state came from the server (or the voyage began): start, or end, the fight there. */
@@ -190,7 +197,9 @@ export class Raids {
         }
         const dx = to[0] - b.x, dy = to[1] - b.y, d = Math.hypot(dx, dy);
         b.heading = Math.atan2(dy, dx);
+        const was = this.oarFrame(b);
         b.oar += dt * 7;
+        if (this.oarFrame(b) === 0 && was !== 0) this.splash(b);
         if (d < (b.state === 'home' ? 10 : 1.5)) {
           if (b.state === 'out') this.beached(r, b);
           else b.state = 'aboard';
@@ -212,6 +221,58 @@ export class Raids {
       }
     }
     if (r.over && r.endWait === undefined) r.endWait = r.t;
+  }
+
+  /** Where her oars are in their stroke: 0..FRAMES-1. */
+  oarFrame(b) { return Math.floor(b.oar / (Math.PI * 2) * FRAMES) % FRAMES; }
+
+  /** The blades go in: a little white water either side of her. */
+  splash(b) {
+    const fx = Math.cos(b.heading), fy = Math.sin(b.heading);
+    for (const m of b.men) {
+      if (m.state !== 'boat') continue;
+      const out = m.seat % 2 ? -1 : 1, al = m.seat < 2 ? 1.5 : -3.5;
+      // seats 0 and 2 pull on her port side, to her left: (fy, -fx) with x east and y south
+      const x = b.x + fx * al + fy * out * 6.8, y = b.y + fy * al - fx * out * 6.8;
+      foam.push({ x, y, vx: 0, vy: 0, r0: 0.5, r1: 1.6, life: 0.9, age: 0, k: 0.45, drag: 1 });
+    }
+  }
+
+  /**
+   * The boats as stacks for the renderer, drawn among the ships. Each look is
+   * built once and kept; the oldest go when there are too many.
+   */
+  stacks(time) {
+    const out = [];
+    for (const r of this.list.values()) {
+      for (const b of r.boats) {
+        if (b.state === 'aboard') continue;
+        const rowing = b.state === 'out' || b.state === 'home';
+        const seats = [null, null, null, null];
+        let chests = 0;
+        for (const m of b.men) if (m.state === 'boat') { seats[m.seat] = m; if (m.loot) chests++; }
+        const frame = rowing && seats.some(Boolean) ? this.oarFrame(b) : -1;
+        const key = frame + '|' + chests + '|' + seats.map((m) => (m ? m.shirt + m.skin + m.scarf : '-')).join();
+        let tex = this.boatTex.get(key);
+        if (tex) { this.boatTex.delete(key); this.boatTex.set(key, tex); }       // the latest used, last
+        else {
+          const { image, normals, meta } = buildRowboat(seats, frame, chests);
+          tex = this.texture(image, meta, normals);
+          this.boatTex.set(key, tex);
+          if (this.boatTex.size > 64) {
+            const [old, t] = this.boatTex.entries().next().value;
+            this.boatTex.delete(old);
+            this.dropTexture(t);
+          }
+        }
+        const sway = Math.sin(time * 2.1 + b.oar * 0.3 + b.from[0]);
+        out.push({
+          tex, x: b.x, y: b.y, heading: b.heading, ao: 3, shallows: false,
+          foamRing: rowing ? 0.25 : 0, roll: rowing ? sway * 0.05 : 0, pitch: rowing ? Math.cos(time * 3.3 + b.from[1]) * 0.03 : 0,
+        });
+      }
+    }
+    return out;
   }
 
   /** A boat runs up the beach: her men jump out and go at them. */
@@ -379,12 +440,11 @@ export class Raids {
 
   // -------------------------------------------------------------------------
   /**
-   * Draw the boats and the people. c: a 2D context over the game canvas; at(x, y, z)
-   * -> the point on it in art px; k: its pixels to an art px.
+   * Draw the people ashore (the boats are stacks: see stacks()). c: a 2D context
+   * over the game canvas; at(x, y, z) -> the point on it in art px; k: its pixels to an art px.
    */
   draw(c, at, k) {
     for (const r of this.list.values()) {
-      for (const b of r.boats) if (b.state !== 'aboard') this.drawBoat(c, at, k, b);
       // back to front, so nearer men stand in front
       const men = [...r.defenders, ...r.fleeing, ...r.pirates].filter((m) => m.state !== 'boat' && m.state !== 'aboard' && m.state !== 'gone' && m.state !== 'hide');
       const placed = men.map((m) => ({ m, p: at(m.x, m.y, 0) })).sort((a, b) => a.p[1] - b.p[1]);
@@ -395,34 +455,6 @@ export class Raids {
       const [x, y] = at(s.x, s.y, s.z);
       c.fillRect(Math.round(x) * k, Math.round(y) * k, k, k);
     }
-  }
-
-  drawBoat(c, at, k, b) {
-    const [x, y] = at(b.x, b.y, 0), [x2, y2] = at(b.x + Math.cos(b.heading), b.y + Math.sin(b.heading), 0);
-    const a = Math.atan2(y2 - y, x2 - x), len = Math.hypot(x2 - x, y2 - y);
-    c.save();
-    c.translate(Math.round(x) * k, Math.round(y) * k);
-    c.rotate(a);
-    c.scale(k, k * Math.min(1, Math.max(0.6, len)));
-    // the hull: a dark rim round a lighter inside
-    c.fillStyle = '#4a2f1c'; c.beginPath(); c.ellipse(0, 0, 6, 2.4, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#8a5a34'; c.beginPath(); c.ellipse(0, 0, 4.8, 1.5, 0, 0, Math.PI * 2); c.fill();
-    // her men at the oars, and the oars dipping
-    const men = b.men.filter((m) => m.state === 'boat');
-    men.forEach((m, i) => {
-      const ax = -3 + i * 2;
-      c.fillStyle = m.shirt; c.fillRect(ax - 0.5, -0.8, 1.2, 1.6);
-      c.fillStyle = m.skin; c.fillRect(ax - 0.4, -0.5, 0.8, 0.8);
-    });
-    if (b.state === 'out' || b.state === 'home') {
-      const sw = Math.sin(b.oar) * 1.2;
-      c.strokeStyle = '#c9a06a'; c.lineWidth = 0.5;
-      for (const side of [-1, 1]) {
-        c.beginPath(); c.moveTo(-0.5, side * 1.5); c.lineTo(-0.5 + sw, side * 4.2); c.stroke();
-        c.beginPath(); c.moveTo(1.5, side * 1.5); c.lineTo(1.5 + sw, side * 4.2); c.stroke();
-      }
-    }
-    c.restore();
   }
 
   /**

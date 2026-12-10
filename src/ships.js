@@ -35,10 +35,10 @@ export const CLASSES = {
   piragua: {
     name: 'War canoe', art: 'piragua', rig: 'foreaft', origin: 'Carib and Miskito, taken up by the buccaneers',
     waters: ['caribbean'],
-    blurb: 'The boarder. A long dugout crammed with paddlers and muskets: she paddles straight into the wind, turns on the spot and carries a crowd to swarm a deck, but one good hit sinks her and she holds almost nothing.',
-    hull: 25, crew: 26, speed: 0.95, turn: 1.9, inertia: 0.3, reload: 2.0,
+    blurb: 'The boarder. A long dugout crammed with paddlers and muskets, swivels on her gunwales: she paddles straight into the wind, turns on the spot and can lay any ship aboard, sound or not, if she gets alongside. Her men fight like devils, but a few good hits sink her and she holds almost nothing.',
+    hull: 35, crew: 26, speed: 0.95, turn: 1.9, inertia: 0.3, reload: 2.0,
     hold: 4, tonnage: 6, value: 600, oars: 0.5,
-    traits: { marines: 1 },
+    traits: { marines: 1, swivels: 1, boarder: 1 },
     battery: 'light', slots: { hull: 0, rig: 1, guns: 1, crew: 2, hold: 0 },
   },
   sloop: {
@@ -216,7 +216,7 @@ export const UPGRADES = {
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Crew', hold: 'Hold' };
-const ADDITIVE = new Set(['upwind', 'rudderCap', 'pumpsCap', 'jury', 'chasers', 'swivels', 'marines', 'sailmaker', 'surgeon', 'secure']);
+const ADDITIVE = new Set(['upwind', 'rudderCap', 'pumpsCap', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -273,7 +273,7 @@ export function computeStats(loadout, guns) {
     reload: C.reload * B.reload, power: B.power, ballSpeed: B.speed, spread: B.spread, falloff: B.falloff,
     upwind: 0, downwind: 1, sailTime: 1, handling: 1,
     pump: 1, pumpCrit: 1, leak: 1, pen: 1, rakeResist: 1, fireRate: 1, fireStart: 1,
-    rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0,
+    rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0, boarder: 0,
     surgeon: 0, sailmaker: 0, repair: 1, plug: 1, rudderCap: 60, pumpsCap: 70,
     hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
     weight: B.weight * guns, value: C.value + B.value * guns,

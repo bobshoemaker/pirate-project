@@ -21,7 +21,7 @@ export class ShipView {
     this.tex = tex[ship.tex];
     this.x = ship.x; this.y = ship.y; this.heading = ship.heading;
     this.ox = 0; this.oy = 0; this.oh = 0;   // a correction from the server, eased away
-    this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0; this.flash = 0;
+    this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0; this.jolt = 0; this.flash = 0;
     this.phase = Math.random() * 10;
     this.wake = 0; this.stir = 0;
     this.ao = 5; this.foamRing = 0.3;
@@ -113,9 +113,10 @@ export class ShipView {
     const heel = -s.rudder * way * 0.2 - s.spin * 0.25 + (s.wreck ? s.wreck.side * 0.05 : 0) + s.water / 100 * 0.09
       + (s.sinking ? s.sunk * 0.02 : 0) + Math.sin(t * 1.15 + this.phase) * 0.035 * swell + this.kick;
     this.roll += (heel - this.roll) * (1 - Math.exp(-dt * 4));
-    this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell;
+    this.pitch = Math.sin(t * 1.6 + this.phase * 2) * 0.03 * swell + this.jolt;   // a blow at the bow or stern pitches her
     this.lift = Math.sin(t * 1.6 + this.phase * 2 + 1.2) * 0.7;
     this.kick *= Math.exp(-dt * 5);
+    this.jolt *= Math.exp(-dt * 4);
     this.flash *= Math.exp(-dt * 14);
     this.trim(dt, t, wind);
     this.anchorHide = ['starboard', 'port'].map((n) => (s.anchors[n].lost || (s.bower === n && s.drop > 0) ? 1 : 0));

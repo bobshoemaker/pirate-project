@@ -331,7 +331,7 @@ export class Voyage extends World {
       prof.gold += haul;
     } else rec.lost++;
     v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
-    v.landing = null; v.exit = null;
+    this.endLanding(p, 'back'); v.exit = null;
     if (!s.sinking) this.ships.delete(s.id);
     p.inputs.length = 0;
     this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
@@ -354,7 +354,7 @@ export class Voyage extends World {
   land(p, say) {
     const s = p.ship, v = p.voyage;
     if (s.sinking) return;
-    if (v.landing) { v.landing = null; return say('Your party comes back aboard'); }
+    if (v.landing) { this.endLanding(p, 'back'); return say('Your party comes back aboard'); }
     let site = null, bd = LAND_RANGE;
     for (const q of this.places) { const d = Math.hypot(q.x - s.x, q.y - s.y); if (d < bd) { bd = d; site = q; } }
     if (!site) return say('Bring her in close off a fort or a village to land a party');
@@ -363,6 +363,8 @@ export class Voyage extends World {
     if (s.speed > LAND_SPEED) return say('Heave to or let go the anchor before you put the boats over');
     if (s.crew < s.crewMax * 0.3) return say('Too few hands to spare for a landing party');
     v.landing = { site: site.id, t: 0, clock: 0 };
+    site.raider = s.id; site.raidEnd = null;     // everyone in sight sees the boats go in and the fight (src/client/raid.js)
+    this.siteChanged(site);
     this.alarm(site, s);
     say(site.kind === 'village' ? `Your party goes ashore at ${site.name}` : `Your party storms ${site.name}`);
   }
@@ -443,7 +445,7 @@ export class Voyage extends World {
     for (const p of this.players.values()) {
       const v = p.voyage, s = p.ship;
       if (!v || v.done) continue;
-      if (s.sinking) { v.landing = null; v.exit = null; continue; }
+      if (s.sinking) { this.endLanding(p, 'driven'); v.exit = null; continue; }
       this.updateLanding(p);
       this.updateExit(p);
     }
@@ -467,7 +469,7 @@ export class Voyage extends World {
     if (!L) return;
     const q = this.points.get(L.site);
     if (Math.hypot(q.x - s.x, q.y - s.y) > BREAK_RANGE || s.speed > LAND_SPEED + 6) {
-      v.landing = null;
+      this.endLanding(p, 'driven');
       this.emit({ t: 'toast', to: p.id, text: 'She drifted off: your party scrambles back aboard empty-handed' });
       return;
     }
@@ -477,18 +479,19 @@ export class Voyage extends World {
       L.clock = 4;
       const n = loseCrew(s, poisson(q.kind === 'village' ? 0.5 : q.kind === 'castle' ? 1.3 : 0.8));
       if (n) {
+        this.emit({ t: 'skirmish', all: true, site: q.id, lost: n });   // that many of the party fall, for everyone watching
         this.feed(s, null, q.kind === 'village' ? 'Musket fire from the houses' : 'The garrison fights back');
         this.feed(s, null, 'crew down', false, n);
       }
       if (s.crew < s.crewMax * 0.2) {
-        v.landing = null;
+        this.endLanding(p, 'driven');
         this.emit({ t: 'toast', to: p.id, text: `Your party is driven off from ${q.name}` });
         return;
       }
     }
     if (L.t < q.storm) return;
     // carried: what the hold will take, and the people
-    v.landing = null;
+    this.endLanding(p, 'carried', false);
     const take = Math.max(0, Math.min(q.loot, s.holdMax - s.cargo));
     s.cargo += take; q.loot -= take;
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
@@ -499,6 +502,19 @@ export class Voyage extends World {
     this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
     this.siteChanged(q);
+  }
+
+  /**
+   * The landing party is done: 'carried' the place, 'driven' off (or the ship
+   * left them), or called 'back'. The site tells everyone, so the fight ashore
+   * ends the right way (send false when the caller sends the site itself).
+   */
+  endLanding(p, how, send = true) {
+    const L = p.voyage.landing;
+    if (!L) return;
+    p.voyage.landing = null;
+    const q = this.points.get(L.site);
+    if (q && q.raider === p.ship.id) { q.raider = 0; q.raidEnd = how; if (send) this.siteChanged(q); }
   }
 
   updateExit(p) {
@@ -527,7 +543,7 @@ export class Voyage extends World {
   siteChanged(q) { this.emit({ t: 'site', all: true, site: this.siteState(q) }); }
 
   siteState(q) {
-    return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people };
+    return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people, raider: q.raider || 0, raidEnd: q.raidEnd || null, storm: q.storm };
   }
 
   /** The voyage as a captain first needs it: the map, its sites and ways out. */

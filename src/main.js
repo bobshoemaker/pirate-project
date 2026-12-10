@@ -420,6 +420,19 @@ function coveStacks(b) {
 // where the scaffolding goes up while something is built: on its plot, or for the walls, at the gate
 const SCAFFOLD_AT = { palisade: 'gate' };
 
+/** Ground the land levels off for each cove's yard nearby, so the buildings stand on it: [x, y, radius]. */
+let flatsKey = '', flatsList = [];
+function coveFlats() {
+  const near = [...bases.values()].filter((b) => Math.abs(b.x - cam.x) < 2600 && Math.abs(b.y - cam.y) < 2600)
+    .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 8);
+  const key = near.map((b) => b.id).join();
+  if (key !== flatsKey) {
+    flatsKey = key;
+    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), 64]; });
+  }
+  return flatsList;
+}
+
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -455,7 +468,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail,
+    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, flats: coveFlats(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -863,7 +876,7 @@ async function boot() {
   showMsg('Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   chart = new Chart(polys);
-  renderer.setChart(chart.bytes(), chart.w, chart.h, CELL);
+  renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });
   ports = placePorts(chart);
   cays = placeCays(chart, ports);
   predEnv = { wind: windAt(0), chart, cays };

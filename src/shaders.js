@@ -720,32 +720,26 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------------------
-// The land of the chart: coasts, beaches, jungle and hills, drawn from the
-// distance field (R: 128 on the shore, 2 art px a step, below 128 inland).
+// The land of the chart. The coast comes from the distance field (R: 128 on
+// the shore, 2 art px a step, below 128 inland), roughened with noise.
+//
+// The Caribbean's land is built like the islands: TERRAIN_FS paints a terrain
+// map around the camera, one texel per art px, holding the ground's height,
+// what it is made of, and a second span above it for a tree's canopy or trunk.
+// LAND_FS then looks up through that map for each screen pixel, as the sprite
+// stacks lift each slice one art px up the screen, so beaches lie low, cliffs
+// stand up out of the sea and trees have crowns, trunks and shadows.
+// A chart without a terrain map (the cove ashore) gets the old flat painting.
+//
 // uMode 0 paints the land into the sprite layer; uMode 1 writes the shallows
 // into the water mask's blue channel, as island footprints do.
 // ---------------------------------------------------------------------------
-export const LAND_FS = `#version 300 es
-precision highp float;
-precision highp int;
+const LAND_NOISE = `
 uniform sampler2D uChart;
 uniform vec2 uChartSize;   // cells
 uniform float uCell;       // art px per cell
 uniform vec2 uOrigin;      // where the chart's corner lies in the world
 uniform float uRough;      // how much to roughen the coast (1 for the Caribbean)
-uniform vec2 uRes;         // art-pixel buffer size
-uniform vec2 uCam;
-uniform vec2 uCamRot;
-uniform float uSquash;
-uniform int uGrid;         // 1: drawing at the canvas's full resolution
-uniform float uPix;        // canvas pixels per art pixel
-uniform float uTargetH;
-uniform vec2 uAnchor;      // where the world's art-pixel grid falls on the screen, so the land doesn't swim
-uniform int uMode;
-uniform int uBands;        // 1: shallows in four flat bands (pixel water)
-uniform vec2 uSun;
-uniform float uTime;
-out vec4 o;
 
 // Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
 // art px across, where the usual fract(sin(...)) hashes run out of float
@@ -770,10 +764,6 @@ float fbm(vec2 p) {
   for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
   return s;
 }
-float bayer(ivec2 p) {
-  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
-}
 float rawDist(vec2 w) {
   vec2 uv = ((w - uOrigin) / uCell + 0.5) / uChartSize;
   return (texture(uChart, uv).r * 255.0 - 128.0) * 2.0;
@@ -781,6 +771,173 @@ float rawDist(vec2 w) {
 // the shore, roughened so it isn't the smooth curve of the distance field
 float coast(vec2 w) {
   return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * uRough;
+}
+`;
+
+// Ground materials (high nibble of A) and canopies (low nibble), shared by both shaders.
+// 0 sea, 1 wet sand, 2 sand, 3 pale sand, 4 lush grass, 5 meadow, 6 dry grass and scrub,
+// 7 bare earth, 8 rock, 9 river, 10 mud bank, 11 flowers, 12 high grass.
+// Canopies: 0 none, 1 broadleaf, 2 bush, 3 palm fronds, 4 trunk, 5 boulder, 6 dark jungle.
+export const TERRAIN_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uMapOrigin;   // the world point at the corner of texel 0, 0
+uniform vec3 uFlats[8];    // ground levelled for a cove's yard: x, y, radius
+uniform int uFlatCount;
+out vec4 o;
+${LAND_NOISE}
+
+float moisture(vec2 w) { return fbm(w * 0.0021 + 77.0); }
+float flatAt(vec2 w) {
+  float f = 1.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uFlatCount) break;
+    f = min(f, smoothstep(uFlats[i].z, uFlats[i].z + 34.0, length(w - uFlats[i].xy)));
+  }
+  return f;
+}
+
+void main() {
+  vec2 w = uMapOrigin + gl_FragCoord.xy;
+  float e = -coast(w);
+  if (e <= 0.0) { o = vec4(0.0); return; }
+  float dth = hash(w * 1.31 + 0.7);
+
+  // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland
+  float cl = smoothstep(0.56, 0.66, fbm(w * 0.0015 + 31.0));              // stretches of cliff coast
+  float bw = mix(mix(8.0, 32.0, fbm(w * 0.004 + 5.0)), 1.5, cl);            // beach width
+  float hill = fbm(w * 0.0032 + 3.0);
+  float rise = smoothstep(0.0, 1200.0, e);
+  float mtn = pow(rise, 1.3) * smoothstep(0.48, 0.78, fbm(w * 0.0017 + 8.0)) * 34.0;
+  float inland = smoothstep(0.0, 14.0, e - bw);
+  float h = 1.0 + inland * (2.0 + 10.0 * smoothstep(0.0, 260.0, e - bw) * (0.4 + hill) + 18.0 * rise * hill * hill + mtn);
+  // cliffs: the land stands straight up out of the sea
+  float cliffH = (9.0 + 15.0 * vnoise(w * 0.012)) * cl;
+  h = max(h, min(h * 0.4 + cliffH, max(0.0, e - 1.0) * 4.0));
+  if (e < bw * 0.5) h = 0.0;
+
+  // ---- rivers wind down to the sea, in a valley of their own
+  vec2 q = w * 0.0024 + vec2(fbm(w * 0.006 + 11.0), fbm(w * 0.006 + 23.0)) * 1.4;
+  float rd = abs(fbm(q) - 0.5);
+  float rw = (0.0035 + 0.013 * (1.0 - smoothstep(40.0, 900.0, e))) * smoothstep(0.40, 0.50, fbm(w * 0.0011 + 51.0)) * (1.0 - smoothstep(30.0, 42.0, h));
+  bool water = false, bank = false;
+  if (rw > 0.0005) {
+    h = mix(min(h, 1.0), h, smoothstep(rw, rw * 4.0 + 0.006, rd));
+    water = rd < rw;
+    bank = !water && rd < rw * 1.4;
+  }
+  float fl = flatAt(w);
+  h = clamp(floor(h * fl), 0.0, 63.0);
+
+  // ---- what the ground is made of
+  float m = moisture(w);
+  int mat;
+  if (water) { h = 0.0; mat = 9; }
+  else if (e < bw && cl < 0.5) mat = e < 3.5 ? 1 : (dth > 0.85 ? 3 : 2);
+  else if (bank) mat = 10;
+  else if (cl > 0.5 && e < 5.0) mat = 8;                                    // the lip of a cliff
+  else if (h >= 46.0) mat = 8;                                              // bare peaks
+  else if (h > 6.0 && fbm(w * 0.021 + 5.0) > 0.64) { mat = 8; h = min(63.0, h + 2.0 + floor((fbm(w * 0.021 + 5.0) - 0.64) * 40.0)); }   // outcrops standing out of the hillside
+  else if (h >= 36.0) mat = 12;
+  else if (m < 0.36) mat = vnoise(w * 0.09) > 0.80 ? 7 : 6;                  // dry country, bare in patches
+  else if (m < 0.46) mat = dth > 0.985 ? 11 : 5;                             // open meadow, with flowers
+  else mat = 4;
+  if (e < bw + 18.0 && (mat == 4 || mat == 5) && dth > 0.55) mat = 6;      // scrub behind the beach
+
+  // ---- what grows on it: a span of canopy above the ground, the tallest wins
+  float top = 0.0, bot = 0.0, tv = 0.0;
+  int kind = 0;
+  bool grows = fl > 0.999 && ((mat >= 4 && mat <= 7) || mat >= 11);
+  if (grows) {
+    // broadleaf trees where it's wet enough, bushes dotted everywhere else
+    vec2 c0 = floor(w / 9.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = c0 + vec2(i, j);
+      float h1 = hash(cell + 0.37), h2 = hash(cell * 1.7 + 7.1), h3 = hash(cell * 2.3 + 3.3);
+      vec2 ctr = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.7) * 9.0;
+      if (rawDist(ctr) > -34.0) continue;
+      float dens = smoothstep(0.40, 0.58, moisture(ctr)) * (mat == 12 ? 0.25 : 1.0);
+      if (h3 > dens * 0.92 + 0.05) continue;
+      bool big = dens > 0.55 && h3 < dens * 0.8;
+      float r = big ? 4.2 + h1 * 2.3 : 2.2 + h2 * 1.4;
+      float dd = length(w - ctr);
+      if (dd > r) continue;
+      float trunk = big ? 3.0 + h2 * 4.0 : 1.0 + h1;
+      float t = h + trunk + sqrt(max(0.0, 1.0 - dd * dd / (r * r))) * r * 0.85 + 1.0;
+      if (t > top) { top = t; bot = h + trunk * 0.6; kind = big ? (h2 > 0.5 ? 1 : 6) : 2; tv = h1; }
+    }
+  }
+  if (fl > 0.999 && !water && mat != 8 && mat != 10 && cl < 0.5) {
+    // palms along the back of the beach, leaning every which way
+    vec2 c0 = floor(w / 13.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = c0 + vec2(i, j);
+      float h1 = hash(cell + 5.5), h2 = hash(cell * 1.3 + 9.2), h3 = hash(cell * 0.7 + 1.9);
+      if (h3 > 0.55) continue;
+      vec2 foot = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.5) * 13.0;
+      float rb = rawDist(foot);
+      if (rb > -16.0 || rb < -80.0) continue;
+      float ang = h1 * 6.2832;
+      vec2 L = vec2(cos(ang), sin(ang)) * (2.5 + h2 * 3.0);
+      float th = 8.0 + h3 * 10.0;
+      vec2 dd = w - foot - L;
+      float dl = length(dd);
+      if (dl < 7.5) {
+        float fr = cos(7.0 * (atan(dd.y, dd.x) - h2 * 6.2832));
+        if (dl < 1.6 || fr > 0.22 + dl * 0.05) {
+          float t = h + th - (dl / 7.5) * (dl / 7.5) * 4.0 + 1.0;
+          if (t > top) { top = t; bot = t - 1.6; kind = 3; tv = h1; }
+        }
+      }
+      float s = clamp(dot(w - foot, L) / dot(L, L), 0.0, 1.0);
+      if (length(w - foot - L * s) < 0.95) {
+        float k = 0.9 / length(L);
+        float zt = h + th * min(1.0, s + k) + 0.5;
+        if (zt > top) { top = zt; bot = h + th * max(0.0, s - k); kind = 4; tv = 0.0; }
+      }
+    }
+  }
+  if (fl > 0.999 && (mat == 2 || mat == 3 || mat == 8 || mat == 12)) {
+    // boulders on the beaches and the high ground
+    vec2 cell = floor(w / 15.0);
+    float h1 = hash(cell + 2.2), h2 = hash(cell * 1.9 + 4.4);
+    if (h1 < (mat == 8 || mat == 12 ? 0.30 : 0.10)) {
+      vec2 ctr = (cell + 0.25 + vec2(h2, fract(h2 * 7.3)) * 0.5) * 15.0;
+      float r = 1.6 + h1 * 6.0, dd = length(w - ctr);
+      if (dd < r) {
+        float t = h + sqrt(1.0 - dd * dd / (r * r)) * r * 0.8 + 0.5;
+        if (t > top) { top = t; bot = h; kind = 5; tv = h2; }
+      }
+    }
+  }
+  float v = kind == 0 ? floor(dth * 4.0) : floor(tv * 4.0);
+  o = vec4((h * 4.0 + v) / 255.0, round(min(top, 63.0) * 4.0) / 255.0, round(clamp(bot, 0.0, 63.0) * 4.0) / 255.0, float(mat * 16 + kind) / 255.0);
+}`;
+
+export const LAND_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;         // art-pixel buffer size
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform int uGrid;         // 1: drawing at the canvas's full resolution; 2: into an art-pixel layer on the world's grid, for LAND_BLIT_FS
+uniform float uPix;        // canvas pixels per art pixel
+uniform float uTargetH;
+uniform vec2 uAnchor;      // where the world's art-pixel grid falls on the screen, so the land doesn't swim
+uniform int uMode;
+uniform int uBands;        // 1: shallows in four flat bands (pixel water)
+uniform vec2 uSun;         // horizontal direction towards the sun
+uniform float uTime;
+uniform int uTerrain;      // 1: there is a terrain map to draw from
+uniform sampler2D uMap;      // the terrain map: RGBA8, read back as bytes
+uniform vec2 uMapOrigin;
+uniform float uMapSize;
+out vec4 o;
+${LAND_NOISE}
+float bayer(ivec2 p) {
+  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
 }
 // a rough height for shading: rising inland, broken by noise into hills
 float height(vec2 w, float e) {
@@ -798,6 +955,121 @@ const vec3 HILL  = vec3(0.400, 0.440, 0.260);
 const vec3 ROCK  = vec3(0.520, 0.480, 0.420);
 const vec3 PALM  = vec3(0.110, 0.380, 0.150);
 
+// The islands' own palette (tools/build_assets.py), so the coasts match the cays.
+#define C(h) vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0
+const vec3 TSAND[3] = vec3[3](C(0xd9c182), C(0xecd99f), C(0xf3e4b4));
+const vec3 TWET[3] = vec3[3](C(0xb39d68), C(0xc4ad76), C(0xd2bc84));
+const vec3 TGRASS[5] = vec3[5](C(0x3f8f4a), C(0x4fa652), C(0x62b85a), C(0x79c766), C(0x8fd472));
+const vec3 TDRY[3] = vec3[3](C(0x8f9a48), C(0xa8b05a), C(0xc2c472));
+const vec3 TEARTH[3] = vec3[3](C(0x6f5e40), C(0x8a7550), C(0xa08a62));
+const vec3 TROCK[4] = vec3[4](C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
+const vec3 TLEAF[4] = vec3[4](C(0x2f7a45), C(0x3f9650), C(0x58b05c), C(0x7cc76a));
+const vec3 TJUNG[4] = vec3[4](C(0x1f5a36), C(0x2f7a45), C(0x3f9650), C(0x58b05c));
+const vec3 TPALM[4] = vec3[4](C(0x3f9650), C(0x58b05c), C(0x7cc76a), C(0x9ad47a));
+const vec3 TTRUNK[2] = vec3[2](C(0x6b4a2e), C(0x7d5836));
+const vec3 TMUD[3] = vec3[3](C(0x6e6244), C(0x8b7b55), C(0x9e8c62));
+const vec3 TRIVER[3] = vec3[3](C(0x2d8c97), C(0x3fa6a8), C(0x8fd0cc));
+const vec3 TDIRT = C(0x7a6a4a);
+const vec3 TFLOWER[4] = vec3[4](C(0xf0d860), C(0xe8836e), C(0xf4f0e0), C(0xd98ad0));
+
+struct Col { float g; float top; float bot; int mat; int kind; int v; };
+Col cell(vec2 w) {
+  Col c;
+  ivec2 t = ivec2(floor(w - uMapOrigin));
+  int n = int(uMapSize);
+  if (t.x < 0 || t.y < 0 || t.x >= n || t.y >= n) { c.mat = 0; c.kind = 0; c.g = 0.0; c.top = 0.0; c.bot = 0.0; c.v = 0; return c; }
+  uvec4 b = uvec4(round(texelFetch(uMap, t, 0) * 255.0));
+  c.g = float(b.r >> 2u); c.v = int(b.r & 3u);
+  c.top = float(b.g) * 0.25; c.bot = float(b.b) * 0.25;
+  c.mat = int(b.a >> 4u); c.kind = int(b.a & 15u);
+  return c;
+}
+float surface(vec2 w, float fallback) {
+  Col c = cell(w);
+  return c.mat == 0 ? fallback : max(c.g, c.kind != 0 ? c.top : 0.0);
+}
+vec2 toWorld(vec2 p) {
+  vec2 r = vec2(p.x - uRes.x * 0.5, (p.y - uRes.y * 0.5) / uSquash);
+  return uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+}
+
+// The land with height: look up through the terrain map to the first thing standing in this pixel.
+vec4 terrain(vec2 px, ivec2 ip) {
+  int hitZ = -1;
+  bool canopy = false;
+  Col hc;
+  vec2 hw;
+  for (int z = 60; z >= 0; z--) {
+    vec2 wz = toWorld(px + vec2(0.0, float(z)));
+    Col c = cell(wz);
+    if (c.mat == 0) continue;
+    float fz = float(z);
+    if (c.kind != 0 && fz <= c.top && fz >= c.bot) { hitZ = z; hc = c; hw = wz; canopy = true; break; }
+    if (fz <= c.g) { hitZ = z; hc = c; hw = wz; break; }
+  }
+  if (hitZ < 0) return vec4(0.0);
+  float fz = float(hitZ), dth = bayer(ip);
+  vec2 view = vec2(-uCamRot.y, uCamRot.x);          // across the ground towards the camera
+  bool topFace = canopy ? fz >= hc.top - 1.0 : fz >= hc.g;
+
+  // light: the slope of the surface against a high sun, or for the faces the camera sees, which way they look
+  float lam;
+  if (topFace) {
+    float s0 = canopy ? hc.top : hc.g;
+    float gx = surface(hw + vec2(1.0, 0.0), s0) - surface(hw - vec2(1.0, 0.0), s0);
+    float gy = surface(hw + vec2(0.0, 1.0), s0) - surface(hw - vec2(0.0, 1.0), s0);
+    vec3 n = normalize(vec3(-gx * 0.5, -gy * 0.5, 1.0));
+    lam = dot(n, normalize(vec3(uSun, 1.6)));       // 0.62 px of shadow per px of height, as the stacks throw
+  } else lam = 0.50 + 0.30 * dot(view, uSun);
+  // shadows: anything between here and the sun that stands higher than the sun's ray
+  float shade = 0.0;
+  for (int i = 1; i <= 12; i++) {
+    float t = float(i) * 2.5;
+    if (surface(hw + uSun * t, 0.0) > fz + t * 1.6 + 0.5) { shade = 1.0; break; }
+  }
+  float lv = lam + (dth - 0.5) * 0.10 - shade * 0.28;
+  int L = lv > 0.93 ? 3 : lv > 0.76 ? 2 : lv > 0.58 ? 1 : 0;
+
+  vec3 col;
+  if (canopy) {
+    int k = hc.kind;
+    int i = clamp(L - (hc.v == 0 ? 1 : 0) + (topFace ? 0 : -1), 0, 3);
+    if (k == 4) col = TTRUNK[(hitZ & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
+    else if (k == 5) col = TROCK[clamp(L + (hc.v == 3 ? 1 : 0), 0, 3)];
+    else if (k == 3) col = TPALM[clamp(L + (topFace ? 0 : -1), 0, 3)];
+    else if (k == 6) col = TJUNG[i];
+    else if (k == 2) col = TLEAF[clamp(i + 1, 0, 3)];
+    else col = TLEAF[i];
+  } else if (topFace) {
+    int m = hc.mat;
+    bool fleck = hc.v == 0 && dth > 0.75;
+    if (m == 1) col = TWET[clamp(L - 1, 0, 2)];
+    else if (m == 2) col = TSAND[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
+    else if (m == 3) col = TSAND[clamp(L, 0, 2)];
+    else if (m == 4) col = TGRASS[clamp(L - 1 + (fleck ? 1 : 0), 0, 4)];
+    else if (m == 5) col = TGRASS[clamp(L + (fleck ? 1 : 0), 0, 4)];
+    else if (m == 6) col = TDRY[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
+    else if (m == 7) col = TEARTH[clamp(L - 1, 0, 2)];
+    else if (m == 8) col = TROCK[clamp(L + (fleck ? -1 : 0), 0, 3)];
+    else if (m == 9) {
+      col = TRIVER[shade > 0.5 ? 0 : 1];
+      if (hash(floor(hw / 2.0) + floor(uTime * 1.5)) > 0.94) col = TRIVER[2];   // glints on the current
+    }
+    else if (m == 10) col = TMUD[clamp(L - 1, 0, 2)];
+    else if (m == 11) col = TFLOWER[hc.v];
+    else col = mix(TGRASS[clamp(L - 1, 0, 4)], TROCK[clamp(L, 0, 3)], fleck ? 0.6 : 0.25);
+  } else {
+    // the faces the camera sees: sand banks, a lip of turf over earth, rock in the tall cliffs
+    int m = hc.mat;
+    float below = hc.g - fz;
+    if (m <= 3) col = TSAND[0] * (L == 0 ? 0.88 : 1.0);
+    else if (m == 8 || (hc.g > 8.0 && below > 1.0)) col = TROCK[clamp(L + ((hitZ % 3) == 0 ? -1 : 0), 0, 3)];
+    else if (below < 1.0 && m != 7 && m != 10) col = m == 6 ? TDRY[0] : TGRASS[clamp(L - 1, 0, 1)];   // the turf's edge
+    else col = L > 0 ? TDIRT : TDIRT * 0.85;
+  }
+  return vec4(col, 0.6);   // drawn like a sprite, but not inked like one
+}
+
 void main() {
   vec2 px;
   ivec2 ip;
@@ -805,12 +1077,15 @@ void main() {
     vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
     px = floor(fa - uAnchor) + uAnchor + 0.5;
     ip = ivec2(floor(fa - uAnchor));
+  } else if (uGrid == 2) {
+    // one texel per art pixel of the canvas's grid, with a pixel's border all round
+    ip = ivec2(int(gl_FragCoord.x) - 1, int(uTargetH) - 2 - int(gl_FragCoord.y));
+    px = vec2(ip) + uAnchor + 0.5;
   } else {
     px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     ip = ivec2(gl_FragCoord.xy);
   }
-  vec2 r = vec2(px.x - uRes.x * 0.5, (px.y - uRes.y * 0.5) / uSquash);
-  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+  vec2 w = toWorld(px);
 
   float raw = rawDist(w);
   if (uMode == 1) {
@@ -821,6 +1096,13 @@ void main() {
     if (uBands == 1) v = d < 14.0 ? 1.0 : d < 40.0 ? 0.8 : d < 75.0 ? 0.55 : d < 120.0 ? 0.3 : 0.0;
     else v = clamp(1.0 - d / 130.0, 0.0, 1.0);
     o = vec4(0.0, 0.0, v, 1.0);
+    return;
+  }
+  if (uTerrain == 1) {
+    // land standing 60 px tall can reach this far up the screen from its shore
+    if (raw > 20.0 + 60.0 / uSquash) discard;
+    o = terrain(px, ip);
+    if (o.a == 0.0) discard;
     return;
   }
   if (raw > 20.0) discard;
@@ -857,4 +1139,25 @@ void main() {
     }
   }
   o = vec4(col, 0.6);   // drawn like a sprite, but not inked like one
+}`;
+
+
+// The land layer drawn at art resolution (LAND_FS with uGrid 2), laid onto the
+// canvas a whole art pixel at a time, exactly where uGrid 1 would have drawn it.
+export const LAND_BLIT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uLand;
+uniform vec2 uLandSize;
+uniform float uPix;
+uniform float uTargetH;
+uniform vec2 uAnchor;
+out vec4 o;
+void main() {
+  vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  ivec2 a = ivec2(floor(fa - uAnchor));
+  ivec2 t = ivec2(a.x + 1, int(uLandSize.y) - 2 - a.y);
+  if (t.x < 0 || t.y < 0 || t.x >= int(uLandSize.x) || t.y >= int(uLandSize.y)) discard;
+  vec4 c = texelFetch(uLand, t, 0);
+  if (c.a == 0.0) discard;
+  o = c;
 }`;

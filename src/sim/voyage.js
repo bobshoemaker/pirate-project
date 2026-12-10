@@ -16,7 +16,8 @@
  * world's ports or coves, so the ships, guns, damage and AI all work the same.
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
-import { World, LOADOUT_OF, NAMES, pick, rand } from './world.js';
+import { World, NAMES, pick, rand } from './world.js';
+import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
 import { placeCays } from './places.js';
@@ -103,6 +104,25 @@ function placeEdge(chart, map, e) {
   return { id: e.id, name: e.name, x: best[0], y: best[1], inward: Math.atan2(iy, ix), snap: Math.round(bd) };
 }
 
+// What a voyage's ships sail, from the classes that belong in its waters: the carriers trade, the handy and
+// the fast go raiding, the big and the well-gunned keep the peace for the forts. RICHES: a carrier's cargo, against a trader's.
+const ROLE_CLASSES = {
+  trader: ['trader', 'fluyt', 'galleon', 'junk', 'dhow'],
+  raider: ['piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'junk'],
+  navy: ['frigate', 'galleon', 'brig', 'xebec', 'junk'],
+};
+const FALLBACK = { trader: 'trader', raider: 'brig', navy: 'frigate' };
+const RICHES = { galleon: 2, fluyt: 1.6, junk: 1.2, dhow: 0.8 };
+
+/** A loadout for one of a map's ships: role is trader, raider or navy (patrols and escorts). */
+export function fleetLoadout(map, role) {
+  const here = [...new Set(map.waters.flatMap((w) => classesIn(w, true)))].filter((c) => ROLE_CLASSES[role].includes(c));
+  const cls = here.length ? pick(here) : FALLBACK[role];
+  const C = CLASSES[cls], guns = C.slots.guns > 0;
+  // raiders carry swivels for boarding range, warships gunlocks
+  return { cls, battery: C.battery, upgrades: role === 'raider' && guns ? ['swivels'] : role === 'navy' && guns ? ['locks'] : [] };
+}
+
 /**
  * Where everything on a voyage's map stands: its sites on the real shore, its
  * ways out on the chart's edge, and the cays, the same every time, so the
@@ -186,10 +206,8 @@ export class Voyage extends World {
   }
 
   spawnNpc(role, anywhere = false) {
-    // a fort's patrols sail frigates; a third of the merchantmen are big-bellied fluyts, worth more
-    const fluyt = role === 'trader' && Math.random() < 0.35;
-    const ship = new Ship(role === 'navy' ? { cls: 'frigate', battery: 'medium', upgrades: ['locks'] }
-      : fluyt ? { cls: 'fluyt', battery: 'light', upgrades: [] } : pick(LOADOUT_OF[role]));
+    const loadout = fleetLoadout(this.map, role);
+    const ship = new Ship(loadout);
     ship.ai = { role };
     ship.faction = role === 'trader' ? 'trade' : role === 'navy' ? 'garrison' : 'pirate';
     ship.name = pick(NAMES[role]);
@@ -198,7 +216,7 @@ export class Voyage extends World {
       const lane = pick(this.lanes);
       const route = lane.route.map((p) => p.slice());
       ship.ai.dest = lane.to;
-      ship.cargo = Math.round(rand(180, 520) * (fluyt ? 1.6 : 1));
+      ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
       let k = 1;
       if (anywhere && route.length > 2) k = 1 + Math.floor(rand(0, route.length - 2));
       const [ax, ay] = route[k - 1], [bx, by] = route[k];
@@ -224,7 +242,7 @@ export class Voyage extends World {
     this.ships.set(ship.id, ship);
     // some merchantmen sail with a warship on their quarter
     if (role === 'trader' && Math.random() < this.map.traffic.escorts) {
-      const e = new Ship({ cls: Math.random() < 0.5 ? 'brig' : 'frigate', battery: 'medium', upgrades: [] });
+      const e = new Ship(fleetLoadout(this.map, 'navy'));
       e.ai = { role: 'escort', ward: ship.id, station: Math.random() < 0.5 ? 1 : -1 };
       e.faction = 'garrison';
       e.name = pick(NAMES.navy);

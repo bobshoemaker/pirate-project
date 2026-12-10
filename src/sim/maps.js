@@ -11,6 +11,7 @@
  *   size       'small' | 'medium' | 'large': how far across, how long a voyage lasts, how many captains
  *   bounds     the stretch of the world, in degrees
  *   climate    how the land looks: tropical, subtropical, mediterranean or northern
+ *   waters     the seas its shipping comes from (WATERS in src/ships.js): who trades, raids and patrols there
  *   walls      the stone its forts are built of: stone, sand (limestone and whitewash), laterite or brick
  *   houses     how its villages are built: timber, white, thatch or tile
  *   islands    islets too small for the 1:10m coastline, drawn in: { lon, lat, rx, ry (km), a (degrees) }
@@ -65,7 +66,7 @@ export const MAPS = [
     id: 'strait', name: 'The Strait of Gibraltar', size: 'small', region: 'Spain and the Barbary Coast',
     blurb: 'Eight miles of fast water between Europe and Africa. Every ship bound in or out of the Mediterranean must pass under the guns of the Rock.',
     bounds: { west: -6.1, east: -5.0, south: 35.72, north: 36.3 },
-    climate: 'mediterranean', walls: 'sand', houses: 'white',
+    climate: 'mediterranean', waters: ['mediterranean', 'atlantic'], walls: 'sand', houses: 'white',
     edges: [
       { id: 'atlantic', name: 'The Atlantic', lon: -6.1, lat: 35.98 },
       { id: 'med', name: 'The Mediterranean', lon: -5.0, lat: 36.02 },
@@ -93,7 +94,7 @@ export const MAPS = [
     id: 'sound', name: 'The Sound', size: 'small', region: 'Denmark and Sweden',
     blurb: 'The narrow door to the Baltic. Kronborg makes every ship strike her topsails and pay the Sound Dues, and grey water hides the shoals.',
     bounds: { west: 12.3, east: 13.1, south: 55.5, north: 56.2 },
-    climate: 'northern', walls: 'stone', houses: 'timber',
+    climate: 'northern', waters: ['atlantic'], walls: 'stone', houses: 'timber',
     islands: [{ lon: 12.69, lat: 55.907, rx: 2.4, ry: 1.3, a: 35 }, { lon: 12.73, lat: 55.62, rx: 1.2, ry: 0.7, a: 10 }],
     edges: [
       { id: 'kattegat', name: 'The Kattegat', lon: 12.5, lat: 56.2 },
@@ -121,7 +122,7 @@ export const MAPS = [
     id: 'pearl', name: 'The Mouth of the Pearl River', size: 'medium', region: 'The coast of China',
     blurb: 'A maze of islands where the Pearl River meets the South China Sea: Portuguese Macao, junks bound up to Canton, and pirate fleets that answer to no emperor.',
     bounds: { west: 113.0, east: 114.5, south: 21.75, north: 22.85 },
-    climate: 'subtropical', walls: 'brick', houses: 'tile',
+    climate: 'subtropical', waters: ['southchina'], walls: 'brick', houses: 'tile',
     edges: [
       { id: 'scs', name: 'The South China Sea', lon: 113.65, lat: 21.75 },
       { id: 'lema', name: 'The Lema Channel', lon: 114.5, lat: 22.05 },
@@ -153,7 +154,7 @@ export const MAPS = [
     id: 'stmarie', name: 'Île Sainte-Marie', size: 'medium', region: 'The east coast of Madagascar',
     blurb: 'The long island off Madagascar where the Indiamen water on their way home from the East, with Antongil Bay to the north and its rivers and villages.',
     bounds: { west: 49.2, east: 50.4, south: -17.8, north: -15.3 },
-    climate: 'tropical', walls: 'laterite', houses: 'thatch',
+    climate: 'tropical', waters: ['indian'], walls: 'laterite', houses: 'thatch',
     edges: [
       { id: 'south', name: 'For the Mascarenes', lon: 49.95, lat: -17.8 },
       { id: 'east', name: 'The Indian Ocean', lon: 50.4, lat: -16.6 },
@@ -184,7 +185,7 @@ export const MAPS = [
     id: 'cyclades', name: 'The Cyclades', size: 'large', region: 'The Aegean Sea',
     blurb: 'A scatter of white islands in the Aegean: Venetian castles on the heights, galleys on patrol between them, and caïques running from harbour to harbour.',
     bounds: { west: 24.3, east: 26.1, south: 36.3, north: 37.65 },
-    climate: 'mediterranean', walls: 'sand', houses: 'white',
+    climate: 'mediterranean', waters: ['mediterranean'], walls: 'sand', houses: 'white',
     edges: [
       { id: 'smyrna', name: 'For Smyrna', lon: 25.75, lat: 37.65 },
       { id: 'morea', name: 'The Myrtoan Sea', lon: 24.3, lat: 37.3 },
@@ -219,7 +220,7 @@ export const MAPS = [
     id: 'malacca', name: 'The Strait of Malacca', size: 'large', region: 'The Malay Peninsula and Sumatra',
     blurb: 'The gateway between the Indian Ocean and the China Seas: Dutch guns at Malacca, a sultan up every river, and the richest lane of shipping in the world.',
     bounds: { west: 100.4, east: 104.4, south: 0.7, north: 3.6 },
-    climate: 'tropical', walls: 'laterite', houses: 'thatch',
+    climate: 'tropical', waters: ['southchina', 'indian'], walls: 'laterite', houses: 'thatch',
     edges: [
       { id: 'andaman', name: 'The Andaman Sea', lon: 100.4, lat: 3.3 },
       { id: 'china', name: 'The Singapore Strait', lon: 104.4, lat: 1.25 },

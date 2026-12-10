@@ -163,6 +163,12 @@ The Caribbean is the shared world you live in. A **voyage** is a raid on another
   - **villages** have no guns.
 
   Merchantmen run the sea lanes between the ways in and out, some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you.
+- **Local shipping.** Each map draws its ships from the classes that belong in its waters (`waters` in `src/sim/maps.js`, `classesIn` in `src/ships.js`):
+  - carriers trade: traders, fluyts, galleons, junks and dhows. A galleon carries twice a trader's cargo and a fluyt 1.6 times.
+  - the handy and fast raid: sloops, schooners, xebecs, brigantines, brigs, dhows and junks.
+  - the big and well-gunned patrol and escort: frigates, galleons, brigs, xebecs and junks.
+
+  So xebecs sail the Strait and the Cyclades, junks and galleons the Pearl River, and dhows and junks Madagascar and Malacca.
 - **Forts.** A fort fires on any captain within its reach. Batter it from the water: shot that lands on the shore in front of its walls counts too. Once it is silenced, land a party.
 - **Landing.** Lie within a few hundred yards of the site, hove to or at anchor, with at least 30% of your crew, and press H. The storm takes 22 to 50 seconds by the size of the place, and the fighting ashore costs crew. Drift off, or fall below a fifth of your crew, and the party is thrown back. When it succeeds you carry off the plunder, up to what your hold takes. A village's men sign on with you, and a fort's freed prisoners join your crew. A landing raises the alarm, and patrols nearby come for you.
 - **Getting out.** The green rings at the edge of the chart are the ways out. You come in on one, so they only open once you have stood out from it. Then hold her inside any ring for 10 seconds and she is clear away. The compass needle and the arrow on the screen point to the nearest one, and the HUD shows the time left.

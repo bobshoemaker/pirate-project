@@ -186,7 +186,10 @@ export class Voyage extends World {
   }
 
   spawnNpc(role, anywhere = false) {
-    const ship = new Ship(role === 'navy' ? { cls: 'frigate', battery: 'medium', upgrades: ['locks'] } : LOADOUT_OF[role]);
+    // a fort's patrols sail frigates; a third of the merchantmen are big-bellied fluyts, worth more
+    const fluyt = role === 'trader' && Math.random() < 0.35;
+    const ship = new Ship(role === 'navy' ? { cls: 'frigate', battery: 'medium', upgrades: ['locks'] }
+      : fluyt ? { cls: 'fluyt', battery: 'light', upgrades: [] } : pick(LOADOUT_OF[role]));
     ship.ai = { role };
     ship.faction = role === 'trader' ? 'trade' : role === 'navy' ? 'garrison' : 'pirate';
     ship.name = pick(NAMES[role]);
@@ -195,7 +198,7 @@ export class Voyage extends World {
       const lane = pick(this.lanes);
       const route = lane.route.map((p) => p.slice());
       ship.ai.dest = lane.to;
-      ship.cargo = Math.round(rand(180, 520));
+      ship.cargo = Math.round(rand(180, 520) * (fluyt ? 1.6 : 1));
       let k = 1;
       if (anywhere && route.length > 2) k = 1 + Math.floor(rand(0, route.length - 2));
       const [ax, ay] = route[k - 1], [bx, by] = route[k];

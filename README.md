@@ -10,7 +10,7 @@ The direction has changed. The shared open sea below is the prototype the game g
 
 **The loop.** Fit out at your hideout, pick a ship from your fleet, and sail into a raid: one of a set of separate maps, each a session shared with a handful of other players and NPCs. Find loot, fight for it, and get out through an extraction point before time runs out. What you bring out is yours. Sink or fail to extract and you lose the ship and everything aboard her. Between raids, sell, refit and build up the hideout.
 
-**Maps.** Each map is its own bounded stretch of water and coast with its own layout, loot spots, NPCs and extraction points (some always open, some conditional or one-off). Being worked on in another session.
+**Maps.** Each map is its own bounded stretch of water and coast with its own layout, loot spots, NPCs and extraction points (some always open, some conditional or one-off). The first six are in: see [Voyages](#voyages) below. For now they are reached from the open sea with V, and the haul comes home as gold.
 
 **Ships and the fleet.** Ship design stays central: distinct classes with different roles, and a wide choice of guns and upgrades that trade against each other (tonnage, speed, handling, firepower, hold). A player owns a fleet, not just one ship, and picks which to risk in each raid. A good ship is worth protecting, so the gear you take in is a real decision.
 

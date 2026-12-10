@@ -9,7 +9,8 @@
  * half minute and on shutdown.
  *
  * Environment: PORT (default 8080), DATA_DIR (default server/data), START_PORT (a port id where
- * every new captain starts, for testing; otherwise each starts at a free port at random).
+ * every new captain starts, for testing; otherwise each starts at a free port at random),
+ * NO_DEBUG=1 (refuse debug orders such as spawning an enemy ship).
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ const store = {
 };
 
 const t0 = Date.now();
-const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1 });
+const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1, debug: process.env.NO_DEBUG !== '1' });
 const host = new Host(world, store);
 console.log(`World ready in ${Date.now() - t0} ms: ${world.ships.size} ships, ${world.ports.length} ports`);
 

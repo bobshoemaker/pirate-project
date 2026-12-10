@@ -53,6 +53,7 @@ const LOADOUT_OF = {
 const CHASE_RELOAD = 6;                  // seconds for a full crew to reload the chase guns
 const CHASER = { power: 0.9, falloff: 0.6, speed: 1.2, spread: 0.6 };   // they are long guns
 const SWIVEL_RANGE = 60, MUSKET_RANGE = 75;
+const DEBUG_MAX = 6;                     // spawned enemies a captain may have afloat at once
 const FIGHT_MEMORY = 60;                 // seconds a ship counts as in a fight after shots were exchanged
 
 /** The loadout a captain sails, or the standard frigate if she has none (or one no longer allowed). */
@@ -71,6 +72,7 @@ export class World {
    * opts.saved: { ports: { id: control } } from an earlier run
    * opts.startPort: where every new captain first puts to sea, for testing (otherwise at their base)
    * opts.saved.bases: captains' bases from an earlier run
+   * opts.debug: false to refuse debug orders such as spawning an enemy (they are allowed by default)
    */
   constructor(opts = {}) {
     this.chart = opts.chart || new Chart(polys);
@@ -88,6 +90,7 @@ export class World {
     }
     this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
+    this.debug = opts.debug !== false;
     this.buildScale = opts.buildScale > 0 ? opts.buildScale : 1;   // < 1 builds faster, for testing
     this.buildClock = 0;
     this.t = 0;
@@ -236,8 +239,40 @@ export class World {
   /** Keep the seas stocked: replace NPCs that were sunk or reached port. */
   restock() {
     const have = { trader: 0, navy: 0, raider: 0 };
-    for (const s of this.ships.values()) if (s.ai && !s.sinking) have[s.ai.role]++;
+    for (const s of this.ships.values()) if (s.ai && !s.sinking && !s.ai.debug) have[s.ai.role]++;
     for (const role of Object.keys(have)) if (have[role] < this.npcCounts[role]) { this.spawnNpc(role); break; }
+  }
+
+  /**
+   * Debug: put an enemy ship to sea a little way off a captain's ship, already
+   * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig.
+   */
+  spawnEnemy(p, say) {
+    const s = p.ship;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!s || s.sinking || s.gone || p.inside) return say('You need a ship at sea to be attacked');
+    if ([...this.ships.values()].filter((o) => o.ai?.debug === p.id && !o.sinking).length >= DEBUG_MAX) return say(`No more than ${DEBUG_MAX} spawned enemies at a time`);
+    // open water a long gunshot off, clear of land and cays
+    let at = null;
+    for (let i = 0; i < 40 && !at; i++) {
+      const a = rand(0, TAU), r = rand(450, 650);
+      const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+      if (this.chart.dist(x, y) > 150 && !this.cays.near(x, y).some((c) => Math.hypot(c.x - x, c.y - y) < c.r + 40)) at = [x, y];
+    }
+    if (!at) return say('No open water nearby to put an enemy');
+    const role = p.profile.faction === 'pirate' ? 'navy' : 'raider';
+    const e = new Ship(LOADOUT_OF[role]);
+    e.faction = FACTION_OF[role];
+    e.name = (role === 'navy' ? 'HMS ' : '') + pick(NAMES[role]);
+    e.ai = { role, debug: p.id, target: s.id, look: 30, hunting: true };
+    if (role === 'navy') e.ai.home = this.nearestPort(at[0], at[1], (q) => portOwner(q.control) === 'crown')?.id;
+    e.cargo = Math.round(rand(80, 260));
+    e.refit(at[0], at[1], Math.atan2(s.y - at[1], s.x - at[0]));
+    e.sail = 2; e.set = [1, 1]; e.speed = 20;
+    e.aggro = { by: s.id, t: this.t };      // she comes for this captain, not the nearest merchantman
+    this.ships.set(e.id, e);
+    this.index();
+    say(`Debug: ${role === 'navy' ? 'a navy frigate' : 'a pirate brig'}, the ${e.name}, bears down on you`);
   }
 
   // -------------------------------------------------------------------------
@@ -519,6 +554,7 @@ export class World {
     }
     if (BASE_ORDERS.has(msg.c)) return this.baseCommand(p, msg, say);
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
+    if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);

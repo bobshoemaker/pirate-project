@@ -40,6 +40,7 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea |
 | Mouse wheel | Zoom |
 | V | Switch between the 3D water and the pixel-art water |
+| K | Debug: spawn an enemy ship nearby, already coming for you (also the red button top left). A pirate captain gets a navy frigate, anyone else a pirate brig; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 
 On a touch screen the same actions are on-screen buttons. The panel at the top right gives your latitude and longitude.
 

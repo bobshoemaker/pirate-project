@@ -202,6 +202,37 @@
   #card button:disabled { opacity: 0.55; cursor: default; }
   #card #phoneNote { background: var(--ochre); color: var(--ink); padding: 5px 7px; margin: 0 0 8px; font-size: 10px; line-height: 1.6; }
   #card #phoneNote[hidden] { display: none; }
+  #hail { font-size: 10px; line-height: 1.6; margin: 2px 0 6px; }
+  #hail[hidden] { display: none; }
+  #card #hail button { display: inline; width: auto; margin: 0; font: inherit; color: var(--red); background: none; border: 0; box-shadow: none; padding: 0; cursor: pointer; text-decoration: underline; }
+  #opening.choosing .sheet { filter: brightness(0.4) blur(1px); pointer-events: none; }
+  #opening.choosing #card { visibility: hidden; }
+  #hailer { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(780px, calc(100vw - 56px)); max-height: calc(100vh - 56px); overflow-y: auto; box-sizing: border-box; font-size: 11px; pointer-events: auto; }
+  #hailer[hidden] { display: none; }
+  #hailer h1 { font-size: 18px; margin: 0 0 10px; color: var(--val); }
+  #hailer h2 { font-size: 13px; margin: 14px 0 2px; color: var(--val); letter-spacing: 0.04em; }
+  #hailer label { color: var(--faded); }
+  #hailer input { font: inherit; font-size: 13px; width: min(320px, 100%); box-sizing: border-box; padding: 5px 7px; margin: 4px 0 0; display: block; background: var(--paperHi); color: var(--ink); border: 0; box-shadow: inset 0 0 0 2px var(--paperLo); }
+  #hailer input:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+  #hailer .hailNote { margin: 0 0 10px; color: var(--faded); font-size: 10px; line-height: 1.6; }
+  #origins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #hailer .origin { font: inherit; text-align: left; color: var(--ink); background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 2px var(--paperLo); padding: 9px 10px 10px; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 9px; align-content: start; }
+  #hailer .origin:hover { box-shadow: inset 0 0 0 2px var(--faded); }
+  #hailer .origin:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  #hailer .origin[aria-checked="true"] { background: var(--ink); color: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+  #hailer .origin svg { width: 30px; height: 20px; image-rendering: pixelated; shape-rendering: crispEdges; box-shadow: 0 0 0 2px var(--ink); margin-top: 2px; }
+  #hailer .origin b { font-size: 12px; font-weight: 700; color: var(--red); display: block; }
+  #hailer .origin[aria-checked="true"] b { color: var(--ochre); }
+  #hailer .origin small { font-size: 9px; opacity: 0.75; display: block; }
+  #hailer .origin p { grid-column: 1 / -1; margin: 2px 0 0; font-size: 9.5px; line-height: 1.6; }
+  #hailer .origin .say { grid-column: 1 / -1; font-size: 9px; color: var(--seaInk); margin-top: 2px; }
+  #hailer .origin[aria-checked="true"] .say { color: var(--sea); }
+  #hailer .origin.speaking .say::after { content: ' ...'; }
+  #hailGo { font: inherit; color: var(--ink); background: var(--ochre); border: 0; cursor: pointer; margin-top: 12px; width: 100%; text-align: center; font-size: 12px; padding: 8px; }
+  #hailGo:disabled { opacity: 0.55; cursor: default; }
+  @media (max-width: 760px) { #origins { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { #hailGo { position: sticky; bottom: 0; box-shadow: inset 0 0 0 2px var(--ink), 0 -8px 12px var(--paper); }
+    #origins { grid-template-columns: minmax(0, 1fr); } #hailer { width: calc(100vw - 24px); max-height: calc(100vh - 24px); } }
   #pickInfo { font-size: 9px; line-height: 1.6; margin: 4px 0; min-height: 4.8em; }
   #pickInfo h2 { font-size: 12px; margin: 0; color: var(--val); font-weight: 700; }
   #pickInfo .dim { opacity: 0.75; }
@@ -384,9 +415,19 @@
       <p>Every captain sails the same sea. Haul plunder home to port before someone sends you to the bottom, and choose who you serve: the Crown or the Brethren of the Coast.</p>
       <label for="name">Your name, captain</label>
       <input id="name" maxlength="20" autocomplete="off" spellcheck="false">
+      <p id="hail" hidden><span></span> <button type="button" id="hailChange">Change</button></p>
       <div id="pickInfo" aria-live="polite"></div>
       <button id="sail">Set sail</button>
     </div>
+  </div>
+  <div id="hailer" class="panel" hidden role="dialog" aria-labelledby="hailTitle">
+    <h1 id="hailTitle">Who are you, captain?</h1>
+    <label for="hailName">Your name</label>
+    <input id="hailName" maxlength="20" autocomplete="off" spellcheck="false">
+    <h2 id="hailAsk">Where do you hail from?</h2>
+    <p class="hailNote">Your captain gives the orders in the accent of home. It's not a side: anyone may serve the Crown or turn pirate.</p>
+    <div id="origins" role="radiogroup" aria-labelledby="hailAsk"></div>
+    <button id="hailGo" disabled>Choose where you hail from</button>
   </div>
 </div>
 

@@ -12,6 +12,9 @@
  *   crossfade into one another, so a loop never clicks at its seam (an mp3
  *   has a little padding at each end), and its level follows whatever the
  *   caller last asked for.
+ * - The captain speaks in the voice of where the player hails from: those
+ *   sets (marked `origin` in the manifest) are loaded only for that origin,
+ *   and voiced() picks the line from the set when it has it.
  * - Nothing can play until the page has had a click or a key press (the
  *   browser's rule): unlock() is called on the first one.
  */
@@ -32,6 +35,8 @@ export class Audio {
     this.voices = new Map();                  // name -> how many are sounding
     this.total = 0;
     this.beds = new Map();
+    this.origin = localStorage.getItem('pirate.origin') || null;
+    this.loading = new Map();                 // name -> promise of its takes
     this.muted = localStorage.getItem('pirate.mute') === '1' || new URLSearchParams(location.search).has('mute');
     this.volume = 0.8;
     // the listener: where the camera is, and how to find a point on the screen
@@ -59,22 +64,39 @@ export class Audio {
     this.load();
   }
 
-  /** Decode every take of the one-shots (the beds are streamed: see update()). */
+  /** Decode every take of the one-shots but other origins' captains (the beds are streamed: see update()). */
   async load() {
-    const names = Object.keys(SFX).filter((n) => !SFX[n].loop);
-    const queue = names.flatMap((n) => SFX[n].files.map((f, i) => [n, f, i]));
-    const worker = async () => {
-      while (queue.length) {
-        const [name, file, i] = queue.shift();
-        try {
-          const data = await (await fetch(new URL(file, BASE))).arrayBuffer();
-          const buf = await new Promise((ok, no) => this.ctx.decodeAudioData(data, ok, no));
-          if (!this.buffers.has(name)) this.buffers.set(name, []);
-          this.buffers.get(name)[i] = buf;
-        } catch (e) { console.warn('sound', file, e); }
-      }
-    };
+    const names = Object.keys(SFX).filter((n) => !SFX[n].loop && (!SFX[n].origin || SFX[n].origin === this.origin));
+    const queue = names.filter((n) => !this.loading.has(n));
+    const worker = async () => { while (queue.length) await this.fetch(queue.shift()); };
     await Promise.all(Array.from({ length: 6 }, worker));
+  }
+
+  /** Decode every take of one sound, once. Resolves when they're in (or failed). */
+  fetch(name) {
+    if (!this.ctx || !SFX[name]) return Promise.resolve();
+    if (!this.loading.has(name)) this.loading.set(name, Promise.all(SFX[name].files.map(async (file, i) => {
+      try {
+        const data = await (await fetch(new URL(file, BASE))).arrayBuffer();
+        const buf = await new Promise((ok, no) => this.ctx.decodeAudioData(data, ok, no));
+        if (!this.buffers.has(name)) this.buffers.set(name, []);
+        this.buffers.get(name)[i] = buf;
+      } catch (e) { console.warn('sound', file, e); }
+    })));
+    return this.loading.get(name);
+  }
+
+  /** The player hails from here now: load that captain's lines. */
+  setOrigin(o) {
+    this.origin = o || null;
+    if (o) localStorage.setItem('pirate.origin', o);
+    if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === o) this.fetch(n);
+  }
+
+  /** The take of a line to play: our origin's captain's, once it has loaded, else the plain one. */
+  voiced(name) {
+    const own = this.origin && `${name}.${this.origin}`;
+    return own && this.buffers.get(own)?.length ? own : name;
   }
 
   setMuted(m) {
@@ -102,7 +124,7 @@ export class Audio {
    * Play a one-shot. o: { x, y } to place it in the world (else it is right
    * here, as for our own ship or the HUD), vol, range (art px at which it is
    * half as loud), rate, spread (random pitch), delay (s), voices (most at once),
-   * ui (on the quieter interface bus). Returns false if it didn't play.
+   * ui (on the quieter interface bus). Returns the source node (to stop it early), or false if it didn't play.
    */
   play(name, o = {}) {
     if (!this.ctx || this.ctx.state !== 'running') return false;
@@ -144,7 +166,7 @@ export class Audio {
     this.voices.set(name, (this.voices.get(name) || 0) + 1); this.total++;
     src.onended = () => { this.voices.set(name, this.voices.get(name) - 1); this.total--; };
     src.start(ctx.currentTime + delay);
-    return true;
+    return src;
   }
 
   /** Ask for a bed at a level (0 silences it); it eases there over `ease` seconds. */

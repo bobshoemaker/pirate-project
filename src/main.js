@@ -420,8 +420,12 @@ function shiftFor(id, t) {
 
 function playEvent(ev) {
   const v = views.get(ev.ship);
-  if (ev.t === 'board') { boardFx.set(ev.ship, { at: ev.at }); return; }
-  if (ev.t === 'boardEnd') { boardFx.delete(ev.ship); return; }
+  if (ev.t === 'board' || ev.t === 'boardEnd') {
+    if (ev.t === 'board') boardFx.set(ev.ship, { at: ev.at }); else boardFx.delete(ev.ship);
+    const d = views.get(ev.at);
+    sound.event(ev, v && d ? (v.x + d.x) / 2 : ev.x, v && d ? (v.y + d.y) / 2 : ev.y, ev.ship === shipId);
+    return;
+  }
   if (ev.t === 'volley') {
     const foe = views.get(ev.at);
     if (v && foe) { fx.volley(v, foe, ev.n, wind); sound.event(ev, v.x, v.y); }
@@ -1570,6 +1574,7 @@ async function askName() {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
       sound.ui('bell', 0.8);
+      sound.say('vo_setsail', { prio: 3, delay: 0.8 });
       opening.hide();
       resolve({ name, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
     };
@@ -1585,6 +1590,7 @@ function hearFrame(renderer, dt) {
     dt, cam, width: renderer.w, toScreen: (x, y) => renderer.project(cam, x, y),
     me: me && meView && !inside?.active ? me : null, view: meView, views, profile, chart, ports,
     cays: cays ? cays.near(cam.x, cam.y) : [], raid: profile?.raid ? 1 : raids?.near(cam.x, cam.y) || 0,
+    boardings: [...boardFx].map(([id, b]) => { const a = views.get(id), d = views.get(b.at); return a && d && { id, x: (a.x + d.x) / 2, y: (a.y + d.y) / 2 }; }).filter(Boolean),
   });
 }
 

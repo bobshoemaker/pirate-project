@@ -195,11 +195,13 @@ The Caribbean is the shared world you live in. A **voyage** is a raid on another
 
 ## Sound
 
-Every sound in the game is a recording generated with ElevenLabs' sound-effects model from a written description, not a synthesised beep: 34 kinds of sound in about 100 takes, and 13 ambiences. Nothing plays until the first click or key press (the browser's rule), and N mutes it all.
+Every sound in the game is generated with ElevenLabs, not synthesised: effects and ambiences with its sound-effects model, the fanfares with its music model, and the crew's voices with its speech model. That comes to about 70 kinds of sound in some 200 takes, and 14 looping ambiences. Nothing plays until the first click or key press (the browser's rule), and N mutes it all.
 
 - **Guns.** A broadside goes off as a ripple of separate guns down the side. A gun close by cracks and booms and you hear the carriage run back. One far off rolls in muffled. Forts have their own heavier, echoing boom. Swivels and muskets crackle, and an enemy ball that passes close whistles overhead.
 - **Hits.** Oak splintering for the hull, canvas tearing and ropes parting for the rig, a thud and spray of sand for the shore, a deep splash for a miss. A mast cracks and comes down into the sea, a magazine blows up, and a ship going down groans and gurgles as she fills. The crew cheers when you sink someone.
 - **Your ship.** Canvas lets fall and fills with a thump as you make sail, and is hauled up as you shorten it. The anchor splashes and its cable runs out; the capstan clanks as you weigh. An anchor turn ends with an axe through the cable. The yards creak round as she tacks. She grinds when she runs along a shore, and when she runs into another ship oak crunches (deeper the harder the blow) and her timbers groan, or grind while the hulls scrape along each other. Fire catches with a whoosh, and the chain pumps clank while there is water in the hold.
+- **Boarding.** Grapnels thud into her rail, the hulls grind together, the planks crash down and the boarders roar across. Then the melee: cutlasses clashing, pistols and muskets fired point blank, men crying out and falling on the planks, loudest near the fight. Carry her, and the crew shouts that she's ours, gives three huzzahs, the bell rings and trumpets and drums play a short baroque fanfare. Be thrown back, and they scramble home cutting the lines, to a sombre drum.
+- **The crew's voices.** Three original voices made with ElevenLabs' Voice Design: a gravelly West Country captain, a booming Cornish bosun and a raspy Cockney hand. They speak up now and then, never two at once and never the same line too often. The captain orders sail made and taken in, the anchor let go, the guns fired, "Ready about!", "Boarders away!" and "Abandon ship!". The bosun drives them at the capstan and pumps, warns of rocks and calls "Port ahoy!". The crewman reports hits, fire and a falling mast, and gloats when an enemy goes down or plunder comes aboard. You only hear them near your ship.
 - **The sea around you**, all looping and mixed by what is happening: the open ocean, wind in the rigging (louder with more sail set), water rushing along the hull with her speed, timbers creaking with the roll, sails shaking when she is head to wind, water lapping when she lies still, surf as you near a coast or a cay, a busy harbour near a port, the crackle of anyone burning nearby. Gulls call near land, waves slap the side and the timbers groan now and then.
 - **Elsewhere.** A captain's cabin creaks under the opening chart, and a quill marks your choice. Ashore at your cove there is jungle, surf and lapping water, mallets when you set down a building and saws when you start a job. Oars take you in and out, and a bell rings when work is finished or raiders come. A raid in progress sounds faintly. Coins clink when gold comes in, the chart rustles, the shipyard's ledger turns its pages.
 
@@ -212,6 +214,8 @@ ELEVENLABS_API_KEY=... python3 tools/build_sfx.py                              #
 ELEVENLABS_API_KEY=... python3 tools/build_sfx.py --only cannon_near --force   # new takes of one sound
 python3 tools/build_sfx.py --process                                           # re-process the raw takes, no API calls
 ```
+
+Voice lines are listed in the same file with `say(name, who, *lines)`, each line a take, with eleven_v3's delivery tags such as `[shouting]`. The three voices' ids are at the top (`VOICES`), with the descriptions they were designed from.
 
 It needs ffmpeg. The raw takes are kept in `tools/.sfx-raw/`, outside git. How loud each sound plays, how far it carries and what triggers it are in `src/client/soundscape.js`.
 

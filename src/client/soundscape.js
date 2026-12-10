@@ -15,13 +15,17 @@ import { balls } from './fx.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
-const BEDS = ['amb_ocean', 'amb_wind', 'amb_wash', 'amb_creak', 'amb_luff', 'amb_fire', 'amb_pumps', 'amb_surf', 'amb_harbour', 'amb_jungle', 'amb_lap', 'amb_cabin', 'amb_raid'];
+const BEDS = ['amb_ocean', 'amb_wind', 'amb_wash', 'amb_creak', 'amb_luff', 'amb_fire', 'amb_pumps', 'amb_surf', 'amb_harbour', 'amb_jungle', 'amb_lap', 'amb_cabin', 'amb_raid', 'amb_melee'];
 
 export class Soundscape {
   constructor() {
     this.audio = new Audio();
     this.mode = 'opening';                    // 'opening' (the chart), 'sea' or 'ashore'
     this.prev = null;                         // our ship as she was last frame
+    this.fights = new Map();                  // boardings in earshot: boarder's ship id -> { at, own, x, y, age, over, clash, shot }
+    this.cheerAfter = 0;                      // no "she's sinking" cheer on top of a boarding's victory
+    this.talk = { busy: 0, last: new Map() }; // the crew's voices: one at a time, and nobody repeats himself too often
+    this.near = 1;                            // how near our ship is to the camera: her people are only heard near her
     this.timers = { gull: rand(2, 5), creak: rand(2, 5), slap: rand(1, 3), whistle: 0, tack: 0, grind: 0, dump: 0 };
     const unlock = () => this.audio.unlock();
     for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, unlock, { capture: true });
@@ -32,6 +36,22 @@ export class Soundscape {
 
   /** An interface sound: click, paper, page, quill, bell, coins, oars. */
   ui(name, vol = 1) { this.audio.play(name, { ui: true, vol, voices: 3 }); }
+
+  /**
+   * One of our people says something (the vo_ sounds: captain, bosun and crew).
+   * o: { chance (that he speaks up at all), cool (s before that line again),
+   * prio (0 chatter, 1 orders, 2 alarms, 3 must be heard: talks over the rest), delay }
+   */
+  say(name, o = {}) {
+    const now = performance.now(), T = this.talk, prio = o.prio ?? 1;
+    if (this.near < 0.15 || Math.random() > (o.chance ?? 1)) return;
+    if (now < T.busy && prio < 3) return;
+    if (now - (T.last.get(name) ?? -1e9) < (o.cool ?? 12) * 1000 && prio < 3) return;
+    if (this.audio.play(name, { vol: 0.9 * Math.min(1, this.near * 1.2), voices: 1, spread: 0.02, delay: o.delay ?? 0 })) {
+      T.last.set(name, now);
+      T.busy = now + (o.delay ?? 0) * 1000 + 2600;
+    }
+  }
 
   /** A gun going off at (x, y): close guns crack and boom, far ones roll in muffled. */
   gun(x, y, delay = 0, fort = false) {
@@ -51,11 +71,14 @@ export class Soundscape {
         const guns = ev.end ? 1 : Math.max(1, Math.round(ev.balls.length / (ev.ammo === 'grape' ? 4 : 1)));
         let t = 0;
         for (let i = 0; i < Math.min(guns, 6); i++) { this.gun(x, y, t); t += rand(0.05, 0.16); }
-        if (own) for (const [id] of ev.balls) { const b = balls.get(id); if (b) b.own = true; }
+        if (own) {
+          for (const [id] of ev.balls) { const b = balls.get(id); if (b) b.own = true; }
+          if (!ev.end) this.say('vo_fire', { chance: 0.35, cool: 10 });
+        }
         break;
       }
       case 'hit':
-        if (ev.k === 'hull') a.play('hit_hull', { x, y, range: own ? 400 : 260, voices: 6 });
+        if (ev.k === 'hull') { a.play('hit_hull', { x, y, range: own ? 400 : 260, voices: 6 }); if (own) this.say('vo_hit', { chance: 0.5, cool: 9, prio: 2, delay: 0.3 }); }
         else if (ev.k === 'rig') a.play('hit_rig', { x, y, range: 240, vol: 0.9, voices: 4 });
         else if (ev.k === 'land') a.play('hit_land', { x, y, range: 220, vol: 0.9, voices: 4 });
         else a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 });
@@ -72,40 +95,121 @@ export class Soundscape {
       }
       case 'scrape': a.play('grind', { x, y, range: own ? 320 : 200, vol: 0.3 + 0.5 * ev.p, rate: 1.1, voices: 2 }); break;
       case 'splash': a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 }); break;
-      case 'volley': a.play('swivel', { x, y, range: 260, vol: 0.8, voices: 4 }); break;
-      case 'fell': a.play('mast_fall', { x, y, range: 420, voices: 2, spread: 0.03 }); break;
+      case 'volley': {
+        // across the rails in a boarding, it is pistols and muskets fired point blank, not swivels
+        const fight = [...this.fights.values()].find((f) => !f.over && (f.id === ev.ship || f.at === ev.ship));
+        if (!fight) { a.play('swivel', { x, y, range: 260, vol: 0.8, voices: 4 }); break; }
+        for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) {
+          a.play(Math.random() < 0.6 ? 'pistol_shot' : 'musket_shot', { x: fight.x + rand(-8, 8), y: fight.y + rand(-8, 8), range: 220, vol: 0.6, delay: rand(0, 0.7), voices: 6, spread: 0.08 });
+        }
+        break;
+      }
+      case 'board': {
+        // grapnels over, the hulls ground together, the planks crash down and the boarders go across roaring
+        this.fights.set(ev.ship, { id: ev.ship, at: ev.at, own, x, y, age: 0, over: false, clash: 1.8, shot: 2.4 });
+        if (own) this.say('vo_board', { prio: 3 });
+        a.play('board_grapple', { x, y, range: 320, voices: 2 });
+        a.play('gangplank', { x, y, range: 280, vol: 0.85, delay: 1.5, voices: 3 });
+        a.play('gangplank', { x, y, range: 280, vol: 0.75, delay: 1.85, voices: 3 });
+        a.play('board_charge', { x, y, range: 340, delay: 2.0, voices: 2, spread: 0.04 });
+        break;
+      }
+      case 'boardEnd': { const f = this.fights.get(ev.ship); if (f) f.over = true; break; }
+      case 'fell': a.play('mast_fall', { x, y, range: 420, voices: 2, spread: 0.03 }); if (own) this.say('vo_mast', { prio: 2, delay: 0.4 }); break;
       case 'boom': a.play('explosion', { x, y, range: 700, voices: 3, spread: 0.04 }); break;
-      case 'sinking': a.play('sinking', { x, y, range: own ? 600 : 360, voices: 3, spread: 0.03 }); break;
+      case 'sinking': a.play('sinking', { x, y, range: own ? 600 : 360, voices: 3, spread: 0.03 }); if (own) this.say('vo_abandon', { prio: 3, delay: 0.5 }); break;
     }
   }
 
   /** The news and the hit feed: a cheer when we sink someone, a bell for good news at the cove. */
   message(ev) {
     const text = ev.text || '';
-    if (ev.t === 'feed' && !ev.us && ev.big && /sinking|magazine/i.test(text)) setTimeout(() => this.ui('cheer', 0.7), 900);
+    const own = [...this.fights.values()].find((f) => f.own && !f.over);
+    if (ev.t === 'feed' && own && /Cut down in the boarding|Boarders fall/.test(text)) {
+      // men going down on her deck: a cry and a body on the planks for each (a few at most)
+      for (let i = 0; i < Math.min(3, ev.n || 1); i++) {
+        const at = { x: own.x + rand(-10, 10), y: own.y + rand(-10, 10), range: 200, voices: 4, delay: rand(0, 0.8), spread: 0.08 };
+        this.audio.play('fall_cry', { ...at, vol: 0.6 });
+        this.audio.play('body_fall', { ...at, vol: 0.55, delay: at.delay + 0.25 });
+      }
+    } else if (ev.t === 'feed' && !ev.us && ev.big && /sinking|magazine/i.test(text)) {
+      if (performance.now() > this.cheerAfter) { setTimeout(() => this.ui('cheer', 0.7), 900); this.say('vo_enemy_sinking', { chance: 0.8, cool: 15, prio: 2, delay: 0.3 }); }
+    }
     else if (ev.t === 'toast') {
       if (/anchor cut away/i.test(text)) this.audio.play('rope_cut', { voices: 2 });
       else if (/finished|beaten off/i.test(text)) this.ui('bell', 0.8);
       else if (/raiding your|carried off/i.test(text)) this.ui('bell', 1);
-      else if (/Hauled aboard/i.test(text)) this.audio.play('crates', { vol: 0.9, voices: 2 });
-      else if (/strikes her colours|is carried/i.test(text)) this.ui('cheer', 0.8);
+      else if (/Hauled aboard/i.test(text)) { this.audio.play('crates', { vol: 0.9, voices: 2 }); this.say('vo_plunder', { chance: 0.7, cool: 20, delay: 0.6 }); }
+      else if (/strikes her colours|is carried/i.test(text)) this.victory();
+      else if (/Boarders thrown back/i.test(text)) this.repelled();
+      else if (/Cut the lashings/i.test(text)) { this.audio.play('rope_cut', { voices: 2 }); this.audio.play('rope_cut', { voices: 2, delay: 0.4 }); }
+    }
+  }
+
+  /** Our boarders carried her: the fight dies, three huzzahs, the bell, and the trumpets. */
+  victory() {
+    for (const f of this.fights.values()) if (f.own) f.over = true;
+    this.cheerAfter = performance.now() + 9000;
+    const a = this.audio;
+    this.say('vo_board_win', { prio: 3 });
+    a.play('huzzah', { vol: 0.95, voices: 1, spread: 0.02, delay: 1.5 });
+    a.play('bell_victory', { vol: 0.5, voices: 1, delay: 2.1, spread: 0 });
+    a.play('fanfare_victory', { vol: 0.75, voices: 1, delay: 2.6, spread: 0 });
+  }
+
+  /** Our boarders were thrown back: they scramble home, the lashings are hacked through, a sombre drum. */
+  repelled() {
+    for (const f of this.fights.values()) if (f.own) f.over = true;
+    const a = this.audio;
+    this.say('vo_board_lost', { prio: 3 });
+    a.play('board_repelled', { vol: 0.9, voices: 1, delay: 0.3 });
+    a.play('fanfare_repelled', { vol: 0.55, voices: 1, delay: 1.6, spread: 0 });
+  }
+
+  /** The boardings in earshot: the melee swells and fades with each, and blades and shots ring out of it. */
+  fightsFrame(s, want) {
+    // by the clock, not the frame: the fight on the server runs in real time however slowly we draw
+    const a = this.audio, now = performance.now() / 1000, dt = Math.min(1, now - (this.fightAt ?? now));
+    this.fightAt = now;
+    for (const [id, f] of this.fights) {
+      const at = s.boardings?.find((b) => b.id === id);
+      if (at) { f.x = at.x; f.y = at.y; }
+      f.age += dt;
+      if (f.over) { f.fade = (f.fade || 0) + dt; if (f.fade > 3) this.fights.delete(id); }
+      if (f.age > 60) { this.fights.delete(id); continue; }
+      // the planks are across after about two seconds: then it is all at once, until it's over
+      const level = smooth(1.6, 3.2, f.age) * (f.over ? Math.max(0, 1 - f.fade / 1.2) : 1);
+      const d = Math.hypot(f.x - s.cam.x, f.y - s.cam.y);
+      want.amb_melee = Math.max(want.amb_melee, 0.8 * level / (1 + (d / 240) ** 2));
+      if (level < 0.5) continue;
+      if ((f.clash -= dt) <= 0) {
+        a.play(Math.random() < 0.18 ? 'sword_fight' : 'sword_clash', { x: f.x + rand(-12, 12), y: f.y + rand(-12, 12), range: 200, vol: 0.55, voices: 5, spread: 0.12 });
+        f.clash = rand(0.2, 0.6);
+      }
+      if ((f.shot -= dt) <= 0) {
+        a.play(Math.random() < 0.7 ? 'pistol_shot' : 'musket_shot', { x: f.x + rand(-12, 12), y: f.y + rand(-12, 12), range: 220, vol: 0.5, voices: 6, spread: 0.08 });
+        f.shot = rand(0.7, 2.2);
+      }
     }
   }
 
   /**
    * Once a frame. s: { dt, cam, toScreen, width, me (our sim Ship), view (her
-   * ShipView), views, profile, chart, ports, cays (those near), raid (0..1: how loud a raid ashore is) }
+   * ShipView), views, profile, chart, ports, cays (those near), raid (0..1: how loud a raid ashore is),
+   * boardings ([{ id: the boarder's ship, x, y }]: where each boarding in sight is fought) }
    */
   frame(s) {
     const a = this.audio, dt = s.dt;
     a.listen(s.cam.x, s.cam.y, s.toScreen, s.width);
     const want = Object.fromEntries(BEDS.map((b) => [b, 0]));
 
+    if (this.mode === 'ashore' && this.lastMode === 'sea') { this.near = 1; this.say('vo_ashore', { prio: 3 }); }
+    this.lastMode = this.mode;
     if (this.mode === 'opening') want.amb_cabin = 0.55;
     else if (this.mode === 'ashore') {
       want.amb_jungle = 0.55; want.amb_surf = 0.3; want.amb_lap = 0.25;
       if (s.raid) want.amb_raid = 0.4 * s.raid;
-    } else if (s.me) this.atSea(s, want);
+    } else if (s.me) { this.atSea(s, want); this.fightsFrame(s, want); }
 
     for (const b of BEDS) a.bed(b, want[b]);
     a.update(dt);
@@ -114,7 +218,7 @@ export class Soundscape {
   atSea(s, want) {
     const a = this.audio, dt = s.dt, me = s.me, v = s.view, T = this.timers;
     // how near our ship is to where we're listening (it isn't, in the free camera)
-    const dOwn = Math.hypot(me.x - s.cam.x, me.y - s.cam.y), near = 1 / (1 + (dOwn / 260) ** 2);
+    const dOwn = Math.hypot(me.x - s.cam.x, me.y - s.cam.y), near = this.near = 1 / (1 + (dOwn / 260) ** 2);
     const way = clamp(me.speed / SAIL_SPEED[2], 0, 1.2);
     const set = Math.max(me.set[0], me.set[1]);
     const afloat = !me.sinking;
@@ -150,11 +254,13 @@ export class Soundscape {
     const p = this.prev, at = { x: me.x, y: me.y };
     const lost = me.anchors.port.lost + me.anchors.starboard.lost;   // an anchor cut away isn't weighed
     if (p && p.id === me.id && afloat) {
-      if (me.sail > p.sail) a.play('sails_set', { ...at, range: 300, vol: 0.85, voices: 2 });
-      else if (me.sail < p.sail) a.play('sails_furl', { ...at, range: 300, vol: 0.85, voices: 2 });
-      if (me.anchored && !p.anchored) a.play('anchor_drop', { ...at, range: 300, voices: 2 });
-      else if (!me.anchored && p.anchored && !p.club && lost === p.lost) a.play('anchor_weigh', { ...at, range: 300, vol: 0.9, voices: 1 });
-      if (me.fire > 0 && !(p.fire > 0)) a.play('fire_start', { ...at, range: 300, voices: 2 });
+      if (p.port >= 700 && port < 700) this.say('vo_port', { prio: 2, cool: 120 });   // a harbour comes in sight
+      if (me.sail > p.sail) { this.say('vo_sails_up', { chance: 0.6, cool: 8 }); a.play('sails_set', { ...at, range: 300, vol: 0.85, voices: 2, delay: 0.5 }); }
+      else if (me.sail < p.sail) { this.say('vo_sails_down', { chance: 0.6, cool: 8 }); a.play('sails_furl', { ...at, range: 300, vol: 0.85, voices: 2, delay: 0.5 }); }
+      if (me.anchored && !p.anchored) { if (!me.club) this.say('vo_anchor_drop', { chance: 0.8, cool: 8 }); a.play('anchor_drop', { ...at, range: 300, voices: 2, delay: me.club ? 0 : 0.6 }); }
+      else if (!me.anchored && p.anchored && !p.club && lost === p.lost) { a.play('anchor_weigh', { ...at, range: 300, vol: 0.9, voices: 1 }); this.say('vo_anchor_weigh', { chance: 0.8, cool: 10 }); }
+      if (me.fire > 0 && !(p.fire > 0)) { a.play('fire_start', { ...at, range: 300, voices: 2 }); this.say('vo_fire_aboard', { prio: 2, cool: 15, delay: 0.5 }); }
+      if (me.water > 1 && !(p.water > 1)) this.say('vo_pumps', { prio: 2, cool: 30 });
       if (me.cargo > p.cargo + 0.5 && !s.profile?.atPort && !s.profile?.atBase) a.play('crates', { ...at, range: 300, voices: 2 });
       // cargo going over the side: a splash astern every second or so while they heave
       T.dump -= dt;
@@ -162,18 +268,18 @@ export class Soundscape {
       // the yards come round: a tack or a gybe
       T.tack -= dt;
       const side = Math.sign(v.brace) || p.side;
-      if (side !== p.side && set > 0.3 && T.tack <= 0) { a.play('tack', { ...at, range: 300, vol: 0.8, voices: 1 }); T.tack = 4; }
+      if (side !== p.side && set > 0.3 && T.tack <= 0) { a.play('tack', { ...at, range: 300, vol: 0.8, voices: 1 }); this.say('vo_tack', { chance: 0.5, cool: 25 }); T.tack = 4; }
       p.side = side;
       // grinding along a shore or a cay
       T.grind -= dt;
       const r = me.info.beam * 0.8 + 2;
       const aground = me.speed > 3 && (s.chart.dist(me.x, me.y) < r || s.cays.some((c) => Math.hypot(c.x - me.x, c.y - me.y) < c.r + r));
-      if (aground && T.grind <= 0) { a.play('grind', { ...at, range: 300, voices: 1 }); T.grind = 2.5; }
+      if (aground && T.grind <= 0) { a.play('grind', { ...at, range: 300, voices: 1 }); this.say('vo_aground', { prio: 2, cool: 20 }); T.grind = 2.5; }
     }
     if (s.profile && this.gold !== undefined && s.profile.gold > this.gold) this.ui('coins');
     this.gold = s.profile?.gold;
     this.prev = {
-      id: me.id, sail: me.sail, anchored: me.anchored, club: me.club, fire: me.fire, cargo: me.cargo, lost,
+      id: me.id, sail: me.sail, anchored: me.anchored, club: me.club, fire: me.fire, cargo: me.cargo, lost, water: me.water, port,
       side: p?.side ?? (Math.sign(v.brace) || 1),
     };
 

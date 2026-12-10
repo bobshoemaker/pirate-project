@@ -32,8 +32,17 @@ RAW = os.path.join(ROOT, 'tools', '.sfx-raw')
 OUT = os.path.join(ROOT, 'assets', 'sfx')
 API = 'https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_192'
 MODEL = 'eleven_text_to_sound_v2'
+MUSIC = 'https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192'
+TTS = 'https://api.elevenlabs.io/v1/text-to-speech/{}?output_format=mp3_44100_192'
+# The crew's voices: original voices made with ElevenLabs' Voice Design (none is anyone real) and kept in
+# the account's voice library under these names. The descriptions they were designed from:
+#   captain: a grizzled pirate captain of the 1700s in his fifties, deep gravelly commanding voice, strong West Country accent
+#   bosun:   a burly, loud ship's bosun from the 1700s, rough booming barrel-chested voice, thick Cornish accent
+#   crew:    a wiry young pirate sailor from the 1700s, raspy excitable voice, rough Cockney accent, a wild cackle
+VOICES = {'captain': 'FNekyHcgeOF7UJ8JtUxG', 'bosun': 'QxfR5DFn0Sy4SPb11cel', 'crew': 'em7hIbvxpf2Q19SJbtsM'}
 
-# name: (takes, seconds, prompt, options). options: loop, infl (prompt influence 0..1), lufs (loudness target)
+# name: (takes, seconds, prompt, options). options: loop, infl (prompt influence 0..1), lufs (loudness target),
+# music (made by ElevenLabs' music model rather than the sound-effects one: at least 10 s, kept in stereo)
 S = {}
 def sfx(name, n, dur, prompt, **o): S[name] = dict(n=n, dur=dur, prompt=prompt, **o)
 
@@ -65,6 +74,17 @@ sfx('slap', 5, 1.5, 'A single wave slaps against the wooden side of a ship, wate
 sfx('crates', 2, 2.5, "Wet wooden crates and barrels hauled out of the sea and dropped onto a ship's deck, heavy thumps, a rope and pulley")
 sfx('cheer', 2, 3.0, "A ship's crew of rough sailors roar and cheer in victory, shouting huzzah")
 sfx('oars', 1, 5.0, 'A rowing boat pulling through calm water: oars dipping and splashing, wooden oarlocks creaking')
+# --- boarding (src/sim/boarding.js): grapnels, the fight on deck, and how it ends ---
+sfx('board_grapple', 3, 3.0, "Iron grappling hooks thrown over a wooden ship's rail, thudding and biting into the timber, ropes hauled taut, two wooden hulls grinding and bumping together")
+sfx('gangplank', 3, 2.0, "Heavy wooden boarding planks slam down across onto a ship's deck with loud hollow wooden crashes")
+sfx('board_charge', 3, 3.5, "A crowd of pirates roar a fierce battle cry and charge across onto an enemy ship's deck, boots pounding on wooden planks, cutlasses ringing as they are drawn")
+sfx('pistol_shot', 4, 1.2, "One single flintlock pistol shot at close range: a sudden sharp loud black powder crack, then a short echo dying away to silence", infl=0.7)
+sfx('body_fall', 3, 1.2, 'A man struck down falls heavily onto wooden deck planks with a thud and a groan', infl=0.6)
+sfx('huzzah', 3, 4.0, "The victorious crew of an 18th century sailing ship give three rousing cheers, rough men's voices roaring hip hip huzzah, hip hip huzzah, hip hip huzzah")
+sfx('bell_victory', 2, 3.5, "A brass ship's bell rung rapidly and joyfully again and again in celebration")
+sfx('board_repelled', 2, 4.0, 'Beaten boarders fall back across the planks to their own ship in retreat, men shouting to cut away, axes chopping through ropes, the last few pistol shots')
+sfx('fanfare_victory', 3, 10, 'A short triumphant 18th century naval victory fanfare: baroque natural trumpets and timpani with rattling snare drums and a fife, a bold major key flourish ending on a held major chord. Instrumental, no vocals.', music=True)
+sfx('fanfare_repelled', 2, 10, 'A short somber 18th century naval motif after a lost fight: a slow muffled military snare drum and a falling minor phrase on a lone baroque trumpet, fading away. Instrumental, no vocals.', music=True)
 # --- a landing party ashore (src/client/raid.js) ----------------------------
 sfx('musket_shot', 5, 1.5, 'A single flintlock musket fired outdoors close by: the flint snaps, a sharp loud black powder crack and a short echo', infl=0.6)
 sfx('sword_clash', 6, 1.0, 'Two steel cutlasses clash together in a sword fight: one sharp metallic clang and ring', infl=0.6)
@@ -84,6 +104,28 @@ sfx('paper', 3, 1.0, 'An old parchment map unfolding, a crisp dry paper rustle',
 sfx('page', 2, 1.0, 'Turning one page of an old leather-bound ledger', infl=0.6)
 sfx('quill', 2, 1.5, 'A quill pen scratching a quick mark on parchment', infl=0.6)
 sfx('click', 3, 0.5, 'A soft short wooden click, like a wooden button being pressed', infl=0.7)
+# --- the crew's voices (eleven_v3, which reads the [tags] as how to say it) ----
+def say(name, who, *lines): S[name] = dict(n=len(lines), dur=0, voice=who, lines=lines, prompt=' / '.join(lines))
+say('vo_fire', 'captain', '[shouting] Fire!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!")
+say('vo_hit', 'crew', "[shouting, alarmed] We're hit!", "[shouting] She's holed, Cap'n!", "[angry shout] Damn their eyes, we're hit!", '[shouting] Splinters! Keep yer heads down!')
+say('vo_sails_up', 'captain', '[commanding shout] Make sail!', '[commanding shout] Let fall the topsails!', '[commanding shout] All hands, make sail!')
+say('vo_sails_down', 'captain', '[commanding shout] Take in sail!', '[commanding] Shorten sail, lively now!')
+say('vo_anchor_drop', 'captain', '[commanding shout] Let go the anchor!', '[commanding shout] Drop anchor!')
+say('vo_anchor_weigh', 'bosun', '[bellowing] Heave, ye dogs, heave!', '[bellowing] Weigh anchor! Put yer backs into it!')
+say('vo_tack', 'captain', '[commanding shout] Ready about!', "[commanding shout] Helm's a-lee!")
+say('vo_fire_aboard', 'crew', '[panicked shouting] Fire! Fire on deck!', '[panicked shouting] Buckets, damn ye, buckets!')
+say('vo_pumps', 'bosun', '[bellowing] Man the pumps!', "[bellowing] She's taking water! To the pumps, lads!")
+say('vo_mast', 'crew', "[panicked shouting] The mast! She's coming down!", "[shouting] Mast's gone by the board!")
+say('vo_aground', 'bosun', '[urgent bellow] Rocks! Hard over, hard over!', "[urgent bellow] She's touching bottom!")
+say('vo_enemy_sinking', 'crew', "[gleeful shouting] She's going down!", "[cackling] Ha! Send 'em to the bottom!", '[wild laugh] Har har har!')
+say('vo_abandon', 'captain', '[desperate shout] Abandon ship!', "[desperate shout] She's done for! Every man for himself!")
+say('vo_board', 'captain', '[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter!')
+say('vo_board_win', 'crew', "[triumphant shout] She's ours!", "[triumphant shout] The prize is ours, lads!", "[triumphant shout] They've struck their colours!")
+say('vo_board_lost', 'captain', '[desperate shout] Fall back! Cut the lines!', '[desperate shout] Back to the ship, lads! Back!')
+say('vo_plunder', 'crew', '[excited] Gold! Pieces of eight!', "[excited] Haul the loot aboard, lads!")
+say('vo_port', 'bosun', '[calling out] Port ahoy!', '[calling out] Harbour off the bow, Cap\'n!')
+say('vo_ashore', 'captain', "[gruff] Lower the boat. We're going ashore.")
+say('vo_setsail', 'captain', '[commanding] Weigh anchor and hoist the colours, lads! We sail with the tide!')
 # --- loops ------------------------------------------------------------------
 L = dict(loop=True, lufs=-20)
 sfx('amb_ocean', 1, 30, 'Open ocean ambience far out at sea: deep rolling swell, waves washing and breaking softly, gentle wind, no birds', **L)
@@ -98,19 +140,26 @@ sfx('amb_harbour', 1, 30, 'A busy Caribbean colonial harbour in the 1700s: dista
 sfx('amb_jungle', 1, 30, 'A tropical Caribbean island by the sea: exotic birds calling, insects buzzing, palm leaves rustling in the breeze, distant surf', **L)
 sfx('amb_lap', 1, 24, 'Calm water lapping gently against the wooden hull of a ship at anchor, ropes tapping softly on the mast', **L)
 sfx('amb_cabin', 1, 30, "Inside a captain's cabin on a wooden ship at sea: timbers creaking softly, muffled waves against the hull, a lantern swinging on its hook", **L)
+sfx('amb_melee', 1, 24, 'A fierce boarding action on the deck of an 18th century wooden sailing ship: dozens of men fighting hand to hand, cutlasses clashing, pistols and muskets firing, men shouting and screaming, boots stamping on wooden planks', **L)
 sfx('amb_raid', 1, 20, 'A raiding party ashore in the distance: men shouting and yelling, sporadic musket shots, clashing cutlasses', **L)
 
 
 def generate(name, i):
     spec = S[name]
     path = os.path.join(RAW, f'{name}_{i}.mp3')
-    body = {'text': spec['prompt'], 'duration_seconds': spec['dur'], 'prompt_influence': spec.get('infl', 0.45), 'model_id': MODEL}
-    if spec.get('loop'): body['loop'] = True
-    req = urllib.request.Request(API, data=json.dumps(body).encode(), method='POST', headers={
+    if spec.get('voice'):
+        url = TTS.format(VOICES[spec['voice']])
+        body = {'text': spec['lines'][i], 'model_id': 'eleven_v3', 'voice_settings': {'stability': 0.5}}
+    elif spec.get('music'):
+        url, body = MUSIC, {'prompt': spec['prompt'], 'music_length_ms': int(max(10, spec['dur']) * 1000), 'force_instrumental': True}
+    else:
+        url, body = API, {'text': spec['prompt'], 'duration_seconds': spec['dur'], 'prompt_influence': spec.get('infl', 0.45), 'model_id': MODEL}
+        if spec.get('loop'): body['loop'] = True
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST', headers={
         'Content-Type': 'application/json', 'xi-api-key': os.environ.get('ELEVENLABS_API_KEY', ''), 'Accept': 'audio/mpeg'})
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with urllib.request.urlopen(req, timeout=300) as r:
                 data = r.read()
             with open(path, 'wb') as f: f.write(data)
             return f'{name}_{i}: {len(data) // 1024} kB'
@@ -146,7 +195,7 @@ def process(name, i):
     # bring the peak up first, so the silence thresholds mean the same for a quiet take as a loud one
     _, peak0 = measure(src)
     pre = f'volume={-1.0 - peak0:.2f}dB,' if peak0 > -90 else ''
-    mono = ['-ac', '1'] if not loop else []
+    mono = ['-ac', '1'] if not loop and not spec.get('music') else []
     run = lambda chain: subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-af', chain, '-ar', '44100'] + mono + [tmp], check=True)
     trimmed = False
     if not loop:
@@ -159,7 +208,7 @@ def process(name, i):
     target = spec.get('lufs', -16)
     gain = min(target - lufs, -1.0 - peak) if lufs > -70 else 0
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', tmp, '-af', f'volume={gain:.2f}dB',
-                    '-codec:a', 'libmp3lame', '-b:a', '128k' if loop else '96k', dst], check=True)
+                    '-codec:a', 'libmp3lame', '-b:a', '128k' if loop or spec.get('music') else '96k', dst], check=True)
     os.remove(tmp)
     d = duration(dst)
     return name, i, d, lufs, gain
@@ -196,7 +245,7 @@ def main():
     man = {}
     for n, spec in S.items():
         files = [f'{n}_{i}.mp3' for i in range(spec['n']) if os.path.exists(os.path.join(OUT, f'{n}_{i}.mp3'))]
-        if files: man[n] = {'files': files, **({'loop': True} if spec.get('loop') else {})}
+        if files: man[n] = {'files': files, **({'loop': True} if spec.get('loop') else {}), **({'music': True} if spec.get('music') else {})}
     with open(os.path.join(OUT, 'manifest.js'), 'w') as f:
         f.write('// Written by tools/build_sfx.py: every sound and its takes, generated with ElevenLabs.\n')
         f.write('export default ' + json.dumps(man, indent=1) + ';\n')

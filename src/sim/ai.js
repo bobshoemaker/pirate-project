@@ -116,6 +116,31 @@ export function flee(ship, foe, env, world, ai) {
   }
 }
 
+/**
+ * A merchant crew is paid to carry cargo, not to die for it: a hit or two, or
+ * the ship that fired on her closing to within hail, and she strikes her colours. One that has
+ * been stripped once runs for it next time rather than strike again.
+ */
+export function beaten(ship, foe) {
+  if (ship.ai.spared) return ship.hull < 25;
+  const d = Math.hypot(foe.x - ship.x, foe.y - ship.y);
+  return ship.hull < 85 || ship.crew < ship.crewMax * 0.8 || ship.rigging < 0.75 || d < 130;
+}
+
+/**
+ * Struck: she lies hove to, sails furled and guns silent, while whoever beat
+ * her comes alongside to plunder her (World.updatePrizes). Stripped, or left
+ * alone for a while, she makes sail again for wherever she was going.
+ */
+function heaveTo(ship, world, env, ai) {
+  ship.sail = 0; ship.helm = 0;
+  const s = ai.struck;
+  const done = s.stripped ? world.t - s.stripped > 8 : world.t - s.seen > 90;
+  if (!done) return;
+  ai.struck = null; ai.spared = true; ship.aggro = null;
+  ai.route = world.routeTo(ship, ai.dest);
+}
+
 /** Look about for a ship to attack: the nearest she is hostile to, preferring the kind she hunts. */
 function lookout(ship, world, range, prefer, by = ship) {
   let best = null, bd = Infinity;
@@ -145,6 +170,8 @@ export function think(ship, world, env) {
 
   if (ai.role === 'escort') { escort(ship, world, env, ai, foe); return; }
   if (ai.role === 'trader') {
+    if (ai.struck) { heaveTo(ship, world, env, ai); return; }
+    if (foe && beaten(ship, foe)) { world.strike(ship, foe); return; }
     if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
     if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }
     ship.sail = 2;

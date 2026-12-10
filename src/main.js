@@ -868,7 +868,7 @@ function drawHud() {
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
-  // the vane beside the compass: blue with the wind abeam or behind, through amber to red head to wind
+  // the vane beside the compass: white with the wind abeam or behind, going red as she points into it
   const noGo = p.stats.luff[1] + 0.2, foul = anchor ? 0 : windFoul(off, noGo);
   windVane.draw({ cam, squash: SQUASH, wind: wind.angle, foul });
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
@@ -889,7 +889,7 @@ function drawHud() {
   const exitText = exit ? ` · way out: ${out.name}, ${exit.here ? 'hold her here' : `${pointName(bearing(exit.dx, exit.dy))} ${miles(Math.hypot(exit.dx, exit.dy))}`}` : '';
   hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}${exitText}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
-  hud.windVane.title = `Wind from ${from} · ${anchor || pos}` + (foul === 3 ? ': the sails shake and she barely moves. Turn off the wind.' : '');
+  hud.windVane.title = `Wind from ${from} · ${anchor || pos}` + (foul === 1 ? ': the sails shake and she barely moves. Turn off the wind.' : '');
   hud.windVane.setAttribute('aria-label', hud.windVane.title);
   hud.voyTime.hidden = !v;
   hud.voyTime.lastChild.textContent = timeText;
@@ -962,7 +962,7 @@ function drawLabels(renderer) {
     const f = FACTIONS[s.faction] || FACTIONS.none;
     const text = (info?.player ? '⚑ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const sub = s.sinking ? 'Sinking' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
+    const sub = s.sinking ? 'Sinking' : s.struck ? 'Struck her colours' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
     el.style.color = f.color;
     const hurt = s.hull < 99 && !s.sinking;

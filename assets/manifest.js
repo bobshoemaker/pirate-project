@@ -892,5 +892,145 @@ export default {
     "count": 16,
     "cols": 16,
     "res": 1
+  },
+  "cove_hd_scaffold": {
+    "file": "assets/cove_hd_scaffold.png",
+    "normals": "assets/cove_hd_scaffold_n.png",
+    "w": 88,
+    "h": 80,
+    "count": 72,
+    "cols": 46,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_warehouse_0": {
+    "file": "assets/cove_hd_warehouse_0.png",
+    "normals": "assets/cove_hd_warehouse_0_n.png",
+    "w": 144,
+    "h": 144,
+    "count": 36,
+    "cols": 28,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_strongroom_0": {
+    "file": "assets/cove_hd_strongroom_0.png",
+    "normals": "assets/cove_hd_strongroom_0_n.png",
+    "w": 96,
+    "h": 96,
+    "count": 36,
+    "cols": 36,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_battery_0": {
+    "file": "assets/cove_hd_battery_0.png",
+    "normals": "assets/cove_hd_battery_0_n.png",
+    "w": 104,
+    "h": 88,
+    "count": 20,
+    "cols": 20,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_warehouse_1": {
+    "file": "assets/cove_hd_warehouse_1.png",
+    "normals": "assets/cove_hd_warehouse_1_n.png",
+    "w": 144,
+    "h": 144,
+    "count": 56,
+    "cols": 28,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_strongroom_1": {
+    "file": "assets/cove_hd_strongroom_1.png",
+    "normals": "assets/cove_hd_strongroom_1_n.png",
+    "w": 96,
+    "h": 96,
+    "count": 52,
+    "cols": 42,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_battery_1": {
+    "file": "assets/cove_hd_battery_1.png",
+    "normals": "assets/cove_hd_battery_1_n.png",
+    "w": 104,
+    "h": 88,
+    "count": 24,
+    "cols": 24,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_warehouse_2": {
+    "file": "assets/cove_hd_warehouse_2.png",
+    "normals": "assets/cove_hd_warehouse_2_n.png",
+    "w": 144,
+    "h": 144,
+    "count": 76,
+    "cols": 28,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_strongroom_2": {
+    "file": "assets/cove_hd_strongroom_2.png",
+    "normals": "assets/cove_hd_strongroom_2_n.png",
+    "w": 96,
+    "h": 96,
+    "count": 112,
+    "cols": 42,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_battery_2": {
+    "file": "assets/cove_hd_battery_2.png",
+    "normals": "assets/cove_hd_battery_2_n.png",
+    "w": 104,
+    "h": 88,
+    "count": 24,
+    "cols": 24,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_slipway_1": {
+    "file": "assets/cove_hd_slipway_1.png",
+    "normals": "assets/cove_hd_slipway_1_n.png",
+    "w": 88,
+    "h": 136,
+    "count": 36,
+    "cols": 36,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_gate_1": {
+    "file": "assets/cove_hd_gate_1.png",
+    "normals": "assets/cove_hd_gate_1_n.png",
+    "w": 120,
+    "h": 72,
+    "count": 56,
+    "cols": 34,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_slipway_2": {
+    "file": "assets/cove_hd_slipway_2.png",
+    "normals": "assets/cove_hd_slipway_2_n.png",
+    "w": 88,
+    "h": 136,
+    "count": 40,
+    "cols": 40,
+    "res": 4,
+    "lazy": true
+  },
+  "cove_hd_gate_2": {
+    "file": "assets/cove_hd_gate_2.png",
+    "normals": "assets/cove_hd_gate_2_n.png",
+    "w": 120,
+    "h": 72,
+    "count": 64,
+    "cols": 34,
+    "res": 4,
+    "lazy": true
   }
 };

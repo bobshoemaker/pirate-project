@@ -736,7 +736,7 @@ export class World {
       // something new needs a place inside the cove: where the captain chose, or the first that fits
       const cove = this.coveOf(b), layout = this.layoutOf(b);
       if (FOOT[msg.b] && !layout[msg.b]) {
-        const pos = msg.x !== undefined ? { x: msg.x, y: msg.y, r: msg.r } : null;
+        const pos = msg.x !== undefined ? { x: msg.x, y: msg.y, a: msg.a } : null;
         if (pos) {
           const why = cove.canPlace(layout, msg.b, pos);
           if (why) return say(why);
@@ -753,7 +753,7 @@ export class World {
       const layout = this.layoutOf(b);
       if (!layout[msg.b]) return say('That isn’t built yet');
       if (b.build?.id === msg.b) return say('Not while your people are at work on it');
-      const pos = { x: msg.x, y: msg.y, r: msg.r };
+      const pos = { x: msg.x, y: msg.y, a: msg.a };
       const why = this.coveOf(b).canPlace(layout, msg.b, pos);
       if (why) return say(why);
       b.layout[msg.b] = pos;
@@ -1232,7 +1232,7 @@ export class World {
     const out = own ? {
       id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: own.stats.warehouse, region: own.region, log: own.log.slice(0, 3),
       lv: own.lv, patch: own.stats.patch, layout: this.layoutOf(own), jx: r1(own.jx), jy: r1(own.jy), heading: Math.round(own.heading * 1000) / 1000,
-      build: own.build && { id: own.build.id, left: Math.max(0, Math.ceil((own.build.done - Date.now()) / 1000)), total: Math.round((own.build.done - (own.build.start || Date.now())) / 1000) },
+      build: own.build && { id: own.build.id, to: own.build.to, left: Math.max(0, Math.ceil((own.build.done - Date.now()) / 1000)), total: Math.round((own.build.done - (own.build.start || Date.now())) / 1000) },
     } : null;
     if (p.atBase && p.atBase !== own?.id) {
       const b = this.bases.get(p.atBase);

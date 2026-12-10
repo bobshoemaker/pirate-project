@@ -6,9 +6,11 @@
  * steep, sand round the shore, round leafy trees and palms, soft lighting.
  * Then the waterfall and the rope bridges, all cut into tiles of sprite
  * stacks, and the coastline as a small chart for the land and shallows
- * shader. Built once, the first time a captain goes ashore.
+ * shader. Built the first time a captain goes ashore, and again (only the
+ * tiles that change) when a building goes up or moves: the trees under it are
+ * felled and the ground levelled.
  */
-import { HCELL, GW, GH, HW, HH, LEVEL_Z, vnoise } from '../sim/hideout.js';
+import { HCELL, GW, GH, HW, HH, LEVEL_Z, vnoise, cellsOf, normPos } from '../sim/hideout.js';
 
 export const TILE = 32;                    // art px a terrain tile covers
 const ZMAX = 64;
@@ -89,10 +91,10 @@ function tree(V, x, y, z0, rad, r) {
   });
 }
 
-/** Sculpt the whole cove as voxels. */
-function sculpt(cove) {
+/** Sculpt the whole cove as voxels. covered: cells buildings stand on (cleared of trees and levelled), or null. */
+function sculpt(cove, covered = null) {
   const V = new Vox(), N = HW * HH;
-  const levelAt = (cx, cy) => cove.levelAt(cx, cy), levelAtPx = (x, y) => cove.levelAtPx(x, y), FLAT = cove.flat;
+  const levelAt = (cx, cy) => cove.levelAt(cx, cy), levelAtPx = (x, y) => cove.levelAtPx(x, y), FLAT = covered ? cove.flat.map((f, i) => f | covered[i]) : cove.flat;
   // each terrace's height, then its edges cut back into slopes that step down a voxel at a
   // time, steeper in some places than others (a chamfer sweep, both ways)
   const H0 = new Float32Array(N), H = new Float32Array(N), K = new Float32Array(N);
@@ -111,20 +113,26 @@ function sculpt(cove) {
     for (let y = HH - 1; y >= 0; y--) for (let x = HW - 1; x >= 0; x--) { relax(x, y, x + 1, y, 1); relax(x, y, x, y + 1, 1); relax(x, y, x + 1, y + 1, 1.41); relax(x, y, x - 1, y + 1, 1.41); }
   }
   // ground that can be built on, and the ends of the bridges, keep their full height
+  const nearBridge = (cx, cy) => cove.bridges.some(([a, b]) => [a, b].some(([bx, by]) => Math.abs(cx - bx) <= 2 && Math.abs(cy - by) <= 2));
   const keep = (x, y) => {
     const cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
-    if (FLAT[cy * GW + cx]) return true;
-    return cove.bridges.some(([a, b]) => [a, b].some(([bx, by]) => Math.abs(cx - bx) <= 2 && Math.abs(cy - by) <= 2));
+    return !!FLAT[cy * GW + cx] || nearBridge(cx, cy);
+  };
+  const keepWild = (x, y) => {
+    const cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
+    return !!cove.flat[cy * GW + cx] || nearBridge(cx, cy);
   };
   // T: the top voxel of each column, -1 for water
-  const T = new Int16Array(N);
+  const T = new Int16Array(N), Tw = covered ? new Int16Array(N) : T;
   for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
     const i = y * HW + x;
-    if (levelAtPx(x, y) === 0 && H0[i] === 0) { T[i] = -1; continue; }
+    if (levelAtPx(x, y) === 0 && H0[i] === 0) { T[i] = Tw[i] = -1; continue; }
     const h = keep(x, y) ? H0[i] : Math.floor(H[i]);
     T[i] = Math.max(0, h - 1);
+    Tw[i] = covered ? Math.max(0, (keepWild(x, y) ? H0[i] : Math.floor(H[i])) - 1) : T[i];
   }
   const t = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? -1 : T[y * HW + x]);
+  const tw = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? -1 : Tw[y * HW + x]);   // as if nothing were built
 
   // how far each cell is from the water, for the beaches
   const wd = new Float32Array(GW * GH).fill(1e9), queue = [];
@@ -206,21 +214,30 @@ function sculpt(cove) {
 
   // trees on everything that can't be built on, palms along the beaches; none on the stream or the bridge ends
   const r = rng(1715), placed = [];
+  // a tree where a building stands is felled: still drawn from the same numbers, so the others stay put, but into nowhere
+  const NOWHERE = { set() {}, ball() {} };
+  const felled = (x, y, d) => {
+    if (!covered) return false;
+    for (let cy = Math.floor((y - d) / HCELL); cy <= Math.floor((y + d) / HCELL); cy++) for (let cx = Math.floor((x - d) / HCELL); cx <= Math.floor((x + d) / HCELL); cx++) {
+      if (cx >= 0 && cy >= 0 && cx < GW && cy < GH && covered[cy * GW + cx]) return true;
+    }
+    return false;
+  };
   const clear = (x, y, d) => placed.every(([px, py]) => (x - px) ** 2 + (y - py) ** 2 >= d * d);
   for (let k = 0; k < 9000; k++) {
     const x = 3 + Math.floor(r() * (HW - 6)), y = 3 + Math.floor(r() * (HH - 6));
-    const top = t(x, y), cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
-    if (top < 0 || FLAT[cy * GW + cx] || cove.reserved[cy * GW + cx] || keep(x, y)) continue;
-    if (Math.min(t(x - 2, y), t(x + 2, y), t(x, y - 2), t(x, y + 2)) < 0) continue;      // not right on the waterline
+    const top = tw(x, y), cx = Math.floor(x / HCELL), cy = Math.floor(y / HCELL);
+    if (top < 0 || cove.flat[cy * GW + cx] || cove.reserved[cy * GW + cx] || keepWild(x, y)) continue;   // as if nothing were built, so the trees stand where they always did
+    if (Math.min(tw(x - 2, y), tw(x + 2, y), tw(x, y - 2), tw(x, y + 2)) < 0) continue;      // not right on the waterline
     if (top <= 1 && beach(x, y)) {
       if (!clear(x, y, 9) || r() > 0.5) continue;
       placed.push([x, y]);
-      palm(V, x, y, top + 1, 7 + Math.floor(r() * 6), 2 + r() * 3, r);
+      palm(felled(x, y, 9) ? NOWHERE : V, x, y, top + 1, 7 + Math.floor(r() * 6), 2 + r() * 3, r);
     } else {
       const rad = 3 + Math.floor(r() * 3);
       if (!clear(x, y, rad + 3)) continue;
       placed.push([x, y]);
-      tree(V, x, y, top + 1, rad, r);
+      tree(felled(x, y, rad + 1) ? NOWHERE : V, x, y, top + 1, rad, r);
     }
   }
   return V;
@@ -281,31 +298,55 @@ function coastField(cove) {
   return { bytes, w, h };
 }
 
+/** A quick hash of a tile's pixels, to tell whether it changed. */
+function checksum(d) {
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4) h = Math.imul(h ^ (d[i] | d[i + 1] << 8 | d[i + 2] << 16), 16777619);
+  return h >>> 0;
+}
+
 /**
  * Build the cove's terrain for a renderer: { tiles: [stack], chart } where
- * chart is the renderer's chart object for the cove's coast.
+ * chart is the renderer's chart object for the cove's coast. layout: where
+ * the buildings stand (trees felled and ground levelled under them). old: the
+ * scene this replaces, whose coast and unchanged tiles are kept.
  */
-export function buildHideout(renderer, cove) {
-  const V = sculpt(cove);
-  const tiles = [];
+export function buildHideout(renderer, cove, layout = null, old = null) {
+  let covered = null;
+  for (const [id, p] of Object.entries(layout || {})) {
+    const pos = normPos(id, p);
+    if (!pos) continue;
+    covered ??= new Uint8Array(GW * GH);
+    for (const [cx, cy] of cellsOf(id, pos)) if (cx >= 0 && cy >= 0 && cx < GW && cy < GH) covered[cy * GW + cx] = 1;
+  }
+  const V = sculpt(cove, covered);
+  const tiles = [], kept = new Set();
+  const was = new Map((old?.tiles || []).map((t) => [t.key, t]));
+  // each tile takes a voxel of its neighbours' ground all round, so they overlap and no gap opens between them as the camera turns
+  const P = 1, T = TILE + 2 * P;
   for (let ty = 0; ty < HH / TILE; ty++) for (let tx = 0; tx < HW / TILE; tx++) {
+    const x0 = tx * TILE - P, y0 = ty * TILE - P;
     let count = 0;
     for (let z = ZMAX - 1; z >= 0 && !count; z--) {
       for (let y = 0; y < TILE && !count; y++) for (let x = 0; x < TILE; x++) if (V.get(tx * TILE + x, ty * TILE + y, z)) { count = z + 1; break; }
     }
     if (!count) continue;
-    const W = TILE * count, img = new ImageData(W, TILE), nrm = new ImageData(W, TILE);
-    for (let z = 0; z < count; z++) for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const gx = tx * TILE + x, gy = ty * TILE + y, c = V.get(gx, gy, z);
+    const W = T * count, img = new ImageData(W, T), nrm = new ImageData(W, T);
+    for (let z = 0; z < count; z++) for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const gx = x0 + x, gy = y0 + y, c = V.get(gx, gy, z);
       if (!c) continue;
       const open = !V.get(gx - 1, gy, z) || !V.get(gx + 1, gy, z) || !V.get(gx, gy - 1, z) || !V.get(gx, gy + 1, z) || !V.get(gx, gy, z + 1);
-      const o = (y * W + z * TILE + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];   // buried voxels are never seen
+      const o = (y * W + z * T + x) * 4, [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];   // buried voxels are never seen
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
       nrm.data[o] = (nx * 0.5 + 0.5) * 255; nrm.data[o + 1] = (ny * 0.5 + 0.5) * 255; nrm.data[o + 2] = (nz * 0.5 + 0.5) * 255; nrm.data[o + 3] = 255;
     }
-    const meta = { file: `hideout ${tx},${ty}`, w: TILE, h: TILE, count, cols: count, res: 1 };
-    tiles.push({ tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: -1, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
+    const key = `${tx},${ty}`, sum = `${checksum(img.data)}:${checksum(nrm.data)}`, prev = was.get(key);
+    if (prev && prev.sum === sum) { tiles.push(prev); kept.add(prev); continue; }   // nothing changed here
+    const meta = { file: `hideout ${key}`, w: T, h: T, count, cols: count, res: 1 };
+    tiles.push({ key, sum, tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: -1, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
   }
+  for (const t of was.values()) if (!kept.has(t)) renderer.dropTexture(t.tex);
+  if (old) return { tiles, chart: old.chart };
   const f = coastField(cove);
   const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-PAD * HCELL, -PAD * HCELL], terrain: true });
   return { tiles, chart };

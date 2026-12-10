@@ -60,7 +60,7 @@ function save() {
 // ---------------------------------------------------------------------------
 // Static files: only the game's own folders.
 // ---------------------------------------------------------------------------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css', '.mp3': 'audio/mpeg' };
 const SERVED = ['index.html', 'src/', 'assets/'];
 
 const server = http.createServer((req, res) => {

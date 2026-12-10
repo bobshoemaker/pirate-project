@@ -31,6 +31,7 @@ import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles, clockWords } from './client/hud.js';
 import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
@@ -71,6 +72,7 @@ let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
 let inside = null;                      // ashore at your own cove (src/client/inside.js)
 let seaCoves = null;                    // the coves seen from the sea (src/client/coves.js)
+const sound = new Soundscape();         // what it all sounds like (src/client/soundscape.js)
 
 const actions = {
   sailUp: () => { wantSail = Math.min(2, wantSail + 1); },
@@ -82,13 +84,15 @@ const actions = {
   ammo1: () => { wantAmmo = 'round'; },
   ammo2: () => { wantAmmo = 'chain'; },
   ammo3: () => { wantAmmo = 'grape'; },
-  map: () => map?.toggle(),
+  map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
+  mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
+function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
   KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam' };
@@ -107,6 +111,7 @@ function setFreeCam(on) {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
+  if (e.code === 'KeyN' && !e.repeat) { actions.mute(); e.preventDefault(); return; }   // sound on or off, wherever we are
   if (shipyard?.open) {                   // the shipyard has the keyboard while it is open
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
@@ -121,20 +126,38 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); panKeys.delete(e.code); inside?.keyUp(e); });
 window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); });
+// The wheel zooms a step at a time. A trackpad or a free-spinning wheel sends a stream of
+// small events, so they are added up: a step takes about one notch of a mouse wheel, and
+// steps come no faster than one every 180 ms, however hard it is spun.
+let wheelAcc = 0, wheelAt = 0, wheelLast = 0;
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
+  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
+  const now = performance.now();
+  if (now - wheelLast > 400 || Math.sign(px) !== Math.sign(wheelAcc)) wheelAcc = 0;   // a new gesture, or turned back
+  wheelLast = now;
+  wheelAcc += px;
+  if (Math.abs(wheelAcc) < 90 || now - wheelAt < 180) { if (Math.abs(wheelAcc) >= 90) wheelAcc = Math.sign(wheelAcc) * 90; return; }
+  zoomSteps = clamp(zoomSteps + (wheelAcc < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
+  wheelAcc = 0;
+  wheelAt = now;
 }, { passive: false });
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => {
+  // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
+  canvas.setPointerCapture(e.pointerId);
+});
 canvas.addEventListener('pointermove', (e) => {
   if (inside) inside.hover = { x: e.clientX, y: e.clientY };
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
-  if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
+  if (drag.turn) { inside.pressMove(e.clientX, e.clientY, cam, e.shiftKey); return; }
+  if (inside?.active && drag.button !== 0) cam.angle -= dx * 0.006;   // ashore, a right (or middle) drag swings the camera as at sea
+  else if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
   else if (freeCam) {
     const k = Math.min(window.devicePixelRatio || 1, 2) / pixScale, u = -dx * k, v = -dy * k / SQUASH;
     cam.x += u * cam.cos - v * cam.sin; cam.y += u * cam.sin + v * cam.cos;
@@ -144,10 +167,12 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endDrag = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  if (e.type === 'pointerup' && drag.moved <= 4 && inside?.active) inside.click(e.clientX, e.clientY, cam);
+  if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.pressCancel(); }
+  else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
 };
 canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('contextmenu', (e) => { if (inside?.active) e.preventDefault(); });
 canvas.addEventListener('pointercancel', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
@@ -168,6 +193,7 @@ for (const b of document.querySelectorAll('[data-tap]')) {
 // ---------------------------------------------------------------------------
 const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
+const images = {};                      // the cove buildings' slice strips, as loaded
 let chart, ports, cays, net = null;
 const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
@@ -247,6 +273,7 @@ function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
   if (inside && !!m.inside !== inside.active) {
+    sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = ''; worksOpen = false;
@@ -288,6 +315,7 @@ function applyLocal(inp) {
 const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
+  if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
   else if (ev.t === 'toast') toast(ev.text);
   else if (ev.t === 'news') newsPush(ev.text);
@@ -311,18 +339,20 @@ function playEvent(ev) {
   const v = views.get(ev.ship);
   if (ev.t === 'volley') {
     const foe = views.get(ev.at);
-    if (v && foe) fx.volley(v, foe, ev.n, wind);
+    if (v && foe) { fx.volley(v, foe, ev.n, wind); sound.event(ev, v.x, v.y); }
   } else if (ev.t === 'shot') {
     const [dx, dy] = shiftFor(ev.ship, ev.time);
     let rx = 0, ry = 0;
     if (v && ev.end) { rx = Math.cos(v.heading) * ev.end; ry = Math.sin(v.heading) * ev.end; v.flash = 1; }   // a chase gun
     else if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012; }
     fx.muzzle(ev, rx, ry, wind, dx, dy);
+    sound.event(ev, ev.x + dx, ev.y + dy, ev.ship === shipId);
     if (ev.ship === shipId) shake = Math.max(shake, 0.16);
   } else if (ev.t === 'hit') {
     fx.balls.delete(ev.id);
     const [dx, dy] = shiftFor(ev.ship, ev.time);
     const x = ev.x + dx, y = ev.y + dy;
+    sound.event(ev, x, y, ev.ship === shipId);
     if (ev.k === 'hull') {
       fx.burst(x, y, ev.z, fx.HULL_BITS, 9, 40, wind);
       if (v) { v.flash = 0.5; v.kick += (Math.random() < 0.5 ? -1 : 1) * 0.05; }
@@ -331,20 +361,24 @@ function playEvent(ev) {
     else fx.splash(x, y);
   } else if (ev.t === 'splash') {
     fx.splash(ev.x, ev.y);
+    sound.event(ev, ev.x, ev.y);
   } else if (ev.t === 'fell' && v) {
     const fx0 = Math.cos(v.heading), fy0 = Math.sin(v.heading), side = ev.side;
     const al = v.rigs.find((r) => r.part === ev.mast)?.along ?? 0;
     for (let i = 0; i < 3; i++) fx.splash(v.x + fx0 * (al + fx.rand(-6, 6)) - fy0 * side * fx.rand(14, 26), v.y + fy0 * (al + fx.rand(-6, 6)) + fx0 * side * fx.rand(14, 26));
     fx.burst(v.x + fx0 * al, v.y + fy0 * al, 14, [[0.45, 0.3, 0.2], [0.96, 0.93, 0.84], [0.3, 0.2, 0.13]], 22, 30, wind);
     v.kick += side * 0.12;
+    sound.event(ev, v.x, v.y, ev.ship === shipId);
   } else if (ev.t === 'boom') {
     const x = v ? v.x : ev.x, y = v ? v.y : ev.y;
     fx.burst(x, y, 8, [[1, 0.8, 0.3], [1, 0.5, 0.15], [0.3, 0.2, 0.13], [0.44, 0.28, 0.17]], 60, 90, wind);
     for (let i = 0; i < 4; i++) fx.splash(x + fx.rand(-25, 25), y + fx.rand(-10, 10));
     if (meView && Math.hypot(x - meView.x, y - meView.y) < 300) shake = 0.6;
+    sound.event(ev, x, y, ev.ship === shipId);
   } else if (ev.t === 'sinking') {
     const x = v ? v.x : ev.x, y = v ? v.y : ev.y;
     for (let i = 0; i < 3; i++) fx.splash(x + fx.rand(-20, 20), y + fx.rand(-8, 8));
+    sound.event(ev, x, y, ev.ship === shipId);
   }
 }
 
@@ -816,7 +850,7 @@ function drawBase() {
     html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
     html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
   } else if (b && profile.inside) {
-    html = inside.panel(profile, btn, bar, clock);
+    html = inside.panel(profile, btn, bar);
   } else if (b && worksOpen) {
     html = drawWorks(b, btn);
   } else if (b) {
@@ -864,24 +898,21 @@ const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m 
 
 /** The shipyard opens in a port that will have her, or at her own cove (the server checks the rest). */
 function toggleShipyard() {
-  if (shipyard.open) { shipyard.close(); return; }
+  if (shipyard.open) { shipyard.close(); sound.ui('page', 0.8); return; }
   if (!me || !profile) return;
   const home = profile.base && profile.atBase === profile.base.id;
   if (!profile.atPort && !home) { toast('There is a shipyard in any port that will have you, and at your own cove'); return; }
   if (me.sinking) { toast('Too late for a refit: she’s going down'); return; }
   held.clear();
+  sound.ui('page', 0.8);
   shipyard.show(me.loadout);
 }
 
 hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
-  const pl = e.target.closest('button[data-place], button[data-move]');
-  if (pl) { inside.place(pl.dataset.place || pl.dataset.move, !!pl.dataset.move); return; }
-  const row = e.target.closest('[data-sel]');
-  if (row && !e.target.closest('button')) { inside.selected = row.dataset.sel; return; }
   const b = e.target.closest('button[data-cmd]');
-  if (b && net) net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) });
+  if (b && net) { net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) }); sound.ui('click'); }
 });
 
 // ---------------------------------------------------------------------------
@@ -939,7 +970,7 @@ async function askName() {
     info.innerHTML = `<span class="dim">${opening.mine ? 'Your cove is marked on the chart.' : 'Your cove awaits.'}</span>`;
     hud.sail.textContent = 'Set sail';
   }
-  opening.onPick = (s) => { chosen = s; info.innerHTML = describe(s); hud.sail.textContent = 'Set sail'; };
+  opening.onPick = (s) => { sound.ui('quill', 0.9); chosen = s; info.innerHTML = describe(s); hud.sail.textContent = 'Set sail'; };
   // a phone: a touch screen too small for the chart and the controls together
   document.getElementById('phoneNote').hidden = !(matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
   hud.name.value = saved || '';
@@ -956,6 +987,7 @@ async function askName() {
     const go = () => {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
+      sound.ui('bell', 0.8);
       opening.hide();
       resolve({ name, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
     };
@@ -964,17 +996,32 @@ async function askName() {
   });
 }
 
+/** Tell the soundscape where we are listening from and what our ship is doing. */
+function hearFrame(renderer, dt) {
+  if (sound.mode !== 'opening') sound.mode = inside?.active ? 'ashore' : 'sea';
+  sound.frame({
+    dt, cam, width: renderer.w, toScreen: (x, y) => renderer.project(cam, x, y),
+    me: me && meView && !inside?.active ? me : null, view: meView, views, profile, chart, ports,
+    cays: cays ? cays.near(cam.x, cam.y) : [], raid: !!profile?.raid,
+  });
+}
+
 async function boot() {
   const renderer = new Renderer(canvas);
   const url = (f) => new URL(f, document.baseURI).href;
   tex = {};
-  await Promise.all(Object.keys(manifest).map(async (n) => {
+  const load = async (n) => {
     const m = manifest[n];
     const [img, nrm, tags] = await Promise.all([
       loadImage(url(m.file)), loadImage(url(m.normals)), m.tags ? loadImage(url(m.tags)) : null,
     ]);
     tex[n] = renderer.texture(img, m, nrm, tags);
-  }));
+    if (n.startsWith('cove_') && !m.lazy) images[n] = img;   // for the build bar's pictures
+  };
+  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy).map(load));
+  // the fine buildings for inside a cove come the first time a captain goes ashore
+  let lazy = null;
+  const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));
   showMsg('Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   chart = new Chart(polys);
@@ -982,17 +1029,22 @@ async function boot() {
   ports = placePorts(chart);
   cays = placeCays(chart, ports);
   predEnv = { wind: windAt(0), chart, cays };
-  map = new MapView(hud.map, polys);
+  map = new MapView(hud.map, { chart, ports, cays });
   shipyard = new Shipyard(document.getElementById('yard'), {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
-    apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
+    apply: (loadout) => { net?.send({ t: 'cmd', c: 'yard', loadout }); sound.ui('hammer', 0.8); },
   });
   seaCoves = new SeaCoves(chart, tex);
-  inside = new Inside({ renderer, tex, canvas, chart, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
+  inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
+    net?.send({ t: 'cmd', ...cmd });
+    if (cmd.c === 'build') sound.ui(cmd.x === undefined ? 'build' : 'hammer', 0.8);   // an upgrade starts, or a new building is set down
+    else if (cmd.c === 'move') sound.ui('hammer', 0.6);
+  }, toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;
   hud.msg.hidden = true;
+  muteButton();
 
   let last = performance.now(), t = 0, slow = 1 / 60, lastDrop = last, lastMap = 0;
   const frame = (now) => {
@@ -1024,6 +1076,8 @@ async function boot() {
     drawFeed();
     drawLabels(renderer);
     drawHarbour();
+    inside?.ui(profile);
+    hearFrame(renderer, dt);
     if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
@@ -1031,13 +1085,14 @@ async function boot() {
   requestAnimationFrame(frame);
 
   const { name, region, at } = await askName();
+  sound.mode = 'sea';
   showMsg('Putting to sea…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart);
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
-  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

@@ -384,12 +384,17 @@ export class Voyage extends World {
     say(site.kind === 'village' ? `Your party goes ashore at ${site.name}` : `Your party storms ${site.name}`);
   }
 
-  /** Word of an attack goes round: the patrols nearby come for the ship that made it. */
+  /** Word of an attack goes round: the nearest patrol that isn't already fighting comes, one at a time. */
   alarm(site, ship) {
+    let best = null, bd = ALARM_RANGE;
     for (const o of this.ships.values()) {
-      if (o.ai?.role !== 'navy' || o.sinking || Math.hypot(o.x - site.x, o.y - site.y) > ALARM_RANGE) continue;
-      o.aggro = { by: ship.id, t: this.t };
+      if (o.ai?.role !== 'navy' || o.sinking || o.ai.broke || o.ai.struck) continue;
+      if ((o.ai.target === ship.id && o.ai.hunting) || (o.aggro?.by === ship.id && this.t - o.aggro.t < 60)) return;   // one is already on her way
+      if (o.ai.hunting) continue;
+      const d = Math.hypot(o.x - site.x, o.y - site.y);
+      if (d < bd) { bd = d; best = o; }
     }
+    if (best) best.aggro = { by: ship.id, t: this.t };
   }
 
   // -------------------------------------------------------------------------

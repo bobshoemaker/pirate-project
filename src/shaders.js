@@ -312,176 +312,14 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------------------
-// Full-screen pass: the ocean, then the sprites composited over it.
+// Full-screen passes: the ocean, with the sprites composited over it, and the land.
 // ---------------------------------------------------------------------------
 export const FULL_VS = `#version 300 es
 layout(location=0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0); }`;
 
-export const OCEAN_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform vec2 uRes;
-uniform vec2 uCam;
-uniform vec2 uCamRot;
-uniform float uSquash;
-uniform float uTime;
-uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
-uniform sampler2D uMask;     // R shadow, G foam, B shallows
-uniform sampler2D uSprites;
-out vec4 o;
-
-const vec3 DEEP0  = vec3(0.047, 0.196, 0.376);
-const vec3 DEEP1  = vec3(0.063, 0.259, 0.451);
-const vec3 MID    = vec3(0.082, 0.329, 0.529);
-const vec3 LIGHT  = vec3(0.114, 0.408, 0.604);
-const vec3 RIPPLE = vec3(0.196, 0.529, 0.694);
-const vec3 CREST  = vec3(0.500, 0.800, 0.880);
-const vec3 FOAM   = vec3(0.925, 0.975, 0.960);
-const vec3 FOAM2  = vec3(0.640, 0.870, 0.900);
-const vec3 SHAL1  = vec3(0.125, 0.490, 0.620);
-const vec3 SHAL2  = vec3(0.190, 0.640, 0.690);
-const vec3 SHAL3  = vec3(0.360, 0.800, 0.760);
-const vec3 SHADE  = vec3(0.030, 0.090, 0.200);
-const vec3 INK    = vec3(0.070, 0.075, 0.125);
-
-// Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
-// art px across, where the usual fract(sin(...)) hashes run out of float
-// precision and turn blocky, striped or constant.
-uvec2 pcg2d(uvec2 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
-  v ^= v >> 16u;
-  v.x += v.y * 1664525u; v.y += v.x * 1664525u;
-  v ^= v >> 16u;
-  return v;
-}
-float hash(vec2 p) { return float(pcg2d(floatBitsToUint(p)).x) * (1.0 / 4294967296.0); }
-float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) {
-  float a = 0.5, s = 0.0;
-  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; }
-  return s;
-}
-float bayer(ivec2 p) {
-  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
-}
-
-// Little arc-shaped wavelets that drift with the wind, swell up and die away.
-// Returns 1 on the bright crest line and -1 on the dark trough just behind it.
-float wavelets(vec2 w, float t, vec2 cell, float speed, float density, float seed) {
-  vec2 wp = vec2(dot(w, uSwell) - t * speed, dot(w, vec2(-uSwell.y, uSwell.x)));
-  vec2 g = wp / cell;
-  g.y += floor(g.x) * 0.37;                        // stagger the rows
-  vec2 id = floor(g);
-  float h1 = hash(id + seed), h2 = hash(id * 1.73 + seed + 3.1);
-  if (h2 > density) return 0.0;
-  float life = fract(h1 * 7.0 + t * (0.10 + 0.10 * h2));
-  float env = sin(life * 3.14159);
-  vec2 d = (fract(g) - 0.5) * cell - (vec2(h1, fract(h1 * 13.3)) - 0.5) * cell * 0.35;
-  float hw = (0.16 + 0.22 * fract(h2 * 9.1)) * cell.y * env;   // half-length of the arc
-  if (hw < 1.0 || abs(d.y) > hw) return 0.0;
-  float u = d.y / hw;
-  float x = d.x + u * u * (1.0 + 2.0 * h1) * min(1.0, hw / 7.0);        // the ends trail behind the middle
-  if (x > -0.6 && x <= 0.6) return 1.0;
-  if (x > -2.6 && x <= -0.6 && abs(u) < 0.8) return -1.0;
-  return 0.0;
-}
-
-void main() {
-  ivec2 ip = ivec2(gl_FragCoord.xy);
-  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec2 r = vec2(px.x - uRes.x * 0.5, (px.y - uRes.y * 0.5) / uSquash);
-  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
-  float t = uTime;
-  float dth = bayer(ip);
-
-  // ---- open water: slow swell bands, dithered where they meet
-  float swell = fbm(w * 0.0042 + uSwell * t * 0.012);
-  float lvl = swell * 5.2 - 1.15 + (dth - 0.5) * 0.55;
-  vec3 col = lvl < 0.7 ? DEEP0 : lvl < 1.45 ? DEEP1 : lvl < 2.2 ? MID : LIGHT;
-
-  // ---- soft mottling so flat areas are never one colour
-  float mot = vnoise(w * 0.05 + vec2(t * 0.06, -t * 0.04));
-  if (mot + (dth - 0.5) * 0.25 > 0.78) col = mix(col, RIPPLE, 0.28);
-
-  // ---- wind crests, two scales
-  float c2 = wavelets(w + 31.0, t, vec2(13.0, 26.0), 3.0, 0.50, 9.0);
-  float c1 = wavelets(w, t, vec2(24.0, 52.0), 5.0, 0.42, 0.0);
-  if (c2 > 0.0) col = RIPPLE;
-  if (c1 < 0.0) col = mix(col, DEEP0, 0.6);
-  if (c1 > 0.0) col = CREST;
-
-  // ---- sun glints
-  vec2 cell = floor(w / 3.0);
-  float h = hash(cell);
-  if (h > 0.992 && fract(h * 91.0 + t * 0.6) < 0.22) {
-    vec2 gd = (cell + 0.5) * 3.0 - uCam;             // light just the one pixel at the cell's middle
-    vec2 gp = uRes * 0.5 + vec2(gd.x * uCamRot.x + gd.y * uCamRot.y, (-gd.x * uCamRot.y + gd.y * uCamRot.x) * uSquash);
-    if (ivec2(floor(gp)) == ivec2(floor(px))) col = FOAM;
-  }
-
-  // ---- drifting cloud shadows
-  float cloud = fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0);
-  float inCloud = step(0.565, cloud + (dth - 0.5) * 0.05);
-
-  // ---- shallows around land: the footprint rings wobble like lapping water
-  vec2 wob = vec2(sin(t * 1.3 + w.y * 0.11), cos(t * 1.1 + w.x * 0.11)) * 1.6;
-  vec4 mk = texelFetch(uMask, clamp(ip + ivec2(round(wob)), ivec2(0), ivec2(uRes) - 1), 0);
-  vec4 m0 = texelFetch(uMask, ip, 0);
-  float sh = mk.b + (dth - 0.5) * 0.10;
-  if (sh > 0.20) col = mix(SHAL1, col, 0.35);
-  if (sh > 0.45) col = SHAL2;
-  if (sh > 0.70) col = SHAL3;
-  if (sh > 0.20 && c1 > 0.0) col = FOAM2;
-  if (mk.b > 0.92) {
-    float lap = vnoise(w * 0.16 + vec2(t * 0.35, t * 0.2)) + 0.25 * sin(t * 1.7 + w.x * 0.05 + w.y * 0.07);
-    col = lap > 0.42 ? FOAM : SHAL3;
-  }
-
-  col = mix(col, col * 0.80 + SHADE * 0.10, inCloud);
-
-  // ---- shadows thrown by the stacks
-  if (m0.r > 0.5) col = mix(col, SHADE, 0.50);
-
-  // ---- foam: wakes, bow waves, splashes. Noise eats it away as it fades.
-  float fo = m0.g;
-  if (fo > 0.01) {
-    float grain = vnoise(w * 0.42 + vec2(t * 0.5, -t * 0.3)) * 0.65 + vnoise(w * 0.13 + 7.0) * 0.35;
-    float v = fo * 1.25 - grain * 0.95 + (dth - 0.5) * 0.14;
-    if (v > 0.42) col = FOAM;
-    else if (v > 0.16) col = FOAM2;
-    else if (v > 0.02) col = mix(col, RIPPLE, 0.7);
-  }
-
-  // ---- gentle vignette
-  vec2 q = (px / uRes - 0.5) * vec2(1.0, 0.9);
-  float vig = dot(q, q);
-  if (vig * 2.2 + (dth - 0.5) * 0.12 > 0.62) col *= 0.90;
-
-  // ---- sprites, with a single ink outline traced around the finished stacks
-  vec4 sp = texelFetch(uSprites, ip, 0);
-  if (sp.a > 0.5) col = sp.rgb;
-  else {
-    ivec2 lim = ivec2(uRes) - 1;
-    // Only solid sprites (alpha 1) are inked; smoke and spray are drawn at lower alpha.
-    float a = step(0.9, texelFetch(uSprites, clamp(ip + ivec2(1, 0), ivec2(0), lim), 0).a)
-            + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(-1, 0), ivec2(0), lim), 0).a)
-            + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, 1), ivec2(0), lim), 0).a)
-            + step(0.9, texelFetch(uSprites, clamp(ip + ivec2(0, -1), ivec2(0), lim), 0).a);
-    if (a > 0.5) col = mix(col, INK, 0.82);
-  }
-  o = vec4(col, 1.0);
-}`;
-
 // ---------------------------------------------------------------------------
-// Realistic water. Not pixel art and not sprite based: a wave height field
+// The water. Not pixel art and not sprite based: a wave height field
 // evaluated per screen pixel at full resolution, shaded with sky reflection,
 // sun glitter, light scattering through the crests, soft foam and see-through
 // shallows. The sprite stacks are composited on top, still as crisp pixels.
@@ -534,6 +372,8 @@ float fbm(vec2 p) {
 }
 // Gradient noise: smooth slopes, so lighting it never turns to grit.
 vec2 hash2(vec2 p) { return vec2(pcg2d(floatBitsToUint(p))) * (2.0 / 4294967296.0) - 1.0; }
+float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
+float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
 float gnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -576,6 +416,13 @@ vec3 skyColor(vec3 r, vec2 w) {
 
 void main() {
   vec2 pa = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uScale - uShake;   // art px, y down
+  // what is drawn over this pixel; a river (alpha 0.7) is water, shaded here like the sea
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
+  vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
+  bool river = sp.a > 0.66 && sp.a < 0.72;
+  float up = river ? smoothstep(0.0, 0.7, sp.b) : 0.0;   // 0 where a river meets the sea, 1 well upstream
   vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   vec2 vh = vec2(-uCamRot.y, uCamRot.x);               // horizontal direction towards the camera
@@ -595,6 +442,7 @@ void main() {
   float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, uDetail);
   float hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, uDetail);
   vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 1.6 * calm;
+  if (river) { slope *= mix(1.0, 0.12, up); h *= mix(1.0, 0.3, up); }   // the swell dies away up a river, leaving ripples
 
   const float E2 = 0.2;
   float fine = clamp((uScale - 2.0) / 3.0, 0.0, 1.0);  // the smallest ripples only when there are pixels to show them
@@ -625,6 +473,8 @@ void main() {
   }
   land = land / 8.0 * 0.75 + texture(uMask, muv + nscr * tx * 4.0).b * 0.25;   // 0 open sea .. 1 at the shore
   float shadow = smoothstep(0.15, 0.75, mk.r);
+  float seaLand = land;
+  if (river) { land *= 1.0 - up; shadow = max(shadow, sp.r * 0.85); }   // the surf runs a little way in; shaded by banks and trees
 
   // ---- the body of the water: clear tropical green, with the seabed showing through
   vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
@@ -639,7 +489,7 @@ void main() {
   body *= 1.0 - cloud * 0.20;
 
   // ---- shallows: you can see the sand, with caustics rippling over it
-  float sh = smoothstep(0.03, 0.88, land);
+  float sh = river ? mix(smoothstep(0.03, 0.88, seaLand), 0.62 + 0.30 * sp.g, up) : smoothstep(0.03, 0.88, land);
   vec2 cq = q * 0.11 + N.xy * 1.6;
   float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
   float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
@@ -647,6 +497,7 @@ void main() {
   vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh));
   lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
   body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
+  if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22 * up);   // fresh water off the land, a little greener
 
   body *= 1.0 - shadow * 0.36;
 
@@ -695,11 +546,9 @@ void main() {
   col *= 1.0 - dot(vq, vq) * 0.38;
 
   // ---- sprite stacks on top, crisp, with an ink outline one of their own pixels wide.
-  // Alpha tells the two apart: 1.0 for ordinary stacks, 0.93 for double-density ones.
-  ivec2 lim = ivec2(uCanvas) - 1;
-  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
-  if (ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y) {
-    vec4 sp = texelFetch(uSprites, ip, 0);
+  // Alpha tells them apart: 1.0 for ordinary stacks, 0.93 for double-density ones,
+  // 0.75 for the chart's land (inked a whole art px wide, like ordinary stacks).
+  if (onCanvas && !river) {
     if (sp.a > 0.5) col = sp.rgb;
     else {
       int k = int(uScale + 0.5);
@@ -712,6 +561,15 @@ void main() {
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
               + step(0.965, texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a);
+      // the chart's land: a whole art px of ink at art density, half of one at double, as the ships
+      a += landCoarse(texelFetch(uSprites, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).a)
+         + landCoarse(texelFetch(uSprites, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(kh, 0), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(-kh, 0), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, kh), ivec2(0), lim), 0).a)
+         + landFine(texelFetch(uSprites, clamp(ip + ivec2(0, -kh), ivec2(0), lim), 0).a);
       if (a > 0.5) col = mix(col, vec3(0.05, 0.07, 0.13), 0.78);
       else if (sp.a > 0.3) col = sp.rgb;                     // smoke and spray (drawn at lower alpha)
     }
@@ -740,6 +598,8 @@ uniform vec2 uChartSize;   // cells
 uniform float uCell;       // art px per cell
 uniform vec2 uOrigin;      // where the chart's corner lies in the world
 uniform float uRough;      // how much to roughen the coast (1 for the Caribbean)
+uniform vec4 uFlats[8];    // the coves nearby: their yard's middle (xy) and the shore under their jetty (zw)
+uniform int uFlatCount;
 
 // Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
 // art px across, where the usual fract(sin(...)) hashes run out of float
@@ -768,9 +628,22 @@ float rawDist(vec2 w) {
   vec2 uv = ((w - uOrigin) / uCell + 0.5) / uChartSize;
   return (texture(uChart, uv).r * 255.0 - 128.0) * 2.0;
 }
-// the shore, roughened so it isn't the smooth curve of the distance field
+// How far a point is from the nearest cove: from the line between its yard and its shore.
+float coveDist(vec2 w) {
+  float d = 1e9;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uFlatCount) break;
+    vec2 a = uFlats[i].xy, b = uFlats[i].zw, ab = b - a;
+    float t = clamp(dot(w - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+    d = min(d, length(w - a - ab * t));
+  }
+  return d;
+}
+// the shore, roughened so it isn't the smooth curve of the distance field.
+// Not at a cove: there it is the shore the ships know, so the jetty meets the water.
 float coast(vec2 w) {
-  return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * uRough;
+  float r = uRough * smoothstep(70.0, 170.0, coveDist(w));
+  return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
 }
 `;
 
@@ -782,72 +655,93 @@ export const TERRAIN_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uMapOrigin;   // the world point at the corner of texel 0, 0
-uniform vec3 uFlats[8];    // ground levelled for a cove's yard: x, y, radius
-uniform int uFlatCount;
+uniform float uDen;        // texels per art px: 2 to match the ships' double density, else 1
 out vec4 o;
 ${LAND_NOISE}
 
 float moisture(vec2 w) { return fbm(w * 0.0021 + 77.0); }
-float flatAt(vec2 w) {
-  float f = 1.0;
-  for (int i = 0; i < 8; i++) {
-    if (i >= uFlatCount) break;
-    f = min(f, smoothstep(uFlats[i].z, uFlats[i].z + 34.0, length(w - uFlats[i].xy)));
-  }
-  return f;
-}
 
 void main() {
-  vec2 w = uMapOrigin + gl_FragCoord.xy;
+  vec2 w = uMapOrigin + gl_FragCoord.xy / uDen;
   float e = -coast(w);
   if (e <= 0.0) { o = vec4(0.0); return; }
-  float dth = hash(w * 1.31 + 0.7);
+  float dth = hash(floor(w) * 1.31 + 0.7);   // per art px: the ground's flecks stay art-px blocks at double density
+  // a cove stands in a clearing that runs from its yard down to its jetty, with no cliff,
+  // river or wood in it, and the ground rising gently away all round
+  float cd = coveDist(w);
+  float fl = smoothstep(52.0, 125.0, cd);
+  float near = smoothstep(90.0, 260.0, cd);
 
-  // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland
-  float cl = smoothstep(0.56, 0.66, fbm(w * 0.0015 + 31.0));              // stretches of cliff coast
-  float bw = mix(mix(8.0, 32.0, fbm(w * 0.004 + 5.0)), 1.5, cl);            // beach width
+  // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland.
+  // How cliffy the coast is comes and goes gradually: dunes and low banks behind a wide beach,
+  // then bluffs, then sheer walls with only a strip of shingle at their foot.
+  float cl = smoothstep(0.48, 0.76, fbm(w * 0.0015 + 31.0)) * near;       // 0 a beach coast .. 1 a cliff coast
+  float tall = smoothstep(0.12, 0.90, cl);                                  // how high the cliffs have grown
+  float bw = mix(mix(8.0, 32.0, fbm(w * 0.004 + 5.0)), 2.0, smoothstep(0.30, 0.95, cl));
+  bw = mix(bw, 9.0, 1.0 - near) + (vnoise(w * 0.15) - 0.5) * 3.0;          // beach width, with a ragged back
   float hill = fbm(w * 0.0032 + 3.0);
   float rise = smoothstep(0.0, 1200.0, e);
   float mtn = pow(rise, 1.3) * smoothstep(0.48, 0.78, fbm(w * 0.0017 + 8.0)) * 34.0;
   float inland = smoothstep(0.0, 14.0, e - bw);
   float h = 1.0 + inland * (2.0 + 10.0 * smoothstep(0.0, 260.0, e - bw) * (0.4 + hill) + 18.0 * rise * hill * hill + mtn);
-  // cliffs: the land stands straight up out of the sea
-  float cliffH = (9.0 + 15.0 * vnoise(w * 0.012)) * cl;
-  h = max(h, min(h * 0.4 + cliffH, max(0.0, e - 1.0) * 4.0));
+  // cliffs rise from the back of the beach, a slope of bank steepening into a wall as they grow
+  float cliffH = (9.0 + 15.0 * vnoise(w * 0.012)) * tall;
+  float steep = mix(1.0, 4.0, smoothstep(0.25, 0.85, tall));
+  float onFace = cliffH > 2.5 && e - bw < cliffH / steep + 1.5 ? 1.0 : 0.0;   // on the face or bank, seen from above
+  h = max(h, min(h * 0.4 + cliffH, max(0.0, e - bw) * steep));
   if (e < bw * 0.5) h = 0.0;
 
   // ---- rivers wind down to the sea, in a valley of their own
   vec2 q = w * 0.0024 + vec2(fbm(w * 0.006 + 11.0), fbm(w * 0.006 + 23.0)) * 1.4;
   float rd = abs(fbm(q) - 0.5);
-  float rw = (0.0035 + 0.013 * (1.0 - smoothstep(40.0, 900.0, e))) * smoothstep(0.40, 0.50, fbm(w * 0.0011 + 51.0)) * (1.0 - smoothstep(30.0, 42.0, h));
+  float rw = (0.0035 + 0.013 * (1.0 - smoothstep(40.0, 900.0, e))) * smoothstep(0.40, 0.50, fbm(w * 0.0011 + 51.0)) * (1.0 - smoothstep(30.0, 42.0, h)) * near;
   bool water = false, bank = false;
   if (rw > 0.0005) {
     h = mix(min(h, 1.0), h, smoothstep(rw, rw * 4.0 + 0.006, rd));
     water = rd < rw;
     bank = !water && rd < rw * 1.4;
   }
-  float fl = flatAt(w);
-  h = clamp(floor(h * fl), 0.0, 63.0);
+  h = clamp(floor(h * fl * uDen) / uDen, 0.0, 63.0);
 
   // ---- what the ground is made of
-  float m = moisture(w);
+  // the edges between kinds of country are ragged and interleaved, never a clean line
+  float m = moisture(w) + (vnoise(w * 0.07) - 0.5) * 0.06 + (dth - 0.5) * 0.035;
+  float hr = h + (vnoise(w * 0.09 + 3.0) - 0.5) * 5.0 + (dth - 0.5) * 3.0;
+  float orc = fbm(w * 0.021 + 5.0);
   int mat;
   if (water) { h = 0.0; mat = 9; }
-  else if (e < bw && cl < 0.5) mat = e < 3.5 ? 1 : (dth > 0.85 ? 3 : 2);
+  else if (e < bw) {
+    // the beach: wet at the water, and stonier under the cliffs, with shingle and fallen rock
+    mat = e < 3.5 + (vnoise(w * 0.2) - 0.5) * 2.0 ? 1 : (dth > 0.85 ? 3 : 2);
+    float stony = smoothstep(0.35, 1.0, tall);
+    if (vnoise(w * 0.22 + 9.0) + (dth - 0.5) * 0.25 > 1.0 - stony * 0.55) mat = 8;   // shingle in drifts
+  }
   else if (bank) mat = 10;
-  else if (cl > 0.5 && e < 5.0) mat = 8;                                    // the lip of a cliff
-  else if (h >= 46.0) mat = 8;                                              // bare peaks
-  else if (h > 6.0 && fbm(w * 0.021 + 5.0) > 0.64) { mat = 8; h = min(63.0, h + 2.0 + floor((fbm(w * 0.021 + 5.0) - 0.64) * 40.0)); }   // outcrops standing out of the hillside
-  else if (h >= 36.0) mat = 12;
-  else if (m < 0.36) mat = vnoise(w * 0.09) > 0.80 ? 7 : 6;                  // dry country, bare in patches
+  else if (onFace > 0.5) {
+    // the face of a bluff from above: sandy dune grass on the low banks, then bare earth and scree, then rock
+    float r = tall + (dth - 0.5) * 0.35 + (vnoise(w * 0.1) - 0.5) * 0.3;
+    mat = r < 0.30 ? 6 : r < 0.58 ? (dth > 0.6 ? 8 : 7) : 8;
+  }
+  else if (hr >= 46.0) mat = 8;                                             // bare peaks
+  else if (h > 6.0 && orc > 0.64) { mat = 8; h = min(63.0, h + 2.0 + floor((orc - 0.64) * 40.0)); }   // outcrops standing out of the hillside
+  else if (h > 6.0 && orc > 0.60) mat = dth > 0.55 ? 8 : 7;                // and the scree round them
+  else if (hr >= 36.0) mat = 12;
+  else if (m < 0.36) mat = vnoise(w * 0.09) + (dth - 0.5) * 0.08 + (vnoise(w * 0.4) - 0.5) * 0.06 > 0.80 ? 7 : 6;   // dry country, bare in ragged patches
+  else if (m < 0.40) mat = dth > 0.5 ? 6 : 5;                                // dry grass going over to meadow
   else if (m < 0.46) mat = dth > 0.985 ? 11 : 5;                             // open meadow, with flowers
+  else if (m < 0.49) mat = dth > 0.5 ? 4 : 5;                                // meadow going over to lush grass
   else mat = 4;
   if (e < bw + 18.0 && (mat == 4 || mat == 5) && dth > 0.55) mat = 6;      // scrub behind the beach
+  if (fl < 0.999 && mat != 1 && mat != 2 && mat != 3) {
+    // the cove's clearing: short grass, trodden bare in patches and along the track to the jetty
+    mat = (vnoise(w * 0.13) > 0.78 + fl * 0.2 || dth > 0.95 - (1.0 - fl) * 0.06) ? 7 : 5;
+    if (cd < 2.5 && fl < 0.01) mat = 7;
+  }
 
   // ---- what grows on it: a span of canopy above the ground, the tallest wins
   float top = 0.0, bot = 0.0, tv = 0.0;
   int kind = 0;
-  bool grows = fl > 0.999 && ((mat >= 4 && mat <= 7) || mat >= 11);
+  bool grows = cd > 120.0 && ((mat >= 4 && mat <= 7) || mat >= 11);
   if (grows) {
     // broadleaf trees where it's wet enough, bushes dotted everywhere else
     vec2 c0 = floor(w / 9.0);
@@ -855,7 +749,7 @@ void main() {
       vec2 cell = c0 + vec2(i, j);
       float h1 = hash(cell + 0.37), h2 = hash(cell * 1.7 + 7.1), h3 = hash(cell * 2.3 + 3.3);
       vec2 ctr = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.7) * 9.0;
-      if (rawDist(ctr) > -34.0) continue;
+      if (rawDist(ctr) > -34.0 || coveDist(ctr) < 146.0) continue;
       float dens = smoothstep(0.40, 0.58, moisture(ctr)) * (mat == 12 ? 0.25 : 1.0);
       if (h3 > dens * 0.92 + 0.05) continue;
       bool big = dens > 0.55 && h3 < dens * 0.8;
@@ -867,7 +761,7 @@ void main() {
       if (t > top) { top = t; bot = h + trunk * 0.6; kind = big ? (h2 > 0.5 ? 1 : 6) : 2; tv = h1; }
     }
   }
-  if (fl > 0.999 && !water && mat != 8 && mat != 10 && cl < 0.5) {
+  if (cd > 120.0 && !water && mat != 8 && mat != 10 && tall < 0.5) {
     // palms along the back of the beach, leaning every which way
     vec2 c0 = floor(w / 13.0);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -876,7 +770,7 @@ void main() {
       if (h3 > 0.55) continue;
       vec2 foot = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.5) * 13.0;
       float rb = rawDist(foot);
-      if (rb > -16.0 || rb < -80.0) continue;
+      if (rb > -16.0 || rb < -80.0 || coveDist(foot) < 150.0) continue;
       float ang = h1 * 6.2832;
       vec2 L = vec2(cos(ang), sin(ang)) * (2.5 + h2 * 3.0);
       float th = 8.0 + h3 * 10.0;
@@ -901,7 +795,7 @@ void main() {
     // boulders on the beaches and the high ground
     vec2 cell = floor(w / 15.0);
     float h1 = hash(cell + 2.2), h2 = hash(cell * 1.9 + 4.4);
-    if (h1 < (mat == 8 || mat == 12 ? 0.30 : 0.10)) {
+    if (h1 < (mat == 8 || mat == 12 ? 0.30 : 0.10 + 0.30 * tall)) {     // and fallen rock at the foot of the cliffs
       vec2 ctr = (cell + 0.25 + vec2(h2, fract(h2 * 7.3)) * 0.5) * 15.0;
       float r = 1.6 + h1 * 6.0, dd = length(w - ctr);
       if (dd < r) {
@@ -910,8 +804,10 @@ void main() {
       }
     }
   }
-  float v = kind == 0 ? floor(dth * 4.0) : floor(tv * 4.0);
-  o = vec4((h * 4.0 + v) / 255.0, round(min(top, 63.0) * 4.0) / 255.0, round(clamp(bot, 0.0, 63.0) * 4.0) / 255.0, float(mat * 16 + kind) / 255.0);
+  int v = int(kind == 0 ? floor(dth * 4.0) : floor(tv * 4.0));
+  // R: height in half px and a bit of the variation; A: material, canopy and the variation's other bit
+  o = vec4(float(int(round(h * 2.0)) * 2 + (v & 1)) / 255.0, round(min(top, 63.0) * 4.0) / 255.0,
+           round(clamp(bot, 0.0, 63.0) * 4.0) / 255.0, float(mat * 16 + kind * 2 + (v >> 1)) / 255.0);
 }`;
 
 export const LAND_FS = `#version 300 es
@@ -925,8 +821,8 @@ uniform int uGrid;         // 1: drawing at the canvas's full resolution; 2: int
 uniform float uPix;        // canvas pixels per art pixel
 uniform float uTargetH;
 uniform vec2 uAnchor;      // where the world's art-pixel grid falls on the screen, so the land doesn't swim
+uniform float uDen;        // land pixels (and terrain texels) per art px: 2 at the ships' double density
 uniform int uMode;
-uniform int uBands;        // 1: shallows in four flat bands (pixel water)
 uniform vec2 uSun;         // horizontal direction towards the sun
 uniform float uTime;
 uniform int uTerrain;      // 1: there is a terrain map to draw from
@@ -970,24 +866,29 @@ const vec3 TTRUNK[2] = vec3[2](C(0x6b4a2e), C(0x7d5836));
 const vec3 TMUD[3] = vec3[3](C(0x6e6244), C(0x8b7b55), C(0x9e8c62));
 const vec3 TRIVER[3] = vec3[3](C(0x2d8c97), C(0x3fa6a8), C(0x8fd0cc));
 const vec3 TDIRT = C(0x7a6a4a);
+// cliff faces: the islands' grey rock with two darker shades, and a warm limestone beside it
+const vec3 TCLIFF[6] = vec3[6](C(0x3b3f49), C(0x4b505b), C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
+const vec3 TLIME[6] = vec3[6](C(0x4a4038), C(0x605448), C(0x786a58), C(0x92836c), C(0xae9e82), C(0xc8b896));
 const vec3 TFLOWER[4] = vec3[4](C(0xf0d860), C(0xe8836e), C(0xf4f0e0), C(0xd98ad0));
 
 struct Col { float g; float top; float bot; int mat; int kind; int v; };
 Col cell(vec2 w) {
   Col c;
-  ivec2 t = ivec2(floor(w - uMapOrigin));
+  ivec2 t = ivec2(floor((w - uMapOrigin) * uDen));
   int n = int(uMapSize);
   if (t.x < 0 || t.y < 0 || t.x >= n || t.y >= n) { c.mat = 0; c.kind = 0; c.g = 0.0; c.top = 0.0; c.bot = 0.0; c.v = 0; return c; }
   uvec4 b = uvec4(round(texelFetch(uMap, t, 0) * 255.0));
-  c.g = float(b.r >> 2u); c.v = int(b.r & 3u);
+  c.g = float(b.r >> 1u) * 0.5; c.v = int(b.r & 1u) | (int(b.a & 1u) << 1);
   c.top = float(b.g) * 0.25; c.bot = float(b.b) * 0.25;
-  c.mat = int(b.a >> 4u); c.kind = int(b.a & 15u);
+  c.mat = int(b.a >> 4u); c.kind = int((b.a >> 1u) & 7u);
   return c;
 }
 float surface(vec2 w, float fallback) {
   Col c = cell(w);
   return c.mat == 0 ? fallback : max(c.g, c.kind != 0 ? c.top : 0.0);
 }
+// whether the rock here is warm limestone or the islands' grey: broad regions, a ragged edge between
+bool limestone(vec2 w) { return fbm(w * 0.004 + 90.0) + (vnoise(w * 0.08) - 0.5) * 0.05 > 0.52; }
 vec2 toWorld(vec2 p) {
   vec2 r = vec2(p.x - uRes.x * 0.5, (p.y - uRes.y * 0.5) / uSquash);
   return uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
@@ -999,18 +900,20 @@ vec4 terrain(vec2 px, ivec2 ip) {
   bool canopy = false;
   Col hc;
   vec2 hw;
-  for (int z = 60; z >= 0; z--) {
-    vec2 wz = toWorld(px + vec2(0.0, float(z)));
+  int zTop = int(60.0 * uDen);
+  for (int z = zTop; z >= 0; z--) {
+    float fz = float(z) / uDen;              // a land pixel's height steps, as the ships' slices do
+    vec2 wz = toWorld(px + vec2(0.0, fz));
     Col c = cell(wz);
     if (c.mat == 0) continue;
-    float fz = float(z);
     if (c.kind != 0 && fz <= c.top && fz >= c.bot) { hitZ = z; hc = c; hw = wz; canopy = true; break; }
     if (fz <= c.g) { hitZ = z; hc = c; hw = wz; break; }
   }
   if (hitZ < 0) return vec4(0.0);
-  float fz = float(hitZ), dth = bayer(ip);
+  float fz = float(hitZ) / uDen, dth = bayer(ip);
+  float dthA = bayer(ivec2(floor((vec2(ip) + 0.5) / uDen)));   // on the art-px grid, for the ground's flecks
   vec2 view = vec2(-uCamRot.y, uCamRot.x);          // across the ground towards the camera
-  bool topFace = canopy ? fz >= hc.top - 1.0 : fz >= hc.g;
+  bool topFace = canopy ? fz >= hc.top - 1.0 / uDen : fz >= hc.g;
 
   // light: the slope of the surface against a high sun, or for the faces the camera sees, which way they look
   float lam;
@@ -1034,7 +937,7 @@ vec4 terrain(vec2 px, ivec2 ip) {
   if (canopy) {
     int k = hc.kind;
     int i = clamp(L - (hc.v == 0 ? 1 : 0) + (topFace ? 0 : -1), 0, 3);
-    if (k == 4) col = TTRUNK[(hitZ & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
+    if (k == 4) col = TTRUNK[(int(fz) & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
     else if (k == 5) col = TROCK[clamp(L + (hc.v == 3 ? 1 : 0), 0, 3)];
     else if (k == 3) col = TPALM[clamp(L + (topFace ? 0 : -1), 0, 3)];
     else if (k == 6) col = TJUNG[i];
@@ -1042,7 +945,7 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else col = TLEAF[i];
   } else if (topFace) {
     int m = hc.mat;
-    bool fleck = hc.v == 0 && dth > 0.75;
+    bool fleck = hc.v == 0 && dthA > 0.75;
     if (m == 1) col = TWET[clamp(L - 1, 0, 2)];
     else if (m == 2) col = TSAND[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
     else if (m == 3) col = TSAND[clamp(L, 0, 2)];
@@ -1050,7 +953,7 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else if (m == 5) col = TGRASS[clamp(L + (fleck ? 1 : 0), 0, 4)];
     else if (m == 6) col = TDRY[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
     else if (m == 7) col = TEARTH[clamp(L - 1, 0, 2)];
-    else if (m == 8) col = TROCK[clamp(L + (fleck ? -1 : 0), 0, 3)];
+    else if (m == 8) col = limestone(hw) ? TLIME[clamp(L + 2 + (fleck ? -1 : 0), 0, 5)] : TROCK[clamp(L + (fleck ? -1 : 0), 0, 3)];
     else if (m == 9) {
       col = TRIVER[shade > 0.5 ? 0 : 1];
       if (hash(floor(hw / 2.0) + floor(uTime * 1.5)) > 0.94) col = TRIVER[2];   // glints on the current
@@ -1062,12 +965,54 @@ vec4 terrain(vec2 px, ivec2 ip) {
     // the faces the camera sees: sand banks, a lip of turf over earth, rock in the tall cliffs
     int m = hc.mat;
     float below = hc.g - fz;
+    // which way the face looks: down the slope of the ground it is the edge of
+    vec2 gs = vec2(cell(hw + vec2(2.0, 0.0)).g - cell(hw - vec2(2.0, 0.0)).g,
+                   cell(hw + vec2(0.0, 2.0)).g - cell(hw - vec2(0.0, 2.0)).g);
+    vec2 fn = dot(gs, gs) > 0.01 ? normalize(normalize(-gs) + view * 0.35) : view;
+    float sl = 0.58 + 0.42 * dot(fn, uSun) - shade * 0.12 + (dth - 0.5) * 0.10;
+    int base = sl > 0.86 ? 4 : sl > 0.64 ? 3 : sl > 0.40 ? 2 : 1;
+    // strata: bands a few px tall that wander up and down along the cliff, each its own shade
+    float sz = fz + vnoise(hw * 0.07) * 3.0 + vnoise(hw * 0.021 + 4.0) * 5.0;
+    float band = floor(sz / 3.0), inBand = sz - band * 3.0;
+    float bh = hash(vec2(band, floor(dot(hw, vec2(0.031, 0.027)))));
+    int off = bh < 0.22 ? -1 : bh > 0.80 ? 1 : 0;
+    if (inBand > 2.0) off += 1;                                     // the ledge at the top of each band catches the light
+    else if (inBand < 0.9 && bh > 0.4) off -= 1;                    // and throws a line of shadow under it
+    vec2 cc = floor(hw * 0.6);
+    if (hash(cc + band * 17.0) > 0.86) off -= 1;                    // cracks down through a band
+    if (below < 2.5) off += 1;                                      // the sunlit brow
+    if (fz < 1.5 && m != 9) off -= 1;                               // wet at the foot
+    bool lime = limestone(hw);
+    // moss and creepers hang down from green tops; damp streaks run down from the brow
+    bool green = m == 4 || m == 5 || m == 11 || m == 12;
+    float vine = hash(floor(hw * 0.8) + 3.1);
+    bool creeper = green && vine > 0.62 && below < (vine - 0.62) * 34.0;
+    bool moss = green && vnoise(hw * 0.25 + vec2(0.0, fz * 0.35)) > 0.74;
+    bool streak = !green && hash(cc + 9.7) > 0.88 && below < 10.0;
     if (m <= 3) col = TSAND[0] * (L == 0 ? 0.88 : 1.0);
-    else if (m == 8 || (hc.g > 8.0 && below > 1.0)) col = TROCK[clamp(L + ((hitZ % 3) == 0 ? -1 : 0), 0, 3)];
-    else if (below < 1.0 && m != 7 && m != 10) col = m == 6 ? TDRY[0] : TGRASS[clamp(L - 1, 0, 1)];   // the turf's edge
-    else col = L > 0 ? TDIRT : TDIRT * 0.85;
+    else if (below < 1.0 && m != 7 && m != 8 && m != 10) col = m == 6 ? TDRY[0] : TGRASS[clamp(L - 1, 0, 1)];   // the turf's edge
+    else if (m == 8 || (hc.g > 5.0 + vnoise(hw * 0.12) * 7.0 && below > 1.0 + vnoise(hw * 0.3 + 7.0) * 2.0)) {   // rock shows through where the bank is tall
+      int i = clamp(base + off, 0, 5);
+      col = lime ? TLIME[i] : TCLIFF[i];
+      if (creeper) col = TLEAF[clamp(base - 1 + (vine > 0.9 ? 1 : 0), 0, 3)];
+      else if (moss) col = mix(col, TGRASS[clamp(base - 2, 0, 1)], 0.65);
+      else if (streak) col *= 0.86;
+    } else {
+      col = TEARTH[clamp(base - 1 + min(off, 1), 0, 2)] * 0.92;
+      if (creeper) col = TLEAF[clamp(base - 1, 0, 3)];
+    }
   }
-  return vec4(col, 0.6);   // drawn like a sprite, but not inked like one
+  // the rivers are left to the water shader: tell it how shaded, how near the bank and how far from the sea
+  if (!canopy && topFace && hc.mat == 9) {
+    float dry = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec2 d = vec2(i == 0 ? 2.0 : i == 1 ? -2.0 : 0.0, i == 2 ? 2.0 : i == 3 ? -2.0 : 0.0);
+      dry += cell(hw + d).mat == 9 ? 0.0 : 0.25;
+    }
+    return vec4(shade, dry, clamp(-coast(hw) / 70.0, 0.0, 1.0), 0.7);
+  }
+  // drawn like a sprite and inked round its coast like the cays: 0.75 at art density, 0.81 at double
+  return vec4(col, uDen > 1.5 ? 0.81 : 0.75);
 }
 
 void main() {
@@ -1080,7 +1025,7 @@ void main() {
   } else if (uGrid == 2) {
     // one texel per art pixel of the canvas's grid, with a pixel's border all round
     ip = ivec2(int(gl_FragCoord.x) - 1, int(uTargetH) - 2 - int(gl_FragCoord.y));
-    px = vec2(ip) + uAnchor + 0.5;
+    px = (vec2(ip) + 0.5) / uDen + uAnchor;
   } else {
     px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     ip = ivec2(gl_FragCoord.xy);
@@ -1093,8 +1038,7 @@ void main() {
     if (raw > 160.0) discard;
     float d = coast(w);
     float v;
-    if (uBands == 1) v = d < 14.0 ? 1.0 : d < 40.0 ? 0.8 : d < 75.0 ? 0.55 : d < 120.0 ? 0.3 : 0.0;
-    else v = clamp(1.0 - d / 130.0, 0.0, 1.0);
+    v = clamp(1.0 - d / 130.0, 0.0, 1.0);
     o = vec4(0.0, 0.0, v, 1.0);
     return;
   }
@@ -1151,10 +1095,11 @@ uniform vec2 uLandSize;
 uniform float uPix;
 uniform float uTargetH;
 uniform vec2 uAnchor;
+uniform float uDen;
 out vec4 o;
 void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
-  ivec2 a = ivec2(floor(fa - uAnchor));
+  ivec2 a = ivec2(floor((fa - uAnchor) * uDen));
   ivec2 t = ivec2(a.x + 1, int(uLandSize.y) - 2 - a.y);
   if (t.x < 0 || t.y < 0 || t.x >= int(uLandSize.x) || t.y >= int(uLandSize.y)) discard;
   vec4 c = texelFetch(uLand, t, 0);

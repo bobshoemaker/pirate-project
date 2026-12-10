@@ -9,6 +9,9 @@
  */
 import { buildHideout, plate } from './hideout.js';
 import { HCELL, HW, HH, MARGIN, LEVEL_Z, FOOT, footprint, coveFor } from '../sim/hideout.js';
+
+/** How big her own ship is drawn ashore, against the terrain (1: as at sea). */
+const SHIP_SIZE = 0.5;
 import { BUILDINGS, BUILDING, nextLevel, effect } from '../sim/bases.js';
 import { SQUASH, SPACING } from '../renderer.js';
 
@@ -74,7 +77,6 @@ export class Inside {
     else if (c === 'KeyH') this.send({ c: 'exit' });
     else if (c === 'KeyY') actions.yard();
     else if (c === 'KeyM') actions.map();
-    else if (c === 'KeyV') actions.water();
     else return false;
     return true;
   }
@@ -202,7 +204,9 @@ export class Inside {
     for (const k of ['hull', 'masts', 'felled']) if (ship[k] !== undefined) m[k] = ship[k];
     for (const r of m.rigs) { const o = ship.rigs?.find((q) => q.name === r.name); if (o) { r.hp = o.hp; r.felled = o.felled; } }
     this.moored.animate(dt, t, wind);
-    out.push(...this.moored.stacks);
+    // drawn at half size, so she sits in the bay among hills and buildings at their scale
+    const M = this.cove.moor;
+    for (const s of this.moored.stacks) out.push({ ...s, x: M.x + (s.x - M.x) * SHIP_SIZE, y: M.y + (s.y - M.y) * SHIP_SIZE, lift: (s.lift || 0) * SHIP_SIZE, size: SHIP_SIZE });
 
     // white water where the stream comes down into the bay
     const fall = this.cove.fall;

@@ -115,6 +115,42 @@ function makeCove(chart, b) {
     if (inEll(x, y, bx, by, rx, ry, S + 5)) land[i] = 0;
   }
 
+  // a way out: if the bay doesn't reach the open sea through water wide enough
+  // for a ship, a channel winds out from it, seaward, until it does
+  const CLEAR = 3;   // cells of water all round, for a ship to pass
+  const clear = (x, y, m = land) => {
+    for (let j = -CLEAR; j <= CLEAR; j++) for (let i = -CLEAR; i <= CLEAR; i++) {
+      const u = x + i, v = y + j;
+      if (u >= 0 && v >= 0 && u < GW && v < GH && m[v * GW + u]) return false;
+    }
+    return true;
+  };
+  const chanX = (y) => bx + Math.round((vnoise(y * 0.08, 3.7, S + 12) - 0.5) * 10 * Math.min(1, (y - by) / 12));
+  const reaches = (m = land) => {
+    const seen = new Uint8Array(N), q = [];
+    for (let x = 0; x < GW; x++) for (const y of [0, GH - 1]) if (clear(x, y, m)) { seen[y * GW + x] = 1; q.push(x, y); }
+    for (let y = 0; y < GH; y++) for (const x of [0, GW - 1]) if (!seen[y * GW + x] && clear(x, y, m)) { seen[y * GW + x] = 1; q.push(x, y); }
+    for (let k = 0; k < q.length; k += 2) {
+      const x = q[k], y = q[k + 1];
+      for (const [dx, dy] of N4) {
+        const u = x + dx, v = y + dy, j = v * GW + u;
+        if (u < 0 || v < 0 || u >= GW || v >= GH || seen[j] || !clear(u, v, m)) continue;
+        seen[j] = 1; q.push(u, v);
+      }
+    }
+    return seen;
+  };
+  let open = reaches();
+  if (!open[by * GW + bx]) {
+    for (let y = by; y < GH; y++) {
+      const cx = chanX(y), half = CLEAR + 1 + Math.round(vnoise(y * 0.2, 1.3, S + 13) * 2);
+      for (let x = cx - half; x <= cx + half; x++) if (x >= 0 && x < GW) land[y * GW + x] = 0;
+      // stop once the channel has come out into water that is open already
+      if (y > by + ry && open[y * GW + cx]) break;
+    }
+    open = reaches();
+  }
+
   // the land climbs away from the water in terraces, some coves hillier than others
   const hilly = 0.75 + R() * 0.6;
   const wd = bfs((i) => !land[i], (i) => land[i]);
@@ -153,15 +189,19 @@ function makeCove(chart, b) {
   for (let k = 0, want = Math.floor(R() * 4.2); k < 300 && stacks.length < want; k++) {
     const x = MARGIN + Math.floor(R() * (GW - 2 * MARGIN)), y = MARGIN + Math.floor(R() * (GH - 2 * MARGIN));
     const r = 2.5 + R() * 3;
-    if (sea[y * GW + x] < r + 4 || inEll(x, y, bx, by, rx + 6, ry + 6, 0) || stacks.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + r + 6)) continue;
+    if (sea[y * GW + x] < r + 4 || inEll(x, y, bx, by, rx + 6, ry + 6, 0) || (y > by && Math.abs(x - chanX(y)) < r + 10) || stacks.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + r + 6)) continue;
     stacks.push({ x, y, r, l: 2 + Math.floor(R() * 3) });
   }
-  for (const s of stacks) {
+  // a stack goes up only if the bay still has its way out to sea afterwards
+  for (let k = 0; k < stacks.length; k++) {
+    const s = stacks[k], next = lv.slice();
     for (let y = Math.floor(s.y - s.r - 2); y <= s.y + s.r + 2; y++) for (let x = Math.floor(s.x - s.r - 2); x <= s.x + s.r + 2; x++) {
       if (x < 2 || y < 2 || x >= GW - 2 || y >= GH - 2) continue;
       const d = Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) / s.r + (vnoise(x * 0.4, y * 0.4, S + 8) - 0.5) * 0.4;
-      if (d <= 1) lv[y * GW + x] = d < 0.55 ? s.l : Math.max(1, s.l - 1);
+      if (d <= 1) next[y * GW + x] = d < 0.55 ? s.l : Math.max(1, s.l - 1);
     }
+    if (open[by * GW + bx] && !reaches(next)[by * GW + bx]) { stacks.splice(k--, 1); continue; }
+    lv.set(next);
   }
 
   // tidy away lone specks so the terraces read as shapes
@@ -179,6 +219,15 @@ function makeCove(chart, b) {
         for (const [v, c] of counts) if (c > bc) { best = v; bc = c; }
         lv[y * GW + x] = best;
       }
+    }
+  }
+  // tidying can narrow the way out again: if it has, cut the channel through for good
+  if (!reaches(lv)[by * GW + bx]) {
+    const now = reaches(lv);
+    for (let y = by; y < GH; y++) {
+      const cx = chanX(y), half = CLEAR + 1;
+      for (let x = cx - half; x <= cx + half; x++) if (x >= 0 && x < GW) lv[y * GW + x] = 0;
+      if (y > by + ry && now[y * GW + cx]) break;
     }
   }
   const levelAt = (cx, cy) => (cx < 0 || cy < 0 || cx >= GW || cy >= GH ? 0 : lv[cy * GW + cx]);

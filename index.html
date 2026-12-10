@@ -24,7 +24,6 @@
   #pips i { width: 6px; height: 12px; border: 2px solid var(--val); box-sizing: border-box; }
   #pips i.on { background: var(--ochre); }
   #speed { color: var(--val); min-width: 4.5em; text-align: right; }
-  #water { font: inherit; color: var(--ink); background: var(--ochre); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #spawnEnemy { font: inherit; color: var(--paperHi); background: var(--red); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #debug { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; line-height: 1.5; }
   #freeCam { font: inherit; color: var(--paperHi); background: var(--seaInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
@@ -192,7 +191,7 @@
 <body>
 <canvas id="game" aria-label="Your ship on the Caribbean sea"></canvas>
 
-<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
+<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span></div>
 
 <div id="damage" class="panel" aria-label="Ship's condition">
   <div class="dhead"><b id="shipName">Frigate</b><span id="shipState" class="chip ok">Seaworthy</span></div>
@@ -275,7 +274,6 @@
   <div><b>H</b>go ashore at your own cove</div>
   <div><b>Wheel</b>zoom</div>
   <div><b>M</b>the chart</div>
-  <div><b>V</b>3D or pixel water</div>
   <div><b>K</b>debug: spawn an enemy ship nearby</div>
   <div><b>G</b>debug: free camera to look around</div>
 </div>

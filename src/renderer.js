@@ -324,6 +324,12 @@ export class Renderer {
     };
   }
 
+  /** Free a stack texture made by texture(). */
+  dropTexture(t) {
+    const gl = this.gl;
+    for (const x of [t.tex, t.nrm, t.tags]) if (x) gl.deleteTexture(x);
+  }
+
   _target(w, h, filter = this.gl.NEAREST, depth = false) {
     const gl = this.gl;
     const tex = gl.createTexture();

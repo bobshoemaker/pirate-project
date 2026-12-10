@@ -287,7 +287,7 @@ function makeCove(chart, b) {
   for (const [a, c] of bridges) { mark(a[0], a[1], 2); mark(c[0], c[1], 2); }
 
   // nowhere for a careening beach (the bay ringed by high ground)? cut a slip at the head of the bay
-  const probe = new Cove({ levels: lv, reserved, flat: new Uint8Array(N), bay: { x: bx, y: by } });
+  const probe = new Cove({ levels: lv, reserved, flat: new Uint8Array(N), ground: new Uint8Array(N), bay: { x: bx, y: by } });
   let slip = probe.findSpot({}, 'slipway', bx - rx - 2, by);
   if (!slip) {
     const y0 = by - ry - 4;
@@ -314,10 +314,23 @@ function makeCove(chart, b) {
     }
     flat[y * GW + x] = ok ? 1 : 0;
   }
+  // cells a building may stand on: any land off the stream, the bridges and the stacks, clear of
+  // the water (two cells on the beach, one higher up). The woods at the terraces' lips and feet
+  // count: the trees come down and the ground is levelled under a building. A building still
+  // stands on one level (canPlace).
+  const ground = new Uint8Array(N);
+  for (let y = MARGIN; y < GH - MARGIN; y++) for (let x = MARGIN; x < GW - MARGIN; x++) {
+    const l = levelAt(x, y);
+    if (l < 1 || reserved[y * GW + x]) continue;
+    let ok = true;
+    const r = l === 1 ? 2 : 1;
+    for (let j = -r; j <= r && ok; j++) for (let i = -r; i <= r && ok; i++) if (levelAt(x + i, y + j) === 0) ok = false;
+    ground[y * GW + x] = ok ? 1 : 0;
+  }
 
   // the land off the edges of the grid, for the coast the browser draws round it
   const beyond = (x, y) => chartLand(scale, x, y) === 1;
-  return new Cove({ id: b.id, seed, levels: lv, flat, reserved, bridges, fall, scale, bay: { x: bx, y: by, rx, ry }, slip, beyond });
+  return new Cove({ id: b.id, seed, levels: lv, flat, ground, reserved, bridges, fall, scale, bay: { x: bx, y: by, rx, ry }, slip, beyond });
 }
 
 /** Footprint turned to rotation r (0-3, quarter turns): [across, deep] on the grid. */
@@ -409,7 +422,7 @@ export class Cove {
         else if (L !== 1 || this.reserved[k]) return 'A slipway needs a beach behind it';
         continue;
       }
-      if (!this.flat[k]) return L === 0 ? 'That’s in the water' : this.reserved[k] ? 'Something is already there' : 'Too near an edge or the water';
+      if (!this.ground[k]) return L === 0 ? 'That’s in the water' : this.reserved[k] ? 'Something is already there' : 'Too near the water';
       if (level < 0) level = L;
       else if (L !== level) return 'The ground isn’t level there';
     }

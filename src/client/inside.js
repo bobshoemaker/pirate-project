@@ -2,11 +2,14 @@
  * Ashore at a captain's own cove: the camera, the scene and the building work.
  *
  * The ship lies safe at anchor in the hidden lagoon (the server has taken her
- * off the open sea). The captain looks around with the camera (pan, turn in
- * quarter turns, zoom) and builds from the build bar along the bottom of the
- * screen: pick a building, then click where it should stand, turned any way
- * (R / Shift+R a step at a time, or press and drag to face it). A building
- * that stands can be picked out, upgraded, moved and turned from its card.
+ * off the open sea). The captain looks around with the camera (pan, turn
+ * freely as at sea, zoom) and builds from the build bar along the bottom of
+ * the screen: pick a building, then click where it should stand, turned any
+ * way (tap R for a step, hold it to turn smoothly, or press and drag to face
+ * it). A building that stands can be picked out, upgraded, dragged somewhere
+ * else and turned where it stands. Buildings are drawn with the fine art
+ * (cove_hd_*, four voxels to an art pixel, as fine as her ship here), which
+ * comes the first time a captain goes ashore.
  * The server checks every placement again.
  */
 import { buildHideout, plate } from './hideout.js';
@@ -18,7 +21,9 @@ import manifest from '../../assets/manifest.js';
 /** How big her own ship is drawn ashore, against the terrain (1: as at sea). */
 const SHIP_SIZE = 0.5;
 const PAN = 170;                          // art px a second
-const TURN_STEP = 15;                     // degrees a press of R turns a building
+const TURN_STEP = 15;                     // degrees a tap of R turns a building
+const TAP = 0.18;                         // s: R held longer than this turns it smoothly
+const TURN_RATE = 150;                    // degrees a second, at full speed
 
 /** The build bar's tabs, and what is built under each. */
 const GROUPS = [
@@ -58,6 +63,7 @@ export class Inside {
     this.active = false;
     this.cove = null;                     // the cove's ground (src/sim/hideout.js)
     this.scene = null;                    // its terrain, built the first time
+    this.groundKey = '';                  // the layout the terrain was levelled for
     this.seaChart = null;
     this.view = null;                     // the game's camera, while ashore
     this.keys = new Set();
@@ -84,8 +90,13 @@ export class Inside {
 
   /** Go ashore: make (once) the inside of this cove, swap in its coast and look over the anchorage. base: { id, jx, jy, heading }. */
   enter(cam, base) {
+    this.loadLazy?.()?.then(() => { this.builtKey = ''; });   // the fine buildings, drawn as soon as they come
     const cove = coveFor(this.chart, base);
-    if (cove !== this.cove) { this.cove = cove; this.scene = buildHideout(this.renderer, cove); this.builtKey = ''; }
+    if (cove !== this.cove) {
+      if (this.scene) for (const t of this.scene.tiles) this.renderer.dropTexture(t.tex);
+      this.cove = cove; this.scene = buildHideout(this.renderer, cove, base.layout); this.builtKey = '';
+      this.groundKey = JSON.stringify(base.layout || {});
+    }
     this.seaChart = this.renderer.chart;
     this.renderer.chart = this.scene.chart;
     this.active = true;
@@ -111,9 +122,18 @@ export class Inside {
   keyDown(e, actions) {
     const c = e.code;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(c)) { this.keys.add(c); return true; }
-    if (c === 'KeyR' && this.ghost) { this.turn(e.shiftKey ? -TURN_STEP : TURN_STEP); return true; }
+    if (c === 'KeyR') {
+      // a tap turns a step; held, it turns smoothly. On a building picked out, it turns it where it stands
+      if (e.repeat || this.turning) return true;
+      if (!this.ghost && this.selected && this.layout?.[this.selected] && this.profile?.base?.build?.id !== this.selected) {
+        const pos = normPos(this.selected, this.layout[this.selected]);
+        this.ghost = { id: this.selected, a: pos.a, move: true, at: { x: pos.x, y: pos.y }, inPlace: true };
+      }
+      if (this.ghost) this.turning = { dir: e.shiftKey ? -1 : 1, t0: performance.now(), from: this.ghost.a };
+      return true;
+    }
     if (e.repeat) return true;
-    if (c === 'Escape') { if (this.ghost) this.ghost = null; else this.selected = null; }
+    if (c === 'Escape') { if (this.ghost) { this.ghost = null; this.turning = null; } else this.selected = null; }
     else if (c === 'KeyH') this.send({ c: 'exit' });
     else if (c === 'KeyY') actions.yard();
     else if (c === 'KeyM') actions.map();
@@ -121,11 +141,21 @@ export class Inside {
     else return false;
     return true;
   }
-  keyUp(e) { this.keys.delete(e.code); }
-
-  /** Turn the building being placed by `deg` degrees. */
-  turn(deg) {
-    if (this.ghost) this.ghost.a = ((Math.round(this.ghost.a + deg) % 360) + 360) % 360;
+  keyUp(e) {
+    this.keys.delete(e.code);
+    if (e.code !== 'KeyR' || !this.turning) return;
+    const tr = this.turning, g = this.ghost;
+    this.turning = null;
+    if (!g) return;
+    if ((performance.now() - tr.t0) / 1000 < TAP || Math.abs(g.a - tr.from) < 2) {
+      // a tap: on to the next step that way
+      g.a = tr.dir > 0 ? (Math.floor(tr.from / TURN_STEP + 1e-6) + 1) * TURN_STEP : (Math.ceil(tr.from / TURN_STEP - 1e-6) - 1) * TURN_STEP;
+    }
+    g.a = ((g.a % 360) + 360) % 360;
+    if (g.inPlace) {
+      // turned where it stands: set it down there, or carry it about until it fits
+      if (!this.setDown({ ...g.at, a: Math.round(g.a) % 360 })) { g.at = null; g.inPlace = false; }
+    }
   }
 
   /** Pan the camera by a drag of (dx, dy) client px. */
@@ -149,6 +179,12 @@ export class Inside {
     const want = (k.has('KeyE') || this.held?.has('camRight') ? 1 : 0) - (k.has('KeyQ') || this.held?.has('camLeft') ? 1 : 0);
     cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
     cam.angle += cam.spin * dt;
+    // R held: the building turns smoothly, gathering speed
+    const tr = this.turning;
+    if (tr && this.ghost) {
+      const held = (performance.now() - tr.t0) / 1000;
+      if (held >= TAP) this.ghost.a += tr.dir * Math.min(TURN_RATE, TURN_RATE * (held - TAP) * 3 + 40) * dt;
+    } else this.turning = null;
   }
 
   /** The ground under a point on the canvas (client px): { x, y } in art px, or null. Looks from the highest terrace down. */
@@ -171,8 +207,9 @@ export class Inside {
 
   /** Where the ghost would stand with the pointer at p: { x, y, a } (centre in cells, to the half cell; angle). */
   ghostPos(p) {
-    if (this.ghost.at) return { ...this.ghost.at, a: this.ghost.a };
-    return { x: Math.round(p.x / HCELL * 2) / 2, y: Math.round(p.y / HCELL * 2) / 2, a: this.ghost.a };
+    const a = ((Math.round(this.ghost.a) % 360) + 360) % 360;
+    if (this.ghost.at) return { x: this.ghost.at.x, y: this.ghost.at.y, a };
+    return { x: Math.round(p.x / HCELL * 2) / 2, y: Math.round(p.y / HCELL * 2) / 2, a };
   }
 
   /** Begin placing a building: a new one, or moving one that stands. */
@@ -180,7 +217,7 @@ export class Inside {
     this.ghost = { id, a: normPos(id, this.layout?.[id])?.a ?? 0, move, at: null };
     this.selected = id;
     const what = BUILDING[id].levels[Math.max(1, this.lv?.[id] || 0)].name.toLowerCase();
-    this.toast(`Click where the ${what} should stand. Press and drag to turn it, or R / Shift+R; Esc puts it back`);
+    this.toast(`Click where the ${what} should stand. Press and drag to face it; tap R to turn it ${TURN_STEP}°, hold R to turn it smoothly; Esc puts it back`);
   }
 
   /** Try to set the ghost down at pos. */
@@ -188,7 +225,7 @@ export class Inside {
     const why = this.cove.canPlace(this.layout, this.ghost.id, pos);
     if (why) { this.toast(why); return false; }
     this.send(this.ghost.move ? { c: 'move', b: this.ghost.id, ...pos } : { c: 'build', b: this.ghost.id, ...pos });
-    this.ghost = null;
+    this.ghost = null; this.turning = null;
     return true;
   }
 
@@ -198,9 +235,18 @@ export class Inside {
    * the drag doesn't pan).
    */
   pressDown(clientX, clientY, cam) {
-    if (!this.ghost) return false;
     const p = this.pick(clientX, clientY, cam);
     if (!p) return false;
+    if (!this.ghost) {
+      // the building picked out can be picked up and dragged somewhere else
+      const id = this.selected, saved = id && this.layout?.[id];
+      if (!saved || this.profile?.base?.build?.id === id) return false;
+      const pos = normPos(id, saved);
+      if (!covers(id, pos, p.x / HCELL, p.y / HCELL)) return false;
+      this.ghost = { id, a: pos.a, move: true, at: { x: pos.x, y: pos.y }, carry: { dx: pos.x - p.x / HCELL, dy: pos.y - p.y / HCELL, from: { x: pos.x, y: pos.y } } };
+      return true;
+    }
+    if (this.ghost.inPlace) return true;   // R is turning it where it stands
     const { x, y } = this.ghostPos(p);
     this.ghost.at = { x, y };
     this.ghost.press = { x: clientX, y: clientY };
@@ -208,7 +254,12 @@ export class Inside {
   }
   pressMove(clientX, clientY, cam, snap) {
     const g = this.ghost;
-    if (!g?.at) return;
+    if (!g?.at || g.inPlace) return;
+    if (g.carry) {
+      const p = this.pick(clientX, clientY, cam);
+      if (p) g.at = { x: Math.round((p.x / HCELL + g.carry.dx) * 2) / 2, y: Math.round((p.y / HCELL + g.carry.dy) * 2) / 2 };
+      return;
+    }
     const dx = clientX - g.press.x, dy = clientY - g.press.y;
     if (Math.hypot(dx, dy) < 8) return;
     // the drag on screen as a way on the ground; the building faces it
@@ -220,8 +271,20 @@ export class Inside {
   }
   pressUp() {
     const g = this.ghost;
-    if (!g?.at) return;
-    if (!this.setDown({ ...g.at, a: g.a })) g.at = null;   // it doesn't fit there: keep placing
+    if (!g?.at || g.inPlace) return;
+    const pos = this.ghostPos(null);
+    if (g.carry) {
+      // dropped where it was (a click on it), or somewhere it doesn't fit: it goes back
+      if (pos.x === g.carry.from.x && pos.y === g.carry.from.y) { this.ghost = null; return; }
+      if (!this.setDown(pos)) this.ghost = null;
+      return;
+    }
+    if (!this.setDown(pos)) g.at = null;   // it doesn't fit there: keep placing
+  }
+  /** The press was cancelled (the pointer was lost). */
+  pressCancel() {
+    if (this.ghost?.carry) this.ghost = null;
+    else if (this.ghost && !this.ghost.inPlace) this.ghost.at = null;
   }
 
   /** A click on the canvas (not a drag): pick out the building under it, or nothing. */
@@ -234,10 +297,16 @@ export class Inside {
     this.selected = hit;
   }
 
+  /** A building's art ashore: the fine one once it has come, else the one drawn at sea. */
+  art(name) { return name ? this.tex[name.replace('cove_', 'cove_hd_')] || this.tex[name] : null; }
+
   /** Everything to draw ashore. base: the captain's own (profile.base); ship: our sim ship (her loadout and damage). */
   stacks(base, ship, t, dt, wind, batches) {
     this.layout = base?.layout || {};
     this.lv = base?.lv || {};
+    // the trees come down and the ground is levelled where a building goes up (only the tiles that change are made again)
+    const ground = JSON.stringify(this.layout);
+    if (ground !== this.groundKey) { this.groundKey = ground; this.scene = buildHideout(this.renderer, this.cove, this.layout, this.scene); }
     const out = [...this.scene.tiles];
     // the buildings, rebuilt only when something changes
     const key = JSON.stringify([this.layout, this.lv, base?.build?.id]);
@@ -246,9 +315,9 @@ export class Inside {
       this.built = [];
       for (const [id, saved] of Object.entries(this.layout)) {
         const pos = normPos(id, saved), at = this.cove.placedAt(id, pos), lift = id === 'slipway' ? 0 : Math.max(0, at.z - 1);
-        const name = artFor(id, this.lv[id] || 0), tx = name && this.tex[name];
+        const tx = this.art(artFor(id, this.lv[id] || 0));
         if (tx) this.built.push({ tex: tx, x: at.x, y: at.y, heading: at.heading, lift, ao: 2, shallows: false, foamRing: 0, id });
-        if (base.build?.id === id) this.built.push({ tex: this.tex.cove_scaffold, x: at.x, y: at.y, heading: at.heading, lift, ao: 0, shallows: false, foamRing: 0, id });
+        if (base.build?.id === id) this.built.push({ tex: this.art('cove_scaffold'), x: at.x, y: at.y, heading: at.heading, lift, ao: 0, shallows: false, foamRing: 0, id });
       }
     }
     for (const s of this.built) if (!(this.ghost?.move && this.ghost.id === s.id)) out.push(s);
@@ -265,7 +334,7 @@ export class Inside {
         const id = this.ghost.id, pos = this.ghostPos(p), ok = !this.cove.canPlace(this.layout, id, pos);
         const at = outline(id, pos, ok);
         const lift = id === 'slipway' ? 0 : Math.max(0, at.z - 1);
-        const name = artFor(id, Math.max(1, this.lv[id] || 0)), tx = name && this.tex[name];
+        const tx = this.art(artFor(id, Math.max(1, this.lv[id] || 0)));
         if (tx) out.push({ tex: tx, x: at.x, y: at.y, heading: at.heading, lift: lift + (ok ? 0 : 1), ao: 0, shallows: false, foamRing: 0 });
       }
     } else if (this.selected && this.layout[this.selected]) {
@@ -358,7 +427,7 @@ export class Inside {
     html += '</span></div>';
     if (this.ghost) {
       const name = BUILDING[this.ghost.id].levels[Math.max(1, this.lv?.[this.ghost.id] || 0)].name;
-      html += `<div class="placing"><b>${this.ghost.move ? 'Moving' : 'Placing'}: ${name}</b> · click to set it down · press and drag to turn it · R / Shift+R turn ${TURN_STEP}° · Esc to cancel</div>`;
+      html += `<div class="placing"><b>${this.ghost.move ? 'Moving' : 'Placing'}: ${name}</b> · click to set it down · press and drag to face it · R: tap to turn ${TURN_STEP}°, hold to turn (Shift: the other way) · Esc to cancel</div>`;
     }
     html += '<div class="cards">';
     for (const id of GROUPS.find((g) => g.id === this.tab).builds) {
@@ -390,7 +459,7 @@ export class Inside {
     else if (next) html += `<button data-up${st.why ? ' disabled' : ''}>Upgrade: ${next.name} · ${money(next.cost)} · ${next.mins} min</button>${st.why ? `<p class="hint">${st.why}</p>` : ''}`;
     else html += '<p class="hint">Built as far as it goes.</p>';
     if (!st.here) html += '<button data-move class="alt">Move or turn it</button>';
-    html += '<p class="hint">Placing: press and drag to face it any way (Shift snaps), R / Shift+R turns it, Esc cancels.</p>';
+    if (!st.here) html += '<p class="hint">Drag it on the ground to move it. Hold R to turn it where it stands (Shift+R the other way), or tap R for a step.</p>';
     return html;
   }
 

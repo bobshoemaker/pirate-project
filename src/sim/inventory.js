@@ -13,12 +13,26 @@ export const ITEMS = Object.freeze({
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc }])),
 });
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
+/**
+ * A layout entry is an item id, or the id with TURNED after it for an item
+ * stowed a quarter turn round: its footprint is then [h, w]. Counts in the bags
+ * are always kept by plain id.
+ */
+export const TURNED = '~';
+export const entryId = (e) => typeof e === 'string' && e.endsWith(TURNED) ? e.slice(0, -1) : e;
+export const isTurned = (e) => typeof e === 'string' && e.endsWith(TURNED);
 // Dimensions are in grid cells. Equipment stations remain typed, single fittings.
-export function footprint(id) {
-  const d = item(id);
-  if (d?.kind === 'battery') return [2, id === 'battery_light' ? 1 : 2];
-  if (d?.kind === 'equipment') return d.slot === 'crew' ? [1, 2] : [2, 1];
-  return id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
+export function footprint(entry) {
+  const id = entryId(entry), d = item(id);
+  const wh = d?.kind === 'battery' ? [2, id === 'battery_light' ? 1 : 2]
+    : d?.kind === 'equipment' ? (d.slot === 'crew' ? [1, 2] : [2, 1])
+    : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
+  return isTurned(entry) ? [wh[1], wh[0]] : wh;
+}
+/** The entry for an item stowed turned or not: a square item is never marked turned. */
+export function turnEntry(entry, turned) {
+  const id = entryId(entry), [w, h] = footprint(id);
+  return turned && w !== h ? id + TURNED : id;
 }
 export const occupiedSlots = (bag) => Object.entries(bag).reduce((n, [id, count]) => { const [w,h] = footprint(id); return n + count*w*h; }, 0);
 export const columns = (bag) => bag === 'cargo' ? 4 : 5;
@@ -41,7 +55,7 @@ export function pack(bag, name, limit = Infinity, previous = []) {
     if (!cells || cells.some(c=>used.has(c))) return false;
     cells.forEach(c=>used.add(c)); result[i]=id; return true;
   };
-  previous.forEach((id,i) => { if (remaining[id] > 0 && place(id,i)) remaining[id]--; });
+  previous.forEach((e,i) => { const id = entryId(e); if (typeof e === 'string' && Object.hasOwn(remaining, id) && remaining[id] > 0 && place(e,i)) remaining[id]--; });
   const ids = Object.keys(remaining).sort((a,b) => occupiedSlots({[b]:1})-occupiedSlots({[a]:1}) || footprint(b)[1]-footprint(a)[1]);
   for (const id of ids) {
     let i=0;
@@ -108,19 +122,32 @@ function performCommand(world, p, msg, say) {
     const a = [...inv.layout[source]], b = source === destination ? a : [...inv.layout[destination]];
     const limit = name => name === 'cargo' ? ship.holdMax : Math.max(30,inv.layout[name].length+30);
     if (!Number.isInteger(from) || !Number.isInteger(to) || !a[from] || from<0 || to<0 || to>=limit(destination)) return say('Invalid item slot');
-    const moving=a[from], displaced=b[to] || null;
-    if (source === destination && from === to) return;
+    const moving=typeof msg.turned === 'boolean' ? turnEntry(a[from], msg.turned) : a[from], displaced=b[to] || null;
+    if (source === destination && from === to && moving === a[from]) return;
     a[from]=null; b[to]=null;
     if (!fits(b,moving,to,destination,limit(destination))) return say('Item needs a clear rectangle of cargo slots');
     b[to]=moving;
     if (displaced && !fits(a,displaced,from,source,limit(source))) return say('The swapped item does not fit');
     if (displaced) a[from]=displaced;
     if (source !== destination) {
-      add(inv[source],moving,-1); add(inv[destination],moving,1);
-      if (displaced) { add(inv[destination],displaced,-1); add(inv[source],displaced,1); }
+      add(inv[source],entryId(moving),-1); add(inv[destination],entryId(moving),1);
+      if (displaced) { add(inv[destination],entryId(displaced),-1); add(inv[source],entryId(displaced),1); }
     }
     inv.layout[source]=a; inv.layout[destination]=b;
     return say('Item moved');
+  }
+  if (msg.action === 'rotate') {
+    // a quarter turn where it lies: the cargo at sea, the stash only at home
+    const name = msg.bag, at = msg.index;
+    if (!['cargo','stash'].includes(name) || (!p.inside && name !== 'cargo')) return say('Return home to access storage');
+    const cells = [...inv.layout[name]], limit = name === 'cargo' ? ship.holdMax : Math.max(30,cells.length+30);
+    if (!Number.isInteger(at) || at < 0 || !cells[at]) return say('Invalid item slot');
+    const turned = turnEntry(cells[at], !isTurned(cells[at]));
+    if (turned === cells[at]) return;
+    cells[at] = null;
+    if (!fits(cells, turned, at, name, limit)) return say('No room to turn it there');
+    cells[at] = turned; inv.layout[name] = cells;
+    return say('Item turned');
   }
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
   if (msg.action === 'equip') {

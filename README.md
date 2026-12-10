@@ -12,7 +12,7 @@ The direction has changed. The shared open sea below is the prototype the game g
 
 **Maps.** Each map is its own bounded stretch of water and coast with its own layout, loot spots, NPCs and extraction points (some always open, some conditional or one-off). The first six are in: see [Voyages](#voyages) below. For now they are reached from the open sea with V, and the haul comes home as gold.
 
-**Ships and the fleet.** Ship design stays central: distinct classes with different roles, and a wide choice of guns and upgrades that trade against each other (tonnage, speed, handling, firepower, hold). A player owns a fleet, not just one ship, and picks which to risk in each raid. A good ship is worth protecting, so the gear you take in is a real decision.
+**Ships and the fleet.** A ship as built is plain timber and canvas; paint, gilding, flags and sail emblems are cosmetics to earn or buy. Ship design stays central: distinct classes with different roles, and a wide choice of guns and upgrades that trade against each other (tonnage, speed, handling, firepower, hold). A player owns a fleet, not just one ship, and picks which to risk in each raid. A good ship is worth protecting, so the gear you take in is a real decision.
 
 **Capturing ships.** Board a beaten enemy and you may take her as a prize. A prize is sailed by an NPC crew and follows you. Extract with her and she joins your fleet. Lose her on the way out and she's gone. That makes boarding a risk-and-reward choice in itself: a prize is valuable, but it is slower to bring home and another thing to defend.
 
@@ -48,7 +48,14 @@ Without a server, serve the folder as plain files (or open it on GitHub Pages) a
 python3 -m http.server 8000
 ```
 
-`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the opening chart, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`). With `?name=`, `&at=27131,11573` asks for the cove nearest that spot on the chart instead (handy for seeing a particular cove from the inside).
+**The home menu.** Opening the bare address shows the menu: pick a map (the Caribbean, or any of the voyage maps), a ship and a name, and launch. Each map card lists its size, climate, length and the local shipping its waters bring; the ship card shows the class's numbers. Two ticks: **Debug panel** (on by default) and **Sail alone** (offline, in this browser). The choices are remembered for next time. Launching loads the page again with the session in the address (`?voyage=strait&ship=xebec&name=Anne&debug`, or `?sea=caribbean&...` for the open world), so a session can be bookmarked or shared. A new captain bound for the Caribbean still marks a home on the opening chart first.
+
+**The debug panel** (B, or the green button under the ship panel), in a session launched with it ticked (`&debug` in the address):
+- **Ship:** swap into any class on the spot, the trader included, where she lies, sound, with her standard guns. A playable class is saved as her loadout. The server refuses this when it runs with `NO_DEBUG=1`, as it does spawning enemies.
+- **Map:** reload on any map in the same ship, name and flags. Leaving a voyage this way gives it up.
+- **Main menu:** back to the home menu.
+
+`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the menu and the opening chart, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`). With `?name=`, `&at=27131,11573` asks for the cove nearest that spot on the chart instead (handy for seeing a particular cove from the inside).
 
 ## Controls
 
@@ -68,6 +75,7 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
 | Mouse wheel | Zoom, a step a notch. A trackpad's stream of small scrolls is added up, so a swipe moves a step or two, and a hard spin moves one step at a time |
+| B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked) |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 
@@ -257,21 +265,25 @@ The merchantman is a twelfth class, the trader, for NPCs only: a deep hold and a
 
 The trader sails all of them. Any class can still be fitted out anywhere in the shared world as it is today.
 
-**Telling them apart.** Every class has its own outline and its own paint, so you can tell what is coming before you can make out her flag:
+**Telling them apart.** A ship as built is bare timber: tarred below, a black wale, oiled upperworks, a scrubbed deck, plain canvas, and a red pennant at the masthead to show the wind. Her class shows in her outline, her rig and what she is built of, so you can tell what is coming from her shape alone:
 
-| Class | Outline | Paint |
+| Class | Outline | Timber |
 | --- | --- | --- |
-| War canoe | Tiny, an open dugout full of paddlers, one small spritsail | Bare wood, a pale sail |
-| Sloop | Short, one mast, a big fore-and-aft mainsail and a square topsail | Blue topsides, a white rail |
-| Schooner | Long, low and narrow, two masts raked aft with big fore-and-aft sails, a small square fore topsail, a long bowsprit | Black, one pale stripe, a coppered bottom |
-| Xebec | Long and narrow, overhanging at both ends with a beak, three lateen sails (the foremast raked forward), a row of oars | Ochre with a red stripe and green topsides |
-| Dhow | A long raked stem, a high square carved stern, two lateen sails on masts raked forward, no bowsprit | Teak, a blue carved stern, a white bottom |
-| Brigantine | Two masts: square sails with a topgallant on the fore, a big fore-and-aft mainsail | Oxblood red, black topsides, a white stripe |
-| Brig | Two masts, all square sails, a spanker | Black with an ochre band her guns run out through |
-| Fluyt | Short and broad, sides leaning in to a narrow deck, a tall rounded stern, square sails on two masts and a lateen mizzen, decks stacked with cargo | Oak below, green upperworks, a gilded wale |
-| Junk | A flat transom bow with an eye on each side, a high stern and great rudder, three unstayed masts with ribbed lugsails | Dark wood, red upperworks, tanned red-brown sails |
-| Frigate | Three masts with topgallants, a gun deck of lidded ports below | Brown with a gilded wale and red topsides |
-| Galleon | The biggest: towering castles fore and aft, a beak, two tiers of lidded ports, a lateen mizzen | Dark wood, red and gold |
+| War canoe | Tiny, an open dugout full of paddlers, one small spritsail | A bare log, a matting sail |
+| Sloop | Short, one mast, a big fore-and-aft mainsail and a square topsail | Pale cedar upperworks |
+| Schooner | Long, low and narrow, two masts raked aft with big fore-and-aft sails, a small square fore topsail, a long bowsprit | Pitch-dark from rail to waterline |
+| Xebec | Long and narrow, overhanging at both ends with a beak, three lateen sails (the foremast raked forward), a row of oars | Pale Mediterranean pine |
+| Dhow | A long raked stem, a high square stern, two lateen sails on masts raked forward, no bowsprit | Teak over a limed white bottom |
+| Brigantine | Two masts: square sails with a topgallant on the fore, a big fore-and-aft mainsail | Mid oak |
+| Brig | Two masts, all square sails, a spanker, a boat on deck | Dark oak |
+| Fluyt | Short and broad, sides leaning in to a narrow deck, a tall rounded stern, square sails on two masts and a lateen mizzen, decks stacked with cargo | Light oak |
+| Junk | A flat transom bow with an eye on each side, a high stern and great rudder, three unstayed masts with ribbed lugsails | Dark camphor, tanned red-brown sails |
+| Frigate | Three masts with topgallants, a gun deck of lidded ports below, a boat on deck | Oak |
+| Galleon | The biggest: towering castles fore and aft, a beak, two tiers of lidded ports, a lateen mizzen | Old dark oak |
+
+Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded transom that rakes aft over the rudder, an arched taffrail, planking that follows the sheer and has weathered plank by plank, weed along the waterline, a deck worn pale down the middle, and ratlines and backstays on the stayed masts.
+
+**Cosmetics.** Decoration is not part of a ship as built; it is to be earned or bought. The builder can dress any hull in a paint job (`PAINT_JOBS` in `tools/build_assets.py`: the frigate's red and gold, the brig's black and ochre, the fluyt's green upperworks and so on), gilding on her carving, an ensign at the gaff and an emblem on the mainsail (`dress` in `build_ship`). None of that is in the game yet: it needs a way to own cosmetics and to draw a dressed ship. The merchantman alone still wears her company's livery (blue hull, striped sails, a yellow ensign), which is how you know a trader.
 
 **Guns.** Every class can carry any battery; the guns are what weigh most.
 
@@ -404,7 +416,7 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
-There are twelve ship classes, each a spec in `tools/build_assets.py` built by the same code. A spec gives the hull's lines (`shape`: how full the stern, how fine or bluff the bow, `bow_min` for a flat transom bow, how far the sides tumble home), its decks, masts (`rake` leans them aft, or forward if negative, one for all or one per mast), sails, guns (`port_rows` for more than one tier of lidded ports) and deck clutter. Optional parts: `beak`, `oars`, `oculus` (an eye painted on the bow), `sprit=0` for no bowsprit, `head=False` for no figurehead, `wheel=None` for a tiller, `tops=False` and `shrouds=False` for pole masts. `PAINT` gives each class its colours, sails included. A fore-and-aft sail can be a gaff sail, a lateen (`lateen=True`: a long slanting yard and no boom) or a battened lugsail (`battens`: a batten every so many voxels), and `group` says whether it sets with battle sail (A) or full sail (B). Masts are named fore, main and mizzen, so a class has at most three. Each ship is a hull plus its rigs: the yards and square sails of each mast, each fore-and-aft sail (spanker, mainsail, foresail, lateen; the last one in the spec carries the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, `mast` (which mast carries it), `drive` (its share of her speed), `delay` and `braceRate` (when it starts setting sail and how fast its yards swing), and the slices of its sails, which the shader uses to send ripples through the cloth. A fore-and-aft sail also has `gaff` (its boom, throat and peak slices and how far aft its gaff and boom reach) and `group`: it is built flat, and the shader bellies it out to leeward and twists its head off, on whichever side the wind fills it. A hull has `hull`: its length, beam, rail heights along it, gun ports and masthead height, which the game uses for hits, guns, wake and collisions.
+There are twelve ship classes, each a spec in `tools/build_assets.py` built by the same code. A spec gives the hull's lines (`shape`: how full the stern, how fine or bluff the bow, `bow_min` for a flat transom bow, how far the sides tumble home), its decks, masts (`rake` leans them aft, or forward if negative, one for all or one per mast), sails, guns (`port_rows` for more than one tier of lidded ports) and deck clutter. Optional parts: `beak`, `oars`, `oculus` (an eye painted on the bow), `sprit=0` for no bowsprit, `head=False` for no figurehead, `wheel=None` for a tiller, `tops=False` and `shrouds=False` for pole masts. `TIMBER` gives each class what she is built of (sails included); `PAINT_JOBS` and `dress` are the cosmetics a hull can wear over that. Hull lines also take `sheer` (how far the rail sweeps up aft and forward), `round` and `counter` (the transom's rounded corners and its rake), `taffrail` (its arch) and `boat` (a ship's boat on skids over the hatch). A fore-and-aft sail can be a gaff sail, a lateen (`lateen=True`: a long slanting yard and no boom) or a battened lugsail (`battens`: a batten every so many voxels), and `group` says whether it sets with battle sail (A) or full sail (B). Masts are named fore, main and mizzen, so a class has at most three. Each ship is a hull plus its rigs: the yards and square sails of each mast, each fore-and-aft sail (spanker, mainsail, foresail, lateen; the last one in the spec carries the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, `mast` (which mast carries it), `drive` (its share of her speed), `delay` and `braceRate` (when it starts setting sail and how fast its yards swing), and the slices of its sails, which the shader uses to send ripples through the cloth. A fore-and-aft sail also has `gaff` (its boom, throat and peak slices and how far aft its gaff and boom reach) and `group`: it is built flat, and the shader bellies it out to leeward and twists its head off, on whichever side the wind fills it. A hull has `hull`: its length, beam, rail heights along it, gun ports and masthead height, which the game uses for hits, guns, wake and collisions.
 
 Every sail is built both set and furled. A third image (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about two seconds, staggered so each mast, and each sail on a mast, starts at a different moment. Sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
 

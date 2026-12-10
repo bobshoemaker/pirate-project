@@ -20,13 +20,13 @@ export default {
     "catheads": {
       "starboard": [
         23.0,
-        -7.75,
-        8.5
+        -7.25,
+        9.5
       ],
       "port": [
         23.0,
-        7.75,
-        8.5
+        7.25,
+        9.5
       ]
     },
     "mastBase": {
@@ -41,12 +41,12 @@ export default {
         [
           -30.75,
           -23.25,
-          13.0
+          14.0
         ],
         [
           -23.25,
           -12.25,
-          11.0
+          11.5
         ],
         [
           -12.25,
@@ -56,7 +56,7 @@ export default {
         [
           18.75,
           31.25,
-          10.0
+          11.0
         ]
       ],
       "guns": [
@@ -160,9 +160,9 @@ export default {
     "file": "assets/frigate_spanker.png",
     "normals": "assets/frigate_spanker_n.png",
     "w": 28,
-    "h": 85,
-    "count": 42,
-    "cols": 42,
+    "h": 71,
+    "count": 28,
+    "cols": 28,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
@@ -217,12 +217,12 @@ export default {
       "starboard": [
         19.0,
         -6.75,
-        7.5
+        8.5
       ],
       "port": [
         19.0,
         6.75,
-        7.5
+        8.5
       ]
     },
     "mastBase": {
@@ -236,7 +236,7 @@ export default {
         [
           -25.75,
           -14.25,
-          9.0
+          9.5
         ],
         [
           -14.25,
@@ -246,7 +246,7 @@ export default {
         [
           18.75,
           26.25,
-          9.0
+          10.5
         ]
       ],
       "guns": [
@@ -321,9 +321,9 @@ export default {
     "file": "assets/brig_spanker.png",
     "normals": "assets/brig_spanker_n.png",
     "w": 32,
-    "h": 99,
-    "count": 50,
-    "cols": 50,
+    "h": 91,
+    "count": 36,
+    "cols": 36,
     "res": 2,
     "kind": "foreaft",
     "along": -3.25,
@@ -377,13 +377,13 @@ export default {
     "catheads": {
       "starboard": [
         15.0,
-        -5.75,
-        5.5
+        -5.25,
+        6.5
       ],
       "port": [
         15.0,
-        5.75,
-        5.5
+        5.25,
+        6.5
       ]
     },
     "mastBase": {
@@ -438,9 +438,9 @@ export default {
     "file": "assets/sloop_mainsail.png",
     "normals": "assets/sloop_mainsail_n.png",
     "w": 32,
-    "h": 105,
-    "count": 70,
-    "cols": 70,
+    "h": 99,
+    "count": 56,
+    "cols": 56,
     "res": 2,
     "kind": "foreaft",
     "along": 5.25,
@@ -495,12 +495,12 @@ export default {
       "starboard": [
         23.0,
         -7.75,
-        8.5
+        9.5
       ],
       "port": [
         23.0,
         7.75,
-        8.5
+        9.5
       ]
     },
     "mastBase": {
@@ -515,12 +515,12 @@ export default {
         [
           -30.75,
           -23.25,
-          13.0
+          14.0
         ],
         [
           -23.25,
           -12.25,
-          11.0
+          11.5
         ],
         [
           -12.25,
@@ -530,7 +530,7 @@ export default {
         [
           18.75,
           31.25,
-          10.0
+          11.0
         ]
       ],
       "guns": [
@@ -689,12 +689,12 @@ export default {
       "starboard": [
         18.5,
         -2.75,
-        4.5
+        5.5
       ],
       "port": [
         18.5,
         2.75,
-        4.5
+        5.5
       ]
     },
     "mastBase": {
@@ -783,9 +783,9 @@ export default {
     "file": "assets/schooner_mainsail.png",
     "normals": "assets/schooner_mainsail_n.png",
     "w": 36,
-    "h": 125,
-    "count": 84,
-    "cols": 84,
+    "h": 113,
+    "count": 70,
+    "cols": 70,
     "res": 2,
     "kind": "foreaft",
     "along": -6.25,
@@ -840,12 +840,12 @@ export default {
       "starboard": [
         20.5,
         -8.75,
-        7.5
+        8.0
       ],
       "port": [
         20.5,
         8.75,
-        7.5
+        8.0
       ]
     },
     "mastBase": {
@@ -860,12 +860,12 @@ export default {
         [
           -27.75,
           -20.25,
-          15.0
+          16.0
         ],
         [
           -20.25,
           -10.75,
-          12.0
+          12.5
         ],
         [
           -10.75,
@@ -875,7 +875,7 @@ export default {
         [
           19.75,
           28.25,
-          9.0
+          10.0
         ]
       ],
       "guns": [
@@ -949,9 +949,9 @@ export default {
     "file": "assets/fluyt_lateen.png",
     "normals": "assets/fluyt_lateen_n.png",
     "w": 28,
-    "h": 111,
-    "count": 57,
-    "cols": 57,
+    "h": 79,
+    "count": 43,
+    "cols": 43,
     "res": 2,
     "kind": "foreaft",
     "along": -16.75,
@@ -1005,13 +1005,13 @@ export default {
     "catheads": {
       "starboard": [
         24.5,
-        -8.25,
-        11.5
+        -7.75,
+        12.0
       ],
       "port": [
         24.5,
-        8.25,
-        11.5
+        7.75,
+        12.0
       ]
     },
     "mastBase": {
@@ -1026,7 +1026,7 @@ export default {
         [
           -32.75,
           -23.75,
-          18.0
+          18.5
         ],
         [
           -23.75,
@@ -1041,7 +1041,7 @@ export default {
         [
           20.25,
           33.25,
-          13.0
+          13.5
         ]
       ],
       "guns": [
@@ -1122,9 +1122,9 @@ export default {
     "file": "assets/galleon_lateen.png",
     "normals": "assets/galleon_lateen_n.png",
     "w": 30,
-    "h": 119,
-    "count": 63,
-    "cols": 63,
+    "h": 87,
+    "count": 49,
+    "cols": 49,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
@@ -1179,12 +1179,12 @@ export default {
       "starboard": [
         20.0,
         -3.25,
-        4.5
+        5.5
       ],
       "port": [
         20.0,
         3.25,
-        4.5
+        5.5
       ]
     },
     "mastBase": {
@@ -1199,7 +1199,7 @@ export default {
         [
           -26.75,
           -18.25,
-          8.0
+          9.0
         ],
         [
           -18.25,
@@ -1288,9 +1288,9 @@ export default {
     "file": "assets/xebec_mizzensail.png",
     "normals": "assets/xebec_mizzensail_n.png",
     "w": 26,
-    "h": 95,
-    "count": 63,
-    "cols": 63,
+    "h": 63,
+    "count": 49,
+    "cols": 49,
     "res": 2,
     "kind": "foreaft",
     "along": -17.75,
@@ -1345,12 +1345,12 @@ export default {
       "starboard": [
         18.5,
         -4.25,
-        5.5
+        7.0
       ],
       "port": [
         18.5,
         4.25,
-        5.5
+        7.0
       ]
     },
     "mastBase": {
@@ -1364,7 +1364,7 @@ export default {
         [
           -24.75,
           -14.75,
-          12.0
+          12.5
         ],
         [
           -14.75,
@@ -1418,9 +1418,9 @@ export default {
     "file": "assets/dhow_mainsail.png",
     "normals": "assets/dhow_mainsail_n.png",
     "w": 34,
-    "h": 117,
-    "count": 87,
-    "cols": 87,
+    "h": 99,
+    "count": 73,
+    "cols": 73,
     "res": 2,
     "kind": "foreaft",
     "along": 4.25,
@@ -1475,12 +1475,12 @@ export default {
       "starboard": [
         20.5,
         -8.75,
-        8.5
+        10.0
       ],
       "port": [
         20.5,
         8.75,
-        8.5
+        10.0
       ]
     },
     "mastBase": {
@@ -1495,12 +1495,12 @@ export default {
         [
           -27.75,
           -18.75,
-          15.0
+          16.0
         ],
         [
           -18.75,
           -10.75,
-          11.0
+          11.5
         ],
         [
           -10.75,
@@ -1510,7 +1510,7 @@ export default {
         [
           20.25,
           28.25,
-          10.0
+          12.0
         ]
       ],
       "guns": [
@@ -1593,9 +1593,9 @@ export default {
     "file": "assets/junk_mizzensail.png",
     "normals": "assets/junk_mizzensail_n.png",
     "w": 26,
-    "h": 91,
-    "count": 64,
-    "cols": 64,
+    "h": 63,
+    "count": 50,
+    "cols": 50,
     "res": 2,
     "kind": "foreaft",
     "along": -15.25,
@@ -1650,12 +1650,12 @@ export default {
       "starboard": [
         12.5,
         -2.25,
-        2.5
+        3.5
       ],
       "port": [
         12.5,
         2.25,
-        2.5
+        3.5
       ]
     },
     "mastBase": {
@@ -1684,9 +1684,9 @@ export default {
     "file": "assets/piragua_mainsail.png",
     "normals": "assets/piragua_mainsail_n.png",
     "w": 26,
-    "h": 87,
-    "count": 56,
-    "cols": 56,
+    "h": 63,
+    "count": 42,
+    "cols": 42,
     "res": 2,
     "kind": "foreaft",
     "along": 5.25,
@@ -1741,12 +1741,12 @@ export default {
       "starboard": [
         18.0,
         -4.75,
-        5.5
+        6.5
       ],
       "port": [
         18.0,
         4.75,
-        5.5
+        6.5
       ]
     },
     "mastBase": {
@@ -1760,7 +1760,7 @@ export default {
         [
           -23.75,
           -14.25,
-          9.0
+          9.5
         ],
         [
           -14.25,
@@ -1816,9 +1816,9 @@ export default {
     "file": "assets/brigantine_mainsail.png",
     "normals": "assets/brigantine_mainsail_n.png",
     "w": 34,
-    "h": 107,
-    "count": 78,
-    "cols": 78,
+    "h": 103,
+    "count": 64,
+    "cols": 64,
     "res": 2,
     "kind": "foreaft",
     "along": -3.75,

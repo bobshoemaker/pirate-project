@@ -970,6 +970,7 @@ export class World {
    */
   fireBroadsides(ship, sides = [-1, 1], aim = null) {
     if (ship.sinking) return null;
+    if (ship.lashed) return aim ? 'Your people are fighting hand to hand' : null;   // lashed in a boarding: the crews are at grips, not at the guns
     const loaded = sides.filter((s) => ship.reloadOf(s) <= 0);
     if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
     const ready = loaded.filter((s) => ship.gunsReady(s));
@@ -1029,7 +1030,7 @@ export class World {
   foeOf(s) {
     let best = null, bd = MUSKET_RANGE;
     for (const o of this.shipsNear(s.x, s.y, MUSKET_RANGE)) {
-      if (o === s || o.sinking || o.gone) continue;
+      if (o === s || o.sinking || o.gone || (s.lashed && s.lashed === o.lashed)) continue;   // the two lashed together fight it out in the boarding itself
       const fighting = (s.aggro?.by === o.id && this.t - s.aggro.t < FIGHT_MEMORY) || (o.aggro?.by === s.id && this.t - o.aggro.t < FIGHT_MEMORY);
       if (!fighting) continue;
       const d = Math.hypot(o.x - s.x, o.y - s.y);

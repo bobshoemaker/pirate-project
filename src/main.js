@@ -31,10 +31,11 @@ import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
+import { drawnCoast } from './client/coast.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
-import { BOARD_HULL, BOARD_GAP } from './sim/boarding.js';
+import { boardHull, BOARD_GAP } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
@@ -115,12 +116,23 @@ const actions = {
   voyages: () => toggleVoyages(),
   board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
+  keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
+
+/** Folds the list of controls down to its heading, or opens it again; remembered between visits. */
+function setKeysMin(min) {
+  document.getElementById('keys').classList.toggle('min', min);
+  const b = document.getElementById('keysToggle');
+  b.setAttribute('aria-expanded', String(!min));
+  b.innerHTML = min ? 'CONTROLS ▸ <small>(/ to show)</small>' : 'CONTROLS ▾ <small>(/ to hide)</small>';
+  try { localStorage.setItem('pirate.keysMin', min ? '1' : ''); } catch {}
+}
+try { if (localStorage.getItem('pirate.keysMin')) setKeysMin(true); } catch {}
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -744,6 +756,7 @@ function draw(renderer, t) {
   }
   drawBoardings(renderer, t);
   const stacks = [...nearbyCays(t)];
+  if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
@@ -1090,7 +1103,7 @@ function drawLabels(renderer) {
     const ours = s.prize && profile?.fleet?.some((q) => q.id === id);   // one of our prizes, following us
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= BOARD_HULL && s.crew > 0;
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
     const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
@@ -1625,7 +1638,11 @@ async function boot() {
     voyage.sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, name: q.name, x: q.x, y: q.y, fx: q.fort.x, fy: q.fort.y, heading: q.heading,
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
-    raids = new Raids({ chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; } });
+    raids = new Raids({
+      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; },
+      texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
+      coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),
+    });
   } else {
     chart = new Chart(polys);
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });

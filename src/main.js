@@ -18,6 +18,7 @@ import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
+import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
 import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
@@ -29,6 +30,7 @@ import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
+import { Raids } from './client/raid.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
@@ -260,6 +262,7 @@ let chart, ports, cays, net = null;
 let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
 // on a voyage: its sites and ways out, as the server keeps them (sites by id), and how it ended for us
 const voyage = { sites: [], edges: [], byId: new Map(), done: null };
+let raids = null;                       // landing parties ashore, as we see them (src/client/raid.js)
 const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
 let me = null, meView = null;           // our ship, as predicted here, and how she looks
@@ -303,6 +306,7 @@ function onMessage(data) {
     if (msg.voyage) {
       voyage.sites = msg.voyage.sites; voyage.edges = msg.voyage.edges;
       voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
+      for (const q of voyage.sites) raids?.site(q, views);
       map.world.sites = voyage.sites; map.world.edges = voyage.edges;
     }
     decorAt = -1;
@@ -373,7 +377,7 @@ function onMe(m) {
   const bx = me.x, by = me.y, bh = me.heading;
   me.setState(st);
   pending = pending.filter((i) => i.seq > m.ack);
-  if (!st.sinking && !m.inside) for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); }
+  if (!st.sinking && !m.inside) { const near = hullsNear(); for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); keepClear(me, near); } }
   meView.correct(bx - me.x, by - me.y, wrap(bh - me.heading));
   const t = snaps.length ? snaps[snaps.length - 1].t : serverNow();
   meHist.push({ t, x: st.x, y: st.y });
@@ -388,14 +392,15 @@ function applyLocal(inp) {
   me.ammo = inp.ammo;
 }
 
-const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'board', 'boardEnd']);
+const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
   else if (ev.t === 'toast') toast(ev.text);
   else if (ev.t === 'news') newsPush(ev.text);
-  else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; } }
+  else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
+  else if (ev.t === 'skirmish') raids?.skirmish(ev.site, ev.lost);
   else if (ev.t === 'voyageEnd') voyageEnd(ev);
   else if (ev.t === 'port') { const p = ports.find((q) => q.id === ev.id); if (p) p.control = ev.control; harbourState = ''; }
   else if (ev.t === 'base') {
@@ -439,6 +444,26 @@ function playEvent(ev) {
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
     else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
     else fx.splash(x, y);
+  } else if (ev.t === 'ram') {
+    // two hulls come together: planks fly, both ships heel away from the blow, and ours shakes the screen
+    const own = ev.a === shipId || ev.b === shipId;
+    fx.ram(ev.x, ev.y, ev.nx, ev.ny, ev.p, wind);
+    for (const [id, dir] of [[ev.a, -1], [ev.b, 1]]) {
+      const w = views.get(id);
+      if (!w) continue;
+      // which way she heels: the blow's push across her deck
+      const across = (-Math.sin(w.heading) * ev.nx + Math.cos(w.heading) * ev.ny) * dir;
+      const along = (Math.cos(w.heading) * ev.nx + Math.sin(w.heading) * ev.ny) * dir;
+      w.kick += across * (0.05 + 0.3 * ev.p) * (id === ev.by ? 0.6 : 1);
+      w.jolt = (w.jolt || 0) - along * (0.04 + 0.16 * ev.p);
+      w.flash = Math.max(w.flash, 0.3 + 0.5 * ev.p);
+    }
+    if (own) shake = Math.max(shake, 0.12 + 0.6 * ev.p);
+    else if (meView && Math.hypot(ev.x - meView.x, ev.y - meView.y) < 200) shake = Math.max(shake, 0.2 * ev.p);
+    sound.event(ev, ev.x, ev.y, own);
+  } else if (ev.t === 'scrape') {
+    fx.scrape(ev.x, ev.y, ev.p);
+    sound.event(ev, ev.x, ev.y, ev.a === shipId || ev.b === shipId);
   } else if (ev.t === 'splash') {
     fx.splash(ev.x, ev.y);
     sound.event(ev, ev.x, ev.y);
@@ -466,6 +491,16 @@ function playEvent(ev) {
 // Stepping
 // ---------------------------------------------------------------------------
 let acc = 0;
+/** The other ships as they are drawn, for keeping our predicted hull out of theirs (the server settles the blows). */
+function hullsNear() {
+  const out = [];
+  if (!me) return out;
+  for (const [id, v] of views) {
+    if (id === shipId || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
+    if (Math.abs(v.x - me.x) < 120 && Math.abs(v.y - me.y) < 120) out.push({ x: v.x, y: v.y, heading: v.heading, half: v.ship.half, info: v.ship.info });
+  }
+  return out;
+}
 function stepInputs(dt) {
   acc = Math.min(acc + dt, DT * 8);
   const out = [];
@@ -480,6 +515,7 @@ function stepInputs(dt) {
       windAt(serverNow() + rtt / 2, predEnv.wind);
       applyLocal(inp);
       me.step(DT, predEnv, true);
+      keepClear(me, hullsNear());
     }
   }
   if (pending.length > 120) pending.splice(0, pending.length - 120);
@@ -531,6 +567,12 @@ function update(dt, t) {
     cam.x = clamp(cam.x + (right * c - down * s) * speed * dt, 0, chart.frame.w);
     cam.y = clamp(cam.y + (right * s + down * c) * speed * dt, 0, chart.frame.h);
   } else if (meView) { cam.x = meView.x; cam.y = meView.y; }
+  const landing = profile?.voyage?.landing;
+  if (raids && landing) {
+    const q = voyage.sites.find((o) => o.raider === shipId);
+    if (q) raids.progress(q.id, 1 - landing.left / landing.total);
+  }
+  raids?.update(dt, views);
   fx.update(dt);
   shake = Math.max(0, shake - dt);
 }
@@ -571,13 +613,12 @@ function nearbyCays(t) {
 function siteStacks(q) {
   const ruin = q.kind !== 'village' && q.hp <= 0;
   if (q.stack && q.stack.ruin === ruin) return q.stack.list;
-  const turn = q.heading - Math.PI / 2, list = [];
+  const turn = q.heading - Math.PI / 2, list = [], placed = [];
   const add = (name, x, y, heading) => { const t = tex[name]; if (t) list.push({ tex: t, x, y, heading, ao: 2, shallows: false, foamRing: 0 }); };
   if (q.kind !== 'village') add(`poi_${q.kind}_${q.walls}${ruin ? '_ruin' : ''}`, q.fx, q.fy, turn);
   else {
     let seed = q.seed >>> 0;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const placed = [];
     for (let i = 0; i < 80 && placed.length < 7; i++) {
       const a = rnd() * Math.PI * 2, r = (placed.length ? 8 + rnd() * q.radius : 0);
       const x = q.fx + Math.cos(a) * r, y = q.fy + Math.sin(a) * r;
@@ -587,6 +628,7 @@ function siteStacks(q) {
     }
   }
   q.stack = { ruin, list };
+  if (q.kind === 'village') q.homes = placed;
   return list;
 }
 
@@ -727,6 +769,19 @@ function draw(renderer, t) {
  * is loaded, tinged red with an enemy ship in its path, grey while it is loading.
  */
 const aimLayer = $('aimLayer'), aimCtx = aimLayer.getContext('2d');
+const raidLayer = $('raidLayer'), raidCtx = raidLayer.getContext('2d');
+let raidDrawn = false;
+/** The landing parties ashore, on their own see-through layer over the sea (src/client/raid.js). */
+function drawRaids(renderer) {
+  const busy = raids && raids.list.size && !inside?.active;
+  if (!busy) { if (raidDrawn) { raidCtx.clearRect(0, 0, raidLayer.width, raidLayer.height); raidDrawn = false; } return; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(raidLayer.clientWidth * dpr), H = Math.round(raidLayer.clientHeight * dpr);
+  if (raidLayer.width !== W || raidLayer.height !== H) { raidLayer.width = W; raidLayer.height = H; }
+  raidCtx.clearRect(0, 0, W, H);
+  raidDrawn = true;
+  raids.draw(raidCtx, (x, y, z) => renderer.project(cam, x, y, z), renderer.scale);
+}
 // seen from above a ball rises only a few pixels; the ghost is drawn this much taller so the
 // arc reads at a glance (it starts and lands where the balls do)
 const ARC_LIFT = 2;
@@ -1529,7 +1584,7 @@ function hearFrame(renderer, dt) {
   sound.frame({
     dt, cam, width: renderer.w, toScreen: (x, y) => renderer.project(cam, x, y),
     me: me && meView && !inside?.active ? me : null, view: meView, views, profile, chart, ports,
-    cays: cays ? cays.near(cam.x, cam.y) : [], raid: !!profile?.raid,
+    cays: cays ? cays.near(cam.x, cam.y) : [], raid: profile?.raid ? 1 : raids?.near(cam.x, cam.y) || 0,
   });
 }
 
@@ -1579,6 +1634,7 @@ async function boot() {
     voyage.sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, name: q.name, x: q.x, y: q.y, fx: q.fort.x, fy: q.fort.y, heading: q.heading,
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
+    raids = new Raids({ chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; } });
   } else {
     chart = new Chart(polys);
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });
@@ -1631,6 +1687,7 @@ async function boot() {
     pixScale = renderer.scale;
     update(dt, t);
     draw(renderer, t);
+    drawRaids(renderer);
     drawAim(renderer);
     drawHud();
     drawDamage(t);
@@ -1656,7 +1713,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
-  window.__game = { get aimHot() { return aimHot; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get aimHot() { return aimHot; }, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

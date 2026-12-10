@@ -57,6 +57,7 @@ async function offline(handlers, chart, voyage) {
     token: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''),
   };
   const host = new Host(world, store);
+  window.__world = world;                 // handy in the console (offline only)
   const lag = Number(params.get('lag')) || 0;
   const later = (fn) => (lag ? setTimeout(fn, lag) : queueMicrotask(fn));
   const session = host.open((data) => later(() => handlers.message(data)));

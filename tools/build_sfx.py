@@ -65,6 +65,14 @@ sfx('slap', 5, 1.5, 'A single wave slaps against the wooden side of a ship, wate
 sfx('crates', 2, 2.5, "Wet wooden crates and barrels hauled out of the sea and dropped onto a ship's deck, heavy thumps, a rope and pulley")
 sfx('cheer', 2, 3.0, "A ship's crew of rough sailors roar and cheer in victory, shouting huzzah")
 sfx('oars', 1, 5.0, 'A rowing boat pulling through calm water: oars dipping and splashing, wooden oarlocks creaking')
+# --- a landing party ashore (src/client/raid.js) ----------------------------
+sfx('musket_shot', 5, 1.5, 'A single flintlock musket fired outdoors close by: the flint snaps, a sharp loud black powder crack and a short echo', infl=0.6)
+sfx('sword_clash', 6, 1.0, 'Two steel cutlasses clash together in a sword fight: one sharp metallic clang and ring', infl=0.6)
+sfx('sword_fight', 3, 3.0, 'A short flurry of a cutlass sword fight outdoors: several quick steel blade clashes and scrapes, men grunting with effort')
+sfx('battle_cry', 2, 3.0, 'A band of pirates roar a battle cry and charge up a sandy beach, shouting and yelling')
+sfx('boat_beach', 2, 2.5, 'A wooden rowing boat runs up onto a sandy beach with a scrape, men jump out splashing into the shallows')
+sfx('fall_cry', 3, 1.2, 'A man grunts and cries out as he is struck down in a fight, falling onto sand', infl=0.6)
+sfx('villagers_flee', 2, 3.5, 'Frightened villagers in a small tropical village shout in alarm and run away, doors banging')
 # --- ashore and in port -------------------------------------------------------
 sfx('gull', 4, 2.0, 'A single seagull calling nearby by the seashore', infl=0.6)
 sfx('hammer', 3, 2.5, 'A carpenter hammering wooden pegs into heavy timber with a mallet, a few strokes')

@@ -60,6 +60,17 @@ export class Soundscape {
         else if (ev.k === 'land') a.play('hit_land', { x, y, range: 220, vol: 0.9, voices: 4 });
         else a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 });
         break;
+      case 'ram': {
+        // the crunch: a heavy blow is deeper and louder, with the timbers groaning after it
+        const p = ev.p, range = own ? 450 : 300;
+        a.play('hit_hull', { x, y, range, vol: 0.5 + 0.6 * p, rate: 1.05 - 0.4 * p, voices: 4 });
+        if (p > 0.25) a.play('hit_hull', { x, y, range, vol: 0.4 + 0.5 * p, rate: 0.8 - 0.25 * p, delay: 0.05, voices: 4 });
+        if (p > 0.15) a.play('grind', { x, y, range, vol: 0.4 + 0.6 * p, delay: 0.04, voices: 2 });
+        if (p > 0.35) a.play('creak', { x, y, range, vol: 0.5 + 0.5 * p, rate: 0.8, delay: 0.35, voices: 2 });
+        if (p > 0.45) a.play('splash', { x, y, range: 220, vol: 0.8, delay: 0.1, voices: 8 });
+        break;
+      }
+      case 'scrape': a.play('grind', { x, y, range: own ? 320 : 200, vol: 0.3 + 0.5 * ev.p, rate: 1.1, voices: 2 }); break;
       case 'splash': a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 }); break;
       case 'volley': a.play('swivel', { x, y, range: 260, vol: 0.8, voices: 4 }); break;
       case 'fell': a.play('mast_fall', { x, y, range: 420, voices: 2, spread: 0.03 }); break;
@@ -83,7 +94,7 @@ export class Soundscape {
 
   /**
    * Once a frame. s: { dt, cam, toScreen, width, me (our sim Ship), view (her
-   * ShipView), views, profile, chart, ports, cays (those near), raid }
+   * ShipView), views, profile, chart, ports, cays (those near), raid (0..1: how loud a raid ashore is) }
    */
   frame(s) {
     const a = this.audio, dt = s.dt;
@@ -93,7 +104,7 @@ export class Soundscape {
     if (this.mode === 'opening') want.amb_cabin = 0.55;
     else if (this.mode === 'ashore') {
       want.amb_jungle = 0.55; want.amb_surf = 0.3; want.amb_lap = 0.25;
-      if (s.raid) want.amb_raid = 0.4;
+      if (s.raid) want.amb_raid = 0.4 * s.raid;
     } else if (s.me) this.atSea(s, want);
 
     for (const b of BEDS) a.bed(b, want[b]);
@@ -125,7 +136,7 @@ export class Soundscape {
       want.amb_lap = 0.5 * smooth(0.25, 0, way) * near;
       if (me.water > 0.5) want.amb_pumps = (0.35 + 0.4 * Math.min(1, me.water / 40)) * near;
     }
-    if (s.raid) want.amb_raid = 0.45;
+    if (s.raid) want.amb_raid = 0.45 * s.raid;   // a raid on a cove (1), or a landing party's fight ashore, by how near it is
     // fires: ours, and the loudest of anyone else's in earshot
     let fire = me.fire > 0 && afloat ? (0.35 + 0.65 * me.fire) * near : 0;
     for (const o of s.views.values()) {

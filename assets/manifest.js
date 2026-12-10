@@ -677,6 +677,323 @@ export default {
     "reach": 24,
     "parent": "trader"
   },
+  "schooner": {
+    "file": "assets/schooner.png",
+    "normals": "assets/schooner_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 110,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        18.5,
+        -2.75,
+        4.5
+      ],
+      "port": [
+        18.5,
+        2.75,
+        4.5
+      ]
+    },
+    "mastBase": {
+      "fore": 9,
+      "main": 9
+    },
+    "hull": {
+      "length": 50,
+      "beam": 6.4,
+      "rail": [
+        [
+          -24.75,
+          25.25,
+          6.0
+        ]
+      ],
+      "guns": [
+        -9.75,
+        -2.75,
+        4.25,
+        10.75
+      ],
+      "bow": 25.0,
+      "stern": -25.0,
+      "masthead": 53
+    },
+    "tags": "assets/schooner_t.png"
+  },
+  "schooner_fore": {
+    "file": "assets/schooner_fore.png",
+    "normals": "assets/schooner_fore_n.png",
+    "w": 42,
+    "h": 23,
+    "count": 18,
+    "cols": 18,
+    "res": 2,
+    "kind": "square",
+    "along": 8.25,
+    "zBase": 78,
+    "mast": "fore",
+    "drive": 0.1,
+    "delay": 0.6,
+    "braceRate": 0.85,
+    "sails": [
+      [
+        16,
+        0
+      ]
+    ],
+    "parent": "schooner",
+    "tags": "assets/schooner_fore_t.png"
+  },
+  "schooner_foresail": {
+    "file": "assets/schooner_foresail.png",
+    "normals": "assets/schooner_foresail_n.png",
+    "w": 26,
+    "h": 65,
+    "count": 58,
+    "cols": 58,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 8.25,
+    "zBase": 20,
+    "mast": "fore",
+    "drive": 0.38,
+    "delay": 0.2,
+    "sails": [
+      [
+        57,
+        0
+      ]
+    ],
+    "reach": 20,
+    "gaff": [
+      0,
+      40,
+      56,
+      19,
+      27
+    ],
+    "group": 1,
+    "parent": "schooner",
+    "tags": "assets/schooner_foresail_t.png"
+  },
+  "schooner_mainsail": {
+    "file": "assets/schooner_mainsail.png",
+    "normals": "assets/schooner_mainsail_n.png",
+    "w": 36,
+    "h": 125,
+    "count": 84,
+    "cols": 84,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -6.25,
+    "zBase": 20,
+    "mast": "main",
+    "drive": 0.52,
+    "delay": 0,
+    "sails": [
+      [
+        69,
+        0
+      ]
+    ],
+    "reach": 37,
+    "gaff": [
+      0,
+      46,
+      68,
+      36,
+      51
+    ],
+    "group": 0,
+    "parent": "schooner",
+    "tags": "assets/schooner_mainsail_t.png"
+  },
+  "schooner_pennant": {
+    "file": "assets/schooner_pennant.png",
+    "normals": "assets/schooner_pennant_n.png",
+    "w": 10,
+    "h": 69,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -6.25,
+    "zBase": 108,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "schooner"
+  },
+  "fluyt": {
+    "file": "assets/fluyt.png",
+    "normals": "assets/fluyt_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 102,
+    "cols": 55,
+    "res": 2,
+    "catheads": {
+      "starboard": [
+        20.5,
+        -8.75,
+        7.5
+      ],
+      "port": [
+        20.5,
+        8.75,
+        7.5
+      ]
+    },
+    "mastBase": {
+      "fore": 15,
+      "main": 11,
+      "mizzen": 21
+    },
+    "hull": {
+      "length": 56,
+      "beam": 10.4,
+      "rail": [
+        [
+          -27.75,
+          -20.25,
+          15.0
+        ],
+        [
+          -20.25,
+          -10.75,
+          12.0
+        ],
+        [
+          -10.75,
+          19.75,
+          7.0
+        ],
+        [
+          19.75,
+          28.25,
+          9.0
+        ]
+      ],
+      "guns": [
+        -4.25,
+        3.75,
+        10.75
+      ],
+      "bow": 28.0,
+      "stern": -28.0,
+      "masthead": 49
+    },
+    "tags": "assets/fluyt_t.png"
+  },
+  "fluyt_fore": {
+    "file": "assets/fluyt_fore.png",
+    "normals": "assets/fluyt_fore_n.png",
+    "w": 56,
+    "h": 41,
+    "count": 52,
+    "cols": 52,
+    "res": 2,
+    "kind": "square",
+    "along": 14.75,
+    "zBase": 26,
+    "mast": "fore",
+    "drive": 0.42,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        24,
+        0
+      ],
+      [
+        50,
+        30
+      ]
+    ],
+    "parent": "fluyt",
+    "tags": "assets/fluyt_fore_t.png"
+  },
+  "fluyt_main": {
+    "file": "assets/fluyt_main.png",
+    "normals": "assets/fluyt_main_n.png",
+    "w": 60,
+    "h": 43,
+    "count": 64,
+    "cols": 64,
+    "res": 2,
+    "kind": "square",
+    "along": -0.25,
+    "zBase": 24,
+    "mast": "main",
+    "drive": 0.44,
+    "delay": 0,
+    "braceRate": 0.6,
+    "sails": [
+      [
+        30,
+        0
+      ],
+      [
+        62,
+        36
+      ]
+    ],
+    "parent": "fluyt",
+    "tags": "assets/fluyt_main_t.png"
+  },
+  "fluyt_lateen": {
+    "file": "assets/fluyt_lateen.png",
+    "normals": "assets/fluyt_lateen_n.png",
+    "w": 28,
+    "h": 111,
+    "count": 57,
+    "cols": 57,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -16.75,
+    "zBase": 35,
+    "mast": "mizzen",
+    "drive": 0.14,
+    "delay": 0.7,
+    "sails": [
+      [
+        42,
+        3
+      ]
+    ],
+    "reach": 36,
+    "gaff": [
+      3,
+      7,
+      41,
+      35,
+      35
+    ],
+    "group": 1,
+    "parent": "fluyt",
+    "tags": "assets/fluyt_lateen_t.png"
+  },
+  "fluyt_pennant": {
+    "file": "assets/fluyt_pennant.png",
+    "normals": "assets/fluyt_pennant_n.png",
+    "w": 10,
+    "h": 55,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "kind": "flag",
+    "along": -0.25,
+    "zBase": 100,
+    "mast": "main",
+    "drive": 0,
+    "delay": 0,
+    "reach": 24,
+    "parent": "fluyt"
+  },
   "island_a": {
     "file": "assets/island_a.png",
     "normals": "assets/island_a_n.png",

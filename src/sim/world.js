@@ -742,7 +742,8 @@ export class World {
     e.faction = FACTION_OF[role];
     if (this.map && role === 'navy') e.faction = 'garrison';
     e.name = pick(NAMES[role]);
-    e.ai = { role, debug: p.id };
+    // somewhere to be going, or a merchantman counts as arrived and a warship has nothing to patrol
+    e.ai = { role, debug: p.id, route: [[x + Math.cos(s.heading) * 6000, y + Math.sin(s.heading) * 6000]], patrol: this.map ? { x, y } : undefined };
     e.cargo = Math.round(rand(150, 400));
     e.refit(x, y, s.heading);
     e.hull = 35; e.crew = Math.round(e.crewMax * 0.6);

@@ -835,10 +835,13 @@ const compass = new Compass(hud.compass);
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
-  const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
-  const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
+  // on a voyage the compass marks the nearest way out instead of home
+  const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;
+  // here: the server is counting her out (she is in a ring, and has stood out from the one she came in by)
+  const exit = out ? { dx: out.x - p.x, dy: out.y - p.y, here: !!profile?.voyage?.exit } : null;
+  const home = p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
-  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort, exit }, frameDt);
   if (!p) return;
   const v = VOYAGE ? profile?.voyage : null;
   const late = !!v && !v.done && v.left < 120;
@@ -854,7 +857,8 @@ function drawHud() {
   const against = !anchor && off < p.stats.luff[1] + 0.2;   // head to wind: her sails shake and she barely moves
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, against, timeText, late].join(':');
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, against, timeText, late,
+    exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
@@ -863,7 +867,8 @@ function drawHud() {
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
   hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
-  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}`;
+  const exitText = exit ? ` · way out: ${out.name}, ${exit.here ? 'hold her here' : `${pointName(bearing(exit.dx, exit.dy))} ${miles(Math.hypot(exit.dx, exit.dy))}`}` : '';
+  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}${exitText}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
   hud.windFrom.textContent = 'from ' + from;
   hud.sailing.textContent = anchor || (against ? 'Against the wind!' : pos);
@@ -891,7 +896,7 @@ function drawHud() {
 /** A pointer on a ring round the ship towards home, while the cove is out of sight. */
 function drawHomeMark(renderer) {
   const el = hud.homeMark, p = me;
-  const base = VOYAGE ? p && nearestWayOut(p.x, p.y) : profile?.base;   // on a voyage, the nearest way out
+  const base = VOYAGE ? null : profile?.base;   // on a voyage the compass marks the way out instead
   if (!base || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth, H = window.innerHeight;
@@ -904,7 +909,7 @@ function drawHomeMark(renderer) {
   el.hidden = false;
   el.style.transform = `translate(${Math.round(cx + Math.cos(a) * R)}px, ${Math.round(cy + Math.sin(a) * R)}px) translate(-50%, -50%)`;
   el.firstChild.style.transform = `rotate(${Math.round(a * 180 / Math.PI + 90)}deg)`;
-  const text = `${VOYAGE ? 'Way out' : 'Home'} · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
+  const text = `Home · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
   if (el._t !== text) { el._t = text; el.lastChild.textContent = text; }
 }
 

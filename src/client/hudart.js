@@ -2,7 +2,7 @@
  * The HUD's pictures, painted pixel by pixel in the opening chart's style
  * (src/client/pix.js) and shown at two screen pixels to the art pixel:
  *
- *   - the parchment every panel is drawn on, as a nine-slice border image;
+ *   - the parchment every panel is drawn on, in a slim gilt frame, as a nine-slice border image;
  *   - the ship's compass: a mahogany ring, a brass bezel with cable moulding
  *     and rivets, a parchment card with an inked rose under glass, and
  *     markers for her heading, the wind, home and the nearest friendly port, and no words;
@@ -11,6 +11,7 @@
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
+import { giltURL } from './gilt.js';
 import { level } from './hud.js';
 
 const WOOD = [[40, 22, 14], [66, 37, 21], [94, 55, 31], [124, 76, 42], [156, 101, 56], [190, 134, 78]];
@@ -25,49 +26,16 @@ const LIGHT = [-0.6, -0.8];                 // the light comes from the top left
 
 const dither = (ramp, v, x, y) => ramp[Math.max(0, Math.min(ramp.length - 1, Math.floor(v * (ramp.length - 1) + BAYER[(y & 3) * 4 + (x & 3)])))];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-/** Value noise that repeats every `p` cells, so a tile of paper joins its neighbours. */
-const pnoise = (x, y, p, s) => {
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, m = (v) => ((v % p) + p) % p;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const a = hash(m(xi), m(yi), s), b = hash(m(xi + 1), m(yi), s), c = hash(m(xi), m(yi + 1), s), d = hash(m(xi + 1), m(yi + 1), s);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-};
 
 // ---------------------------------------------------------------------------
 // Parchment
 // ---------------------------------------------------------------------------
 
 /**
- * A panel's parchment as a data URL: 80 px square, the outer 8 px a frame
- * (a foxed edge, a double rule in ink, a ringed boss at each corner), the
- * middle 64 px paper that tiles. Used as `border-image: var(--parch) 8 fill`.
+ * A panel's frame and parchment as a data URL, used as `border-image: var(--parch) 8 fill`:
+ * a slim gilt moulding round the chart-maker's paper (painted in src/client/gilt.js).
  */
-export function parchmentURL() {
-  const N = 80, B = 8, pix = new Pix(N, N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    // the paper: grain and blotches that repeat every 64 px, lined up with the middle slice
-    const u = x - B, v = y - B;
-    const blot = pnoise(u / 16, v / 16, 4, 3) * 0.6 + pnoise(u / 8, v / 8, 8, 9) * 0.4;
-    const grain = hash(((u % 64) + 64) % 64, ((v % 64) + 64) % 64, 5);
-    let c = dither(PAPER, 0.2 + blot * 0.75 + (grain - 0.5) * 0.25, x, y);
-    // foxed and browned towards the edge
-    const e = Math.min(x, y, N - 1 - x, N - 1 - y);
-    if (e < 2) c = hash(((u % 64) + 64) % 64, ((v % 64) + 64) % 64, 7) < (e === 0 ? 0.65 : 0.25) ? C.burn : C.edge;
-    else if (e < 3 && grain < 0.3) c = C.paperLo;
-    pix.plot(x, y, c);
-  }
-  // the double rule
-  const rule = (k, col) => { pix.line(k, k, N - 1 - k, k, col); pix.line(k, N - 1 - k, N - 1 - k, N - 1 - k, col); pix.line(k, k, k, N - 1 - k, col); pix.line(N - 1 - k, k, N - 1 - k, N - 1 - k, col); };
-  rule(2, C.ink); rule(4, C.faded);
-  // a boss at each corner, as on the chart's cartouche
-  for (const [cx, cy] of [[3, 3], [N - 4, 3], [3, N - 4], [N - 4, N - 4]]) {
-    pix.disc(cx, cy, 2.6, C.paperHi); pix.ring(cx, cy, 3, C.ink); pix.plot(cx, cy, C.red);
-  }
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  cv.getContext('2d').putImageData(pix.img, 0, 0);
-  return cv.toDataURL();
-}
+export const parchmentURL = () => giltURL();
 
 // ---------------------------------------------------------------------------
 // The compass

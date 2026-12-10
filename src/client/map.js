@@ -9,6 +9,9 @@
 import { Opening, Pix } from './opening.js';
 import { portOwner } from '../sim/factions.js';
 import { C, text, measure } from './pix.js';
+import { paintGilt } from './gilt.js';
+
+const GILT = 30;                     // screen px the gilt frame stands out round the chart on each side
 
 // a port's flag, in its holder's colours: the Crown's red, the Brethren's black with a white skull, a free port's ochre
 const FLAG = { crown: C.crown, pirate: C.pirate, neutral: C.none };
@@ -32,7 +35,29 @@ export class MapView extends Opening {
 
   // the chart stays in the page between openings; only lay it out while it is up
   hide() { this.el.hidden = true; }
-  layout() { if (!this.el.hidden) super.layout(); }
+  // and hang it in a gilt frame, leaving room for the frame round it
+  layout() {
+    if (this.el.hidden) return;
+    this.fill = [Math.max(0.5, 0.94 - 2 * GILT / window.innerWidth), Math.max(0.5, 0.92 - 2 * GILT / window.innerHeight)];
+    super.layout();
+    this.gild();
+  }
+
+  /** The grand gilt frame (src/client/gilt.js) round the sheet, at two screen pixels to its pixel, as on the HUD. */
+  gild() {
+    const sheet = this.el.querySelector('.sheet');
+    if (!this.gilt) {
+      this.gilt = document.createElement('canvas');
+      this.gilt.className = 'gilt';
+      sheet.append(this.gilt);
+      sheet.classList.add('gilded');
+    }
+    const w = Math.ceil((this.base.offsetWidth + 2 * GILT) / 2), h = Math.ceil((this.base.offsetHeight + 2 * GILT) / 2);
+    if (this.giltKey === w + 'x' + h) return;
+    this.giltKey = w + 'x' + h;
+    paintGilt(this.gilt, w, h);
+    Object.assign(this.gilt.style, { left: -GILT + 'px', top: -GILT + 'px', width: w * 2 + 'px', height: h * 2 + 'px' });
+  }
 
   /** ports: with control; me: { x, y, heading } or null; bases: public bases; mine: her base's id. */
   draw(ports, me, bases = [], mine = null) {

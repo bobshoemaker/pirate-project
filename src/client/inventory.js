@@ -3,10 +3,58 @@ import { ownerOf, TRADERS } from '../sim/traders.js';
 import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor } from '../sim/inventory.js';
 import { SERVICE_PRICE } from '../sim/fleet.js';
 import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { C, Pix } from './pix.js';
+import { frameElement, giltURL, paperURL, brassURL, paperAt } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 const image = (id) => `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
+
+/**
+ * The sea the ship is laid out on, drawn as a piece of the chart: soft parchment,
+ * a faded compass rose with its rhumb lines running out, and the chart's little
+ * waves. 200 art px square, shown at two screen pixels each under the deck plan.
+ */
+function chartSeaURL() {
+  const N = 200, pix = new Pix(N, N), c = N / 2;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) pix.plot(x, y, paperAt(x, y, 0.45));
+  // rhumb lines: sixteen, dotted, from the rose out past the edge
+  for (let k = 0; k < 16; k++) {
+    const t = k * Math.PI / 8, x1 = c + Math.cos(t) * N, y1 = c + Math.sin(t) * N;
+    let n = 0;
+    pix.line(c, c, x1, y1, k % 4 ? C.paperLo : C.edge, 1, () => n++ % 3 === 0);
+  }
+  // the rose: long points to the quarters, short ones between, in faded ink
+  for (const [n, len, off] of [[8, 36, Math.PI / 8], [4, 58, 0]]) {
+    for (let j = 0; j < n; j++) {
+      const t = j / n * Math.PI * 2 - Math.PI / 2 + off, w = len * 0.2;
+      const tx = c + Math.cos(t) * len, ty = c + Math.sin(t) * len;
+      const lx = c + Math.cos(t - Math.PI / 2) * w, ly = c + Math.sin(t - Math.PI / 2) * w;
+      const rx = c + Math.cos(t + Math.PI / 2) * w, ry = c + Math.sin(t + Math.PI / 2) * w;
+      pix.tri(c, c, tx, ty, lx, ly, n === 4 && j === 0 ? [214, 150, 120] : C.paperLo);
+      pix.tri(c, c, tx, ty, rx, ry, C.paperHi);
+      pix.line(tx, ty, lx, ly, C.edge); pix.line(tx, ty, rx, ry, C.edge);
+    }
+  }
+  pix.ring(c, c, 64, C.edge); pix.ring(c, c, 67, C.edge);
+  // the chart's waves: little arcs, scattered
+  for (let i = 0; i < 26; i++) {
+    const x = 8 + Math.floor(((i * 73) % 97) / 97 * (N - 16)), y = 8 + Math.floor(((i * 151) % 89) / 89 * (N - 16));
+    if (Math.hypot(x - c, y - c) < 72) continue;
+    pix.plot(x, y + 1, C.faded); pix.plot(x + 1, y, C.faded); pix.plot(x + 2, y, C.faded); pix.plot(x + 3, y + 1, C.faded);
+    pix.plot(x + 4, y + 1, C.faded); pix.plot(x + 5, y, C.faded); pix.plot(x + 6, y, C.faded); pix.plot(x + 7, y + 1, C.faded);
+  }
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  cv.getContext('2d').putImageData(pix.img, 0, 0);
+  return cv.toDataURL();
+}
+let art = null;
+/** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
+function paintArt(el) {
+  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), sea: chartSeaURL() };
+  for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
+}
 
 export class Inventory {
   constructor(send, guns) {
@@ -14,9 +62,15 @@ export class Inventory {
     this.selected = null; this.dragSource = null; this.tab = 'stash'; this.page = 0; this.notice = '';
     this.root = document.createElement('section'); this.root.id = 'inventory'; this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Ship inventory'); this.root.setAttribute('role', 'dialog');
+    // the ledger is laid on parchment in a gilt frame: the frame is a canvas of its own, the pages are redrawn inside it
+    this.content = document.createElement('div'); this.content.className = 'inventory-pages';
+    this.root.append(this.content);
     document.body.append(this.root);
+    paintArt(this.root);
     this.button = document.createElement('button'); this.button.id = 'inventory-toggle'; this.button.textContent = 'Inventory · I';
-    document.body.append(this.button); this.button.onclick = () => this.toggle();
+    paintArt(this.button);
+    // it sits on the purse along the top, beside the gold and the hold it opens; on its own if there's no purse
+    (document.getElementById('purse') || document.body).append(this.button); this.button.onclick = () => this.toggle();
     this.root.addEventListener('click', (e) => {
       if (this.suppressClick) { this.suppressClick = false; return; }
       this.click(e);
@@ -137,6 +191,7 @@ export class Inventory {
   }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null;
+    if (this.open && !this.frame) this.frame = frameElement(this.root);
     if (this.open) { this.update(this.profile); this.root.querySelector('button')?.focus(); } else this.button.focus();
   }
   cell(id, source, index, extra = '') {
@@ -159,7 +214,7 @@ export class Inventory {
   }
   fittings(s, home) {
     const groups = ['battery', ...SLOTS];
-    return `<div class="boat-stage"><span class="bow-label">BOW / FORWARD</span><img class="boat-deck" src="assets/inventory/${["sloop","brig","frigate"].includes(CLASSES[s.cls].art) ? CLASSES[s.cls].art : "sloop"}-deck.png" alt="${esc(CLASSES[s.cls].name)} deck with equipment slots" draggable="false">${groups.map((kind) => {
+    return `<div class="boat-stage"><span class="bow-label">BOW</span><img class="boat-deck" src="assets/inventory/${["sloop","brig","frigate"].includes(CLASSES[s.cls].art) ? CLASSES[s.cls].art : "sloop"}-deck.png" alt="${esc(CLASSES[s.cls].name)} deck with equipment slots" draggable="false">${groups.map((kind) => {
       const fitted = kind === 'battery' ? ['battery_' + s.loadout.battery] : s.loadout.upgrades.filter((id) => ITEMS['upgrade_' + id].slot === kind).map((id) => 'upgrade_' + id);
       const n = kind === 'battery' ? 1 : CLASSES[s.cls].slots[kind];
       return `<div class="fitting-group fitting-${kind}"><span class="fitting-label">${kind === 'battery' ? 'CANNONS' : SLOT_NAMES[kind].toUpperCase()}</span><div>${Array.from({ length: n }, (_, i) => {
@@ -200,12 +255,12 @@ export class Inventory {
     const st = computeStats(s.loadout, this.guns(s.cls)), cargo = inv.layout?.cargo || [], stash = inv.layout?.stash || [];
     const pages = Math.max(1, Math.ceil((stash.length + 1) / PAGE)); this.page = Math.min(this.page, pages - 1);
     this.root.classList.toggle('trading',home && this.tab==='merchant');
-    this.root.innerHTML = `<header><div><small>CAPTAIN’S QUARTERMASTER</small><h2>${home ? 'Ready the ship.' : 'Make room for fortune.'}</h2></div><div class="header-tools"><span class="gold-count">${p.gold.toLocaleString()} <small>GOLD</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div></header>
-      <div class="inventory-ribbon"><span class="status-dot"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'PRIVATE RAID · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The raid continues while inventory is open.'}</span></div>
-      <div class="inventory-body"><div class="loadout-layout"><section class="ship-pane"><div class="pane-title"><div><small>01 / YOUR VESSEL</small><h3>${esc(CLASSES[s.cls].name)} · ${esc(p.fleet?.activeId || "")}</h3></div><span>${Math.ceil(s.hull)}% HULL</span></div>${this.fittings(s, home)}${this.performance(s)}<p>Crew ${Math.floor(s.crew)} / ${s.crewMax} · Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</p>${home ? button('Recrew & provision · '+SERVICE_PRICE+' gold','service','',p.gold<SERVICE_PRICE || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">New quarters and spare spars may need provisioning. Service fills crew and fitted spares; it does not repair damage.</p><div class="ship-stats"><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span></div><p class="pane-hint">${home ? 'Drag fittings onto their matching stations. Replacing a fitting returns the old one to storage.' : 'Equipment locked until you return home.'}</p></section>
-      <section class="cargo-pane"><div class="pane-title"><div><small>02 / TAKEN INTO THE RAID</small><h3>Cargo hold</h3></div><span>${occupiedSlots(inv.cargo)} <em>/ ${s.holdMax}</em></span></div><div class="capacity-track"><i style="width:${Math.min(100,occupiedSlots(inv.cargo)/s.holdMax*100)}%"></i></div>${this.grid('cargo', cargo, 0, s.holdMax)}<p class="pane-hint">Items need a clear rectangle of slots. Leave room for loot.</p>${s.boostLeft > 0 ? `<p class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</p>` : ''}${s.repairCooldown > 0 ? `<p class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</p>` : ''}</section>
-      <section class="storage-pane"><div class="pane-title"><div><small>03 / ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('←', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('→', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : `<div class="nearby-loot">${(p.nearbyLoot || []).map((c) => `<article><h4>${esc(c.source)}</h4><div class="loot-preview">${Object.entries(c.items).map(([id,n]) => `<span title="${esc(ITEMS[id].name)}">${image(id)}<b>×${n}</b></span>`).join('')}</div>${button('Search cargo', 'search', `data-id="${c.id}"`)}</article>`).join('') || '<p class="pane-hint">Slow down near wrecks or defeated ships, then search their cargo here.</p>'}</div><div class="locked-stash">⌂ Hideout stash is safe<br><small>Return to unload and refit.</small></div>`}</section></div>${home && this.tab==='merchant'?'':this.details(p)}</div>
-      <footer><span>${home ? 'Only fitted equipment and cargo leave with you.' : 'Extract at your cove to secure these items.'}</span>${home ? button('Launch raid ↗', 'launch') : button('Extract at hideout ↗', 'extract', '', p.atBase !== p.base?.id)}</footer>`;
+    this.content.innerHTML = `<header><div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools"><span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>PIECES OF EIGHT</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div></header>
+      <div class="inventory-ribbon"><span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'PRIVATE RAID · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The raid continues while inventory is open.'}</span></div>
+      <div class="inventory-body"><div class="loadout-layout"><section class="ship-pane"><div class="pane-title"><div><small>I · YOUR VESSEL</small><h3>${esc(CLASSES[s.cls].name)} · ${esc(p.fleet?.activeId || "")}</h3></div><span>${Math.ceil(s.hull)}% HULL</span></div>${this.fittings(s, home)}${this.performance(s)}<p>Crew ${Math.floor(s.crew)} / ${s.crewMax} · Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</p>${home ? button('Recrew & provision · '+SERVICE_PRICE+' gold','service','',p.gold<SERVICE_PRICE || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">New quarters and spare spars may need provisioning. Service fills crew and fitted spares; it does not repair damage.</p><div class="ship-stats"><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span></div><p class="pane-hint">${home ? 'Drag fittings onto their matching stations. Replacing a fitting returns the old one to storage.' : 'Equipment locked until you return home.'}</p></section>
+      <section class="cargo-pane"><div class="pane-title"><div><small>II · TAKEN INTO THE RAID</small><h3>Cargo hold</h3></div><span>${occupiedSlots(inv.cargo)} <em>/ ${s.holdMax}</em></span></div><div class="capacity-track"><i style="width:${Math.min(100,occupiedSlots(inv.cargo)/s.holdMax*100)}%"></i></div>${this.grid('cargo', cargo, 0, s.holdMax)}<p class="pane-hint">Items need a clear rectangle of slots. Leave room for loot.</p>${s.boostLeft > 0 ? `<p class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</p>` : ''}${s.repairCooldown > 0 ? `<p class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</p>` : ''}</section>
+      <section class="storage-pane"><div class="pane-title"><div><small>III · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : `<div class="nearby-loot">${(p.nearbyLoot || []).map((c) => `<article><h4>${esc(c.source)}</h4><div class="loot-preview">${Object.entries(c.items).map(([id,n]) => `<span title="${esc(ITEMS[id].name)}">${image(id)}<b>×${n}</b></span>`).join('')}</div>${button('Search cargo', 'search', `data-id="${c.id}"`)}</article>`).join('') || '<p class="pane-hint">Slow down near wrecks or defeated ships, then search their cargo here.</p>'}</div><div class="locked-stash">Hideout stash is safe<br><small>Return to unload and refit.</small></div>`}</section></div>${home && this.tab==='merchant'?'':this.details(p)}</div>
+      <footer><span>${home ? 'Only fitted equipment and cargo leave with you.' : 'Extract at your cove to secure these items.'}</span>${home ? button('Launch raid', 'launch', 'class="primary"') : button('Extract at hideout', 'extract', 'class="primary"', p.atBase !== p.base?.id)}</footer>`;
     this.root.querySelector('.inventory-body').scrollTop = scroll;
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
     if (this.selected) for (const el of this.root.querySelectorAll('[data-target]')) el.classList.toggle('compatible', this.accepts(this.selected, el.dataset));

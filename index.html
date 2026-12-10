@@ -187,6 +187,8 @@
   #map .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }
   #map canvas { display: block; image-rendering: pixelated; }
   #map canvas.pins { position: absolute; left: 0; top: 0; }
+  #map .sheet.gilded { box-shadow: none; }
+  #map canvas.gilt { position: absolute; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 8px 30px rgba(0, 0, 0, 0.7)); }
   #opening { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }
   #opening[hidden] { display: none; }
   #opening .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }

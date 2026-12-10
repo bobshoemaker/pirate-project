@@ -1,38 +1,248 @@
-#inventory-toggle{position:fixed;right:18px;bottom:20px;z-index:25;background:#e5d6b5;color:#30291f;border:1px solid #9d8252;padding:12px 18px;font:600 14px Georgia,serif;border-radius:4px;cursor:pointer}
-#inventory{--ink:#ded8c5;--muted:#969e97;--line:#414a46;--gold:#d0b276;position:fixed;inset:3vh 3vw;z-index:110;display:flex;flex-direction:column;background:#202b29;color:var(--ink);border:1px solid #778276;border-radius:8px;box-shadow:0 18px 90px #000b;font:14px Georgia,serif;pointer-events:auto;overflow:hidden}
-#inventory[hidden]{display:none}#inventory *{box-sizing:border-box}#inventory button{font:12px Georgia,serif;color:var(--ink);background:#35413c;border:1px solid #667060;border-radius:3px;padding:8px 12px;cursor:pointer}#inventory button:hover:enabled{border-color:var(--gold);background:#414c41}#inventory button:disabled{opacity:.38;cursor:default}#inventory button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}#inventory header{display:flex;align-items:center;justify-content:space-between;padding:23px 28px;background:#192321}#inventory header small,#inventory .pane-title small{font:10px system-ui,sans-serif;letter-spacing:2px;color:var(--gold)}#inventory h2{font-size:30px;font-weight:normal;letter-spacing:-.7px;margin:6px 0 0}#inventory h3{font-size:23px;font-weight:normal;margin:5px 0 0}#inventory h4{font-size:17px;margin:5px 0}#inventory .header-tools{display:flex;align-items:center;gap:22px}#inventory .header-tools button{font-size:25px;line-height:20px;background:none;border:0}#inventory .gold-count{font:24px Georgia,serif;color:var(--gold)}#inventory .gold-count small{display:block;text-align:right;font-size:9px;margin-top:3px}#inventory .inventory-ribbon{display:flex;align-items:center;gap:8px;padding:12px 28px;border-block:1px solid var(--line);font:10px system-ui,sans-serif;letter-spacing:1px;color:#b9c0b5}#inventory .status-dot{width:6px;height:6px;border-radius:50%;background:#a9be91}#inventory .ribbon-right{margin-left:auto;color:#8e9b92;font:italic 12px Georgia,serif;letter-spacing:0}#inventory .inventory-body{flex:1;overflow:auto;padding:24px 28px 16px;scrollbar-color:#646d5c #202b29}#inventory .loadout-layout{display:grid;grid-template-columns:minmax(240px,1fr) minmax(255px,1fr) minmax(310px,1.15fr);gap:26px}#inventory .pane-title{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:18px}#inventory .pane-title>span{font:11px system-ui,sans-serif;color:var(--gold)}#inventory .pane-title em{font-style:normal;color:var(--muted)}#inventory .ship-pane,#inventory .cargo-pane{border-right:1px solid var(--line);padding-right:26px}#inventory .boat-stage{height:390px;position:relative;background:radial-gradient(ellipse at center,#394a43 0,#27332f 50%,#202b29 75%);border-block:1px solid var(--line)}#inventory .boat-deck{position:absolute;width:auto;height:330px;max-width:70%;object-fit:contain;left:50%;top:28px;transform:translateX(-50%);image-rendering:pixelated;filter:drop-shadow(9px 12px 4px #101b18)}#inventory .bow-label,#inventory .stern-label{position:absolute;left:0;right:0;text-align:center;color:#78887c;font:8px system-ui,sans-serif;letter-spacing:2px;top:10px}#inventory .stern-label{top:auto;bottom:8px}#inventory .fitting-group{position:absolute;z-index:1}#inventory .fitting-label{display:block;color:#bac7b9;font:8px system-ui,sans-serif;letter-spacing:1.2px;margin:0 0 5px;text-shadow:0 1px 3px #000}#inventory .fitting-group>div{display:flex;gap:4px}#inventory .fitting{height:49px;width:49px;padding:3px;background:#17221ed9;border:1px dashed #83907a;box-shadow:0 3px 7px #0005}#inventory .fitting.filled{border-style:solid;background:#394239e8}#inventory .fitting img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}#inventory .fitting>span{font:24px Georgia;color:#81927d}#inventory .fitting-battery{left:50%;top:52px;transform:translateX(-50%)}#inventory .fitting-hull{left:3px;top:138px}#inventory .fitting-rig{right:3px;top:138px}#inventory .fitting-guns{left:3px;top:224px}#inventory .fitting-crew{right:3px;top:224px}#inventory .fitting-hold{left:50%;top:303px;transform:translateX(-50%)}#inventory .ship-stats{display:flex;justify-content:space-between;margin-top:12px;font:10px system-ui;color:#a0ada0}#inventory .pane-hint{font-size:12px;line-height:1.6;color:var(--muted);margin:13px 0}#inventory .capacity-track{height:3px;background:#101b17;margin:-3px 0 15px}#inventory .capacity-track i{display:block;height:100%;background:var(--gold)}#inventory .item-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}#inventory .storage-pane .item-grid{grid-template-columns:repeat(5,minmax(0,1fr))}#inventory .item-cell{aspect-ratio:.85;min-width:0;position:relative;padding:4px 3px 17px;border:1px solid #4c584d;border-radius:2px;background:#28342e;display:flex;align-items:center;justify-content:center;overflow:hidden}#inventory .item-cell.empty{border-color:#35443b;background:linear-gradient(135deg,#25312b,#212d27)}#inventory .item-cell.empty i{font:9px system-ui;color:#526353;position:absolute;top:5px;left:5px;font-style:normal}#inventory .item-cell img{width:90%;height:90%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(2px 3px 0 #10191280);pointer-events:none}#inventory .item-cell>span{position:absolute;bottom:3px;left:3px;right:3px;font:8px system-ui,sans-serif;line-height:10px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ccd3c5;text-align:left}#inventory .item-cell.loot{background:radial-gradient(ellipse at center,#514935,#31382b);border-color:#6a674b}#inventory .item-cell.equipment,#inventory .item-cell.battery{background:radial-gradient(ellipse at center,#3b4a4d,#273636);border-color:#526c69}#inventory .item-cell.consumable{background:radial-gradient(ellipse at center,#454c37,#2b372a)}#inventory .item-cell.selected{outline:2px solid var(--gold);outline-offset:-2px;background:#5b563b}#inventory .compatible{border-color:#acc594!important;box-shadow:inset 0 0 0 1px #acc59470}#inventory.dragging .compatible:hover{background:#536147}#inventory .inventory-tabs{display:flex;gap:5px;margin:-1px 0 15px}#inventory .inventory-tabs button{flex:1;border-color:#465447;background:none;padding:8px 3px}#inventory .inventory-tabs .active{color:var(--gold);background:#3b4436;border-color:#8f9265}#inventory .page-controls{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);margin:12px 0}#inventory .page-controls button{padding:4px 12px}#inventory .item-inspector{display:flex;gap:18px;align-items:center;min-height:91px;margin-top:20px;padding:16px 18px;border:1px solid var(--line);background:#1b2522}#inventory .item-inspector>img{width:64px;height:64px;object-fit:contain;image-rendering:pixelated}#inventory .item-inspector strong{display:block;color:#e7d9b3;font-size:17px;font-weight:normal}#inventory .item-inspector small{display:block;font:9px system-ui;color:#9da88e;margin-bottom:6px;letter-spacing:1px}#inventory .item-inspector p{color:var(--muted);font-size:12px;line-height:1.5;margin:7px 0}#inventory .inspector-actions{display:flex;gap:6px;flex-wrap:wrap}#inventory .merchant-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#inventory .merchant-card{display:flex;align-items:center;flex-direction:column;text-align:center;background:#29352f;border:1px solid var(--line);padding:8px 5px;gap:8px}#inventory .merchant-card img{height:48px;width:48px;object-fit:contain;image-rendering:pixelated}#inventory .merchant-card strong{font:10px system-ui;min-height:24px}#inventory .merchant-card button{padding:5px 7px;font-size:10px;margin-top:auto}#inventory .fleet-card{display:flex;border-bottom:1px solid var(--line);padding:15px;gap:22px}#inventory .fleet-card img{width:70px;height:120px;object-fit:contain;image-rendering:pixelated}#inventory .fleet-card p{font-size:12px;line-height:1.6;color:var(--muted)}#inventory .loot-preview{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}#inventory .loot-preview>span{width:56px;height:56px;border:1px solid var(--line);position:relative;padding:4px}#inventory .loot-preview img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}#inventory .loot-preview b{position:absolute;bottom:2px;right:3px;font:10px system-ui;color:var(--gold)}#inventory .nearby-loot article{padding:10px 0 18px;border-bottom:1px solid var(--line)}#inventory .locked-stash{border:1px dashed var(--line);padding:24px 10px;text-align:center;color:var(--muted);line-height:1.8;margin-top:24px}#inventory .buff{font:12px system-ui;color:var(--gold)}#inventory footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 28px;background:#18231f;border-top:1px solid var(--line)}#inventory footer>span{font-size:12px;color:var(--muted)}#inventory footer>button{padding:12px 25px;color:#1d2b20;background:#cbbb8a;border-color:#cbbb8a;font-size:14px}
-@media(max-width:1100px){#inventory .loadout-layout{grid-template-columns:minmax(230px,1fr) minmax(230px,1fr);gap:22px}#inventory .cargo-pane{border:0;padding:0}#inventory .storage-pane{grid-column:1/-1;border-top:1px solid var(--line);padding-top:20px}#inventory .storage-pane .item-grid{grid-template-columns:repeat(10,minmax(0,1fr))}#inventory .merchant-grid{grid-template-columns:repeat(6,minmax(0,1fr))}#inventory .boat-stage{height:370px}#inventory .boat-deck{height:310px}}
-@media(max-width:620px){#inventory{inset:1vh 2vw}#inventory header{padding:17px}#inventory h2{font-size:24px}#inventory .inventory-body{padding:16px}#inventory .ribbon-right{display:none}#inventory .loadout-layout{grid-template-columns:1fr}#inventory .ship-pane{border:0;padding:0}#inventory .boat-stage{max-width:350px;margin:auto}#inventory .storage-pane{grid-column:auto}#inventory .storage-pane .item-grid{grid-template-columns:repeat(5,minmax(0,1fr))}#inventory .item-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#inventory .merchant-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#inventory footer{padding:12px 16px}#inventory footer>span{max-width:50%;font-size:10px}}
-@media(min-width:621px) and (max-width:1100px){#inventory .ship-pane{grid-column:1;grid-row:1}#inventory .cargo-pane{grid-column:1;grid-row:2;padding-right:22px;border-right:1px solid var(--line)}#inventory .storage-pane{grid-column:2;grid-row:1 / span 2;border:0;padding:0}#inventory .storage-pane .item-grid{grid-template-columns:repeat(5,minmax(0,1fr))}#inventory .merchant-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#inventory .boat-stage{height:330px}#inventory .boat-deck{height:280px;top:22px}#inventory .fitting-battery{top:40px}#inventory .fitting-hull,#inventory .fitting-rig{top:108px}#inventory .fitting-guns,#inventory .fitting-crew{top:182px}#inventory .fitting-hold{top:255px}}
+/*
+ * The inventory as the quartermaster's ledger: the chart-maker's parchment and inks
+ * (src/client/pix.js), the game's pixel font, in a grand gilt frame painted on a
+ * canvas of its own (src/client/gilt.js). The painted pieces come in as variables
+ * set by src/client/inventory.js: --inv-parch (the slim gilt frame panels use),
+ * --inv-paper, --inv-brass (a fitting's socket) and --inv-sea (the chart the ship lies on).
+ */
+#inventory, #inventory-toggle, .inventory-drag-ghost {
+  --ink: #382616; --faded: #80603e; --red: #a6301e; --val: #7a3c14; --edge: #ba965c;
+  --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
+  --ochre: #deb254; --ok: #96b062; --okInk: #3f6a26; --bad: #cc6848; --sea: #74a6ba; --seaInk: #345c80;
+  --rule: rgba(56, 38, 22, 0.28);
+}
 
+/* ---- the button that opens it ---------------------------------------------------------- */
+#inventory-toggle { position: fixed; right: 12px; bottom: 48px; z-index: 25; font: 11px Silkscreen, ui-monospace, monospace; letter-spacing: 0.06em; color: var(--ink); background: var(--paper); border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; image-rendering: pixelated; padding: 0 4px; cursor: pointer; filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); }
+#inventory-toggle:hover { color: var(--red); }
+#purse #inventory-toggle { position: static; font: inherit; letter-spacing: inherit; color: var(--ink); background: var(--ochre); border: 0; border-image: none; box-shadow: inset 0 0 0 1px var(--ink); padding: 0 7px; filter: none; pointer-events: auto; }
+#purse #inventory-toggle:hover { color: var(--ink); background: var(--paperHi); }
+
+/* ---- the sheet -------------------------------------------------------------------------- */
+#inventory { position: fixed; inset: 3vh 3vw; z-index: 110; display: flex; flex-direction: column; padding: 50px 52px 46px; color: var(--ink); background: var(--paper) var(--inv-paper) 0 0 / 128px; image-rendering: pixelated; font: 11px/1.6 Silkscreen, ui-monospace, monospace; letter-spacing: 0.02em; pointer-events: auto; overflow: hidden; filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.6)); }
+#inventory[hidden] { display: none; }
+#inventory * { box-sizing: border-box; }
+#inventory .inventory-pages { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#inventory h2, #inventory h3, #inventory h4 { font-weight: 700; color: var(--red); letter-spacing: 0.1em; margin: 0; }
+#inventory h2 { font-size: 18px; line-height: 1.3; margin-top: 2px; }
+#inventory h3 { font-size: 13px; line-height: 1.4; margin-top: 2px; }
+#inventory h4 { font-size: 11px; color: var(--val); letter-spacing: 0.06em; margin: 4px 0; }
+#inventory p { margin: 6px 0; }
+#inventory small { font-size: 9px; letter-spacing: 0.14em; color: var(--faded); }
+#inventory b { font-weight: 400; color: var(--val); }
+
+/* buttons: ochre with an inked edge, as on the harbour panel; the one that sails is red */
+#inventory button { font: inherit; font-size: 10px; letter-spacing: 0.06em; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--ink); padding: 5px 10px; cursor: pointer; }
+#inventory button:hover:enabled { background: var(--paperHi); }
+#inventory button:active:enabled { transform: translateY(1px); }
+#inventory button:disabled { opacity: 0.45; cursor: default; }
+#inventory button:focus-visible { outline: 2px dashed var(--red); outline-offset: 2px; }
+#inventory button.primary { color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(20, 12, 6, 0.35); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 8px 18px; }
+#inventory button.primary:hover:enabled { background: var(--val); }
+
+/* ---- the head of the page: its title, the purse, the close ------------------------------ */
+#inventory header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 12px 10px; }
+#inventory .header-tools { display: flex; align-items: center; gap: 16px; }
+#inventory .gold-count { display: flex; align-items: baseline; gap: 6px; font-size: 18px; color: var(--val); white-space: nowrap; }
+#inventory .gold-count small { font-size: 8px; }
+#inventory .coin { display: inline-block; width: 10px; height: 10px; align-self: center; background: var(--ochre); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink), inset -2px -2px 0 #b8862e, inset 2px 2px 0 #f4dc8c; }
+#inventory .header-tools button[data-action="close"] { width: 30px; height: 30px; padding: 0; font-size: 16px; line-height: 30px; background: var(--paperHi); }
+#inventory .header-tools button[data-action="close"]:hover { background: var(--red); color: var(--paperHi); }
+
+/* a band across, ruled like the chart's frame, saying where she lies */
+#inventory .inventory-ribbon { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 9px; letter-spacing: 0.16em; color: var(--ink); background: rgba(56, 38, 22, 0.07); border-block: 3px double var(--ink); }
+#inventory .status-dot { width: 8px; height: 8px; background: var(--ok); box-shadow: 0 0 0 2px var(--ink); }
+#inventory .status-dot.risk { background: var(--red); animation: inv-blink 1.2s steps(2) infinite; }
+@keyframes inv-blink { 50% { opacity: 0.35; } }
+#inventory .ribbon-right { margin-left: auto; color: var(--faded); letter-spacing: 0.04em; }
+
+/* ---- the body: three columns, ruled apart ----------------------------------------------- */
+#inventory .inventory-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 4px 8px; scrollbar-color: var(--faded) transparent; }
+#inventory .loadout-layout { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(255px, 1fr) minmax(310px, 1.15fr); gap: 20px; }
+#inventory .ship-pane, #inventory .cargo-pane { border-right: 3px double var(--rule); padding-right: 20px; }
+#inventory .pane-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid var(--ink); }
+#inventory .pane-title > span { font-size: 10px; color: var(--val); white-space: nowrap; }
+#inventory .pane-title em { font-style: normal; color: var(--faded); }
+#inventory .pane-hint { font-size: 9px; line-height: 1.6; color: var(--faded); margin: 8px 0; }
+#inventory .buff { font-size: 10px; color: var(--red); }
+
+/* ---- the ship, laid out on a piece of the chart, the fittings in brass sockets ---------- */
+#inventory .boat-stage { position: relative; height: 390px; background:
+    repeating-linear-gradient(90deg, var(--ink) 0 16px, transparent 16px 32px) left 0 top 2px / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 16px, transparent 16px 32px) left 0 bottom 2px / 100% 2px no-repeat,
+    repeating-linear-gradient(180deg, var(--ink) 0 16px, transparent 16px 32px) left 2px top 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--ink) 0 16px, transparent 16px 32px) right 2px top 0 / 2px 100% no-repeat,
+    var(--inv-sea) center / 400px, var(--paperHi);
+  box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 0 5px var(--paperLo), inset 0 0 0 6px var(--ink); }
+#inventory .boat-deck { position: absolute; width: auto; height: 330px; max-width: 70%; object-fit: contain; left: 50%; top: 30px; transform: translateX(-50%); image-rendering: pixelated; filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(4px 6px 0 rgba(56, 38, 22, 0.3)); }
+#inventory .bow-label, #inventory .stern-label { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font-size: 8px; letter-spacing: 0.3em; color: var(--red); }
+#inventory .stern-label { top: auto; bottom: 9px; }
+#inventory .fitting-group { position: absolute; z-index: 1; }
+#inventory .fitting-label { display: block; width: max-content; margin: 0 0 3px; padding: 0 4px; font-size: 8px; letter-spacing: 0.12em; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .fitting-group > div { display: flex; gap: 4px; }
+#inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
+#inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
+#inventory .fitting.filled { background: var(--paperHi); }
+#inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
+#inventory .fitting > span { font-size: 16px; line-height: 1; color: var(--ochre); }
+#inventory .fitting-battery { left: 50%; top: 52px; transform: translateX(-50%); }
+#inventory .fitting-hull { left: 12px; top: 138px; }
+#inventory .fitting-rig { right: 12px; top: 138px; }
+#inventory .fitting-guns { left: 12px; top: 224px; }
+#inventory .fitting-crew { right: 12px; top: 224px; }
+#inventory .fitting-hold { left: 50%; top: 303px; transform: translateX(-50%); }
+#inventory .fitting-group:is(.fitting-rig, .fitting-crew) .fitting-label { margin-left: auto; }
+#inventory .ship-stats { display: flex; justify-content: space-between; margin-top: 8px; font-size: 9px; color: var(--val); }
+#inventory .ship-pane > p { font-size: 10px; }
+
+/* ship performance: a fold-out note */
+#inventory .equipment-performance { margin: 10px 0; padding: 6px 8px; background: rgba(238, 224, 182, 0.6); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .equipment-performance summary { cursor: pointer; color: var(--red); font-size: 10px; letter-spacing: 0.06em; }
+#inventory .equipment-performance p { font-size: 9px; line-height: 1.6; margin: 6px 0 0; }
+#inventory .equipment-performance p:last-child { color: var(--faded); }
+
+/* ---- the hold and the storehouse: boxes ruled in ink ------------------------------------ */
+#inventory .capacity-track { height: 8px; margin: 0 0 10px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); padding: 2px; }
+#inventory .capacity-track i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
+#inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
+#inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #inventory [data-item] { touch-action: none; }
-.inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; background: #24332de6; border: 1px solid #b8a36e; border-radius: 5px; }
+#inventory .item-cell { position: relative; min-width: 0; height: 100%; padding: 4px 3px 15px; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .item-cell.empty { background: rgba(56, 38, 22, 0.05); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.6); }
+#inventory .item-cell.empty i { position: absolute; top: 3px; left: 5px; font-size: 8px; font-style: normal; color: var(--edge); }
+#inventory .item-cell.filled { z-index: 1; }
+#inventory .item-cell.loot { background: #ecd690; }
+#inventory .item-cell.equipment, #inventory .item-cell.battery { background: #d6dcc0; }
+#inventory .item-cell.consumable { background: #e2e2b4; }
+#inventory .item-cell:hover:enabled.filled { background-color: var(--paperHi); }
+#inventory .item-cell img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); pointer-events: none; }
+#inventory .item-cell > span { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 8px; line-height: 10px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; text-align: left; color: var(--ink); }
+#inventory .item-size { position: absolute; top: 4px; right: 4px; padding: 0 3px; font-size: 8px; line-height: 11px; color: var(--paperHi); background: var(--ink); }
+#inventory .item-cell.selected { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--red); }
+#inventory .compatible { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
+#inventory .item-cell.compatible.empty { background: rgba(150, 176, 98, 0.22); }
+#inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
+#inventory.dragging .compatible:hover { background: rgba(150, 176, 98, 0.5); }
+.inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; background: rgba(238, 224, 182, 0.92); box-shadow: inset 0 0 0 2px var(--ink), 3px 4px 0 rgba(20, 12, 6, 0.4); image-rendering: pixelated; }
 .inventory-drag-ghost img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 
-#inventory .item-grid { grid-template-columns: repeat(4,minmax(0,1fr)); grid-auto-rows: 74px; }
-#inventory .storage-pane .item-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
-#inventory .item-cell { aspect-ratio: auto; height: 100%; }
-#inventory .item-cell.filled { z-index: 1; }
-#inventory .item-size { position: absolute; top: 4px; right: 4px; font: 9px system-ui; color: #d0b276; background: #17221ecc; padding: 2px; }
+/* tabs, as on the build bar */
+#inventory .inventory-tabs { display: flex; gap: 3px; margin: 0 0 10px; padding-bottom: 3px; border-bottom: 2px solid var(--rule); }
+#inventory .inventory-tabs button { flex: 1; padding: 4px 3px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .inventory-tabs button:hover:enabled { color: var(--ink); background: var(--paperHi); }
+#inventory .inventory-tabs button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .page-controls { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; font-size: 9px; color: var(--faded); letter-spacing: 0.1em; }
+#inventory .page-controls button { padding: 2px 12px; background: var(--paperHi); }
 
-#inventory.trading .loadout-layout{display:block}
-#inventory.trading .ship-pane,#inventory.trading .cargo-pane,#inventory.trading .storage-pane>.pane-title{display:none}
-#inventory.trading .storage-pane{border:0;padding:0}
-#inventory.trading .inventory-tabs{max-width:440px;margin-bottom:24px}
-#inventory .trader-intro{margin-bottom:24px}#inventory .trader-intro small,#inventory .trader-room small{font:10px system-ui;letter-spacing:1.5px;color:var(--gold)}
-#inventory .trader-intro p,#inventory .trader-room p{color:#acb4aa;font-size:13px;line-height:1.6}
-#inventory .trader-directory{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
-#inventory .trader-door{padding:0;text-align:left;overflow:hidden;background:#192622;border-color:#526153}
-#inventory .trader-portrait{width:100%;aspect-ratio:1;object-fit:cover;display:block}
-#inventory .trader-door>span{display:block;padding:16px 12px}#inventory .trader-door small{display:block;font:9px system-ui;letter-spacing:1px;color:var(--gold);text-transform:uppercase}#inventory .trader-door strong{display:block;font:22px Georgia;margin:8px 0}#inventory .trader-door em{font:11px system-ui;color:#a5b2a6}
-#inventory .trader-room{display:grid;grid-template-columns:230px 1fr;gap:32px}#inventory .trader-room aside>.trader-portrait{margin:18px 0;border:1px solid #6b755e}#inventory .trader-room blockquote{margin:15px 0;font-style:italic;line-height:1.6;color:#c9c8ad}
-#inventory .trader-standing{border-block:1px solid var(--line);padding:16px 0}#inventory .trader-standing b,#inventory .trader-standing span{display:block;margin-bottom:8px}#inventory .trader-standing span{font:11px system-ui;color:var(--gold)}#inventory .trader-standing progress{width:100%;height:6px;accent-color:var(--gold)}
-#inventory .trader-sections{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:14px}#inventory .trader-sections button{min-width:95px}#inventory .trader-sections .active{border-color:var(--gold);color:var(--gold)}
-#inventory .trader-offers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#inventory .trader-offer{display:flex;align-items:flex-start;gap:14px;padding:18px;background:#26332d;border:1px solid var(--line)}#inventory .trader-offer>img{width:56px;height:64px;object-fit:contain;image-rendering:pixelated}#inventory .trader-offer.locked{background:#202b27}#inventory .trader-offer small{font-size:9px}#inventory .trader-offer h4{margin:7px 0;font-size:18px}#inventory .trader-offer p{font-size:12px}#inventory .trader-contracts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}#inventory .trader-contract{border:1px solid var(--line);padding:22px;background:#26332d}#inventory .trader-contract h4{margin:14px 0}#inventory .trader-contract ul{padding:0;list-style:none}#inventory .trader-contract li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
-@media(max-width:1000px){#inventory .trader-directory{grid-template-columns:repeat(3,minmax(0,1fr))}#inventory .trader-room{grid-template-columns:190px 1fr;gap:20px}#inventory .trader-offers,#inventory .trader-contracts{grid-template-columns:1fr}}
-@media(max-width:620px){#inventory .trader-directory{grid-template-columns:repeat(2,minmax(0,1fr))}#inventory .trader-room{grid-template-columns:1fr}#inventory .trader-room aside>.trader-portrait{width:130px;float:left;margin:15px 18px 15px 0}#inventory .trader-room aside>button{display:block}#inventory .trader-standing{clear:both}#inventory .trader-door strong{font-size:19px}}
+/* the item picked out: a slip of paper with a ruled edge, like the chart's cartouche */
+#inventory .item-inspector { display: flex; gap: 14px; align-items: center; min-height: 84px; margin-top: 14px; padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 2px 3px 0 rgba(56, 38, 22, 0.25); }
+#inventory .item-inspector > img { width: 64px; height: 64px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .item-inspector strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
+#inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
+#inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
+#inventory .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-#inventory .equipment-performance { margin:14px 0; padding:12px; border:1px solid var(--line); background:#1b2924; border-radius:4px; }
-#inventory .equipment-performance summary { cursor:pointer; color:var(--gold); font:600 12px system-ui; line-height:1.5; }
-#inventory .equipment-performance p { font:12px/1.55 system-ui; color:#d8d8c8; margin:10px 0 0; }
-#inventory .equipment-performance p:last-child { font-size:11px; color:var(--muted); }
+/* at sea: what can be searched */
+#inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 1px solid var(--rule); }
+#inventory .loot-preview { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+#inventory .loot-preview > span { position: relative; width: 56px; height: 56px; padding: 4px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .loot-preview img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#inventory .loot-preview b { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--red); }
+#inventory .locked-stash { margin-top: 18px; padding: 16px 10px; text-align: center; line-height: 1.8; color: var(--faded); border: 2px dashed var(--faded); }
+
+/* the fleet */
+#inventory .fleet-list > p { font-size: 9px; color: var(--faded); }
+#inventory .fleet-card { display: flex; gap: 16px; padding: 10px 6px; border-bottom: 1px solid var(--rule); }
+#inventory .fleet-card img { width: 64px; height: 120px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(3px 4px 0 rgba(56, 38, 22, 0.3)); }
+#inventory .fleet-card p { font-size: 9px; line-height: 1.7; }
+#inventory .merchant-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#inventory .merchant-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 5px; text-align: center; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .merchant-card img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; }
+#inventory .merchant-card strong { min-height: 24px; font-size: 9px; font-weight: 400; }
+#inventory .merchant-card button { margin-top: auto; padding: 4px 7px; font-size: 9px; }
+
+/* ---- the foot of the page ---------------------------------------------------------------- */
+#inventory footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px 0; border-top: 3px double var(--ink); }
+#inventory footer > span { font-size: 9px; color: var(--faded); letter-spacing: 0.06em; }
+
+/* ---- the traders: their portraits hang in gilt frames ----------------------------------- */
+#inventory.trading .loadout-layout { display: block; }
+#inventory.trading .ship-pane, #inventory.trading .cargo-pane, #inventory.trading .storage-pane > .pane-title { display: none; }
+#inventory.trading .storage-pane { border: 0; padding: 0; }
+#inventory.trading .inventory-tabs { max-width: 440px; margin-bottom: 16px; }
+#inventory .trader-intro { margin-bottom: 16px; }
+#inventory .trader-intro p, #inventory .trader-room p { font-size: 10px; line-height: 1.7; }
+#inventory .trader-portrait { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; background: var(--ink); filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.4)); }
+#inventory .trader-directory { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+#inventory .trader-door { padding: 0; text-align: center; background: transparent; box-shadow: none; }
+#inventory .trader-door:hover:enabled { background: transparent; }
+#inventory .trader-door:hover:enabled .trader-portrait { filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.4)) brightness(1.08); }
+#inventory .trader-door > span { display: block; margin: 6px 4px 0; padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .trader-door small { display: block; font-size: 8px; text-transform: uppercase; }
+#inventory .trader-door strong { display: block; margin: 4px 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
+#inventory .trader-door em { font-size: 9px; font-style: normal; color: var(--val); }
+#inventory .trader-room { display: grid; grid-template-columns: 230px 1fr; gap: 24px; }
+#inventory .trader-room aside > .trader-portrait { margin: 12px 0; }
+#inventory .trader-room aside > button.back { background: var(--paperHi); }
+#inventory .trader-room blockquote { margin: 10px 0; padding-left: 8px; border-left: 3px solid var(--red); font-size: 10px; line-height: 1.7; color: var(--val); }
+#inventory .trader-standing { border-block: 3px double var(--rule); padding: 10px 0; }
+#inventory .trader-standing b, #inventory .trader-standing span { display: block; margin-bottom: 4px; }
+#inventory .trader-standing b { color: var(--red); letter-spacing: 0.1em; }
+#inventory .trader-standing span { font-size: 9px; color: var(--val); }
+#inventory .trader-standing progress { width: 100%; height: 8px; appearance: none; border: 0; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .trader-standing progress::-webkit-progress-bar { background: transparent; }
+#inventory .trader-standing progress::-webkit-progress-value { background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .trader-standing progress::-moz-progress-bar { background: var(--ochre); }
+#inventory .trader-sections { display: flex; gap: 3px; padding-bottom: 3px; margin-bottom: 10px; border-bottom: 2px solid var(--rule); }
+#inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .trader-offers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#inventory .trader-offer { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(56, 38, 22, 0.2); }
+#inventory .trader-offer > img { width: 56px; height: 64px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .trader-offer.locked { background: rgba(56, 38, 22, 0.06); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .trader-offer.locked > img { opacity: 0.55; filter: grayscale(0.6); }
+#inventory .trader-offer small { font-size: 8px; }
+#inventory .trader-offer h4 { margin: 4px 0; font-size: 11px; color: var(--red); }
+#inventory .trader-offer p { font-size: 9px; }
+#inventory .trader-contracts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+#inventory .trader-contract { padding: 12px 14px; background: var(--paperHi); border: 4px double var(--ink); }
+#inventory .trader-contract small { font-size: 8px; }
+#inventory .trader-contract h4 { margin: 8px 0; color: var(--red); }
+#inventory .trader-contract ul { padding: 0; margin: 0; list-style: none; }
+#inventory .trader-contract li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; border-bottom: 1px solid var(--rule); }
+
+/* ---- narrower windows -------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  #inventory .loadout-layout { grid-template-columns: minmax(230px, 1fr) minmax(230px, 1fr); gap: 18px; }
+  #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #inventory .trader-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #inventory .trader-room { grid-template-columns: 190px 1fr; gap: 18px; }
+  #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: 1fr; }
+}
+@media (min-width: 621px) and (max-width: 1100px) {
+  #inventory .ship-pane { grid-column: 1; grid-row: 1; }
+  #inventory .cargo-pane { grid-column: 1; grid-row: 2; padding-right: 18px; border-right: 3px double var(--rule); }
+  #inventory .storage-pane { grid-column: 2; grid-row: 1 / span 2; border: 0; padding: 0; }
+  #inventory .boat-stage { height: 330px; }
+  #inventory .boat-deck { height: 280px; top: 24px; }
+  #inventory .fitting-battery { top: 40px; }
+  #inventory .fitting-hull, #inventory .fitting-rig { top: 108px; }
+  #inventory .fitting-guns, #inventory .fitting-crew { top: 182px; }
+  #inventory .fitting-hold { top: 255px; }
+}
+@media (max-width: 620px) {
+  #inventory { inset: 1vh 2vw; padding: 50px 46px 46px; }
+  #inventory h2 { font-size: 14px; }
+  #inventory .gold-count { font-size: 14px; }
+  #inventory .gold-count small, #inventory .ribbon-right { display: none; }
+  #inventory .loadout-layout { grid-template-columns: 1fr; }
+  #inventory .ship-pane, #inventory .cargo-pane { border: 0; padding: 0; }
+  #inventory .boat-stage { max-width: 350px; margin: auto; }
+  #inventory .trader-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #inventory .trader-room { grid-template-columns: 1fr; }
+  #inventory .trader-room aside > .trader-portrait { width: 140px; float: left; margin: 10px 14px 10px 0; }
+  #inventory .trader-room aside > button { display: block; }
+  #inventory .trader-standing { clear: both; }
+  #inventory footer > span { max-width: 50%; font-size: 8px; }
+}

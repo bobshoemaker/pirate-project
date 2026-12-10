@@ -527,29 +527,8 @@ vec3 overlay(vec3 col, vec4 sp, ivec2 ip, ivec2 lim, bool show) {
 }
 `;
 
-export const WATER_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform vec2 uRes;       // the art-pixel view's size
-uniform vec2 uBuf;       // the size of the buffers it is drawn into, from their corner (uMask, uRefl)
-uniform vec2 uCanvas;    // real canvas size
-uniform float uScale;    // canvas pixels per art pixel
-uniform vec2 uShake;
-uniform vec2 uCam;
-uniform vec2 uCamRot;
-uniform float uSquash;
-uniform float uTime;
-uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
-uniform vec2 uSun;       // horizontal direction to the sun
-uniform int uDetail;     // swell octaves; lowered on slow machines
-uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
-uniform sampler2D uSprites;
-uniform sampler2D uRefl;     // the stacks mirrored in the water
-uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
-uniform float uWRes;         // 1: the water at the canvas's resolution, the stacks laid over it here; less: the water alone into a smaller buffer
-out vec4 o;
-${OVERLAY}
-
+// The noise, the swell and the ripples, shared by the water and its wave field.
+const WATER_NOISE = `
 const float WAVE_SCALE = 0.05;    // world art px to wave space
 const float WAVE_HEIGHT = 3.2;    // art px from trough to crest
 const float LEAN = 0.88;          // how far a point one unit up shifts on the ground plane (cos/sin of the camera pitch)
@@ -586,6 +565,18 @@ float gnoise(vec2 p) {
              mix(dot(hash2(i + vec2(0, 1)), f - vec2(0, 1)), dot(hash2(i + vec2(1, 1)), f - vec2(1, 1)), u.x), u.y);
 }
 
+// The same with its slope: (value, d/dx, d/dy), worked out together for the price of one
+vec3 gnoised(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  vec2 ga = hash2(i), gb = hash2(i + vec2(1, 0)), gc = hash2(i + vec2(0, 1)), gd = hash2(i + vec2(1, 1));
+  float va = dot(ga, f), vb = dot(gb, f - vec2(1, 0)), vc = dot(gc, f - vec2(0, 1)), vd = dot(gd, f - vec2(1, 1));
+  float k = va - vb - vc + vd;
+  return vec3(va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k,
+              ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * k + vec2(vb, vc) - va));
+}
+
 // The swell: a sum of sharp-crested waves from a spread of directions; each
 // one drags the next sideways, which gives rolling, irregular water. 0..1.
 float waves(vec2 p, int n) {
@@ -610,6 +601,14 @@ float ripples(vec2 p, float t, float fine) {
   r += 0.26 * fine * gnoise(a * 1.35 - vec2(t * 0.90, t * 0.30) + 3.1);
   return r;
 }
+// ...and their slope across the water, in world art px (the same octaves, differentiated)
+vec2 rippleSlope(vec2 p, float t, float fine) {
+  vec2 a = vec2(dot(p, uSwell) * 1.7, dot(p, vec2(-uSwell.y, uSwell.x)));
+  vec2 g = 0.30 * gnoised(a * 0.30 - vec2(t * 0.55, 0.0)).yz;
+  g += 0.50 * 0.62 * gnoised(a.yx * 0.62 + vec2(t * 0.25, -t * 0.60) + 7.3).zy;
+  if (fine > 0.0) g += 0.26 * fine * 1.35 * gnoised(a * 1.35 - vec2(t * 0.90, t * 0.30) + 3.1).yz;
+  return g.x * 1.7 * uSwell + g.y * vec2(-uSwell.y, uSwell.x);
+}
 
 vec3 skyColor(vec3 r, vec2 w) {
   float up = clamp(r.z, 0.0, 1.0);
@@ -619,6 +618,85 @@ vec3 skyColor(vec3 r, vec2 w) {
   return mix(sky, vec3(1.0, 0.99, 0.97), cl * 0.75);
 }
 
+`;
+
+export const WATER_FIELD_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform float uTime;
+uniform vec2 uSwell;
+uniform int uDetail;
+uniform vec2 uField;
+uniform float uFD;
+uniform float uFM;
+layout(location = 0) out vec4 oA;
+layout(location = 1) out vec4 oB;
+${WATER_NOISE}
+void main() {
+  vec2 pa = vec2(gl_FragCoord.x, uField.y - gl_FragCoord.y) / uFD - uFM;   // art px of the view, y down
+  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+  vec2 vh = vec2(-uCamRot.y, uCamRot.x);
+  float t = uTime;
+  // Real seas are patchy: livelier in places, glassier in others.
+  float calm = mix(0.50, 1.20, smoothstep(0.30, 0.70, fbm(w * 0.0045 + uSwell * t * 0.012 + 5.0)));
+
+  // ---- find the point on the wave surface this pixel actually looks at.
+  // Crests stand up towards the camera, so they hide the troughs behind them.
+  vec2 q = w;
+  int coarse = max(uDetail / 2 - 1, 4);
+  for (int i = 0; i < 2; i++) q = w + vh * LEAN * WAVE_HEIGHT * calm * (waves(q * WAVE_SCALE, coarse) - 0.42);
+
+  const float E = 0.6;
+  float h  = waves(q * WAVE_SCALE, uDetail);
+  float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, uDetail);
+  float hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, uDetail);
+  vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 1.6 * calm;
+  vec3 Nb = normalize(vec3(-slope, 1.0));
+  vec2 bed = w + Nb.xy * 6.0;                                  // the bottom, wobbling with refraction
+  float depth = fbm(bed * 0.0035 + 3.0);                       // broad deeper and shallower water
+  float weed = smoothstep(0.52, 0.70, fbm(bed * 0.013 + 11.0)) * smoothstep(0.35, 0.60, vnoise(bed * 0.004 + 2.0));
+  float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0));
+  oA = vec4(slope, h, dot(q - w, vh));
+  oB = vec4(calm, depth, weed, cloud);
+}`;
+
+// The water itself: per screen pixel. waterFS(true) reads the swell from the wave field, worked out
+// once per field texel (a texel or two per art px); waterFS(false) works it all out here, per pixel.
+const waterFS = (field) => `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;       // the art-pixel view's size
+uniform vec2 uBuf;       // the size of the buffers it is drawn into, from their corner (uMask, uRefl)
+uniform vec2 uCanvas;    // real canvas size
+uniform float uScale;    // canvas pixels per art pixel
+uniform vec2 uShake;
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform float uTime;
+uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
+uniform vec2 uSun;       // horizontal direction to the sun
+uniform int uDetail;     // swell octaves; lowered on slow machines
+uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
+uniform sampler2D uSprites;
+uniform sampler2D uRefl;     // the stacks mirrored in the water
+uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
+uniform float uWRes;         // 1: the water at the canvas's resolution, the stacks laid over it here; less: the water alone into a smaller buffer
+out vec4 o;
+${OVERLAY}
+
+${field ? `uniform sampler2D uFieldA;    // the wave field (WATER_FIELD_FS): the swell's slope, its height, how far the crests lift the surface
+uniform sampler2D uFieldB;    // ...and how lively the sea is, the seabed's depth and weed, the clouds' shadows
+uniform vec2 uField;          // its size, texels
+uniform float uFD;            // its texels per art px
+uniform float uFM;            // the art px it reaches past each edge of the view
+` : ''}
+${WATER_NOISE}
 void main() {
   vec2 fc = gl_FragCoord.xy / uWRes;                     // where on the canvas
   vec2 pa = vec2(fc.x, uCanvas.y - fc.y) / uScale - uShake;   // art px, y down
@@ -647,7 +725,14 @@ void main() {
   vec2 vh = vec2(-uCamRot.y, uCamRot.x);               // horizontal direction towards the camera
   float t = uTime;
 
-  // Real seas are patchy: livelier in places, glassier in others.
+${field ? `  // the swell and the broad patterns, worked out once per field texel by WATER_FIELD_FS
+  vec2 fuv = vec2((pa.x + uFM) * uFD, uField.y - (pa.y + uFM) * uFD) / uField;
+  vec4 fa = texture(uFieldA, fuv), fb = texture(uFieldB, fuv);
+  float calm = fb.x;
+  vec2 q = w + vh * fa.w;
+  float h = fa.z;
+  vec2 slope = fa.xy;
+` : `  // Real seas are patchy: livelier in places, glassier in others.
   float calm = mix(0.50, 1.20, smoothstep(0.30, 0.70, fbm(w * 0.0045 + uSwell * t * 0.012 + 5.0)));
 
   // ---- find the point on the wave surface this pixel actually looks at.
@@ -661,12 +746,10 @@ void main() {
   float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, uDetail);
   float hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, uDetail);
   vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 1.6 * calm;
-  if (river) { slope *= mix(1.0, 0.12, up); h *= mix(1.0, 0.3, up); }   // the swell dies away up a river, leaving ripples
+`}  if (river) { slope *= mix(1.0, 0.12, up); h *= mix(1.0, 0.3, up); }   // the swell dies away up a river, leaving ripples
 
-  const float E2 = 0.2;
   float fine = clamp((uScale - 2.0) / 3.0, 0.0, 1.0);  // the smallest ripples only when there are pixels to show them
-  float r0 = ripples(q, t, fine);
-  vec2 rs = vec2(ripples(q + vec2(E2, 0.0), t, fine) - r0, ripples(q + vec2(0.0, E2), t, fine) - r0) / E2 * 0.40 * (0.55 + 0.5 * calm);
+  vec2 rs = rippleSlope(q, t, fine) * 0.40 * (0.55 + 0.5 * calm);
 
   vec3 Nb = normalize(vec3(-slope, 1.0));              // the swell alone
   vec3 N = normalize(vec3(-(slope + rs), 1.0));        // swell and ripples
@@ -696,23 +779,27 @@ void main() {
   if (river) { land *= 1.0 - up; shadow = max(shadow, sp.r * 0.85); }   // the surf runs a little way in; shaded by banks and trees
 
   // ---- the body of the water: clear tropical green, with the seabed showing through
-  vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
+${field ? `  float depth = fb.y, weed = fb.z;
+` : `  vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
   float depth = fbm(bed * 0.0035 + 3.0);                       // broad deeper and shallower water
   float weed = smoothstep(0.52, 0.70, fbm(bed * 0.013 + 11.0)) * smoothstep(0.35, 0.60, vnoise(bed * 0.004 + 2.0));
-  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth)) * uSeaTint;
+`}  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth)) * uSeaTint;
   deep *= 1.0 - weed * 0.32;                                   // dark patches of weed and reef
   vec3 scatter = vec3(0.180, 0.800, 0.690) * uSeaTint;
   vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.18 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.22);
   body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.30;      // the lit and shaded faces of each ripple
-  float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0));
+  float cloud = ${field ? 'fb.w' : 'smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0))'};
   body *= 1.0 - cloud * 0.20;
 
   // ---- shallows: you can see the sand, with caustics rippling over it
   float sh = river ? mix(smoothstep(0.03, 0.88, seaLand), 0.62 + 0.30 * sp.g, up) : smoothstep(0.03, 0.88, land);
-  vec2 cq = q * 0.11 + N.xy * 1.6;
-  float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
-  float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
-  float caustic = pow(ca * cb, 3.0);
+  float caustic = 0.0;
+  if (sh > 0.0) {                                    // (no sand to see in open water: skip the work)
+    vec2 cq = q * 0.11 + N.xy * 1.6;
+    float ca = 1.0 - abs(2.0 * vnoise(cq + vec2(t * 0.35, t * 0.2)) - 1.0);
+    float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
+    caustic = pow(ca * cb, 3.0);
+  }
   vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh)) * uSeaTint;
   lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
   body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
@@ -745,20 +832,23 @@ void main() {
   col += vec3(1.0, 0.96, 0.86) * spec * (1.0 - shadow) * (1.0 - cloud * 0.6);
 
   // ---- foam: wakes and splashes, whitecaps on the tallest crests, surf at the shore
-  float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
-  float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
-  float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
-  float wake = smoothstep(0.0, 0.34, mk.g * 1.5 - grain * 0.66 - fizz * 0.20 - lace * 0.10);
   col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, mk.g) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
-  float cap = smoothstep(0.80, 0.93, h + (grain - 0.5) * 0.22) * smoothstep(0.40, 0.62, vnoise(q * 0.05 + t * 0.03)) * (1.0 - sh);
-  float swash = 0.5 + 0.5 * sin(t * 0.9 + w.x * 0.03 + w.y * 0.04);
-  float surf = smoothstep(0.915, 0.985, land + (grain - 0.5) * 0.10 + swash * 0.035);
-  float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
-              * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
-  surf = max(surf, lines * 0.45);
-  float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
-  vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
-  col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
+  // Foam needs a wake, a tall crest or the shore; open water between them has none, so skip the work there
+  if (mk.g > 0.0 || h > 0.69 || land > 0.5) {
+    float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
+    float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
+    float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
+    float wake = smoothstep(0.0, 0.34, mk.g * 1.5 - grain * 0.66 - fizz * 0.20 - lace * 0.10);
+    float cap = smoothstep(0.80, 0.93, h + (grain - 0.5) * 0.22) * smoothstep(0.40, 0.62, vnoise(q * 0.05 + t * 0.03)) * (1.0 - sh);
+    float swash = 0.5 + 0.5 * sin(t * 0.9 + w.x * 0.03 + w.y * 0.04);
+    float surf = smoothstep(0.915, 0.985, land + (grain - 0.5) * 0.10 + swash * 0.035);
+    float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
+                * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
+    surf = max(surf, lines * 0.45);
+    float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
+    vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
+    col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
+  }
 
   // ---- gentle vignette
   vec2 vq = pa / uRes - 0.5;
@@ -768,6 +858,8 @@ void main() {
   col = overlay(col, sp, ip, lim, onCanvas && !river);
   o = vec4(col, 1.0);
 }`;
+export const WATER_FS = waterFS(false);
+export const WATER_FIELD_MAIN_FS = waterFS(true);
 
 // The water shaded into a smaller buffer (WATER_FS with uWRes < 1), blended up
 // to the canvas, and the stacks laid over it at full resolution, crisp as ever.

@@ -90,7 +90,8 @@ const panKeys = new Set();
 const PAN_KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 let waterDetail = 14;                   // wave octaves for the water; drops if the frame rate suffers
 let waterRes = 1;                       // the water's resolution against the canvas's: halved if the machine still can't keep up
-let landDouble = true;                  // the land at the ships' double density; the last thing shed
+let waterField = null;                  // the wave field's texels per art px (null: the renderer's own choice, 0: none)
+let landDouble = true;                  // the land at the ships' double density; shed before the water's resolution
 let wantSail = 0;
 let wantAmmo = 'round';
 const orders = [];
@@ -756,7 +757,7 @@ function draw(renderer, t) {
   if (inside?.active && profile && me) {
     const stacks = inside.stacks(profile.base, me, t, frameDt, wind, batches);
     renderer.render({
-      cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, trueDepth: true,
+      cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, trueDepth: true,
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     });
     return;
@@ -787,7 +788,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
+    cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -1734,8 +1735,13 @@ async function boot() {
     if (raw < 0.5) {
       slow = slow * 0.97 + raw * 0.03;
       if (slow > 1 / 38 && !window.__lockDetail && now - lastDrop > 2500) {
-        // first finer waves, then the water's own resolution (the ships and land stay sharp), last the land's density
-        if (waterDetail > 8) waterDetail -= 3; else if (waterRes > 0.5) waterRes = 0.5; else if (landDouble) landDouble = false;
+        // first finer waves, then the land's density, and only then (it blurs the sea) the water's own resolution,
+        // a quarter less and then half; the ships and land stay sharp. With the wave field (src/renderer.js) the
+        // water is cheap enough at full resolution that most machines never get that far
+        if (waterDetail > 8) waterDetail -= 3;
+        else if (landDouble) landDouble = false;
+        else if (waterRes > 0.75) waterRes = 0.75;
+        else if (waterRes > 0.5) waterRes = 0.5;
         lastDrop = now; slow = 1 / 60;
       }
     }

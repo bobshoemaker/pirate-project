@@ -32,13 +32,18 @@
   #voyageBtn { font: inherit; color: var(--ink); background: var(--ochre); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #nav { top: 12px; right: 12px; display: flex; gap: 10px; align-items: center; padding: 0 4px 0 0; }
   #compass { width: 128px; height: 128px; display: block; image-rendering: pixelated; }
-  .navside { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  #hourglass { width: 40px; height: 88px; display: block; image-rendering: pixelated; margin-right: 6px; }
-  #hourglass.late { animation: late 0.8s steps(2) infinite; }
-  @keyframes late { 50% { transform: rotate(-6deg); } }
-  #hourglass[hidden], #latlon[hidden] { display: none; }
-  .navside:empty, .navside:not(:has(> :not([hidden]))) { display: none; }
-  #latlon { font-size: 9px; opacity: 0.7; }
+  /* the words beside the compass, in a plain book face rather than the pixel letters */
+  .navside { display: grid; gap: 6px; padding-right: 8px; min-width: 150px; font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; color: var(--ink); }
+  .navside > div > span { display: block; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity: 0.6; }
+  .navside b { font-weight: 700; font-size: 16px; }
+  #windFrom { color: var(--seaInk); }
+  #sailing { display: block; font-style: normal; font-size: 14px; color: var(--okInk); }
+  #sailing.against { color: #a6301e; font-weight: 700; }
+  #voyTime b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+  #voyTime.late b { color: #a6301e; animation: late 1s steps(2) infinite; }
+  @keyframes late { 50% { opacity: 0.4; } }
+  #voyTime[hidden], #latlon[hidden] { display: none; }
+  #latlon { font-size: 11px; opacity: 0.7; }
   #pos:empty { display: none; }
   #homeMark { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: var(--ink); white-space: nowrap; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
   #homeMark span { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 1px 6px; }
@@ -292,8 +297,8 @@
   #yard button.up i { font-style: normal; opacity: 0.7; }
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow-y: auto; } .yard-left, .yard-right { overflow: visible; } }
   /* small screens: a smaller compass and wind dial, and the ship's panel without the plan and the explanations */
-  @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #hourglass { width: 30px; height: 66px; } #feed { top: 108px; } }
-  @media (max-height: 640px) { #shipPlan, .row small, #advice, #debug { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 50px; } #compass { width: 64px; height: 64px; } #hourglass { width: 20px; height: 44px; } .panel { border-width: 8px; } #news { top: 50px; } }
+  @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } .navside { min-width: 0; } .navside b { font-size: 13px; } #voyTime b { font-size: 17px; } #sailing { font-size: 12px; } #feed { top: 108px; } }
+  @media (max-height: 640px) { #shipPlan, .row small, #advice, #debug { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 50px; } #compass { width: 64px; height: 64px; } .panel { border-width: 8px; } #news { top: 50px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }
     #keys { display: none; }
@@ -371,7 +376,8 @@
 <div id="nav" class="panel" aria-label="Compass, wind and the way home">
   <canvas id="compass" role="img" aria-label="Compass"></canvas>
   <div class="navside">
-    <canvas id="hourglass" role="img" aria-label="Time left" hidden></canvas>
+    <div id="windRow"><span>Wind</span><b id="windFrom">from E</b><em id="sailing"></em></div>
+    <div id="voyTime" hidden><span>Time left</span><b></b></div>
     <div id="latlon" hidden></div>
   </div>
 </div>

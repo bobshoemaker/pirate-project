@@ -45,13 +45,14 @@ const NAMES = {
   raider: ['Revenge', 'Ranger', 'Fancy', 'Night Rambler', 'Black Joke', 'Happy Delivery', 'Royal Fortune', 'Flying Dragon',
     'Delight', 'Good Fortune', 'Defiance', 'Bachelor’s Delight', 'Scowrer', 'Kingston'],
 };
-// what each kind of NPC sails: merchantmen, navy frigates, and pirate brigs and
-// schooners with swivels for boarding range (one of the list, at random)
+// what each kind of NPC sails: merchantmen, navy frigates, and pirate brigs,
+// schooners and brigantines with swivels for boarding range (one of the list, at random)
 const LOADOUT_OF = {
   trader: [{ cls: 'trader', battery: 'light', upgrades: [] }],
   navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks', 'marines'] }],
   raider: [{ cls: 'brig', battery: 'medium', upgrades: ['swivels'] },
-    { cls: 'schooner', battery: 'light', upgrades: ['swivels'] }],
+    { cls: 'schooner', battery: 'light', upgrades: ['swivels'] },
+    { cls: 'brigantine', battery: 'light', upgrades: ['swivels'] }],
 };
 const npcLoadout = (role) => pick(LOADOUT_OF[role]);
 const CHASE_RELOAD = 6;                  // seconds for a full crew to reload the chase guns
@@ -265,7 +266,7 @@ export class World {
 
   /**
    * Debug: put an enemy ship to sea a little way off a captain's ship, already
-   * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig or schooner.
+   * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig, schooner or brigantine.
    */
   spawnEnemy(p, say) {
     const s = p.ship;

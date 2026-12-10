@@ -3,7 +3,7 @@
  * her numbers, and fit her out. It works on a loadout (see ships.js) and hands
  * the new one back through apply(); the game decides what fitting out means.
  */
-import { CLASSES, PLAYABLE, BATTERY, UPGRADES, SLOTS, SLOT_NAMES, computeStats, moveLoadout } from './ships.js';
+import { CLASSES, PLAYABLE, BATTERY, UPGRADES, SLOTS, SLOT_NAMES, WATERS, computeStats, moveLoadout } from './ships.js';
 import { CARGO_PER_HOLD } from './sim/ship.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -136,7 +136,11 @@ export class Shipyard {
     if (!el) return;
     const [kind, id] = (this.hover || 'cls:' + this.draft.cls).split(':');
     let title, text;
-    if (kind === 'cls') { title = CLASSES[id].name; text = CLASSES[id].blurb; }
+    if (kind === 'cls') {
+      const c = CLASSES[id];
+      title = `${c.name} · ${c.value.toLocaleString('en')} pieces of eight`;
+      text = `${c.blurb} ${c.origin}; sails ${c.waters.map((w) => WATERS[w].replace(/^The /, 'the ').replace(/:.*$/, '')).join(', ')}.`;
+    }
     else if (kind === 'bat') {
       const b = BATTERY[id];
       title = `${b.name} · ${b.weight}t a gun`;

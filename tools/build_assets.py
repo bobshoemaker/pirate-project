@@ -164,9 +164,10 @@ SKULL = [
 # stern is how full she is at the transom, filling out over stern_len; entry is
 # where the bow starts to narrow, bow_pow and bow_exp how bluff (high pow, low
 # exp) or fine it is; tumble is how much narrower she is at the rail than at
-# her widest, from tumble_from art px up, with tumble_aft more at the stern.
+# her widest, from tumble_from art px up, with tumble_aft more at the stern;
+# bow_min leaves a flat transom across the bow, as on a junk.
 HULL = dict(stern=0.72, stern_len=0.34, entry=0.56, bow_pow=2.2, bow_exp=0.72,
-            tumble=0.0, tumble_aft=0.0, tumble_from=4)
+            tumble=0.0, tumble_aft=0.0, tumble_from=4, bow_min=0.0)
 
 # Ship classes. Sizes and heights are in art pixels unless marked voxels; the
 # builder multiplies by R. decks: (s up to which / from which it runs, height);
@@ -327,7 +328,196 @@ FLUYT = dict(
              (8, (0.60, -4), "waist", "blue", "dark"), (-2.5, (0.9, 0), "fore", "white", "dark")),
 )
 
-CLASSES = dict(frigate=FRIGATE, brig=BRIG, sloop=SLOOP, trader=TRADER, schooner=SCHOONER, fluyt=FLUYT)
+# a Spanish galleon: a huge, slow treasure ship with towering castles fore and
+# aft, a beak under the bowsprit, sides that lean in, three tiers of guns and a
+# lateen mizzen
+GALLEON = dict(
+    W=39, L=102, H=72, HL=66, beam=10.8,
+    shape=dict(stern=0.86, stern_len=0.24, entry=0.62, bow_pow=2.4, bow_exp=0.6,
+               tumble=0.22, tumble_aft=0.16, tumble_from=4),
+    decks=dict(poop=(0.14, 16), quarter=(0.32, 12), fore=(0.80, 11), waist=6),
+    wale=4, accent=7,
+    ports=(0.30, 0.39, 0.48, 0.57, 0.66, 0.75), port_rows=(3, 5),
+    guns=(0.40, 0.52, 0.64),
+    stern_rows=((9, 10), (12, 13)), galleries=True,
+    lanterns=((-8, 0), (0, 3), (8, 0)),
+    hatches=((0.61, 6, 6), (0.40, 4, 4)),
+    barrels=((-9, 0.46, 0), (-9, 0.46, 5), (9, 0.66, 0)),
+    crates=((7, 0.45, -2, 5, 5, 4),),
+    coils=((-5, 0.67, 5), (5, 0.57, -5)),
+    capstan=0.70, wheel=0.26,
+    beak=8,
+    masts=(("fore", 0.775, 52, 31, "fore"), ("main", 0.50, 60, 34, "waist"), ("mizzen", 0.22, 50, 46, "quarter")),
+    square=dict(
+        fore=((31, 17, 12, 13, 4.2, "B"), (46, 34, 8, 10.5, 3.2, "A")),
+        main=((34, 16, 13, 14, 4.8, "B", dict(emblem=True)), (52, 37, 9, 11.5, 3.6, "A"), (59, 54, 5, 7, 2.0, "B")),
+    ),
+    gaffs=(dict(name="lateen", mast="mizzen", n=18, boom=25, throat=27, peak=47, lateen=True),),
+    headsails=((9, 22, 14, 18, 37, 18), (9, 8, 13, 17, 27, 17)),
+    pennant="main",
+    drive=dict(fore=0.38, main=0.48, lateen=0.14),
+    delay=dict(main=0, fore=0.25, hull=0.45, lateen=0.7, pennant=0),
+    brace=dict(fore=0.62, main=0.55),
+    sailors=((-0.5, ("wheel", -3), "quarter", "red", "dark"), (-11, (0.47, 4), "waist", "white", "red"),
+             (10, (0.56, -4), "waist", "blue", "dark"), (2, (0.66, 0), "waist", "white", "dark"),
+             (-3, (0.88, 0), "fore", "red", "white"), (3, (0.10, 0), "poop", "red", "dark")),
+)
+
+# a Barbary xebec: long, narrow and low, overhanging at both ends with a beak,
+# three lateen masts (the foremast raked forward) and a row of sweeps
+XEBEC = dict(
+    W=37, L=92, H=60, HL=54, beam=6.4,
+    shape=dict(stern=0.42, stern_len=0.42, entry=0.42, bow_pow=1.6, bow_exp=0.9),
+    decks=dict(quarter=(0.16, 6), waist=4),
+    wale=3, accent=4,
+    ports=(), guns=(0.30, 0.41, 0.52, 0.63, 0.74),
+    stern_rows=(), galleries=False,
+    lanterns=((0, 1),),
+    hatches=((0.46, 3, 3),),
+    barrels=((-4, 0.83, 0),),
+    crates=(),
+    coils=((3, 0.57, 0), (-3, 0.36, 0)),
+    capstan=None, wheel=None,
+    sprit=0, beak=7, head=False, tops=False, shrouds=False,
+    rake=dict(fore=-0.12, main=-0.03, mizzen=0.0),
+    masts=(("fore", 0.80, 40, 38, "waist"), ("main", 0.50, 48, 46, "waist"), ("mizzen", 0.17, 37, 35, "quarter")),
+    square=dict(),
+    gaffs=(dict(name="foresail", mast="fore", n=14, boom=7, throat=9, peak=34, lateen=True),
+           dict(name="mainsail", mast="main", n=18, boom=7, throat=9, peak=42, lateen=True),
+           dict(name="mizzensail", mast="mizzen", n=12, boom=10, throat=12, peak=32, lateen=True)),
+    headsails=(),
+    oars=dict(n=7, s0=0.27, s1=0.73, reach=8, rake=2),
+    pennant="main",
+    drive=dict(foresail=0.32, mainsail=0.45, mizzensail=0.23),
+    delay=dict(mainsail=0, foresail=0.2, mizzensail=0.4, hull=0.3, pennant=0),
+    brace=dict(),
+    sailors=((0, (0.10, 0), "quarter", "red", "dark"), (-3, (0.44, 0), "waist", "white", "red"),
+             (3, (0.60, 0), "waist", "red", "white"), (-2.5, (0.70, 0), "waist", "white", "dark"),
+             (2.5, (0.36, 0), "waist", "blue", "white")),
+)
+
+# an Arab dhow (a baghlah): a long raked stem, a high carved transom, two lateen
+# masts raked forward, steered by tiller, her bottom greased white
+DHOW = dict(
+    W=37, L=82, H=58, HL=50, beam=8.0,
+    shape=dict(stern=0.78, stern_len=0.24, entry=0.42, bow_pow=1.7, bow_exp=0.85),
+    decks=dict(poop=(0.20, 10), waist=5),
+    wale=3, accent=7,
+    ports=(), guns=(0.46, 0.64),
+    stern_rows=((7, 8),), galleries=False,
+    lanterns=(),
+    hatches=((0.50, 5, 4), (0.71, 3, 3)),
+    barrels=((-6, 0.38, 0), (-6, 0.38, 5), (6, 0.36, 0), (6, 0.80, 0), (-5, 0.80, 0)),
+    crates=((3, 0.27, -2, 4, 4, 3), (-8, 0.62, -2, 4, 5, 3)),
+    coils=((4, 0.66, 3),),
+    capstan=None, wheel=None,
+    sprit=0, head=False, tops=False, shrouds=False,
+    rake=dict(main=-0.10, mizzen=-0.06),
+    masts=(("main", 0.58, 50, 48, "waist"), ("mizzen", 0.27, 38, 36, "waist")),
+    square=dict(),
+    gaffs=(dict(name="mizzensail", mast="mizzen", n=14, boom=15, throat=17, peak=36, lateen=True),
+           dict(name="mainsail", mast="main", n=22, boom=14, throat=16, peak=48, lateen=True)),
+    headsails=(),
+    pennant="main",
+    drive=dict(mainsail=0.68, mizzensail=0.32),
+    delay=dict(mainsail=0, mizzensail=0.3, hull=0.3, pennant=0),
+    brace=dict(),
+    sailors=((0, (0.10, 0), "poop", "white", "white"), (-4, (0.45, 3), "waist", "white", "white"),
+             (4, (0.70, -3), "waist", "blue", "white"), (1, (0.86, 0), "waist", "white", "dark")),
+)
+
+# a Chinese junk: a flat transom bow with an eye either side, a high stern with a
+# great rudder, and three unstayed masts with battened lugsails of tanned canvas
+JUNK = dict(
+    W=37, L=84, H=62, HL=56, beam=9.6,
+    shape=dict(stern=0.80, stern_len=0.2, entry=0.6, bow_pow=2.6, bow_exp=0.6, bow_min=0.45),
+    decks=dict(poop=(0.16, 13), quarter=(0.30, 9), fore=(0.86, 8), waist=5),
+    wale=3, accent=7,
+    ports=(), guns=(0.40, 0.52, 0.64, 0.76),
+    stern_rows=((9, 11),), galleries=False,
+    lanterns=((0, 4),),
+    hatches=((0.47, 5, 6), (0.68, 4, 3)),
+    barrels=((-8, 0.60, 0), (8, 0.60, 0), (8, 0.60, 5)),
+    crates=((-11, 0.37, 0, 4, 5, 3), (6, 0.36, 0, 4, 4, 3)),
+    coils=((-5, 0.74, 4),),
+    capstan=None, wheel=None,
+    sprit=0, head=False, tops=False, shrouds=False, oculus=0.93,
+    rake=dict(fore=-0.10),
+    masts=(("fore", 0.84, 41, 39, "fore"), ("main", 0.55, 55, 53, "waist"), ("mizzen", 0.22, 42, 40, "quarter")),
+    square=dict(),
+    gaffs=(dict(name="foresail", mast="fore", n=13, boom=13, throat=35, peak=40, gaff=0.9, battens=6),
+           dict(name="mainsail", mast="main", n=19, boom=12, throat=45, peak=52, gaff=0.9, battens=6),
+           dict(name="mizzensail", mast="mizzen", n=12, boom=17, throat=36, peak=41, gaff=0.9, battens=6)),
+    headsails=(),
+    pennant="main",
+    drive=dict(foresail=0.3, mainsail=0.48, mizzensail=0.22),
+    delay=dict(mainsail=0, foresail=0.2, mizzensail=0.35, hull=0.3, pennant=0),
+    brace=dict(),
+    sailors=((0, (0.08, 0), "poop", "blue", "dark"), (-6, (0.45, 4), "waist", "blue", "dark"),
+             (6, (0.62, -3), "waist", "white", "dark"), (-2, (0.92, 0), "fore", "blue", "dark")),
+)
+
+# a war canoe (piragua): a long open dugout crammed with paddlers and boarders,
+# one mast with a small spritsail, and a light gun on each side
+PIRAGUA = dict(
+    W=25, L=50, H=36, HL=34, beam=3.8,
+    shape=dict(stern=0.3, stern_len=0.45, entry=0.5, bow_pow=1.6, bow_exp=0.9),
+    decks=dict(waist=2),
+    wale=1, accent=2,
+    ports=(), guns=(0.50,),
+    stern_rows=(), galleries=False,
+    lanterns=(),
+    hatches=(),
+    barrels=((0, 0.26, 0),),
+    crates=(),
+    coils=((0, 0.80, 0),),
+    capstan=None, wheel=None,
+    sprit=0, head=False, tops=False, shrouds=False,
+    masts=(("main", 0.64, 26, 24, "waist"),),
+    square=dict(),
+    gaffs=(dict(name="mainsail", mast="main", n=12, boom=5, throat=20, peak=25, gaff=0.85),),
+    headsails=(),
+    oars=dict(n=5, s0=0.24, s1=0.76, reach=4, rake=1),
+    pennant="main",
+    drive=dict(mainsail=1.0),
+    delay=dict(mainsail=0, hull=0.3, pennant=0),
+    brace=dict(),
+    sailors=((0, (0.12, 0), "waist", "red", "dark"), (-1.5, (0.30, 0), "waist", "white", "red"),
+             (1.5, (0.40, 0), "waist", "blue", "dark"), (-1.5, (0.56, 0), "waist", "white", "dark"),
+             (1.5, (0.74, 0), "waist", "red", "white"), (-1.5, (0.84, 0), "waist", "white", "red")),
+)
+
+# a brigantine: a light privateer square-rigged on the fore with course,
+# topsail and topgallant, and a big fore-and-aft mainsail on the main
+BRIGANTINE = dict(
+    W=37, L=80, H=56, HL=48, beam=7.6,
+    shape=dict(stern=0.68, entry=0.50, bow_pow=1.9, bow_exp=0.8),
+    decks=dict(quarter=(0.20, 7), waist=5),
+    wale=3, accent=5,
+    ports=(), guns=(0.33, 0.45, 0.57, 0.69),
+    stern_rows=((5, 6),), galleries=False,
+    lanterns=((0, 0),),
+    hatches=((0.53, 4, 5), (0.76, 3, 3)),
+    barrels=((-6, 0.63, 0), (6, 0.81, 0)),
+    crates=((4, 0.27, 0, 4, 4, 3),),
+    coils=((4, 0.47, -5), (-4, 0.79, 4)),
+    capstan=0.36, wheel=0.13,
+    masts=(("fore", 0.70, 46, 26, "waist"), ("main", 0.42, 50, 36, "waist")),
+    square=dict(fore=((25, 12, 9.5, 10.5, 3.6, "B", dict(emblem=True)), (39, 28, 7, 8.5, 3.0, "A"),
+                      (45, 40, 4.5, 6, 1.8, "B"))),
+    gaffs=(dict(name="mainsail", mast="main", n=22, boom=10, throat=29, peak=41),),
+    headsails=((9, 20, 11, 14, 30, 14), (9, 6, 10, 13, 22, 13)),
+    pennant="main",
+    drive=dict(fore=0.45, mainsail=0.55),
+    delay=dict(fore=0, hull=0.4, mainsail=0.2, pennant=0),
+    brace=dict(fore=0.8),
+    top_r=6.4,
+    sailors=((-0.5, ("wheel", -3), "quarter", "red", "dark"), (-8, (0.46, 4), "waist", "white", "red"),
+             (7, (0.60, -4), "waist", "blue", "dark"), (-2, (0.88, 0), "waist", "white", "dark")),
+)
+
+CLASSES = dict(frigate=FRIGATE, brig=BRIG, sloop=SLOOP, trader=TRADER, schooner=SCHOONER, fluyt=FLUYT,
+               galleon=GALLEON, xebec=XEBEC, dhow=DHOW, junk=JUNK, piragua=PIRAGUA, brigantine=BRIGANTINE)
 
 # Each class has its own paint, so she is known at a glance before her flag can
 # be made out (her sails and colours are still her owner's): the frigate in
@@ -344,6 +534,18 @@ PAINT = dict(
                   cap="#2c3b36", tar="#9a5a33"),
     fluyt=dict(hull_a="#70502b", hull_b="#7e5a32", wale="#e1b240", accent="#3e6c3d", accent_b="#355e35",
                cap="#41703f"),
+    galleon=dict(hull_a="#4a2c1e", hull_b="#56331f", wale="#e2b13c", accent="#9c2a22", accent_b="#87231d",
+                 cap="#e2b13c"),
+    xebec=dict(hull_a="#b8862f", hull_b="#c49238", wale="#a5302a", accent="#2f6b4a", accent_b="#285c3f",
+               cap="#a5302a", deck_a="#d8b47a", deck_b="#c4a06a"),
+    dhow=dict(hull_a="#8a5d34", hull_b="#97693d", wale="#3b2a1e", accent="#2e5f7e", accent_b="#285370",
+              cap="#e2d6b6", tar="#e6dfcd"),
+    junk=dict(hull_a="#3a2a20", hull_b="#453225", wale="#c8a24a", accent="#a63a2a", accent_b="#8f3123",
+              cap="#2b201a", sail="#b9582f", sail_b="#a54c29", sail_c="#8a3d24"),
+    piragua=dict(hull_a="#6e4a2c", hull_b="#7a5432", wale="#6e4a2c", accent="#8f3a26", accent_b="#7d3221",
+                 cap="#5a3b22", sail="#d6c597", sail_b="#c5b283", sail_c="#a8946a"),
+    brigantine=dict(hull_a="#7a2e24", hull_b="#86352a", wale="#ece3cc", accent="#26252b", accent_b="#2e2d33",
+                    cap="#ece3cc"),
 )
 
 
@@ -394,7 +596,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
             return -1
         stern = SH["stern"] + (1 - SH["stern"]) * smooth(s / SH["stern_len"])
         t = max(0.0, (s - SH["entry"]) / (1 - SH["entry"]))
-        bowf = max(0.0, 1 - t ** SH["bow_pow"]) ** SH["bow_exp"]
+        bowf = max(SH["bow_min"], max(0.0, 1 - t ** SH["bow_pow"]) ** SH["bow_exp"])
         flare = 0.76 + 0.24 * min(1.0, za / 5)
         hb = BMAX * stern * bowf * flare
         if SH["tumble"] and za > SH["tumble_from"]:
@@ -519,14 +721,14 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
 
     # ---- gun deck: lidded ports below the wale, with gilded frames
     PORTS = K["ports"]
-    for s in PORTS:
+    for s, zr in ((s, zr) for zr in K.get("port_rows", (3,)) for s in PORTS):
         y = y_at(s) - 2
         for yy in range(y, y + 5):
-            for z in range(3 * R - 1, 3 * R + 3):
+            for z in range(zr * R - 1, zr * R + 3):
                 e = edge_x(yy, z)
                 if not e:
                     continue
-                frame = yy in (y, y + 4) or z in (3 * R - 1, 3 * R + 2)
+                frame = yy in (y, y + 4) or z in (zr * R - 1, zr * R + 2)
                 col = C["tar"] if frame else C["accent"]
                 v.set(e[0], yy, z, col)
                 v.set(e[1], yy, z, col)
@@ -591,7 +793,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
             elif any(lo * R <= z <= hi * R + 1 for lo, hi in rows) and e[0] + 2 < x < e[1] - 2:
                 pane = int(math.floor(x - cx + 0.5 + 300)) % 4
                 v.set(x, ys, z, C["spar"] if pane == 0 else C["glass"])
-            elif z == rows[0][1] * R + 2 or z == rows[0][0] * R - 1:
+            elif rows and (z == rows[0][1] * R + 2 or z == rows[0][0] * R - 1):
                 v.set(x, ys, z, C["cap"])
     if K["galleries"]:
         lo, hi = K["stern_rows"][-1]
@@ -723,40 +925,53 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
             line((cx + math.cos(ang) * 2, cpy + 0.5 + math.sin(ang) * 2, dw + 4),
                  (cx + math.cos(ang) * 6.5, cpy + 0.5 + math.sin(ang) * 6.5, dw + 4), C["spar"])
 
-    # ship's wheel aft, with the binnacle in front
-    wy = y_at(K["wheel"])
-    dq = deck_h(K["wheel"])                                      # the deck the helm stands on
-    for z in range(dq + 1, dq + 6):
-        for x in (int(cx) - 2, int(cx) + 2):
-            v.set(x, wy, z, C["spar"])
-            v.set(x, wy + 1, z, C["spar"])
-    wz = dq + 8
-    for i in range(48):
-        a = i / 48 * math.tau
-        for rr in (4.6, 4.1):
-            v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), C["gold"] if rr > 4.4 else C["spar"])
-    for k in range(8):
-        a = k / 8 * math.tau
-        for rr in (1, 2, 3, 4, 5.5):
-            col = C["spar"] if rr < 5 else C["gold"]
-            v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), col)
-    v.box(int(cx), int(cx) + 1, wy, wy, wz - 1, wz, C["gold"])
-    v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 1, dq + 5, C["hull_b"])
-    v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 6, dq + 6, C["gold"])
+    # ship's wheel aft, with the binnacle in front (none on a ship steered by tiller)
+    wy = y_at(K["wheel"] if K["wheel"] is not None else 0.1)
+    if K["wheel"] is not None:
+        dq = deck_h(K["wheel"])                                  # the deck the helm stands on
+        for z in range(dq + 1, dq + 6):
+            for x in (int(cx) - 2, int(cx) + 2):
+                v.set(x, wy, z, C["spar"])
+                v.set(x, wy + 1, z, C["spar"])
+        wz = dq + 8
+        for i in range(48):
+            a = i / 48 * math.tau
+            for rr in (4.6, 4.1):
+                v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), C["gold"] if rr > 4.4 else C["spar"])
+        for k in range(8):
+            a = k / 8 * math.tau
+            for rr in (1, 2, 3, 4, 5.5):
+                col = C["spar"] if rr < 5 else C["gold"]
+                v.set(math.floor(cx + 0.5 + math.cos(a) * rr), wy, math.floor(wz + math.sin(a) * rr), col)
+        v.box(int(cx), int(cx) + 1, wy, wy, wz - 1, wz, C["gold"])
+        v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 1, dq + 5, C["hull_b"])
+        v.box(int(cx) - 1, int(cx) + 2, wy + 4, wy + 6, dq + 6, dq + 6, C["gold"])
 
     # ---- bowsprit, jib boom, figurehead, catheads and anchors
-    SP = K.get("sprit", 1.0)                                     # how far the bowsprit reaches
-    line((cx, bow - 14, df + 3), (cx, bow + 14 * SP, df + 12), C["mast"], thick=3)
-    line((cx, bow + 12 * SP, df + 11), (cx, bow + 26 * SP, df + 17), C["mast"], thick=2)
-    head = min(7 * R, df - R)
+    SP = K.get("sprit", 1.0)                                     # how far the bowsprit reaches (0: none)
+    if SP:
+        line((cx, bow - 14, df + 3), (cx, bow + 14 * SP, df + 12), C["mast"], thick=3)
+        line((cx, bow + 12 * SP, df + 11), (cx, bow + 26 * SP, df + 17), C["mast"], thick=2)
+    BEAK = K.get("beak", 0) * R                                  # a beak: a long low platform out over the stem
+    for k in range(BEAK):
+        hw = max(1.0, 3.2 * R * (1 - k / BEAK) ** 0.7)
+        zb = 4 * R + int(k * 0.25)
+        for x in range(int(cx - hw + 1), int(cx + hw + 1)):
+            edge = abs(x + 0.5 - (cx + 0.5)) > hw - 1.5
+            v.set(x, bow + k, zb, C["cap"] if edge else C["deck_b"])
+            v.set(x, bow + k, zb - 1, C["accent"] if edge else C["fill"])
+            if edge:
+                v.set(x, bow + k, zb + 1, C["gold"])
+    head = min(7 * R, df - R) if K.get("head", True) else 0
     for z in range(3 * R, head):
         reach = 2 + (z - 3 * R) // 3
         for k in range(reach):
             v.set(int(cx), bow + k, z, C["gold"])
             v.set(int(cx) + 1, bow + k, z, C["gold"])
-    v.box(int(cx), int(cx) + 1, bow + 4, bow + 6, head, head + 2, C["gold"])   # the carved head
-    v.set(int(cx), bow + 6, head + 1, C["iron"])
-    v.set(int(cx) + 1, bow + 6, head + 1, C["iron"])
+    if head:
+        v.box(int(cx), int(cx) + 1, bow + 4, bow + 6, head, head + 2, C["gold"])   # the carved head
+        v.set(int(cx), bow + 6, head + 1, C["iron"])
+        v.set(int(cx) + 1, bow + 6, head + 1, C["iron"])
     ya = y_at(0.86)
     catheads = {}
     for side in (-1, 1):
@@ -785,11 +1000,13 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
     masts = {name: (y_at(ms), top * R, DK[deck][1] * R + 1 if deck != "waist" else dw + 1, top_at * R)
              for name, ms, top, top_at, deck in K["masts"]}
     TOP_R = K.get("top_r", 7.6)
-    RAKE = K.get("rake", 0.0)
+    RAKE = K.get("rake", 0.0)                  # one rake for every mast, or a rake for each by name
+    CUR = ["main"]                             # the mast being built, for rk()
 
-    def rk(z):
-        """How far aft a raked mast (and all it carries) stands at height z."""
-        return RAKE * (z - dw)
+    def rk(z, m=None):
+        """How far aft a raked mast (and all it carries) stands at height z; forward if the rake is negative."""
+        r = RAKE.get(m or CUR[0], 0.0) if isinstance(RAKE, dict) else RAKE
+        return r * (z - dw)
 
     def mast(my, top, base, top_at, idx):
         tg = (MAST, idx)
@@ -804,6 +1021,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
             band = (z - base) % 14 == 0 and z < top_at
             col = C["mast_b"] if band else C["mast"]
             cyl(cx, cyy, z, z, r + (0.45 if band else 0), lambda dz, edge, col=col: col, tg)
+        if not K.get("tops", True):
+            return
         # the top: a platform with a rim
         for dy in range(-7, 7):
             for dx in range(-8, 8):
@@ -908,7 +1127,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
     shroud = (88, 70, 54)
     for name, (yy, top, base, top_at) in masts.items():
         idx = MAST_IDS[name]
-        for side in (-1, 1):
+        CUR[0] = name
+        for side in (-1, 1) if K.get("shrouds", True) else ():
             for k, dy in enumerate((-8, -2)):
                 fyy = yy + dy
                 e = edge_x(fyy, deck_h(S(fyy)) + 2 * R)
@@ -920,6 +1140,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
                 line(p0, p1, shroud, tag=(MAST, idx))
 
     for name, (yy, top, base, top_at) in masts.items():
+        CUR[0] = name
         mast(yy, top, base, top_at, MAST_IDS[name])
     # the slice each mast steps on at the deck, so the game can leave a stump when one is shot away
     v.mast_base = {name: base for name, (yy, top, base, top_at) in masts.items()}
@@ -952,6 +1173,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
         return [(zt * R, zb * R) for (zt, zb, *_) in specs]
 
     for name, specs in K["square"].items():
+        CUR[0] = name
         begin_rig()
         end_rig(name, masts[name][0], "square", sails_of(specs, masts[name][0]), mast_name=name)
 
@@ -964,6 +1186,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
     # either tack.
     for gi, g in enumerate(K["gaffs"]):
         begin_rig()
+        CUR[0] = g["mast"]
         zy = masts[g["mast"]][0]
         n = g["n"] * R
         gn = max(4, int(round(n * g.get("gaff", 0.68))))                 # the gaff's length
@@ -994,6 +1217,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
                     continue
                 seam = (z - BOOM) % 6 == 0
                 col = C["sail_b"] if seam else C["sail"]
+                if g.get("battens") and (z - BOOM) % g["battens"] == 0:
+                    col = C["spar"]                                        # a bamboo batten across the sail
                 if i + 1 > lz + 0.5 or z == top or z == BOOM + 1:
                     col = shade(C["sail_c"], 0.97)                         # roped edges
                 if P["stripes"] and ((z - BOOM) // 5) % 2 == 0:
@@ -1062,6 +1287,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
 
     # pennant streaming downwind from the truck, and the gilded truck itself
     my, mtop, _, _ = masts[K["pennant"]]
+    CUR[0] = K["pennant"]
     begin_rig()
     for i in range(0, 22):
         y = my - 1 - i - rk(mtop)
@@ -1072,6 +1298,43 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
             line((x, y, z), (x, y, z), col)
     end_rig("pennant", my, "flag", reach=24, mast_name=K["pennant"])
     cyl(cx, my + 0.5 - rk(mtop), mtop + 1, mtop + 3, 1.6, lambda dz, edge: C["gold"])
+
+    # ---- sweeps: a row of long oars out of each side, blades in the water
+    if K.get("oars"):
+        o = K["oars"]
+        for i in range(o["n"]):
+            os_ = lerp(o["s0"], o["s1"], i / max(1, o["n"] - 1))
+            oy = y_at(os_)
+            zr = deck_h(os_) + R
+            e = edge_x(oy, zr)
+            if not e:
+                continue
+            for side in (-1, 1):
+                x0 = (e[0] - 0.5) if side < 0 else (e[1] + 1.5)
+                x1 = x0 + side * o["reach"] * R
+                y1 = oy - o.get("rake", 2) * R                       # pulled through, blades trail aft
+                line((x0, oy, zr), (x1, y1, R), C["spar"], thick=1)
+                for k in range(3 * R):                               # the blade
+                    t = k / (3 * R)
+                    v.set(x1 - side * t * 2, y1 + 0.5 - t, R + t * 2, C["mast"])
+                    v.set(x1 - side * t * 2, y1 - 0.5 - t, R + t * 2, C["mast"])
+
+    # ---- an eye painted either side of the bow, to see the way
+    if K.get("oculus"):
+        oy, oz = y_at(K["oculus"]), int(deck_h(K["oculus"]) * 0.62)
+        for yy in range(oy - 3 * R, oy + 3 * R + 1):
+            for z in range(oz - 2 * R, oz + 2 * R + 1):
+                d = ((yy - oy) / (3 * R)) ** 2 + ((z - oz) / (2 * R)) ** 2
+                if d > 1:
+                    continue
+                e = edge_x(yy, z)
+                if not e:
+                    continue
+                col = (240, 236, 226) if d > 0.3 else (30, 26, 28)
+                if d > 0.82:
+                    col = (178, 44, 38)
+                v.set(e[0], yy, z, col)
+                v.set(e[1], yy, z, col)
 
     # ---- a few hands on deck
     def sailor(x, y, z0, shirt, hat):
@@ -1088,7 +1351,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2) -> tuple[Vol, list[dict]]
         if at[0] == "wheel":
             yy = wy + at[1]
         elif isinstance(at[0], str):
-            yy = masts[at[0]][0] + at[1] - (rk(masts[on[1]][3]) if isinstance(on, tuple) else 0)
+            yy = masts[at[0]][0] + at[1] - (rk(masts[on[1]][3], on[1]) if isinstance(on, tuple) else 0)
         else:
             yy = y_at(at[0]) + at[1]
         if isinstance(on, tuple):

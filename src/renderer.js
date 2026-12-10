@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS, LAND_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, OCEAN_FS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -69,6 +69,9 @@ export class Renderer {
     this.ocean = program(gl, FULL_VS, OCEAN_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
+    this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
+    this.landBlit = program(gl, FULL_VS, LAND_BLIT_FS);
+    this.terr = null;          // the terrain map around the camera (see _terrain)
     this.chart = null;
 
     const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -128,10 +131,105 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1 };
+    return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
+  /**
+   * The terrain map: heights, ground and canopy for every art px around the
+   * camera, painted by TERRAIN_FS. Two of them: while the camera stays well
+   * inside one, the other is painted a slice per frame around where it has
+   * got to, then they swap, so moving about never stalls a frame.
+   */
+  _terrain(scene) {
+    const chart = this.chart;
+    if (!chart?.terrain) return null;
+    const gl = this.gl, { cam } = scene;
+    const radius = Math.hypot(this.w / 2, this.h / 2 / SQUASH) + 90;
+    let N = 1024;
+    while (N < 2 * radius + 700 && N < 4096) N *= 2;
+    let T = this.terr;
+    if (!T || T.N !== N || T.chart !== chart) {
+      if (T) for (const m of T.maps) { gl.deleteTexture(m.tex); gl.deleteFramebuffer(m.fbo); }
+      const maps = [0, 1].map(() => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, N, N);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        return { tex, fbo, origin: null };
+      });
+      T = this.terr = { N, chart, maps, front: 0, next: null, row: 0, flats: '' };
+    }
+    const flats = (scene.flats || []).slice(0, 8);
+    const key = JSON.stringify(flats);
+    const front = T.maps[T.front], back = T.maps[1 - T.front];
+    const corner = () => [Math.round(cam.x - N / 2), Math.round(cam.y - N / 2)];
+    const inside = (m, margin) => m.origin && cam.x - m.origin[0] > margin && cam.y - m.origin[1] > margin
+      && m.origin[0] + N - cam.x > margin && m.origin[1] + N - cam.y > margin;
+    if (!inside(front, radius + 8) || key !== T.flats) {
+      // nothing usable (the start, a long jump, a cove built or lost): paint it all now
+      front.origin = corner();
+      T.flats = key;
+      T.next = null;
+      this._paintTerrain(front, 0, N, flats);
+    } else if (!T.next && !inside(front, N / 2 - N / 8)) {
+      T.next = corner();        // drifting off-centre: start on the next one
+      T.row = 0;
+    }
+    if (T.next) {
+      const rows = N / 32;     // about half a second of frames to paint the next one
+      back.origin = T.next;
+      this._paintTerrain(back, T.row, rows, flats);
+      T.row += rows;
+      if (T.row >= N) { T.front = 1 - T.front; T.next = null; }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return T.maps[T.front];
+  }
+
+  _paintTerrain(m, y0, rows, flats) {
+    const gl = this.gl, u = this.terrainProg.u, N = this.terr.N, c = this.chart;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo);
+    gl.viewport(0, 0, N, N);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, y0, N, rows);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.terrainProg.p);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, c.tex);
+    gl.uniform1i(u.uChart, 0);
+    gl.uniform2f(u.uChartSize, c.w, c.h);
+    gl.uniform1f(u.uCell, c.cell);
+    gl.uniform2f(u.uOrigin, c.origin[0], c.origin[1]);
+    gl.uniform1f(u.uRough, c.rough);
+    gl.uniform2f(u.uMapOrigin, m.origin[0], m.origin[1]);
+    const f = new Float32Array(24);
+    flats.forEach((p, i) => f.set(p, i * 3));
+    gl.uniform3fv(u['uFlats[0]'], f);
+    gl.uniform1i(u.uFlatCount, flats.length);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  _blitLand() {
+    const gl = this.gl, u = this.landBlit.u;
+    gl.useProgram(this.landBlit.p);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.targets.land.tex);
+    gl.uniform1i(u.uLand, 0);
+    gl.uniform2f(u.uLandSize, this.w + 2, this.h + 2);
+    gl.uniform1f(u.uPix, this.scale);
+    gl.uniform1f(u.uTargetH, this.canvas.height);
+    gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
   _land(scene, mode, grid) {
     if (!this.chart) return;
     const gl = this.gl, u = this.landProg.u, { cam } = scene;
@@ -148,17 +246,28 @@ export class Renderer {
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
-    gl.uniform1i(u.uGrid, grid ? 1 : 0);
+    gl.uniform1i(u.uGrid, grid === true ? 1 : grid || 0);
     gl.uniform1f(u.uPix, this.scale);
-    gl.uniform1f(u.uTargetH, this.canvas.height);
+    gl.uniform1f(u.uTargetH, grid === 2 ? this.h + 2 : this.canvas.height);
     // anchor the land's art pixels to the world, so they slide with it rather than shimmer
     const ax = Math.round(cam.x / 1024) * 1024, ay = Math.round(cam.y / 1024) * 1024;
     const [sx, sy] = this.project(cam, ax, ay);
-    gl.uniform2f(u.uAnchor, sx - Math.floor(sx), sy - Math.floor(sy));
+    this._anchor = [sx - Math.floor(sx), sy - Math.floor(sy)];
+    gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
     gl.uniform1i(u.uMode, mode);
     gl.uniform1i(u.uBands, scene.realWater ? 0 : 1);
     gl.uniform2f(u.uSun, scene.sun.x, scene.sun.y);
     gl.uniform1f(u.uTime, scene.time);
+    const map = this.chart.terrain && this.terr ? this.terr.maps[this.terr.front] : null;
+    gl.uniform1i(u.uTerrain, map?.origin ? 1 : 0);
+    if (map?.origin) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, map.tex);
+      gl.uniform1i(u.uMap, 1);
+      gl.uniform2f(u.uMapOrigin, map.origin[0], map.origin[1]);
+      gl.uniform1f(u.uMapSize, this.terr.N);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -245,6 +354,7 @@ export class Renderer {
     this.targets = {
       mask: this._target(w, h, gl.LINEAR), sprites: this._target(w, h, gl.NEAREST, true),
       scene: this._target(w, h), mirror: this._target(w, h, gl.LINEAR, true),
+      land: this._target(w + 2, h + 2),     // the land at art resolution, for the 3D water's full-resolution layer
     };
   }
 
@@ -434,6 +544,9 @@ export class Renderer {
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
 
+    this._terrain(scene);
+    gl.viewport(0, 0, W, H);
+
     // ---- pass 1: water masks (R shadow, G foam, B shallows)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.mask.fbo);
     gl.colorMask(true, true, true, true);
@@ -488,13 +601,22 @@ export class Renderer {
     // grid, so they move one screen pixel at a time along with the water.
     const grid = !!scene.realWater;
     if (grid) {
+      // the land is worked out once per art pixel, then laid onto the canvas
+      const lt = this.targets.land;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lt.fbo);
+      gl.viewport(0, 0, W + 2, H + 2);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      this._land(scene, 0, 2);
+    }
+    if (grid) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets.sprites.fbo);
     }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this._land(scene, 0, grid);                 // the land first, under everything that floats
+    if (grid) this._blitLand(); else this._land(scene, 0, 0);   // the land first, under everything that floats
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     this._useStack(grid);

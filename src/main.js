@@ -358,9 +358,13 @@ function onSnapshot(snap) {
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
 let coveSaved = null, shipAsked = false;
 function onMe(m) {
-  const wasSinking = profile?.ship.sinking;
+  const wasSinking = profile?.ship.sinking, prevMe = profile;
   profile = m;
   if (m.origin && captainKey(m.origin, m.voice) !== sound.audio.origin) sound.audio.setOrigin(m.origin, m.voice);   // chosen on another device
+  // the captain marks the day they take a side, and the day the Crown names them outlaw
+  sound.setSide(m.faction);
+  if (prevMe && m.faction !== prevMe.faction && (m.faction === 'crown' || m.faction === 'pirate')) sound.say('vo_join', { prio: 3, sided: 1, delay: 0.6 });
+  if (prevMe && m.outlaw > 0 && !(prevMe.outlaw > 0)) sound.say('vo_outlaw', { prio: 3, sided: 1, delay: 0.6 });
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
@@ -1613,7 +1617,7 @@ async function askName() {
       const name = hud.name.value.trim().slice(0, 20) || 'Captain';
       localStorage.setItem('pirate.name', name);
       sound.ui('bell', 0.8);
-      sound.say('vo_setsail', { prio: 3, delay: 0.8 });
+      sound.say('vo_setsail', { prio: 3, delay: 0.8, sided: 1 });
       opening.hide();
       resolve({ name, origin, voice, region: chosen?.region || anyRegion(), at: chosen ? { x: Math.round(chosen.x), y: Math.round(chosen.y) } : null });
     };

@@ -14,7 +14,9 @@
  *   caller last asked for.
  * - The captain speaks in the voice of where the player hails from: those
  *   sets (marked `origin` in the manifest) are loaded only for that origin,
- *   and voiced() picks the line from the set when it has it.
+ *   and voiced() picks the line from the set when it has it, and now and
+ *   then (or always, for a line only a side has) the line of the side they
+ *   have taken: vo_fire.spanish.crown.
  * - Nothing can play until the page has had a click or a key press (the
  *   browser's rule): unlock() is called on the first one.
  */
@@ -95,10 +97,16 @@ export class Audio {
     if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === key) this.fetch(n);
   }
 
-  /** The take of a line to play: our origin's captain's, once it has loaded, else the plain one. */
-  voiced(name) {
-    const own = this.origin && `${name}.${this.origin}`;
-    return own && this.buffers.get(own)?.length ? own : name;
+  /**
+   * The line to play: our captain's (once it has loaded) or else the plain one,
+   * and, if they have taken a side ('crown' or 'pirate'), that side's own line
+   * `share` of the time, or whenever it is the only one there is.
+   */
+  voiced(name, side = null, share = 0.5) {
+    const has = (n) => !!this.buffers.get(n)?.length;
+    const own = this.origin && `${name}.${this.origin}`, plain = own && has(own) ? own : name;
+    const sided = own && side && `${own}.${side}`;
+    return sided && has(sided) && (Math.random() < share || !has(plain)) ? sided : plain;
   }
 
   setMuted(m) {

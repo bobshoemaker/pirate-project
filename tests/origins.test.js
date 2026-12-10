@@ -35,3 +35,12 @@ test('every origin has the full set of captain lines on disk', () => {
     if (SFX[`vo_setsail.${o}-f`]) assert.ok(SFX[`${n}.${o}-f`]?.origin === `${o}-f`, `${n}.${o}-f`);
   }
 });
+
+test('every captain has the lines of both sides, loaded with their set', () => {
+  const keys = [...new Set(Object.values(SFX).map((s) => s.origin).filter(Boolean))];
+  assert.equal(keys.length, 12);                          // six origins, a man and a woman each
+  for (const k of keys) {
+    for (const n of ['vo_setsail', 'vo_fire', 'vo_board', 'vo_join']) for (const side of ['crown', 'pirate']) assert.equal(SFX[`${n}.${k}.${side}`]?.origin, k, `${n}.${k}.${side}`);
+    assert.equal(SFX[`vo_outlaw.${k}.crown`]?.origin, k);  // only the Crown names a captain outlaw
+  }
+});

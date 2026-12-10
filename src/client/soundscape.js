@@ -26,6 +26,7 @@ export class Soundscape {
     this.cheerAfter = 0;                      // no "she's sinking" cheer on top of a boarding's victory
     this.talk = { busy: 0, last: new Map() }; // the crew's voices: one at a time, and nobody repeats himself too often
     this.near = 1;                            // how near our ship is to the camera: her people are only heard near her
+    this.side = localStorage.getItem('pirate.side') || null;   // 'crown' or 'pirate' once we've taken a side: the captain speaks for it
     this.timers = { gull: rand(2, 5), creak: rand(2, 5), slap: rand(1, 3), whistle: 0, tack: 0, grind: 0, dump: 0 };
     const unlock = () => this.audio.unlock();
     for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, unlock, { capture: true });
@@ -54,17 +55,26 @@ export class Soundscape {
   /**
    * One of our people says something (the vo_ sounds: captain, bosun and crew).
    * o: { chance (that he speaks up at all), cool (s before that line again),
-   * prio (0 chatter, 1 orders, 2 alarms, 3 must be heard: talks over the rest), delay }
+   * prio (0 chatter, 1 orders, 2 alarms, 3 must be heard: talks over the rest), delay,
+   * sided (how often the captain uses their side's own line, where there is one) }
    */
   say(name, o = {}) {
     const now = performance.now(), T = this.talk, prio = o.prio ?? 1;
     if (this.near < 0.15 || Math.random() > (o.chance ?? 1)) return;
     if (now < T.busy && prio < 3) return;
     if (now - (T.last.get(name) ?? -1e9) < (o.cool ?? 12) * 1000 && prio < 3) return;
-    if (this.audio.play(this.audio.voiced(name), { vol: 0.9 * Math.min(1, this.near * 1.2), voices: 1, spread: 0.02, delay: o.delay ?? 0 })) {
+    if (this.audio.play(this.audio.voiced(name, this.side, o.sided ?? 0.4), { vol: 0.9 * Math.min(1, this.near * 1.2), voices: 1, spread: 0.02, delay: o.delay ?? 0 })) {
       T.last.set(name, now);
       T.busy = now + (o.delay ?? 0) * 1000 + 2600;
     }
+  }
+
+  /** Our side now ('crown', 'pirate' or none), remembered so the first order of the next voyage is in its words. */
+  setSide(f) {
+    const side = f === 'crown' || f === 'pirate' ? f : null;
+    if (side === this.side) return;
+    this.side = side;
+    if (side) localStorage.setItem('pirate.side', side); else localStorage.removeItem('pirate.side');
   }
 
   /** A gun going off at (x, y): close guns crack and boom, far ones roll in muffled. */
@@ -87,7 +97,7 @@ export class Soundscape {
         for (let i = 0; i < Math.min(guns, 6); i++) { this.gun(x, y, t); t += rand(0.05, 0.16); }
         if (own) {
           for (const [id] of ev.balls) { const b = balls.get(id); if (b) b.own = true; }
-          if (!ev.end) this.say('vo_fire', { chance: 0.35, cool: 10 });
+          if (!ev.end) this.say('vo_fire', { chance: 0.35, cool: 10, sided: 0.3 });
         }
         break;
       }
@@ -121,7 +131,7 @@ export class Soundscape {
       case 'board': {
         // grapnels over, the hulls ground together, the planks crash down and the boarders go across roaring
         this.fights.set(ev.ship, { id: ev.ship, at: ev.at, own, x, y, age: 0, over: false, clash: 1.8, shot: 2.4 });
-        if (own) this.say('vo_board', { prio: 3 });
+        if (own) this.say('vo_board', { prio: 3, sided: 0.6 });
         a.play('board_grapple', { x, y, range: 320, voices: 2 });
         a.play('gangplank', { x, y, range: 280, vol: 0.85, delay: 1.5, voices: 3 });
         a.play('gangplank', { x, y, range: 280, vol: 0.75, delay: 1.85, voices: 3 });

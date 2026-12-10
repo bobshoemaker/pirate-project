@@ -164,7 +164,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endDrag = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.ghost && (inside.ghost.at = null); }
+  if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.pressCancel(); }
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
 };
@@ -1014,14 +1014,18 @@ async function boot() {
   const renderer = new Renderer(canvas);
   const url = (f) => new URL(f, document.baseURI).href;
   tex = {};
-  await Promise.all(Object.keys(manifest).map(async (n) => {
+  const load = async (n) => {
     const m = manifest[n];
     const [img, nrm, tags] = await Promise.all([
       loadImage(url(m.file)), loadImage(url(m.normals)), m.tags ? loadImage(url(m.tags)) : null,
     ]);
     tex[n] = renderer.texture(img, m, nrm, tags);
-    if (n.startsWith('cove_')) images[n] = img;   // for the build bar's pictures
-  }));
+    if (n.startsWith('cove_') && !m.lazy) images[n] = img;   // for the build bar's pictures
+  };
+  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy).map(load));
+  // the fine buildings for inside a cove come the first time a captain goes ashore
+  let lazy = null;
+  const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));
   showMsg('Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   chart = new Chart(polys);
@@ -1034,7 +1038,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => { net?.send({ t: 'cmd', c: 'yard', loadout }); sound.ui('hammer', 0.8); },
   });
-  inside = new Inside({ renderer, tex, images, canvas, chart, held, makeView: (l) => makeView(l, -1), send: (cmd) => {
+  inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
     net?.send({ t: 'cmd', ...cmd });
     if (cmd.c === 'build') sound.ui(cmd.x === undefined ? 'build' : 'hammer', 0.8);   // an upgrade starts, or a new building is set down
     else if (cmd.c === 'move') sound.ui('hammer', 0.6);

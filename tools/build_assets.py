@@ -1692,6 +1692,131 @@ def cove_items() -> dict[str, Vol]:
 
 
 # --------------------------------------------------------------------------
+# The buildings as they stand inside a cove, at the ship's resolution there
+# (she is drawn at half size, so four voxels to an art pixel): the same
+# buildings, filled in solid under their roofs so nothing shows through,
+# made four times finer with their edges rounded, and given the grain of what
+# they are made of (boards, coursed stone, rows of roof tiles).
+# --------------------------------------------------------------------------
+
+HD = 4
+INSIDE = hexc("#2e2116")
+
+
+def _enclosed(empty: np.ndarray) -> np.ndarray:
+    """Empty cells of a slice that can't be reached from its border without crossing something."""
+    reach = np.zeros_like(empty)
+    reach[0, :] = empty[0, :]; reach[-1, :] = empty[-1, :]; reach[:, 0] = empty[:, 0]; reach[:, -1] = empty[:, -1]
+    while True:
+        grow = reach.copy()
+        grow[1:, :] |= reach[:-1, :]; grow[:-1, :] |= reach[1:, :]; grow[:, 1:] |= reach[:, :-1]; grow[:, :-1] |= reach[:, 1:]
+        grow &= empty
+        if (grow == reach).all():
+            return empty & ~reach
+        reach = grow
+
+
+def solid(vol: Vol) -> Vol:
+    """Fill the inside of everything walled in and roofed over, so no gap shows the ground under it."""
+    v = Vol(vol.W, vol.L, vol.H)
+    v.a = vol.a.copy(); v.t = vol.t.copy(); v.res = vol.res
+    occ = v.a[..., 3] > 0
+    inside = np.zeros(occ.shape[1:], bool)
+    for z in range(1, v.H):
+        inside |= _enclosed(~occ[z])
+    for y, x in zip(*np.nonzero(inside)):
+        col = occ[:, y, x]
+        above = np.nonzero(col[1:])[0]
+        if not len(above):
+            continue                        # open to the sky (a courtyard): leave it
+        z = 1
+        while z < v.H and not col[z]:
+            v.a[z, y, x, :3] = INSIDE; v.a[z, y, x, 3] = 255
+            z += 1
+    return v
+
+
+def _hash3(a, b, c):
+    h = (a.astype(np.int64) * 73856093) ^ (b.astype(np.int64) * 19349663) ^ (c.astype(np.int64) * 83492791)
+    h = (h ^ (h >> 13)) * 1274126177
+    return ((h >> 8) & 1023).astype(np.float32) / 1023.0
+
+
+def hd(vol: Vol, R: int = HD) -> Vol:
+    v = solid(vol)
+    a = v.a.repeat(R, 0).repeat(R, 1).repeat(R, 2)
+    occ = a[..., 3] > 0
+    # round off the outer edges and corners: a voxel with few solid neighbours goes
+    o = np.pad(occ, 1).astype(np.int16)
+    cnt = sum(o[1 + dz:o.shape[0] - 1 + dz, 1 + dy:o.shape[1] - 1 + dy, 1 + dx:o.shape[2] - 1 + dx]
+              for dz in (-1, 0, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+    zz = np.arange(a.shape[0])[:, None, None]
+    occ &= ~((cnt <= 12) & (zz >= R))
+    a[~occ] = 0
+    # what each voxel is made of, from the colour it was given
+    key = (a[..., 0].astype(np.int32) << 16) | (a[..., 1].astype(np.int32) << 8) | a[..., 2]
+    cls = np.zeros(key.shape, np.int8)
+    k = lambda c: (c[0] << 16) | (c[1] << 8) | c[2]
+    for code, cols in ((1, PLANK + TRUNK), (2, STONE), (3, TILE), (4, [IRON]), (5, [DARK]), (6, EARTH + SAND + GRASS + RAW)):
+        for c in cols:
+            cls[key == k(hexc(c))] = code
+    Z, Y, X = np.indices(key.shape)
+    pad = np.pad(occ, 1)
+    side = ~(pad[1:-1, 1:-1, :-2] & pad[1:-1, 1:-1, 2:] & pad[1:-1, :-2, 1:-1] & pad[1:-1, 2:, 1:-1])
+    top = ~pad[2:, 1:-1, 1:-1]
+    f = np.ones(key.shape, np.float32)
+    rgb = a[..., :3].astype(np.float32)
+    def toward(m, c, t):
+        rgb[m] = rgb[m] * (1 - t) + np.array(hexc(c), np.float32) * t
+    noise = _hash3(X, Y, Z)
+    # boards: clapboard seams on the walls, planking on what faces up, each board its own shade
+    m = cls == 1
+    toward(m, PLANK[1], 0.5)
+    along = X + Y
+    board = np.where(top & ~side, _hash3(X // R, Y // (4 * R), Z * 0), _hash3(Z // R, along // (3 * R), Z * 0 + 1))
+    f[m] *= 0.93 + 0.14 * board[m] + 0.05 * (noise[m] - 0.5)
+    f[m & side & (Z % R == R - 1)] *= 0.8
+    f[m & top & ~side & (X % R == 0)] *= 0.84
+    # dark timber (posts, doors): a vertical grain
+    m = cls == 5
+    f[m] *= 0.92 + 0.16 * _hash3(X, Y, Z // 3)[m]
+    # coursed stone with mortar lines, each block its own shade
+    m = cls == 2
+    toward(m, STONE[1], 0.6)
+    course = Z // R
+    run = along + (course % 2) * R
+    f[m] *= 0.9 + 0.16 * _hash3(course, run // (2 * R), Z * 0 + 2)[m] + 0.05 * (noise[m] - 0.5)
+    f[m & side & ((Z % R == R - 1) | (run % (2 * R) == 2 * R - 1))] *= 0.76
+    f[m & top & ~side & ((X % (2 * R) == 0) | (Y % (2 * R) == 0))] *= 0.85
+    # roof tiles in rows, the joints staggered
+    m = cls == 3
+    toward(m, TILE[1], 0.5)
+    f[m] *= 0.94 + 0.1 * _hash3(X // 3, Y // 3, Z * 0 + 3)[m]
+    f[m & ~side & (Y % 3 == 2)] *= 0.78
+    f[m & ~side & ((X + (Y // 3) * 2) % 5 == 0)] *= 0.88
+    f[m & side & (Z % 2 == 0)] *= 0.88
+    # iron, earth and the rest: a little grain
+    m = cls == 4
+    f[m] *= 0.95 + 0.1 * noise[m]
+    f[m & top] *= 1.12
+    m = (cls == 6) | (cls == 0)
+    f[m] *= 0.94 + 0.12 * noise[m]
+    a[..., :3] = np.clip(rgb * f[..., None], 0, 255).astype(np.uint8)
+    out = Vol(v.W * R, v.L * R, v.H * R)
+    out.a = a; out.t = np.zeros(a.shape[:3] + (2,), np.uint8); out.res = R
+    return out.trimmed()
+
+
+def cove_hd_items(items: dict[str, Vol]) -> dict[str, Vol]:
+    """The buildings that stand inside a cove, made at the ship's resolution there."""
+    out = {}
+    for name, vol in items.items():
+        if name.startswith(("cove_warehouse", "cove_strongroom", "cove_battery", "cove_gate", "cove_slipway")) or name == "cove_scaffold":
+            out[name.replace("cove_", "cove_hd_", 1)] = hd(vol)
+    return out
+
+
+# --------------------------------------------------------------------------
 # Normals: a matching strip the game lights at run time, so the sun stays
 # fixed in the world while the object turns. (The sprite-stacking tool's
 # --normals flag writes the same kind of strip.)
@@ -1789,6 +1914,7 @@ def main():
     for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
         items[f"rocks_{i}"] = build_rocks(seed, size)
     items.update(cove_items())
+    items.update(cove_hd_items(items))
 
     manifest = {}
     for name, vol in items.items():
@@ -1797,6 +1923,8 @@ def main():
         atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
         manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
                               w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res, **extra.get(name, {}))
+        if name.startswith("cove_hd_"):
+            manifest[name]["lazy"] = True    # loaded the first time a captain goes ashore
         if vol.has_tags():
             atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
             manifest[name]["tags"] = f"assets/{name}_t.png"

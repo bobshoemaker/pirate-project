@@ -118,9 +118,21 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); panKeys.delete(e.code); inside?.keyUp(e); });
 window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); });
+// The wheel zooms a step at a time. A trackpad or a free-spinning wheel sends a stream of
+// small events, so they are added up: a step takes about one notch of a mouse wheel, and
+// steps come no faster than one every 180 ms, however hard it is spun.
+let wheelAcc = 0, wheelAt = 0, wheelLast = 0;
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
+  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
+  const now = performance.now();
+  if (now - wheelLast > 400 || Math.sign(px) !== Math.sign(wheelAcc)) wheelAcc = 0;   // a new gesture, or turned back
+  wheelLast = now;
+  wheelAcc += px;
+  if (Math.abs(wheelAcc) < 90 || now - wheelAt < 180) { if (Math.abs(wheelAcc) >= 90) wheelAcc = Math.sign(wheelAcc) * 90; return; }
+  zoomSteps = clamp(zoomSteps + (wheelAcc < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
+  wheelAcc = 0;
+  wheelAt = now;
 }, { passive: false });
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
@@ -986,7 +998,7 @@ async function boot() {
   ports = placePorts(chart);
   cays = placeCays(chart, ports);
   predEnv = { wind: windAt(0), chart, cays };
-  map = new MapView(hud.map, polys);
+  map = new MapView(hud.map, { chart, ports, cays });
   shipyard = new Shipyard(document.getElementById('yard'), {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),

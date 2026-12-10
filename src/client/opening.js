@@ -95,7 +95,8 @@ export class Opening {
 
   /** Size the chart in whole screen pixels per chart pixel, as large as the window allows, and paint it. */
   layout() {
-    const availW = window.innerWidth * 0.97, availH = window.innerHeight * 0.95;
+    const [fw, fh] = this.fill || [0.97, 0.95];      // how much of the window it may take
+    const availW = window.innerWidth * fw, availH = window.innerHeight * fh;
     const A = WORLD_W / WORLD_H, B = 8;
     // about 450 chart pixels tall: whole screen pixels each once there's room for two, a fraction below that
     const fit = Math.min(availH, availW / A) / 450;

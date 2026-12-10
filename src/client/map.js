@@ -1,117 +1,135 @@
 /**
- * The chart (M): the whole Caribbean, who holds each port, and where you are.
+ * The chart (M): the same old chart of the West Indies the game opens on,
+ * with what is happening now marked over it: who holds each port, the
+ * captains' coves, your own, and where your ship is.
+ *
+ * The parchment, coasts, roses and towns are painted by the opening's own
+ * code (once per size); only the marks are redrawn as the game goes on.
  */
-import { WORLD_W, WORLD_H } from '../sim/chart.js';
-import { portOwner, FACTIONS } from '../sim/factions.js';
+import { Opening } from './opening.js';
+import { portOwner } from '../sim/factions.js';
+import { C, Pix, text, measure } from './pix.js';
 
-const BASE_COLOR = { crown: '#e05a4a', pirate: '#f3e9cf', none: '#e8b84a' };
-const OWNER_COLOR = { crown: FACTIONS.crown.color, pirate: '#f3e9cf', neutral: '#e8b84a' };
+// a port's flag, in its holder's colours: the Crown's red, the Brethren's black with a white skull, a free port's ochre
+const FLAG = { crown: C.crown, pirate: C.pirate, neutral: C.none };
+const BONE = [236, 228, 206];
 
-export class MapView {
-  constructor(canvas, polys) {
-    this.canvas = canvas;
-    const W = 1200, H = Math.round(W * WORLD_H / WORLD_W);
-    canvas.width = W; canvas.height = H;
-    this.k = W / WORLD_W;
-    // the coasts, drawn once
-    const base = this.base = document.createElement('canvas');
-    base.width = W; base.height = H;
-    const g = base.getContext('2d');
-    g.fillStyle = '#123a63';
-    g.fillRect(0, 0, W, H);
-    // a faint graticule, every two degrees
-    g.strokeStyle = 'rgba(243,233,207,0.10)';
-    g.lineWidth = 1;
-    for (let i = 0; i <= 31; i += 2) { const x = Math.round(i / 31 * W) + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    for (let i = 0; i <= 20; i += 2) { const y = Math.round(i / 20 * H) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    g.fillStyle = '#c9b486';
-    g.strokeStyle = '#7a6a48';
-    for (const p of polys) {
-      g.beginPath();
-      for (let i = 0; i < p.length; i += 2) {
-        const x = p[i] * this.k, y = p[i + 1] * this.k;
-        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-      }
-      g.closePath();
-      g.fill();
-      g.stroke();
-    }
+export class MapView extends Opening {
+  /** el: the #map container; world: { chart, ports, cays }. */
+  constructor(el, world) {
+    super(el, world);
+    this.fill = [0.94, 0.88];      // leave the edges of the screen to the game going on behind it
+    this.live = { ports: [], me: null, bases: [], mine: null };
   }
 
-  get open() { return !this.canvas.hidden; }
-  toggle() { this.canvas.hidden = !this.canvas.hidden; }
+  get open() { return !this.el.hidden; }
+
+  toggle() {
+    if (this.el.hidden) this.show({ pickable: false });
+    else this.el.hidden = true;
+  }
+
+  // the chart stays in the page between openings; only lay it out while it is up
+  hide() { this.el.hidden = true; }
+  layout() { if (!this.el.hidden) super.layout(); }
 
   /** ports: with control; me: { x, y, heading } or null; bases: public bases; mine: her base's id. */
   draw(ports, me, bases = [], mine = null) {
-    if (this.canvas.hidden) return;
-    const g = this.canvas.getContext('2d'), k = this.k;
-    g.drawImage(this.base, 0, 0);
-    g.font = '11px Silkscreen, monospace';
-    g.textBaseline = 'middle';
-    // other captains' coves: small diamonds in their side's colour; hers, a bigger one with a ring
+    if (this.el.hidden || !this.W) return;
+    this.live = { ports, me, bases: [...bases], mine };
+    this.drawPins();
+  }
+
+  drawPins() {
+    if (!this.W || !this.live) return;
+    const { ports, me, bases, mine } = this.live;
+    const pix = new Pix(this.W, this.H);
+    const P = (x, y) => { const [a, b] = this.at(x, y); return [Math.round(a), Math.round(b)]; };
+
+    // other captains' coves: a dot in their side's colour
     let own = null;
     for (const b of bases) {
       if (b.id === mine) { own = b; continue; }
-      const x = b.bx * k, y = b.by * k;
-      g.fillStyle = '#121320';
-      g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill();
-      g.fillStyle = BASE_COLOR[b.faction] || BASE_COLOR.none;
-      g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.closePath(); g.fill();
+      const [x, y] = P(b.bx, b.by);
+      pix.disc(x, y, 2, C.ink);
+      pix.plot(x, y, C[b.faction] || C.none);
     }
-    if (own) {
-      const x = own.bx * k, y = own.by * k;
-      g.strokeStyle = '#121320'; g.lineWidth = 4;
-      g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = '#6fd0f0'; g.lineWidth = 2;
-      g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.stroke();
-      g.lineWidth = 1;
-      g.fillStyle = '#6fd0f0';
-      g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.closePath(); g.fill();
-    }
+
+    // the ports: a flag over each town in the colours of whoever holds it now
     for (const p of ports) {
-      const owner = portOwner(p.control);
-      const x = p.x * k, y = p.y * k;
-      g.fillStyle = '#121320';
-      g.fillRect(x - 5, y - 5, 10, 10);
-      g.fillStyle = OWNER_COLOR[owner];
-      g.fillRect(x - 3, y - 3, 6, 6);
-      if (p.stronghold) { g.strokeStyle = OWNER_COLOR[owner]; g.strokeRect(x - 7.5, y - 7.5, 15, 15); }
-      // names near the right edge go on the left of their port
-      const w = g.measureText(p.name).width;
-      const tx = x + 8 + w > this.canvas.width - 4 ? x - 8 - w : x + 8;
-      g.fillStyle = '#121320';
-      g.fillText(p.name, tx + 1, y + 1);
-      g.fillStyle = OWNER_COLOR[owner];
-      g.fillText(p.name, tx, y);
+      const [x, y] = P(p.fort.x, p.fort.y);
+      const owner = portOwner(p.control), col = FLAG[owner];
+      if (p.stronghold) {
+        // the castle's own flag, recoloured
+        for (const [dx, dy] of [[-1, -6], [-1, -5], [0, -5]]) pix.plot(x + dx, y + dy, col);
+      } else this.flag(pix, x, y - 3, owner);    // on a pole up from the town, clear of its name
     }
+
+    // your cove, ringed in red
+    if (own) {
+      const [x, y] = P(own.bx, own.by);
+      pix.ring(x, y, 6, C.ink);
+      pix.ring(x, y, 5, C.red);
+      pix.disc(x, y, 1, C.red);
+      text(pix, 'YOUR COVE', x, y - 12, { col: C.red });
+    }
+
+    // your ship: a red pointer the way she is heading, with her wake behind her
     if (me) {
-      const x = me.x * k, y = me.y * k;
-      g.save();
-      g.translate(x, y);
-      g.rotate(me.heading);
-      g.fillStyle = '#121320';
-      g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -7); g.lineTo(-3, 0); g.lineTo(-7, 7); g.closePath(); g.fill();
-      g.fillStyle = '#6fd0f0';
-      g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, -5); g.lineTo(-2, 0); g.lineTo(-5, 5); g.closePath(); g.fill();
-      g.restore();
+      const [x, y] = P(me.x, me.y);
+      const c = Math.cos(me.heading), s = Math.sin(me.heading);
+      for (let i = 3; i <= 12; i += 3) pix.plot(Math.round(x - c * (i + 4)), Math.round(y - s * (i + 4)), C.faded);
+      if (performance.now() % 1000 < 600) pix.ring(x, y, 10, C.red);     // you are here, blinking
+      this.pointer(pix, x, y, c, s, true);
     }
-    // the key
-    const keys = [['crown', 'Held for the Crown'], ['pirate', 'Held by the Brethren'], ['neutral', 'Free port']];
-    g.fillStyle = 'rgba(11,26,48,0.85)';
-    g.fillRect(10, this.canvas.height - 108, 190, 98);
-    keys.forEach(([o, label], i) => {
-      const y = this.canvas.height - 96 + i * 18;
-      g.fillStyle = OWNER_COLOR[o];
-      g.fillRect(20, y - 3, 6, 6);
-      g.fillText(label, 34, y);
+
+    this.key(pix);
+    this.pins.getContext('2d').putImageData(pix.img, 0, 0);
+  }
+
+  /** A little flag on a pole, the pole's foot at x, y. */
+  flag(pix, x, y, owner) {
+    for (let j = 0; j <= 6; j++) pix.plot(x, y - j, C.ink);
+    for (let j = 0; j < 4; j++) for (let i = 1; i <= 5; i++) {
+      const edge = j === 0 || j === 3 || i === 5;
+      pix.plot(x + i, y - 6 + j, edge ? C.ink : FLAG[owner]);
+    }
+    if (owner === 'pirate') { pix.plot(x + 2, y - 5, BONE); pix.plot(x + 3, y - 4, BONE); pix.plot(x + 2, y - 4, BONE); }
+  }
+
+  pointer(pix, x, y, c, s, big = false) {
+    const k = big ? 1.3 : 1;
+    const pt = (f, side) => [x + (c * f - s * side) * k, y + (s * f + c * side) * k];
+    const [tx, ty] = pt(6, 0), [lx, ly] = pt(-4, -3.5), [rx, ry] = pt(-4, 3.5), [bx, by] = pt(-2, 0);
+    if (big) {
+      // a halo of paper round it, so it stands out over coasts and other marks
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        pix.line(tx + dx, ty + dy, lx + dx, ly + dy, C.paperHi); pix.line(lx + dx, ly + dy, bx + dx, by + dy, C.paperHi);
+        pix.line(bx + dx, by + dy, rx + dx, ry + dy, C.paperHi); pix.line(rx + dx, ry + dy, tx + dx, ty + dy, C.paperHi);
+      }
+    }
+    pix.tri(tx, ty, lx, ly, bx, by, C.red);
+    pix.tri(tx, ty, bx, by, rx, ry, C.red);
+    pix.line(tx, ty, lx, ly, C.ink); pix.line(lx, ly, bx, by, C.ink);
+    pix.line(bx, by, rx, ry, C.ink); pix.line(rx, ry, tx, ty, C.ink);
+  }
+
+  /** The key, on a slip of paper in the empty Atlantic at the top right. */
+  key(pix) {
+    const rows = [['flag', 'crown', 'HELD FOR THE CROWN'], ['flag', 'pirate', 'HELD BY THE BRETHREN'], ['flag', 'neutral', 'A FREE PORT'],
+      ['ship', null, 'YOUR SHIP'], ['cove', null, 'YOUR COVE'], ['dot', null, 'OTHER CAPTAINS']];
+    const lh = 11, w = Math.max(...rows.map((r) => measure(r[2], 8, 0))) + 26, h = rows.length * lh + 8;
+    const x1 = this.W - this.B - 5, x0 = x1 - w, y0 = this.B + 5, y1 = y0 + h;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
+    pix.line(x0, y0, x1, y0, C.ink); pix.line(x0, y1, x1, y1, C.ink); pix.line(x0, y0, x0, y1, C.ink); pix.line(x1, y0, x1, y1, C.ink);
+    pix.line(x0 + 1, y1 + 1, x1 + 1, y1 + 1, C.edge); pix.line(x1 + 1, y0 + 1, x1 + 1, y1 + 1, C.edge);
+    rows.forEach(([kind, owner, label], i) => {
+      const cy = y0 + 8 + i * lh, ix = x0 + 9;
+      if (kind === 'flag') this.flag(pix, ix - 3, cy + 3, owner);
+      else if (kind === 'ship') this.pointer(pix, ix, cy, 1, 0);
+      else if (kind === 'cove') { pix.ring(ix, cy, 4, C.red); pix.disc(ix, cy, 1, C.red); }
+      else { pix.disc(ix, cy, 2, C.ink); pix.plot(ix, cy, C.none); }
+      text(pix, label, x0 + 19, cy, { align: 'left', col: C.ink, halo: null });
     });
-    let y = this.canvas.height - 42;
-    g.fillStyle = '#6fd0f0';
-    g.beginPath(); g.moveTo(23, y - 4); g.lineTo(27, y); g.lineTo(23, y + 4); g.lineTo(19, y); g.closePath(); g.fill();
-    g.fillText('Your cove', 34, y);
-    y += 18;
-    g.fillStyle = BASE_COLOR.none;
-    g.beginPath(); g.moveTo(23, y - 3); g.lineTo(26, y); g.lineTo(23, y + 3); g.lineTo(20, y); g.closePath(); g.fill();
-    g.fillText('Other captains’ coves', 34, y);
   }
 }

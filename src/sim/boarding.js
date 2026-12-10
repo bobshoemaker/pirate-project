@@ -22,6 +22,9 @@
  * their captain are sold, with what they carry; in the open world they are
  * sold with the cargo in port. A prize whose captain is sunk is scuttled.
  *
+ * A boarder (the war canoe's trait) needn't batter her first: she can lay any
+ * ship aboard at any hull, and her men fight BOARDER_FIERCE harder.
+ *
  * The World (src/sim/world.js) calls in here each step; only captains board,
  * and only NPC ships can be boarded.
  */
@@ -30,6 +33,7 @@ import { loseCrew, poisson } from '../damage.js';
 import { clamp, wrap, TAU } from './ship.js';
 
 export const BOARD_HULL = 40;        // hull (of 100) at or below which she can be boarded
+export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
 export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
 const ROUND = 1;                     // seconds a round of the fight takes
 const APPROACH = 2.2;                // seconds to come alongside, lash on and run the gangplanks out before the fighting starts
@@ -50,6 +54,7 @@ export function crewQuality(s) {
   const role = s.ai?.role;
   let q = s.prizeOf ? PRIZE_WEAK : s.owner ? 1 : role === 'trader' ? 0.6 : role === 'raider' ? 1.25 : role === 'navy' || role === 'escort' ? 1.1 : 1;
   q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * (s.stats.swivels || 0);
+  if (s.stats.boarder) q *= BOARDER_FIERCE;
   return q;
 }
 
@@ -66,12 +71,15 @@ export const plunderOf = (d) => Math.round(d.cargo + STORES * (CLASSES[d.cls]?.v
 /** What a prize fetches sold, with what she carries. */
 export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0));
 
-/** Can this ship be boarded at all? (Not how near she is.) */
-export const boardable = (d) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull <= BOARD_HULL && d.crew > 0;
+/** The hull `a` must batter a ship down to before she can board her: any, for a boarder. */
+export const boardHull = (a) => (a?.stats?.boarder ? 100 : BOARD_HULL);
+
+/** Can `a` board this ship at all? (Not how near she is.) */
+export const boardable = (d, a) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull <= boardHull(a) && d.crew > 0;
 
 /** Why `a` can't board `d` just now, or null if she can. */
 export function boardBlock(world, a, d) {
-  if (!boardable(d)) return d.hull > BOARD_HULL ? `Batter her below ${BOARD_HULL}% first` : 'She can’t be boarded';
+  if (!boardable(d, a)) return d.hull > boardHull(a) ? `Batter her below ${BOARD_HULL}% first` : 'She can’t be boarded';
   if (Math.hypot(d.x - a.x, d.y - a.y) > boardRange(a, d)) return 'Run alongside her to board';
   const rel = Math.hypot(Math.cos(a.heading) * a.speed - Math.cos(d.heading) * d.speed, Math.sin(a.heading) * a.speed - Math.sin(d.heading) * d.speed);
   if (rel > BOARD_SPEED) return 'Match her speed to board';
@@ -84,7 +92,7 @@ export function boardBlock(world, a, d) {
 export function boardTarget(world, a) {
   let best = null, bd = Infinity;
   for (const d of world.shipsNear(a.x, a.y, 320)) {
-    if (d === a || !boardable(d)) continue;
+    if (d === a || !boardable(d, a)) continue;
     const dist = Math.hypot(d.x - a.x, d.y - a.y);
     if (dist < bd) { bd = dist; best = d; }
   }
@@ -98,11 +106,12 @@ export function startBoarding(world, p, say) {
   const on = world.boardings.get(a.id);
   if (on) { endBoarding(world, on); return say('Cut the lashings! The boarders scramble back'); }
   const t = boardTarget(world, a);
-  if (!t) return say(`Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
+  if (!t) return say(a.stats.boarder ? 'Run alongside a ship to board her' : `Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
   if (t.block) return say(t.block);
   const d = t.ship;
   world.boardings.set(a.id, { a, d, p, t: 0, clock: APPROACH, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
   a.held = d.held = true;
+  a.lashed = d.lashed = a.id;                     // neither works her guns on the other while they are lashed together
   world.struck(d, { from: a });                    // an attack: she remembers, and her escort comes; a Crown captain is a pirate for it
   world.feed(d, a, `Boarders away! Grapnels over the ${d.name}`, true);
   world.emit({ t: 'board', ship: a.id, at: d.id, x: a.x, y: a.y });
@@ -118,6 +127,7 @@ function endBoarding(world, b) {
   world.boardings.delete(b.a.id);
   world.emit({ t: 'boardEnd', ship: b.a.id, at: b.d.id, x: Math.round(b.a.x), y: Math.round(b.a.y) });
   b.a.held = false;
+  b.a.lashed = b.d.lashed = 0;
   if (!b.d.prizeOf) b.d.held = false;
 }
 

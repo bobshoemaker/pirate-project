@@ -49,6 +49,12 @@ const PRIZE_CREW = 0.25;             // her crew's share left to sail her
 const PRIZE_WEAK = 0.35;             // a prize's guns and men fight at this
 const WAKE_STEP = 14;                // art px between points of the captain's wake her prizes follow
 const WAKE_MAX = 260;
+// where a prize keeps station: her own distance astern and off to one side of her captain's wake,
+// each wandering slowly, so she doesn't sit in his wake like a ship on a string
+const KEEP_BACK = [70, 150];          // px astern of the ship ahead of her, more or less
+const KEEP_OFF = [40, 120];           // px off to one side of the wake, more or less
+const KEEP_SWING = [35, 45];          // px each of those swings in and out by
+const KEEP_CLEAR = 120;               // px her station keeps off the land; nearer, she closes in on the wake
 
 /** What kind of fighting men she carries. */
 export function crewQuality(s) {
@@ -349,7 +355,12 @@ export function updateFleet(world, dt) {
     line.sort((x, y) => x.id - y.id);
     let back = L.half;
     for (const s of line) {
-      back += s.half + 28;
+      const k = s.keep ||= {
+        back: KEEP_BACK[0] + Math.random() * (KEEP_BACK[1] - KEEP_BACK[0]),
+        off: (Math.random() < 0.5 ? -1 : 1) * (KEEP_OFF[0] + Math.random() * (KEEP_OFF[1] - KEEP_OFF[0])),
+        p1: Math.random() * TAU, p2: Math.random() * TAU, r1: 0.05 + Math.random() * 0.05, r2: 0.04 + Math.random() * 0.04,
+      };
+      back += s.half + k.back + KEEP_SWING[0] * Math.sin(world.t * k.r1 + k.p1);
       // the point that far back along her wake (past its end, straight on astern of the last point)
       let tx, ty, run = 0, i = 0;
       let px = L.x, py = L.y;
@@ -362,18 +373,29 @@ export function updateFleet(world, dt) {
         }
         run += seg; px = w[i][0]; py = w[i][1];
       }
-      if (tx === undefined) { tx = L.x - Math.cos(L.heading) * back; ty = L.y - Math.sin(L.heading) * back; }
+      let ux = Math.cos(L.heading), uy = Math.sin(L.heading);     // the way the wake runs there
+      if (tx === undefined) { tx = L.x - ux * back; ty = L.y - uy * back; }
+      else {
+        const [qx, qy] = i > 0 ? w[i - 1] : [L.x, L.y], ql = Math.hypot(qx - tx, qy - ty);
+        if (ql > 1) { ux = (qx - tx) / ql; uy = (qy - ty) / ql; }
+      }
       back += s.half;
+      // off to her side of the wake, swinging in and out; closer in where the land is near
+      const off = k.off + KEEP_SWING[1] * Math.sin(world.t * k.r2 + k.p2);
+      for (const f of [1, 0.5, 0]) {
+        const ox = tx - uy * off * f, oy = ty + ux * off * f;
+        if (f === 0 || world.chart.dist(ox, oy) >= KEEP_CLEAR) { tx = ox; ty = oy; break; }
+      }
       const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
       s.held = true;
       // steer for her station; once on it, lie the way her captain does
-      const want = d > 18 ? Math.atan2(dy, dx) : L.heading;
+      const want = d > 30 ? Math.atan2(dy, dx) : L.heading;
       const turn = clamp(wrap(want - s.heading), -1.4 * dt, 1.4 * dt);
       s.heading = wrap(s.heading + turn);
       s.rudder = clamp(turn / dt / 1.4, -1, 1);
       // her captain's speed, and more while she is behind her station, less while she is ahead of it
       const ahead = dx * Math.cos(s.heading) + dy * Math.sin(s.heading);
-      s.speed = clamp(L.speed + ahead * 0.7, 0, Math.max(L.speed, 10) + 45);
+      s.speed = clamp(L.speed + ahead * 0.45, 0, Math.max(L.speed, 10) + 45);
       s.slip = 0;
       s.sail = Math.max(1, L.sail);
       prizeFire(world, s, L);

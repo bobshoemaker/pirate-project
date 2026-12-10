@@ -82,9 +82,10 @@ export function engage(ship, target, env, world, ai) {
   const dx = target.x - ship.x, dy = target.y - ship.y, d = Math.hypot(dx, dy);
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
-  ship.sail = d > 300 ? 2 : 1;
+  const reach = ship.stats.range || 1;
+  ship.sail = d > 300 * reach ? 2 : 1;
   let h;
-  if (d > 230) {
+  if (d > 230 * reach) {
     // lead her a little: make for where she will be
     const lead = Math.min(4, d / 60);
     const tx = target.x + Math.cos(target.heading) * target.speed * lead;
@@ -96,11 +97,11 @@ export function engage(ship, target, env, world, ai) {
       ai.side = Math.abs(wrap(b + Math.PI / 2 - ship.heading)) < Math.abs(wrap(b - Math.PI / 2 - ship.heading)) ? 1 : -1;
     }
     // too close and she opens the range a little; too far and she edges in
-    const bend = d < 80 ? -0.45 : d > 160 ? 0.4 : 0;
+    const bend = d < 80 * reach ? -0.45 : d > 160 * reach ? 0.4 : 0;
     h = b + ai.side * (Math.PI / 2 - bend);
   }
   steer(ship, avoid(ship, h, env, ai));
-  if (d < 165 && Math.abs(al) < ship.half && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
+  if (d < 165 * reach && Math.abs(al) < ship.half && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
     ship.ammo = d < 75 ? 'grape' : (target.rigging > 0.6 && Math.random() < 0.3 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }
@@ -117,7 +118,7 @@ export function flee(ship, foe, env, world, ai) {
   const dx = foe.x - ship.x, dy = foe.y - ship.y, d = Math.hypot(dx, dy);
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
-  if (d < 150 && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
+  if (d < 150 * (ship.stats.range || 1) && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
     ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }

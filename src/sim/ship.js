@@ -420,7 +420,7 @@ export class Ship {
       const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35);
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
     }
-    this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
+    this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
     const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
     if (!this.held) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
     if (this.wreck && !this.held) {

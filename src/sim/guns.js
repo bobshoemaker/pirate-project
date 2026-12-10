@@ -11,7 +11,7 @@ export const TRAVERSE = 0.22;               // radians a broadside gun can be tr
 const LOW = 0, HIGH = 1.15;                  // elevation, as vz, from level up to this share over the shot's usual top
 
 /** The guns of a broadside, as her loadout has them. */
-export const gunOf = (ship) => ({ power: ship.stats.power, falloff: ship.stats.falloff, speed: ship.stats.ballSpeed, spread: ship.stats.spread });
+export const gunOf = (ship) => ({ power: ship.stats.power, falloff: ship.stats.falloff, speed: ship.stats.ballSpeed, range: ship.stats.range, spread: ship.stats.spread });
 
 /** How far out from the centreline a broadside gun's muzzle stands. */
 export const muzzleOff = (ship) => ship.info.beam + 2.3;
@@ -26,7 +26,7 @@ export function vzFor(ammo, range) {
 }
 
 /** The shortest and longest the shot carries from the muzzle, in still water. */
-export const reach = (ammo) => [ammo.speed * airTime(LOW), ammo.speed * airTime(ammo.vz[1] * HIGH)];
+export const reach = (ammo, ship) => [ammo.speed * airTime(LOW), ammo.speed * airTime(ammo.vz[1] * HIGH)].map(v => v * (ship?.stats.range || 1));
 
 /**
  * The aim that drops this shot on (tx, ty): { side, range, trav }. side +1 is
@@ -46,7 +46,7 @@ export function aimAt(ship, ammo, tx, ty) {
     const range = Math.max(0, Math.hypot(al, Math.abs(ac) - off));
     aim = { side, range, trav };
     // where it would come down if she lay still: aim short by how far she runs on meanwhile
-    const t = airTime(vzFor(ammo, range));
+    const t = airTime(vzFor(ammo, range / ship.stats.range)) / ship.stats.ballSpeed;
     px = tx - fx * ship.speed * t; py = ty - fy * ship.speed * t;
   }
   return aim;
@@ -70,10 +70,11 @@ export function launch(ship, side, along, ammo, aim) {
   const trav = aim ? aim.trav : 0, c = Math.cos(trav), s = Math.sin(trav);
   const dx = rx * side * c + fx * s, dy = ry * side * c + fy * s;     // the way the gun points
   const off = muzzleOff(ship), gs = gunOf(ship).speed;
-  const vz = aim ? vzFor(ammo, aim.range) : (ammo.vz[0] + ammo.vz[1]) / 2;
+  const range = ship.stats.range || 1;
+  const vz = aim ? vzFor(ammo, aim.range / range) : (ammo.vz[0] + ammo.vz[1]) / 2;
   return {
     x: ship.x + fx * along + rx * side * off, y: ship.y + fy * along + ry * side * off, z: MUZZLE_Z,
-    dx, dy, out: ammo.speed * gs, vz: vz * gs, g: GRAVITY * gs * gs,
-    vx: fx * ship.speed + dx * ammo.speed * gs, vy: fy * ship.speed + dy * ammo.speed * gs,
+    dx, dy, out: ammo.speed * gs * range, vz: vz * gs, g: GRAVITY * gs * gs,
+    vx: fx * ship.speed + dx * ammo.speed * gs * range, vy: fy * ship.speed + dy * ammo.speed * gs * range,
   };
 }

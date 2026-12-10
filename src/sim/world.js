@@ -1151,7 +1151,7 @@ export class World {
     for (const side of ready) {
       ship.setReload(side, ship.reloadTime / ship.hands);
       ship.guns.forEach((along, i) => {
-        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, t: i * 0.055 + rand(0, 0.05) });
+        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
       });
     }
     return null;
@@ -1173,7 +1173,7 @@ export class World {
   shoot(ship, side, along, end = 0, aim = null) {
     const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
     const ammo = AMMO[ship.ammo], st = ship.stats;
-    const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, spread: st.spread };
+    const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, range: st.range, spread: st.spread };
     // a broadside gun is laid by guns.js; a chase gun points straight ahead or astern
     const L = end ? null : launch(ship, side, along, ammo, aim);
     const dx = end ? fx * end : L.dx, dy = end ? fy * end : L.dy;             // the way the gun points
@@ -1185,8 +1185,8 @@ export class World {
     const band = (ammo.vz[1] - ammo.vz[0]) / 2;
     const list = [];
     for (let k = 0; k < ammo.n; k++) {
-      const spread = rand(-ammo.spread, ammo.spread) * gun.spread, out = ammo.speed * gun.speed * rand(0.94, 1.06);
-      const vz = end ? rand(ammo.vz[0], ammo.vz[1]) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed;
+      const spread = rand(-ammo.spread, ammo.spread) * gun.spread, out = ammo.speed * gun.speed * (gun.range || 1) * rand(1 - 0.06 * gun.spread, 1 + 0.06 * gun.spread);
+      const vz = end ? rand(ammo.vz[0], ammo.vz[1]) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed * gun.spread;
       const b = {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
@@ -1196,7 +1196,7 @@ export class World {
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
     }
-    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ship.ammo, g: r1(g), balls: list });
+    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ship.ammo, battery: end ? 'long' : ship.loadout.battery, flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
   }
 
   /** Who a ship is fighting, if anyone near enough for small arms: she fired on them, or they on her, lately. */

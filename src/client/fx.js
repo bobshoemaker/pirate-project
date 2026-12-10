@@ -62,7 +62,7 @@ export function burst(x, y, z, cols, n, up, wind) {
       r0: rand(0.8, 1.5), r1: 0.7, life: 1.2, age: 0, col: cols[i % cols.length], g: GRAVITY, water: true,
     });
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < Math.round(4 * smoke); i++) {
     air.push({
       x, y, z: z + 1, vx: rand(-8, 8) + wind.x * 6, vy: rand(-8, 8) + wind.y * 6, vz: rand(3, 9),
       r0: 2, r1: rand(3.5, 5.5), life: rand(0.7, 1.3), age: 0, g: 0, drag: 2, smoke: true,
@@ -227,15 +227,16 @@ export function mastFall(x, y, z, dx, dy) {
  */
 export function muzzle(ev, rx, ry, wind, dx = 0, dy = 0) {
   const x = ev.x + dx, y = ev.y + dy, z = ev.z;
+  const flash = ev.flash || 1, smoke = ev.smoke || 1;
   for (const [id, vx, vy, vz] of ev.balls) balls.set(id, { x, y, z, vx, vy, vz, g: ev.g || GRAVITY, ammo: AMMO[ev.ammo] });
-  air.push({ x, y, z, vx: 0, vy: 0, vz: 0, r0: 3.2, r1: 1.5, life: 0.08, age: 0, col: [1, 0.78, 0.3], g: 0 });
-  for (let i = 0; i < 4; i++) {
+  air.push({ x, y, z, vx: 0, vy: 0, vz: 0, r0: 3.2 * flash, r1: 1.5 * flash, life: 0.08 * Math.sqrt(flash), age: 0, col: [1, 0.78, 0.3], g: 0 });
+  for (let i = 0; i < Math.round(4 * smoke); i++) {
     const s = rand(12, 55);
     const ox = rx || rand(-0.5, 0.5), oy = ry || rand(-0.5, 0.5);
     air.push({
       x: x + ox * rand(0, 3), y: y + oy * rand(0, 3), z: z + rand(-1, 1.5),
       vx: ox * s + wind.x * 6 + rand(-6, 6), vy: oy * s + wind.y * 6 + rand(-6, 6), vz: rand(1, 7),
-      r0: rand(1.5, 2.4), r1: rand(3.2, 5), life: rand(0.8, 1.6), age: 0, g: 0, drag: 2.2, smoke: true,
+      r0: rand(1.5, 2.4), r1: rand(3.2, 5) * smoke, life: rand(0.8, 1.6) * Math.sqrt(smoke), age: 0, g: 0, drag: 2.2, smoke: true,
     });
   }
 }

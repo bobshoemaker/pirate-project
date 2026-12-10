@@ -444,10 +444,10 @@ function playEvent(ev) {
     const [dx, dy] = shiftFor(ev.ship, ev.time);
     let rx = 0, ry = 0;
     if (v && ev.end) { rx = Math.cos(v.heading) * ev.end; ry = Math.sin(v.heading) * ev.end; v.flash = 1; }   // a chase gun
-    else if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012; }
+    else if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012 * (ev.recoil || 1); }
     fx.muzzle(ev, rx, ry, wind, dx, dy);
     sound.event(ev, ev.x + dx, ev.y + dy, ev.ship === shipId);
-    if (ev.ship === shipId) shake = Math.max(shake, 0.16);
+    if (ev.ship === shipId) shake = Math.max(shake, 0.16 * (ev.recoil || 1));
   } else if (ev.t === 'hit') {
     fx.balls.delete(ev.id);
     const [dx, dy] = shiftFor(ev.ship, ev.time);

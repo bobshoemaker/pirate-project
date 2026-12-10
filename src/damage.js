@@ -128,7 +128,7 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
 
   // hull is kept as a share of her strength, so a small ship loses more of it to each ball
   const scale = ship.hullScale ?? 1;
-  ship.hull = Math.max(0, ship.hull - HULL_HARM * ammo.hull * power * scale * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
+  ship.hull = Math.max(0, ship.hull - HULL_HARM * ammo.hull * power * scale * S(ship, 'armor') * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
   if (pen) {
     // and her hold fills faster from the same hole
     const leak = LEAK_HARM * (waterline ? ammo.leak : ammo.leak * 0.15) * (0.6 + 0.8 * rng()) * Math.sqrt(scale) * S(ship, 'leak');

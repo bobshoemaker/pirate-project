@@ -5,9 +5,12 @@
   "scripts": {
     "start": "node server/server.js",
     "chart": "node tools/build_chart.mjs",
-    "odds": "node tools/odds.mjs"
+    "odds": "node tools/odds.mjs",
+    "test": "node --test tests/*.test.js"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "ws": "^8.18.0"
   },

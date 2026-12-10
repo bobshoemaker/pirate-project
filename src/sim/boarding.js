@@ -1,3 +1,4 @@
+import { weight } from './inventory.js';
 /**
  * Boarding and prizes.
  *
@@ -239,7 +240,7 @@ function win(world, b, struck) {
   const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1) + (d.ai?.struck ? 0.3 : 0), 0.1, 0.9);
   const surrender = d.crew > 0 && Math.random() < chance;
   const loot = plunderOf(d);
-  const take = Math.max(0, Math.min(loot, a.holdMax - a.cargo));
+  const take = Math.max(0, Math.min(loot, a.holdMax - a.cargo - weight(p.profile.inventory?.cargo || {})));
   a.cargo += take;
   let rest = loot - take;
   d.cargo = 0;
@@ -410,7 +411,7 @@ export function boardInfo(world, p) {
   const fleet = prizesOf(world, p).map((s) => ({ id: s.id, name: s.name, cls: s.cls, hull: Math.round(s.hull), cargo: Math.round(s.cargo), value: prizeValue(s) }));
   if (b) {
     return {
-      fleet,
+      prizes: fleet,
       boarding: { name: b.d.name, ours: a.crew, theirs: b.d.crew, startOurs: b.startA, startTheirs: b.startD, round: b.round, edge: Math.round(hullEdge(a, b.d) * 100) / 100 },
     };
   }
@@ -421,5 +422,5 @@ export function boardInfo(world, p) {
     odds: Math.round(strength(a, hullEdge(a, t.ship)) / Math.max(0.5, strength(t.ship, 1 / hullEdge(a, t.ship))) * 100) / 100,
     loot: plunderOf(t.ship),
   } : null;
-  return { fleet, target };
+  return { prizes: fleet, target };
 }

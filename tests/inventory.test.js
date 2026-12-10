@@ -1,0 +1,157 @@
+import { ownerOf, progress } from '../src/sim/traders.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/sim/world.js';
+import { ITEMS, weight } from '../src/sim/inventory.js';
+import { defaultLoadout } from '../src/ships.js';
+const w = new World({ npcs: { trader: 0, navy: 0, raider: 0 } });
+// Existing 12-cell scenarios exercise migrated sloop owners; fresh beginner is covered in fleet tests.
+const make = () => w.join({loadout:defaultLoadout('sloop')});
+const cmd = (p, action, item, qty = 1) => w.command(p.id, { c: 'inventory', action, item, qty, trader:action==='ship'?'elias':ownerOf(item) });
+test('new profile starts safe with a sloop; transfers reject invalid quantities and overflow', () => {
+  const p = make(), inv = p.profile.inventory;
+  assert.equal(p.inside, true); assert.equal(p.ship.cls, 'sloop');
+  cmd(p, 'load', 'repair', 2); assert.equal(inv.stash.repair, 2); assert.equal(inv.cargo.repair, 2);
+  for (const n of [-1, 0, 1.5, Infinity, '2']) cmd(p, 'load', 'repair', n);
+  assert.equal(inv.cargo.repair, 2);
+  inv.stash.repair = 100; cmd(p, 'load', 'repair', 100); assert.equal(inv.cargo.repair, 2);
+  cmd(p, 'unload', 'repair'); assert.equal(inv.cargo.repair, 1);
+});
+test('equipment ownership, slot limits and atomic exchanges', () => {
+  const p = make(), inv = p.profile.inventory;
+  w.command(p.id, { c: 'yard', loadout: { cls: 'sloop', battery: 'light', upgrades: ['stern'] } });
+  assert.deepEqual(p.ship.loadout.upgrades, ['stern']); assert.equal(inv.stash.upgrade_stern, undefined);
+  inv.stash.upgrade_oak = 1;
+  const before = JSON.stringify(inv.stash);
+  w.command(p.id, { c: 'yard', loadout: { cls: 'sloop', battery: 'light', upgrades: ['stern', 'oak'] } });
+  assert.equal(JSON.stringify(inv.stash), before);
+  w.command(p.id, { c: 'yard', loadout: defaultLoadout('sloop') }); assert.equal(inv.stash.upgrade_stern, 1);
+  w.command(p.id, { c: 'yard', loadout: { cls: 'sloop', battery: '__proto__', upgrades: [] } });
+  assert.equal(p.ship.loadout.battery, 'light');
+});
+test('raid locks storage, consumes supplies, rejects stacking, and preserves state on reconnect', () => {
+  const p = make(), inv = p.profile.inventory;
+  cmd(p, 'load', 'repair', 2); cmd(p, 'load', 'boost', 2);
+  w.command(p.id, { c: 'exit' }); assert.equal(p.inside, false);
+  cmd(p, 'load', 'repair'); assert.equal(inv.cargo.repair, 2);
+  p.ship.hull = 40; p.ship.leak = 10;
+  cmd(p, 'use', 'repair'); assert.equal(p.ship.hull, 70); assert.equal(p.ship.leak, 5); assert.equal(inv.cargo.repair, 1);
+  cmd(p, 'use', 'repair'); assert.equal(inv.cargo.repair, 1);
+  cmd(p, 'use', 'boost'); assert.equal(p.ship.boostLeft, 20);
+  cmd(p, 'use', 'boost'); assert.equal(inv.cargo.boost, 1);
+  w.checkpoint(p);
+  const saved = structuredClone(p.profile); w.leave(p.id);
+  const resumed = w.join(saved); assert.equal(resumed.inside, false); assert.equal(resumed.ship.hull, 70); assert.equal(resumed.ship.boostLeft, 20);
+});
+test('search is distance gated, capacity limited, and cannot duplicate; extraction secures cargo', () => {
+  const p = make(); w.command(p.id, { c: 'exit' });
+  const id = w.nextCrate++;
+  w.crates.set(id, { id, x: p.ship.x, y: p.ship.y, value: 50, t0: w.t, source: 'Wreck', items: { treasure: 500, repair: 1 } });
+  w.command(p.id, { c: 'search', id }); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
+  w.command(p.id, { c: 'search', id }); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
+  w.command(p.id, { c: 'enter' }); assert.equal(p.inside, true); assert.equal(p.profile.inventory.raid, null);
+  cmd(p, 'unload', 'treasure', 12); const gold = p.profile.gold;
+  cmd(p, 'sell', 'treasure', 12); assert.equal(p.profile.gold, gold + 12);
+});
+test('failed ship purchase rolls back and larger ships provide more capacity', () => {
+  const p = make(); p.profile.gold = 10000;
+  p.profile.traders.elias=progress({completed:['elias_1']},'elias');
+  cmd(p, 'ship', 'brig'); cmd(p,'selectShip',p.profile.fleet.owned.at(-1).id); assert.equal(p.ship.cls, 'brig'); assert.equal(p.ship.holdMax, 24);
+  p.profile.inventory.cargo.treasure = 500;
+  const gold = p.profile.gold; cmd(p, 'ship', 'unknown'); assert.equal(p.ship.cls, 'brig'); assert.equal(p.profile.gold, gold);
+  assert.equal(ITEMS.battery_light.price, 0);
+});
+test('sinking loses cargo and fitted equipment but keeps stash, then returns a recovery ship', () => {
+  const p = make(); cmd(p, 'load', 'repair'); w.command(p.id, { c: 'exit' });
+  const stash = structuredClone(p.profile.inventory.stash);
+  p.ship.sinking = true; w.onSinking(p.ship); assert.deepEqual(p.profile.inventory.cargo, {});
+  for (let i = 0; i < 220; i++) w.tick();
+  assert.equal(p.inside, true); assert.equal(p.ship.cls, 'starter'); assert.deepEqual(p.profile.inventory.stash, stash);
+});
+test('consumable speed bonus affects motion and expires', () => {
+  const a = make(), b = make();
+  for (const p of [a,b]) { p.ship.refit(40000, 40000, w.wind.angle); p.ship.sail = 2; p.ship.set = [1,1]; }
+  b.ship.boostLeft = 20;
+  for (let i=0;i<300;i++) { a.ship.step(1/30, w.env); b.ship.step(1/30, w.env); }
+  assert.ok(b.ship.speed > a.ship.speed * 1.15);
+  for (let i=0;i<301;i++) b.ship.step(1/30, w.env);
+  assert.equal(b.ship.boostLeft, 0);
+});
+test('grid moves persist exact positions and swap items without duplicating them', () => {
+  const p = make(); w.me(p);
+  const inv=p.profile.inventory;
+  const move=(source,destination,from,to)=>w.command(p.id,{c:'inventory',action:'move',source,destination,from,to});
+  move('stash','cargo',inv.layout.stash.indexOf('repair'),7);
+  assert.equal(inv.layout.cargo[7],'repair'); assert.equal(inv.cargo.repair,1); assert.equal(inv.stash.repair,3);
+  move('cargo','cargo',7,3); assert.equal(inv.layout.cargo[3],'repair'); assert.equal(inv.layout.cargo[7],undefined);
+  const boost=inv.layout.stash.indexOf('boost');
+  move('stash','cargo',boost,3); assert.equal(inv.layout.cargo[3],'boost'); assert.equal(inv.cargo.repair,undefined); assert.equal(inv.stash.repair,4);
+  w.checkpoint(p); const profile=structuredClone(p.profile); w.leave(p.id); const q=w.join(profile);
+  assert.equal(q.profile.inventory.layout.cargo[3],'boost');
+});
+test('drag fittings validates category and ownership; cargo equipment can be fitted and swapped', () => {
+  const p=make(), inv=p.profile.inventory;
+  cmd(p,'load','upgrade_stern');
+  const equip=(item,source,slot,index=0)=>w.command(p.id,{c:'inventory',action:'equip',item,source,slot,index});
+  equip('upgrade_stern','cargo','guns'); assert.deepEqual(p.ship.loadout.upgrades,[]); assert.equal(inv.cargo.upgrade_stern,1);
+  equip('upgrade_stern','cargo','hull'); assert.deepEqual(p.ship.loadout.upgrades,['stern']); assert.equal(inv.cargo.upgrade_stern,undefined);
+  inv.stash.upgrade_pumps=1; equip('upgrade_pumps','stash','hull'); assert.deepEqual(p.ship.loadout.upgrades,['pumps']); assert.equal(inv.stash.upgrade_stern,1);
+  equip('upgrade_oak','stash','hull'); assert.deepEqual(p.ship.loadout.upgrades,['pumps']);
+  w.command(p.id,{c:'inventory',action:'unequip',item:'upgrade_pumps',destination:'cargo',to:9});
+  assert.deepEqual(p.ship.loadout.upgrades,[]); assert.equal(inv.cargo.upgrade_pumps,1); assert.equal(inv.layout.cargo[9],'upgrade_pumps');
+});
+test('hold removal rejects overfilled cargo and ship changes compact distant cells', () => {
+  const p=make(), inv=p.profile.inventory; inv.stash.upgrade_hold=1;
+  w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_hold',source:'stash',slot:'hold',index:0});
+  assert.equal(p.ship.holdMax,18); inv.cargo.fruit=15;
+  w.command(p.id,{c:'inventory',action:'unequip',item:'upgrade_hold',destination:'stash'});
+  assert.equal(p.ship.holdMax,18); assert.ok(p.ship.loadout.upgrades.includes('hold'));
+  inv.cargo={fruit:1}; inv.layout.cargo=Array(18).fill(null); inv.layout.cargo[17]='fruit';
+  w.command(p.id,{c:'inventory',action:'unequip',item:'upgrade_hold',destination:'stash'});
+  assert.equal(p.ship.holdMax,12); assert.equal(inv.layout.cargo[0],'fruit');
+});
+test('legacy cargo overflow is preserved in the stash during one-time migration', () => {
+  const p=make(); const saved=structuredClone(p.profile);
+  delete saved.fleet; saved.inventory.version=1; saved.inventory.cargo={repair:20};
+  const q=w.join(saved); assert.equal(weight(q.profile.inventory.cargo),12);
+  assert.equal(q.profile.inventory.stash.repair,12);
+  assert.equal(q.profile.inventory.version,3);
+});
+test('fruit and jewelry sell, and cannons/hull/crew remain obtainable from loot tables', async () => {
+  const {raidLoot}=await import('../src/sim/inventory.js');
+  assert.equal(raidLoot('Merchant ship',0).battery_medium,1);
+  assert.equal(raidLoot('Pirate ship',0.9).upgrade_gunners,1);
+  assert.equal(raidLoot('Wreck',0).upgrade_stern,1);
+  const p=make();p.profile.inventory.stash.fruit=1;p.profile.inventory.stash.jewels=1;
+  const gold=p.profile.gold;cmd(p,'sell','fruit');cmd(p,'sell','jewels');assert.equal(p.profile.gold,gold+268);
+});
+
+test('multi-cell items reject edge wraps and overlaps, and preserve their anchor on save', () => {
+  const p=make(), inv=p.profile.inventory;
+  inv.stash.battery_medium=1;
+  w.me(p);
+  const from=inv.layout.stash.indexOf('battery_medium');
+  const move=to=>w.command(p.id,{c:'inventory',action:'move',source:'stash',destination:'cargo',from,to});
+  move(3); assert.equal(inv.cargo.battery_medium,undefined); // 2-wide would wrap
+  move(8); assert.equal(inv.cargo.battery_medium,undefined); // 2-high would overflow
+  move(1); assert.equal(inv.cargo.battery_medium,1); assert.equal(weight(inv.cargo),4);
+  const repair=inv.layout.stash.indexOf('repair');
+  w.command(p.id,{c:'inventory',action:'move',source:'stash',destination:'cargo',from:repair,to:5});
+  assert.equal(inv.cargo.repair,undefined); // covered cell, not a free slot
+  w.checkpoint(p); const q=w.join(structuredClone(p.profile));
+  assert.equal(q.profile.inventory.layout.cargo[1],'battery_medium');
+});
+test('cargo limits count footprint area and migration preserves enlarged items', () => {
+  const p=make(), inv=p.profile.inventory;
+  inv.stash.battery_medium=4;
+  cmd(p,'load','battery_medium',2); cmd(p,'load','repair',4); assert.equal(weight(inv.cargo),12);
+  cmd(p,'load','battery_medium'); assert.equal(inv.cargo.battery_medium,2);
+  const saved=structuredClone(p.profile); delete saved.fleet; saved.inventory.version=2; saved.inventory.cargo={battery_medium:4};
+  const q=w.join(saved); assert.equal(q.profile.inventory.cargo.battery_medium,2);
+  assert.equal(q.profile.inventory.stash.battery_medium,4);
+});
+test('stash footprints never straddle chest pages', async () => {
+  const {pack,cellsFor}=await import('../src/sim/inventory.js');
+  const layout=pack({jewels:12,upgrade_gunners:5},'stash');
+  layout.forEach((id,i)=> { if(id) assert.ok(cellsFor(id,i,'stash').every(c=>Math.floor(c/30)===Math.floor(i/30))); });
+});

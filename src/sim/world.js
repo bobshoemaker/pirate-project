@@ -1,3 +1,4 @@
+import { initTraders } from './traders.js';
 /**
  * The shared world: every ship, cannonball, port and floating cargo in the
  * Caribbean, advanced one fixed step at a time.
@@ -7,6 +8,8 @@
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
+import { initInventory, inventoryCommand, weight, add, exchange, syncLayout, raidLoot, canPack } from './inventory.js';
+import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, SERVICE_PRICE } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
@@ -345,11 +348,56 @@ export class World {
   /** A captain comes aboard. profile: { name, faction, gold, standing, port } as saved. Returns the player. */
   join(profile, opts = {}) {
     const p = this.newPlayer(profile), id = p.id;
+    // An interrupted map voyage has no resumable World here: settle its loss once.
+    if (p.profile.inventory.raid?.map) {
+      beginLoss(p);
+      p.profile.fleet.pendingLoss = null;
+      bindVessel(p.profile, p.profile.fleet.starter);
+      this.ships.delete(p.ship.id);
+      p.ship = new Ship(p.profile.loadout);
+      p.ship.owner = p.id;
+      p.profile.inventory.raid = null;
+    }
     const fresh = !p.profile.base;
     const base = this.assignBase(p, opts.region, opts.at);
+    if (!p.profile.inventory.legacyStorageMigrated) {
+      add(p.profile.inventory.stash, 'treasure', Math.max(0, base.warehouse || 0) + Math.max(0, p.profile.vault || 0));
+      base.warehouse = 0; p.profile.vault = 0;
+      p.profile.inventory.legacyStorageMigrated = true;
+    }
     if (fresh || !this.startPort) this.launchHome(p, fresh && this.startPort ? this.portById.get(this.startPort) : null);
     else this.launch(p, this.homePort(p));
-    this.news(`${p.profile.name} has put to sea`);
+    const savedRaid = p.profile.inventory.raid;
+    if (savedRaid?.ship && savedRaid.ship.cls === p.ship.cls) {
+      p.inside = false;
+      p.ship.setState(savedRaid.ship);
+      this.t = Math.max(this.t, savedRaid.time || 0);
+      for (const c of savedRaid.crates || []) { this.crates.set(c.id, c); this.nextCrate = Math.max(this.nextCrate, c.id + 1); }
+    } else {
+      const parked = vessel(p.profile)?.condition;
+      if (parked?.cls === p.ship.cls) p.ship.setState(parked);
+      p.inside = true; p.atBase = base.id;
+      this.ships.delete(p.ship.id);
+    }
+    if (p.profile.fleet.pendingLoss) {
+      p.inside = false; p.ship.sinking = true;
+      this.ships.set(p.ship.id, p.ship);
+    }
+    // Old weight-based saves may carry more items than the new slot budget.
+    // Preserve overflow in safe storage once during migration; never discard it.
+    const inv = p.profile.inventory;
+    if ((inv.version || 0) < 3) {
+      for (const [id,n] of Object.entries(inv.cargo)) {
+        for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
+      }
+      const extra = Math.max(0,p.ship.cargo-p.ship.holdMax);
+      if (extra) { add(inv.stash,'treasure',extra); p.ship.cargo-=extra; }
+      inv.version=3;
+    }
+    syncLayout(inv, p.ship.holdMax);
+    snapshotVessel(p);
+    this.index();
+    this.news(`${p.profile.name} has arrived`);
     // what happened at their base while they were away
     const missed = base.log.filter((e) => e.at > (p.profile.seen || 0));
     for (const e of missed.slice(0, 3)) {
@@ -369,6 +417,11 @@ export class World {
     if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade' || p.profile.faction === 'garrison') p.profile.faction = 'none';
     p.profile.uid ||= Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
     p.profile.vault ||= 0;
+    const legacyFleet = !!(p.profile.inventory || p.profile.loadout);
+    initInventory(p.profile);
+    initFleet(p.profile, legacyFleet);
+    initTraders(p.profile);
+    if (!this.map) this.t = Math.max(this.t, p.profile.fleet.time || 0);
     this.players.set(id, p);
     p.ship = new Ship(loadoutOf(p.profile));
     p.ship.owner = id;
@@ -534,11 +587,13 @@ export class World {
     this.fitOut(p, b.x, b.y, b.heading);
   }
 
-  /** Her ship has gone down: the yard fits out another the same at her cove. */
+  /** A lost deployed vessel is replaced only by the always-available beginner boat. */
   lost(p) {
-    const s = p.ship;
-    this.launchHome(p);
-    this.emit({ t: 'toast', to: p.id, text: `Lost a ${s.stats.name.toLowerCase()} worth ${s.stats.value.toLocaleString('en')}. The yard fits out another the same at your cove` });
+    if (!p.profile.fleet.pendingLoss) beginLoss(p);
+    p.profile.fleet.pendingLoss = null;
+    p.profile.inventory.raid = null;
+    this.activateVessel(p, p.profile.fleet.starter);
+    this.emit({ t: 'toast', to: p.id, text: 'Deployed vessel, equipment and cargo lost. Your beginner boat awaits; parked possessions are safe.' });
   }
 
   leave(id) {
@@ -641,6 +696,7 @@ export class World {
     if (!p || !msg) return;
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     const s = p.ship, prof = p.profile;
+    if (prof.fleet.pendingLoss && msg.c !== 'name') return say('Your deployed ship was lost. Recovery is underway.');
     if (msg.c === 'name') {
       const name = String(msg.name || '').replace(/[^\p{L}\p{N} '.-]/gu, '').trim().slice(0, 20);
       if (name) { prof.name = name; s.name = name; this.emit({ t: 'info', ship: s.id, x: s.x, y: s.y }); }
@@ -648,6 +704,10 @@ export class World {
       if (b) this.touchBase(b, p);
       return;
     }
+    if (['stow', 'load', 'lock', 'unlock', 'raid'].includes(msg.c)) return say('Manage safe storage through Inventory (I) at your hideout');
+    if (msg.c === 'sell' && !p.inside) return say('Extract to your hideout before selling loot');
+    if (msg.c === 'search') return this.searchLoot(p, msg.id, say);
+    if (msg.c === 'inventory') return inventoryCommand(this, p, msg, say);
     if (BASE_ORDERS.has(msg.c)) return this.baseCommand(p, msg, say);
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
@@ -712,23 +772,81 @@ export class World {
    * Only in a port that will have her or at her own cove, with her sound, out
    * of a fight, and with no more cargo aboard than the new hold takes.
    */
+  serviceVessel(p, say) {
+    const s=p.ship, prof=p.profile;
+    if (!p.inside || this.bases.get(p.atBase)?.owner !== prof.uid || s.sinking || prof.fleet.pendingLoss) return say('Provision your active vessel at your hideout');
+    if (s.crew >= s.crewMax && s.spares >= s.stats.jury) return say('Crew and fitted spares are ready');
+    if (prof.gold < SERVICE_PRICE) return say('Recrewing and provisioning costs '+SERVICE_PRICE+' gold');
+    prof.gold -= SERVICE_PRICE;
+    s.crew=s.crewMax; s.wounded=0; s.spares=s.stats.jury;
+    snapshotVessel(p);
+    say('Crew and fitted spares replenished. Hull and system damage are unchanged.');
+  }
+
+  acquireVessel(p, cls, say) {
+    if (!p.inside || p.profile.fleet.pendingLoss) return say('Buy ships at your hideout');
+    const error = buyVessel(p.profile, cls);
+    say(error || 'Ship added to your fleet. Select it to prepare its loadout.');
+  }
+
+  selectVessel(p, id, say) {
+    if (!p.inside || p.ship.sinking || p.profile.fleet.pendingLoss) return say('Switch vessels at your hideout');
+    const selected = vessel(p.profile, id);
+    if (!selected) return say('That vessel is not in your fleet');
+    if (id === p.profile.fleet.activeId) return;
+    syncLayout(p.profile.inventory,p.ship.holdMax); snapshotVessel(p);
+    this.activateVessel(p, selected);
+    say('Selected '+SHIP_CLASSES[selected.cls].name+' · '+selected.id);
+  }
+
+  activateVessel(p, selected) {
+    const old = p.ship;
+    const next = new Ship(selected.loadout,0,0,0,old.id);
+    const b = this.bases.get(p.profile.base);
+    if (selected.condition) next.setState(selected.condition);
+    Object.assign(next,{x:b.x,y:b.y,heading:b.heading,speed:0,slip:0,spin:0,rudder:0,helm:0,sail:0,set:[0,0],anchored:false,drop:0,cableOut:0,anchorAt:null,bower:null,club:null,taut:0,boostLeft:0,owner:p.id,name:p.profile.name,faction:p.profile.faction});
+    this.ships.delete(old.id);
+    this.pending = this.pending.filter(v=>v.ship!==old);
+    bindVessel(p.profile,selected); p.ship=next;
+    p.inside=true;p.atBase=b.id;p.atPort=null;p.respawn=0;p.inputs=[];
+    p.profile.inventory.raid=null;
+    syncLayout(p.profile.inventory,next.holdMax);snapshotVessel(p);this.index();
+    this.emit({t:'info',ship:next.id,x:next.x,y:next.y});
+  }
+
   shipyard(p, loadout, say) {
     const s = p.ship, prof = p.profile;
+    if (!p.inside) return say('Fit equipment at your hideout');
     const own = p.atBase && this.bases.get(p.atBase)?.owner === prof.uid;
     if (!p.atPort && !own) return say('There is a shipyard in any port that will have you, and at your own cove');
     if (!validLoadout(loadout)) return say('The yard can’t build that');
     loadout = { cls: loadout.cls, battery: loadout.battery, upgrades: loadout.upgrades.slice(0, 12) };
+    if (loadout.cls !== s.cls) return say('Select an owned vessel in the Fleet tab before fitting it');
+    const stash = exchange(prof.inventory.stash, s.loadout, loadout);
+    if (!stash) return say('Buy or find the required equipment first');
     const st = computeStats(loadout, guns(loadout.cls));
     if (!st.ok) return say(st.problems[0]);
     if (s.sinking) return say('Too late for a refit: she’s going down');
     if (s.fire > 0) return say('Put the fire out first');
     if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
     if (s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
-    const holdMax = Math.round(st.hold * CARGO_PER_HOLD);
-    if (s.cargo > holdMax) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
-    this.replaceShip(p, loadout);
+    const holdMax = st.cargoSlots;
+    if (!canPack(prof.inventory.cargo, holdMax-s.cargo)) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
+    const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
+    const condition = s.state();
+    next.setState({...condition, crewMax:next.stats.crewMax, crew:Math.min(condition.crew,next.stats.crewMax)});
+    Object.assign(next, {owner:s.owner, name:s.name, outlawUntil:s.outlawUntil, warned:s.warned});
+    for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
+    for (const b of this.balls) if (b.from === s) b.from = next;
+    if (!p.inside) this.ships.set(s.id, next);
+    p.ship = next;
     prof.loadout = loadout;
+    prof.inventory.stash = stash;
+    syncLayout(prof.inventory, next.holdMax);
+    this.index();
+    this.emit({ t: 'info', ship: next.id, x: next.x, y: next.y });
     say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
+    return true;
   }
 
   /** Put a captain in a new ship where her old one lies, keeping her name, colours, cargo (as far as the hold takes) and sails. */
@@ -803,8 +921,13 @@ export class World {
     if (p.ship.sinking) return say('Too late: she’s going down');
     const loadout = defaultLoadout(cls);
     this.replaceShip(p, loadout);
-    if (validLoadout(loadout)) p.profile.loadout = loadout;
+    if (validLoadout(loadout)) {
+      p.profile.loadout = loadout;
+      const active = vessel(p.profile);
+      if (active) { active.cls = cls; snapshotVessel(p); }
+    }
     say(`Debug: now sailing a ${SHIP_CLASSES[cls].name.toLowerCase()}`);
+
   }
 
   /** Orders given at a base: the captain's own (stow, load, lock, unlock, patch) or another's (raid). */
@@ -906,6 +1029,8 @@ export class World {
       const foe = this.shipsNear(s.x, s.y, ENTER_CLEAR).find((o) => o !== s && !o.sinking && (hostile(o, s, this.t) || o.aggro?.by === s.id));
       if (foe) return say('Not with an enemy in sight: they would follow you in');
       p.inside = true;
+      add(prof.inventory.cargo, 'treasure', s.cargo); s.cargo = 0;
+      prof.inventory.raid = null;
       p.raid = null;
       this.ships.delete(s.id);
       for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
@@ -914,10 +1039,23 @@ export class World {
     } else if (msg.c === 'exit') {
       if (!p.inside) return;
       p.inside = false;
+      // Each departure starts a fresh private expedition population.
+      for (const [id, other] of this.ships) if (!other.owner) this.ships.delete(id);
+      this.crates.clear(); this.balls.length = 0; this.pending.length = 0;
+      for (const [role, count] of Object.entries(this.npcCounts)) for (let i = 0; i < count; i++) this.spawnNpc(role, true);
+      prof.inventory.raid = { id: `${prof.uid}-${Date.now()}`, time: this.t };
       Object.assign(s, {
         x: b.x, y: b.y, heading: b.heading, speed: 0, slip: 0, spin: 0, rudder: 0, helm: 0, sail: 0, set: [0, 0],
         anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       });
+      for (let i = 0; i < 3; i++) {
+        const a = b.heading + (i - 1) * 0.45, r = 220 + i * 160;
+        const x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r;
+        if (this.chart.dist(x, y) > 25) {
+          const id = this.nextCrate++;
+          this.crates.set(id, { id, x, y, value: 50, t0: this.t, source: 'Wreck', items: raidLoot('Wreck') });
+        }
+      }
       p.inputs.length = 0;
       this.ships.set(s.id, s);
       this.index();
@@ -1229,20 +1367,15 @@ export class World {
   /** She's going down: her cargo floats free, and whoever sank her gets the credit. */
   onSinking(ship) {
     ship.sunkTime = this.t;
-    // a strongbox (an upgrade) keeps some of a captain's cargo, and her people bring it home to the cove
     const owner = ship.owner && this.players.get(ship.owner);
-    const cove = owner && this.bases.get(owner.profile.base);
-    const kept = cove ? Math.min(Math.round(ship.cargo * Math.min(0.5, ship.stats.secure * 0.1)), cove.stats.warehouse - cove.warehouse) : 0;
-    if (kept > 0) {
-      cove.warehouse += kept; ship.cargo -= kept;
-      this.emit({ t: 'toast', to: owner.id, text: `The strongbox is saved: ${kept} will be waiting in your warehouse` });
-    }
+    if (owner) beginLoss(owner);
     const salvage = ship.cargo * (ship.owner ? 0.8 : 0.75) + (ship.owner ? 0 : rand(20, 60));
     ship.cargo = 0;
     const n = Math.max(1, Math.min(6, Math.round(salvage / 90)));
     for (let i = 0; i < n && salvage > 0; i++) {
       const a = rand(0, TAU), r = rand(8, 40);
       const c = { id: this.nextCrate++, x: ship.x + Math.cos(a) * r, y: ship.y + Math.sin(a) * r, value: Math.round(salvage / n), t0: this.t };
+      if (!ship.owner) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = raidLoot(c.source); }
       this.crates.set(c.id, c);
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
@@ -1327,7 +1460,7 @@ export class World {
         if (o === s || o.sinking || (!o.owner && o.faction !== 'pirate')) continue;
         if (Math.hypot(o.x - s.x, o.y - s.y) > PRIZE_RANGE || o.speed > 35) continue;
         st.seen = this.t;
-        const room = o.holdMax - o.cargo;
+        const room = o.holdMax - o.cargo - weight(this.players.get(o.owner)?.profile.inventory.cargo || {});
         if (room < 1) { if (o.owner && !st.took[o.id + 'full']) { st.took[o.id + 'full'] = 1; this.emit({ t: 'toast', to: o.owner, text: 'Your hold is full' }); } continue; }
         if (!st.took[o.id]) { st.took[o.id] = 0; if (o.owner) this.emit({ t: 'toast', to: o.owner, text: `Your people swarm aboard the ${s.name}` }); }
         const n = Math.min(s.cargo, room, PRIZE_RATE * dt);
@@ -1348,10 +1481,12 @@ export class World {
     for (const c of this.crates.values()) {
       c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
       if (this.t - c.t0 > CRATE_LIFE || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
+      if (c.items) continue;
       for (const s of this.shipsNear(c.x, c.y, 30)) {
         if (s.sinking || s.jettison || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
         if (c.by === s.id && this.t < c.lock) continue;   // what she just threw over drifts clear first
-        const take = Math.min(c.value, s.holdMax - s.cargo);
+        const take = Math.max(0, Math.min(c.value, s.holdMax - s.cargo - weight(this.players.get(s.owner)?.profile.inventory.cargo || {})));
+        if (!take) continue;
         s.cargo += take; c.value -= take;
         if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} gold's worth of cargo` });
         if (c.value <= 0) { this.crates.delete(c.id); break; }
@@ -1430,15 +1565,20 @@ export class World {
     for (const p of this.players.values()) {
       const s = p.ship;
       if (p.inside) {
+        s.repairCooldown = Math.max(0, (s.repairCooldown || 0) - dt);
+        s.boostLeft = 0;
         const b = this.bases.get(p.profile.base);
         p.atPort = null; p.atBase = b ? b.id : null;
         if (b) b.lastSeen = Date.now();
         else p.inside = false, this.ships.set(s.id, s);
         continue;
       }
+      if (p.voyage?.done) continue;
       if (s.sinking) {
         p.atPort = null; p.atBase = null;
-        if ((p.respawn += dt) > 7) this.lost(p);
+        if (!p.profile.fleet.pendingLoss) beginLoss(p);
+        p.profile.fleet.pendingLoss.elapsed += dt;
+        if (p.profile.fleet.pendingLoss.elapsed > 7) this.lost(p);
         continue;
       }
       const port = this.nearestPort(s.x, s.y);
@@ -1486,17 +1626,47 @@ export class World {
     return { coves, ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control)])) };
   }
 
+  searchLoot(p, id, say) {
+    const c = this.crates.get(id), s = p.ship;
+    if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > 140) return say('No searchable wreck or ship cargo within reach');
+    if (Math.abs(s.speed) > 14) return say('Slow down to search');
+    const bag = p.profile.inventory.cargo;
+    let room = s.holdMax - s.cargo - weight(bag), taken = 0;
+    for (const [itemId, n] of Object.entries(c.items)) {
+      const unit = weight({ [itemId]: 1 });
+      let count = Math.min(n, Math.floor(room / unit));
+      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo)) count--;
+      if (count > 0) { add(bag, itemId, count); add(c.items, itemId, -count); room -= count * unit; taken += count; }
+    }
+    if (!Object.keys(c.items).length) this.crates.delete(id);
+    say(taken ? `Searched ${c.source.toLowerCase()}: ${taken} items recovered` : 'Cargo hold is full');
+  }
+
+  checkpoint(p) {
+    p.profile.fleet.time = this.t;
+    const inv = p.profile.inventory;
+    syncLayout(inv, p.ship.holdMax);
+    snapshotVessel(p);
+    if (!p.inside) inv.raid = { ...(inv.raid || {}), vesselId:p.profile.fleet.activeId, ship: p.ship.state(), time: this.t, crates: [...this.crates.values()] };
+    else { inv.raid = null; inv.dockedShip = p.ship.state(); }
+  }
+
   /** The ports as a player first needs them. */
   portList() { return this.ports.map((p) => ({ id: p.id, name: p.name, x: r1(p.x), y: r1(p.y), fx: r1(p.fort.x), fy: r1(p.fort.y), control: p.control, stronghold: p.stronghold || null })); }
 
   /** What a player's own browser needs about her and her ship. */
   me(p) {
     const s = p.ship;
+    if (!p.voyage?.done) syncLayout(p.profile.inventory, s.holdMax);
     return {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
       inside: !!p.inside,
+      fleet: fleetSummary(p, guns),
+      traders: p.profile.traders,
+      inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
+      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= 140).map((c) => ({ id: c.id, source: c.source, items: c.items })),
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
       ...boardInfo(this, p),
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,

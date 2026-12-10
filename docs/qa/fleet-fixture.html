@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="../../"><title>QA disposable fleet fixture</title><link rel="stylesheet" href="src/client/inventory.css"><style>body{background:#142b35;color:white;font-family:sans-serif}#qa-note{position:fixed;top:0;left:0;z-index:99999;background:#142b35;margin:0;padding:5px;font-size:12px}</style></head><body><p id="qa-note">QA FLEET FIXTURE · Seeded funds/vessels · No saves · Not full-game play</p><script type="module">
+import {World} from './src/sim/world.js';
+import {Inventory} from './src/client/inventory.js';
+import {gunCount} from './src/ships.js';
+import manifest from './assets/manifest.js';
+const world=new World({npcs:{trader:0,navy:0,raider:0}}),p=world.join({});
+p.profile.gold=20000;
+for(let i=0;i<5;i++)world.command(p.id,{c:'inventory',action:'ship',trader:'elias',item:'sloop'});
+const ui=new Inventory(msg=>{world.command(p.id,msg);ui.update(world.me(p));},cls=>gunCount(cls,manifest));
+ui.tab='fleet';ui.update(world.me(p));ui.toggle();
+setInterval(()=>ui.update(world.me(p)),100);
+</script></body></html>

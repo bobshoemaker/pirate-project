@@ -32,6 +32,13 @@ export const WATERS = {
  * paddles give her whatever the wind, even dead into it.
  */
 export const CLASSES = {
+  starter: {
+    name: 'Beginner boat', art: 'sloop', rig: 'foreaft',
+    blurb: 'Always available. A fragile boat with a small hold; fitted gear and cargo remain at risk.',
+    hull: 30, crew: 12, speed: 0.9, turn: 1.5, inertia: 0.45, reload: 2.4,
+    cargoSlots: 8, hold: 10, tonnage: 6, value: 0,
+    battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
+  },
   piragua: {
     name: 'War canoe', art: 'piragua', rig: 'foreaft', origin: 'Carib and Miskito, taken up by the buccaneers',
     waters: ['caribbean'],
@@ -46,7 +53,7 @@ export const CLASSES = {
     waters: ['caribbean', 'atlantic'],
     blurb: 'Scout and runner. Points far closer to the wind than any square-rigger and turns on a coin, but a few broadsides finish her.',
     hull: 45, crew: 20, speed: 1.0, turn: 1.5, inertia: 0.45, reload: 2.4,
-    hold: 10, tonnage: 10, value: 1500,
+    cargoSlots: 12, hold: 10, tonnage: 10, value: 1500,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
   },
   schooner: {
@@ -87,7 +94,7 @@ export const CLASSES = {
     waters: ['caribbean', 'atlantic', 'mediterranean'],
     blurb: 'The all-rounder. Two masts, four guns a side, room for a few upgrades in every department.',
     hull: 70, crew: 35, speed: 1.0, turn: 1.2, inertia: 0.7, reload: 2.8,
-    hold: 25, tonnage: 18, value: 3500,
+    cargoSlots: 24, hold: 25, tonnage: 18, value: 3500,
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 1 },
   },
   fluyt: {
@@ -112,7 +119,7 @@ export const CLASSES = {
     waters: ['caribbean', 'atlantic', 'mediterranean', 'indian'],
     blurb: 'The hunter. Fastest of all before the wind, five guns a side and the crew to work them, but she is costly to lose.',
     hull: 100, crew: 60, speed: 1.0, turn: 1.0, inertia: 1.0, reload: 3,
-    hold: 30, tonnage: 26, value: 8000,
+    cargoSlots: 36, hold: 30, tonnage: 26, value: 8000,
     battery: 'medium', slots: { hull: 2, rig: 2, guns: 2, crew: 2, hold: 1 },
   },
   galleon: {
@@ -128,16 +135,16 @@ export const CLASSES = {
     waters: ['caribbean', 'atlantic', 'mediterranean', 'indian', 'southchina'],
     blurb: 'A merchantman: a deep hold, thin planking and a small crew; slow, lightly armed, and quick to strike her colours.',
     hull: 55, crew: 20, speed: 0.66, turn: 0.8, inertia: 1.2, reload: 4.5,
-    hold: 120, tonnage: 14, value: 5000,
+    cargoSlots: 60, hold: 120, tonnage: 14, value: 5000,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 3 },
   },
 };
 // the order the shipyard lists them in: small to large
-export const PLAYABLE = ['piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'fluyt', 'junk', 'frigate', 'galleon'];
+export const PLAYABLE = ['starter', 'piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'fluyt', 'junk', 'frigate', 'galleon'];
 
 /** The classes that belong in a sea (a WATERS key), playable ones only unless npc is set. */
 export function classesIn(water, npc = false) {
-  return Object.keys(CLASSES).filter((k) => CLASSES[k].waters.includes(water) && (npc || !CLASSES[k].npc));
+  return Object.keys(CLASSES).filter((k) => CLASSES[k].waters?.includes(water) && (npc || !CLASSES[k].npc));
 }
 
 /**
@@ -181,7 +188,7 @@ export const UPGRADES = {
   studding: { slot: 'rig', name: 'Studding sails', weight: 1, value: 600,
     desc: '12% faster with the wind abaft the beam; more canvas to handle.', mods: { downwind: 1.12, sailTime: 1.2 } },
   spars: { slot: 'rig', name: 'Spare spars', weight: 3, value: 700,
-    desc: 'Rig a jury mast at sea after one is shot away.', mods: { jury: 1 } },
+    desc: 'Rig a jury mast at sea after one is shot away. Provision fitted spares at home before use.', mods: { jury: 1 } },
   slings: { slot: 'rig', name: 'Chain slings', weight: 1, value: 400,
     desc: 'Yards are rarely shot away, and masts stand a quarter more.', mods: { yardCrit: 0.3, mastDamage: 0.75 } },
   tight: { slot: 'rig', name: 'Tight rigging', weight: 0, value: 800,
@@ -195,7 +202,7 @@ export const UPGRADES = {
     desc: 'Flintlocks for the guns: 15% faster and tighter broadsides.', mods: { reload: 0.85, spread: 0.7 } },
   // crew
   quarters: { slot: 'crew', name: 'Extra quarters', weight: 2, value: 400,
-    desc: 'Room for a quarter more crew.', mods: { crew: 1.25 } },
+    desc: 'Room for a quarter more crew. Recrew at home to fill new berths.', mods: { crew: 1.25 } },
   gunners: { slot: 'crew', name: 'Master gunner', weight: 0, value: 700,
     desc: 'Reloads 18% faster.', mods: { reload: 0.82 } },
   carpenter: { slot: 'crew', name: 'Carpenter’s crew', weight: 0, value: 600,
@@ -212,7 +219,7 @@ export const UPGRADES = {
   hold: { slot: 'hold', name: 'Extra hold', weight: 0, value: 400,
     desc: 'Half as much room again for cargo (once there is loot to carry).', mods: { hold: 1.5 } },
   strongbox: { slot: 'hold', name: 'Strongbox', weight: 0.5, value: 900,
-    desc: 'A little loot survives if she sinks (once there is loot to carry).', mods: { secure: 2 } },
+    desc: 'Legacy fitting. Loot protection is not active in private raids.', mods: { secure: 2 } },
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Crew', hold: 'Hold' };
@@ -293,6 +300,7 @@ export function computeStats(loadout, guns) {
     for (const [k, v] of Object.entries(u.mods)) st[k] = ADDITIVE.has(k) ? st[k] + v : st[k] * v;
   }
   for (const s of SLOTS) if ((used[s] || 0) > (C.slots[s] || 0)) problems.push(`Too many ${s} upgrades`);
+  st.cargoSlots = Math.round((C.cargoSlots ?? Math.max(8, Math.round(C.hold / 2))) * st.hold / C.hold);
   st.load = st.weight / st.tonnage;
   if (st.load > 1.0001) problems.push(`Over her tonnage (${st.weight.toFixed(1)} of ${st.tonnage})`);
   // a laden ship sails and turns a little worse, and sits lower in the water
@@ -326,8 +334,8 @@ export function computeStats(loadout, guns) {
 
 /** Is this a loadout a player may sail (well formed, a playable class, known parts)? */
 export function validLoadout(l) {
-  return !!l && typeof l === 'object' && PLAYABLE.includes(l.cls) && !!BATTERY[l.battery]
-    && Array.isArray(l.upgrades) && l.upgrades.every((id) => typeof id === 'string' && !!UPGRADES[id]);
+  return !!l && typeof l === 'object' && PLAYABLE.includes(l.cls) && Object.hasOwn(BATTERY, l.battery)
+    && Array.isArray(l.upgrades) && l.upgrades.every((id) => typeof id === 'string' && Object.hasOwn(UPGRADES, id));
 }
 
 /**

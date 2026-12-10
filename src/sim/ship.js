@@ -95,7 +95,7 @@ export class Ship {
     this.deckHands = this.info.length * this.info.beam * 0.1;   // a crowded deck: 60 on a frigate
     this.maxSpeed = this.stats.speed;
     this.reloadTime = this.stats.reload;   // seconds for a full crew to reload a broadside
-    this.holdMax = Math.round(this.stats.hold * CARGO_PER_HOLD);
+    this.holdMax = this.stats.cargoSlots;
     this.guns = this.info.guns.slice();   // gun ports along each side, art px from the centre
     const cats = art.catheads || { starboard: [this.half - 8, -this.info.beam * 0.8, 8.5], port: [this.half - 8, this.info.beam * 0.8, 8.5] };
     this.mastBase = art.mastBase || { main: 13 };
@@ -119,6 +119,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
+      boostLeft: 0, repairCooldown: 0,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
@@ -148,6 +149,9 @@ export class Ship {
   /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands, and with a fire to fight. */
   get hands() { return (0.35 + 0.65 * this.crewFrac) * (1 - 0.3 * this.fire); }
   /** Seconds till the broadside on this side (+1 port, -1 starboard) is loaded; each side is loaded on its own. */
+  // Legacy saves used one reload timer for both broadsides.
+  get reload() { return Math.max(this.reloadPort, this.reloadStbd); }
+  set reload(value) { this.reloadPort = value; this.reloadStbd = value; }
   reloadOf(side) { return side > 0 ? this.reloadPort : this.reloadStbd; }
   setReload(side, v) { if (side > 0) this.reloadPort = v; else this.reloadStbd = v; }
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
@@ -338,7 +342,7 @@ export class Ship {
     // a sailmaker patches shot-through canvas, though not as good as new
     if (st.sailmaker) for (const r of this.rigs) if (!r.felled && r.hp < 70) r.hp = Math.min(70, r.hp + 0.8 * w * dt);
     // with spare spars aboard, a jury mast goes up where one was shot away, once the wreck is clear
-    const down = this.spares > 0 && !this.wreck && this.mastNames.find((m) => this.felled[m]);
+    const down = st.jury > 0 && this.spares > 0 && !this.wreck && this.mastNames.find((m) => this.felled[m]);
     if (down) {
       this.juryT += dt * w;
       if (this.juryT > 25) {
@@ -402,6 +406,8 @@ export class Ship {
     // the wind only drives the canvas that is set, and only as well as the point of sail allows;
     // at anchor the crew lets the sheets fly and she carries on with what way she has
     // shot-away canvas drives less, and water in the hold makes her sluggish
+    this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
+    this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
@@ -409,7 +415,7 @@ export class Ship {
     if (this.held) { /* speed and heading are set for her */ }
     else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
-      const target = drive * this.maxSpeed * this.stats.polar(this.off);
+      const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
       const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35);
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
@@ -455,6 +461,9 @@ export class Ship {
   /** What the player's own browser needs to predict her: everything that moves her. */
   state() {
     return {
+      masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
+      lastHit: this.lastHit ? { ...this.lastHit } : null,
+      boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
@@ -470,8 +479,12 @@ export class Ship {
   }
 
   setState(s) {
-    for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'holdMax', 'jettison', 'faction',
+    if (s.reload !== undefined && s.reloadPort === undefined && s.reloadStbd === undefined) this.reload = s.reload;
+    this.lastHit = s.lastHit ? { ...s.lastHit } : null;
+    if (s.masts) this.masts = {...s.masts};
+    for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
+    for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };

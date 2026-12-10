@@ -1,3 +1,5 @@
+import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
+import { weight, syncLayout } from './inventory.js';
 /**
  * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
  * captains sail out to from the open world and compete over.
@@ -273,6 +275,17 @@ export class Voyage extends World {
   /** A captain comes in by the way in furthest from the others, hold empty. */
   join(profile) {
     const p = this.newPlayer(profile);
+    // A disconnected voyage is abandoned; a pending loss cannot deploy again.
+    if (p.profile.fleet.pendingLoss || p.profile.inventory.raid) {
+      beginLoss(p);
+      p.profile.fleet.pendingLoss = null;
+      bindVessel(p.profile, p.profile.fleet.starter);
+      p.ship.loadout = p.profile.loadout;
+      this.ships.delete(p.ship.id);
+      p.ship = new Ship(p.profile.loadout);
+      p.ship.owner = p.id;
+      this.ships.set(p.ship.id, p.ship);
+    }
     const others = [...this.players.values()].filter((o) => o !== p && !o.voyage?.done).map((o) => o.ship);
     let edge = this.edges[0], far = -1;
     for (const e of this.edges) {
@@ -287,6 +300,10 @@ export class Voyage extends World {
       if (this.chart.dist(cx, cy) > 120 && !this.shipsNear(cx, cy, 60).some((o) => o !== p.ship)) { x = cx; y = cy; break; }
     }
     this.fitOut(p, x, y, edge.inward);
+    const condition = vessel(p.profile)?.condition;
+    if (condition) p.ship.setState({ ...condition, x, y, heading: edge.inward, speed: 0, sail: 0, set: [0, 0], anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0 });
+    p.profile.inventory.raid = { id: `${p.profile.uid}-${Date.now()}`, map: this.map.id };
+    syncLayout(p.profile.inventory, p.ship.holdMax);
     p.voyage = { from: edge.id, landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
     this.news(`${p.profile.name} comes in from ${edge.name}`);
     this.emit({ t: 'toast', to: p.id, text: `${this.map.name}: ${Math.round((this.endsAt - this.t) / 60)} minutes to plunder what you can and get out` });
@@ -318,6 +335,7 @@ export class Voyage extends World {
    */
   finish(p, result) {
     const s = p.ship, v = p.voyage;
+    if (v.done) return;
     // the prizes in company with her get out too, and are sold with what they carry; the rest are lost
     const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
     const prizeList = prizes.map((q) => ({ name: q.name, cls: q.cls, value: prizeValue(q) }));
@@ -329,7 +347,15 @@ export class Voyage extends World {
     if (result === 'escaped') {
       rec.escaped++; rec.plunder += haul; rec.best = Math.max(rec.best, haul);
       prof.gold += haul;
-    } else rec.lost++;
+      s.cargo = 0;
+      snapshotVessel(p);
+    } else {
+      rec.lost++;
+      beginLoss(p);
+      p.profile.fleet.pendingLoss = null;
+      bindVessel(prof, prof.fleet.starter);
+    }
+    prof.inventory.raid = null;
     v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
     this.endLanding(p, 'back'); v.exit = null;
     if (!s.sinking) this.ships.delete(s.id);
@@ -345,6 +371,7 @@ export class Voyage extends World {
     if (!p || !msg) return;
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
+    if (msg.c === 'inventory' || msg.c === 'search') return super.command(id, msg);
     if (msg.c === 'land') return this.land(p, say);
     if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
@@ -492,7 +519,7 @@ export class Voyage extends World {
     if (L.t < q.storm) return;
     // carried: what the hold will take, and the people
     this.endLanding(p, 'carried', false);
-    const take = Math.max(0, Math.min(q.loot, s.holdMax - s.cargo));
+    const take = Math.max(0, Math.min(q.loot, s.holdMax - s.cargo - weight(p.profile.inventory.cargo)));
     s.cargo += take; q.loot -= take;
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
     s.crew += join; q.people -= join;
@@ -556,6 +583,13 @@ export class Voyage extends World {
       })),
       edges: this.edges.map((e) => ({ id: e.id, name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS })),
     };
+  }
+
+  // Finished voyages must never checkpoint the lost ship over the recovery vessel.
+  checkpoint(p) {
+    if (p.voyage?.done) return;
+    super.checkpoint(p);
+    p.profile.inventory.raid.map = this.map.id;
   }
 
   me(p) {

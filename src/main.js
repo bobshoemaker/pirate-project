@@ -13,6 +13,8 @@
  * voyage maps instead (src/sim/voyage.js): its own chart, forts and villages
  * ashore, ways out on the edge, and the clock running; V picks one from the open world.
  */
+import { weight } from './sim/inventory.js';
+import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
@@ -172,6 +174,8 @@ function setFreeCam(on) {
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyN' && !e.repeat) { actions.mute(); e.preventDefault(); return; }   // sound on or off, wherever we are
+  if (e.code === 'KeyI' && !e.repeat) { held.clear(); inventory?.toggle(); e.preventDefault(); return; }
+  if (inventory?.open) { if (e.code === 'Escape') inventory.toggle(); return; }
   if (shipyard?.open) {                   // the shipyard has the keyboard while it is open
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
@@ -268,6 +272,7 @@ let raids = null;                       // landing parties ashore, as we see the
 const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
 let me = null, meView = null;           // our ship, as predicted here, and how she looks
+let inventory = null;
 let profile = null;                     // the server's word on our captain: gold, side, port...
 const views = new Map();                // every ship in sight, by id, ours included
 const names = new Map();                // id -> { name, player }
@@ -1050,10 +1055,10 @@ function drawHud() {
     hud.fac.textContent = f.short;
     hud.fac.style.background = f.color;
     hud.gold.textContent = profile.gold;
-    hud.cargo.textContent = `${Math.round(profile.ship.cargo)}/${profile.ship.holdMax}`;
+    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}`;
     hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
     hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : '';
-    hud.stores.textContent = profile.base ? `${profile.base.warehouse} + ${profile.vault} safe` : '–';
+    hud.stores.textContent = `${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)} items safe`;
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
   hud.net.textContent = net?.mode === 'online' ? `Online · ${Math.round(rtt * 1000)} ms` : 'Offline: sailing alone';
@@ -1109,7 +1114,7 @@ function drawLabels(renderer) {
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;
-    const ours = s.prize && profile?.fleet?.some((q) => q.id === id);   // one of our prizes, following us
+    const ours = s.prize && profile?.prizes?.some((q) => q.id === id);   // one of our prizes, following us
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
@@ -1504,6 +1509,7 @@ function toggleShipyard() {
 }
 
 hud.harbour.addEventListener('click', (e) => {
+  if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
   const b = e.target.closest('button[data-cmd]');
@@ -1667,6 +1673,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => { net?.send({ t: 'cmd', c: 'yard', loadout }); sound.ui('hammer', 0.8); },
   });
+  inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   seaCoves = new SeaCoves(chart, tex);
   inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
     net?.send({ t: 'cmd', ...cmd });
@@ -1718,6 +1725,8 @@ async function boot() {
     drawBoard();
     inside?.ui(profile);
     hearFrame(renderer, dt);
+    inventory?.update(profile);
+    if (inventory?.open) { held.clear(); inside?.keys.clear(); }
     if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);

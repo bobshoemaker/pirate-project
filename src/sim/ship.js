@@ -116,7 +116,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      reload: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
+      reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
     });
     this.anchors.starboard.lost = this.anchors.port.lost = false;
     this.resetParts();
@@ -142,6 +142,9 @@ export class Ship {
   get crewFrac() { return this.crew / this.crewMax; }
   /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands, and with a fire to fight. */
   get hands() { return (0.35 + 0.65 * this.crewFrac) * (1 - 0.3 * this.fire); }
+  /** Seconds till the broadside on this side (+1 port, -1 starboard) is loaded; each side is loaded on its own. */
+  reloadOf(side) { return side > 0 ? this.reloadPort : this.reloadStbd; }
+  setReload(side, v) { if (side > 0) this.reloadPort = v; else this.reloadStbd = v; }
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
   get rigging() { return this.rigs.reduce((a, r) => a + r.drive * r.hp / 100, 0); }
@@ -434,7 +437,8 @@ export class Ship {
     this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
     this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
     if (!predict) this.damage(dt, env);
-    this.reload = Math.max(0, this.reload - dt);
+    this.reloadPort = Math.max(0, this.reloadPort - dt);
+    this.reloadStbd = Math.max(0, this.reloadStbd - dt);
     this.reloadChase = Math.max(0, this.reloadChase - dt);
     if (!this.sinking) ground(this, env);
   }
@@ -448,7 +452,7 @@ export class Ship {
       club: this.club && { ...this.club }, taut: this.taut,
       lost: [this.anchors.starboard.lost, this.anchors.port.lost],
       hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: this.water, leak: this.leak, sinking: this.sinking, sunk: this.sunk,
-      fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reload: this.reload, ammo: this.ammo,
+      fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, faction: this.faction, cls: this.cls, loadout: this.loadout,
@@ -458,7 +462,7 @@ export class Ship {
 
   setState(s) {
     for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reload', 'ammo', 'cargo', 'holdMax', 'faction',
+      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'holdMax', 'faction',
       'reloadChase', 'wounded', 'spares']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };

@@ -91,7 +91,6 @@
 #inventory .vs-wall { box-shadow: inset 0 0 0 2px #2a1a0c; }
 #inventory .vs-wall.far { transform-origin: bottom; background: repeating-linear-gradient(90deg, transparent 0 58px, #24160c 58px 64px), repeating-linear-gradient(0deg, #4a2f1a 0 10px, #3b2414 10px 12px); }
 #inventory .vs-wall.bow { transform-origin: left; background: repeating-linear-gradient(0deg, transparent 0 58px, #1c1108 58px 64px), repeating-linear-gradient(90deg, #3b2414 0 10px, #2d1c10 10px 12px); }
-#inventory .vs-ladder { transform-origin: left; background: repeating-linear-gradient(90deg, transparent 0 10px, #6b4423 10px 14px) 0 50% / 100% 40px no-repeat, linear-gradient(#4a2f1a, #4a2f1a) 0 10px / 100% 4px no-repeat, linear-gradient(#4a2f1a, #4a2f1a) 0 46px / 100% 4px no-repeat; }
 #inventory .vs-rig { transition: opacity 0.5s; }
 #inventory .vs-mast { transform-origin: bottom; background: linear-gradient(90deg, #4a2f1a, #8a5a32 50%, #4a2f1a); }
 #inventory .vs-sail { box-sizing: border-box; background: repeating-linear-gradient(180deg, #efe2bd 0 30px, #d9c99c 30px 32px); }

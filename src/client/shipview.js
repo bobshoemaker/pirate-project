@@ -112,8 +112,6 @@ function sceneFor(cls, rows) {
   const wall = DZ - FLOOR_Z;
   out.push(`<div class="vs-wall far" style="left:${h.cut.x0}px;top:${px(h.cut.y0 - wall - 0.5)};width:${h.cut.x1 - h.cut.x0}px;height:${wall}px;transform:translateZ(${FLOOR_Z}px) rotateX(-90deg)"></div>`);
   out.push(`<div class="vs-wall bow" style="left:${px(h.cut.x1 - 0.5)};top:${px(h.cut.y0)};width:${wall}px;height:${Math.round(CY + h.beam(h.cut.x1, 48) - h.cut.y0)}px;transform:translateZ(${FLOOR_Z}px) rotateY(-90deg)"></div>`);
-  // a ladder down from the stern deck
-  out.push(`<div class="vs-ladder" style="left:${h.x0 + 6}px;top:${CY - 30}px;width:${wall}px;height:60px;transform:translateZ(${FLOOR_Z}px) rotateY(-70deg)"></div>`);
   // the rigging
   const rigging = [];
   for (const [i, m] of masts.entries()) {

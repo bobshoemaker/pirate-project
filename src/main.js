@@ -289,6 +289,7 @@ function onMessage(data) {
     for (const p of msg.ports) { const local = ports.find((q) => q.id === p.id); if (local) local.control = p.control; }
     bases.clear();
     for (const b of msg.bases || []) bases.set(b.id, b);
+    map.world.routes = msg.routes || [];
     if (msg.voyage) {
       voyage.sites = msg.voyage.sites; voyage.edges = msg.voyage.edges;
       voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));

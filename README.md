@@ -154,7 +154,7 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 
 **Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
-**The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs, schooners and brigantines cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back, but she is easy prey; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
+**The NPCs.** Ninety merchantmen ply the trade routes between the ports that will trade with them, carrying cargo (see [Trade routes](#trade-routes)). Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs, schooners and brigantines cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back, but she is easy prey; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
 **Beaten NPCs give up.** A pirate or a warship brought below about a third of her hull has had enough. A pirate beaten by a captain strikes her colours and can be plundered like a merchantman; a warship, or a pirate that has struck once already, breaks off and runs, and keeps out of trouble for half a minute or so before she hunts again. An escort that breaks off leaves her charge. They also don't gang up: a patrol or a pirate leaves a ship that another of her kind is already fighting, unless that ship fires on her too.
 
@@ -176,7 +176,7 @@ The Caribbean is the shared world you live in. A **voyage** is a raid on another
   - **outposts** have 2 guns;
   - **villages** have no guns.
 
-  Merchantmen run the sea lanes between the ways in and out, some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you.
+  Merchantmen run the map's trade routes between the ways in and out (and in to a harbour or two), some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you.
 - **Local shipping.** Each map draws its ships from the classes that belong in its waters (`waters` in `src/sim/maps.js`, `classesIn` in `src/ships.js`):
   - carriers trade: traders, fluyts, galleons, junks and dhows. A galleon carries twice a trader's cargo and a fluyt 1.6 times.
   - the handy and fast raid: sloops, schooners, xebecs, brigantines, brigs, dhows and junks.
@@ -189,7 +189,7 @@ The Caribbean is the shared world you live in. A **voyage** is a raid on another
 - **Other captains** sail the same sitting: the server starts one per map and fills it until it is full or 40% of its time has gone. They come in by the way in furthest from anyone already there. A sunk captain's haul floats as crates for whoever gets to it first.
 - **Your record** (voyages made, escapes, plunder, best haul) is kept with your captain and shown in the picker.
 
-`?voyage=<map id>` goes straight to a map, and `&offline` sails it alone in the browser. `&minutes=3` shortens a voyage offline, for testing. The maps live in `src/sim/maps.js`: frame, ways in and out, sites with their longitude and latitude, lanes and traffic. `npm run chart` rebuilds their coastlines into `assets/maps/` along with the Caribbean, and `node tools/build_chart.mjs strait` rebuilds just one.
+`?voyage=<map id>` goes straight to a map, and `&offline` sails it alone in the browser. `&minutes=3` shortens a voyage offline, for testing. The maps live in `src/sim/maps.js`: frame, ways in and out, sites with their longitude and latitude, trade routes and traffic. `npm run chart` rebuilds their coastlines into `assets/maps/` along with the Caribbean, and `node tools/build_chart.mjs strait` rebuilds just one.
 
 ## Sound
 
@@ -374,11 +374,21 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 
 **Forts** fire round shot, two balls every few seconds, at enemy ships within range. The gunners lead a moving ship by eye and often misjudge it, each salvo falls short or over by up to a tenth of the range, and the balls scatter, so a ship under way at long range is missed far more often than one lying close in. Their guns are heavier than a ship's, though, and the balls that do strike hit almost twice as hard. Lying still and broadside on, a frigate silences a fort in under a minute and comes away with most of her hull, and a castle in about a minute and a half with a third of it.
 
+## Trade routes
+
+Every map has its named trade routes, and the chart (M) marks them: a dotted line along each, with its name out at sea beside it.
+- **The Caribbean** has eight: the Treasure Road (Portobelo and Cartagena to Havana through the Yucatán Channel), the Jamaica Road, the Windward Passage, the Island Chain down the Lesser Antilles, the Mona Passage, the Curaçao Trade, the Spanish Main and the Leeward Run. They are in `TRADE_ROUTES` in `src/sim/places.js`.
+- **Each voyage map** has two to four, in its `lanes` in `src/sim/maps.js`: through the strait or the sound, and in to a harbour or a castle.
+
+Each route runs through the places it serves, and round the land between them by the NPCs' sea routes. It is then eased into curves: long legs bow gently out to one side and the corners are rounded off, wherever that keeps clear of the land.
+
+Merchantmen sail them both ways, but only roughly, the way real shipping keeps to a lane. Each keeps her own distance off the line on her starboard side, a few hundred px (less on the small voyage maps), so the ships going each way pass on either side of it. Her distance off swings slowly in and out as she goes. In the Caribbean a merchantman only takes a route whose two ends will trade with her: if the Brethren take a port, the routes that end there go quiet until it changes hands. Driven off her route by a fight, a merchantman makes her way back to it rather than straight for port. The pirates cruise the routes, lying in wait, and so can you.
+
 ## Boarding and prizes
 
 Shoot an NPC ship down to **40% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
 
-She is brought to and loses her way, and your ship runs in alongside her, a few yards of water between the hulls, and lies lashed to her (a couple of seconds). Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
+She is brought to and loses her way over a couple of seconds, and your ship sails in alongside her. She sheers in towards her, running up fast from astern (or backing her sails if she has shot ahead), until she is level and a few yards off. Then the grapnels go over and haul the two hulls together, a few yards of water still between them. She lies alongside the way she came up: on the same heading, or bow to stern if she was heading the other way when the boarding began. Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
 - **Men.** How many are left of each crew, after the broadsides.
 - **What kind of men.** Merchant seamen fight at 0.6, a navy's crews at 1.1, pirates at 1.25, a captain's own men at 1. Marines add 35% and swivels 15%, and both sweep the deck with an opening volley as the boarders go over.
 - **The ships.** The sounder hull gives a big advantage, up to three to one: the battered ship's people are fighting on a wreck.
@@ -404,11 +414,12 @@ Her people break once half of them are down, or sooner if they are plainly beate
   - `ai.js`: the NPC captains: tacking, steering clear of land, following routes, fighting and running.
   - `boarding.js`: boarding a crippled ship (the fight between the crews and its outcome), and prizes following their captain.
   - `nav.js`: sea routes between any two points, by A* over a grid of open water, pulled tight.
+  - `lanes.js`: the trade routes: laid out on the chart and eased into curves, each merchantman's own way along one, and finding her way back to it after a fight.
   - `chart.js`: the map's projection and the coastline's signed distance field.
   - `places.js`: the ports, their anchorages and forts, the cays, the regions and the cove sites.
   - `bases.js`: what can be built at a cove (levels, costs, times and effects).
   - `hideout.js`: the inside of a cove, made from the chart around it (`coveFor`): the terraces as a grid of levels, the bay, the stream and bridges, each building's footprint, and where a building may stand (`cove.canPlace`). Also the cove's mark at sea (`markOf`): the lagoon, the arms, the sea stacks and where each building stands round the lagoon, which the battery fires from. The server and the browser make the same cove from the same rounded inputs.
-  - `maps.js`: the voyage maps: sizes, climates, the kinds of site (guns, plunder, how long a storm takes) and each map's frame, ways in and out, sites, lanes and traffic.
+  - `maps.js`: the voyage maps: sizes, climates, the kinds of site (guns, plunder, how long a storm takes) and each map's frame, ways in and out, sites, trade routes and traffic.
   - `voyage.js`: a voyage, a World on one of those maps: where its sites and ways out stand on the real shore (`layout`, the same in the browser), the forts' guns, landings, the clock, getting out, and banking the haul.
   - `factions.js`: the sides, who fires on whom, and who holds a port. The `garrison` side is a voyage's forts and patrols.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.

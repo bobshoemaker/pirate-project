@@ -4,6 +4,31 @@ A browser prototype for a shared-world pirate extraction game set in the Caribbe
 
 Everything that stands up out of the water (ships, cays, rocks) is drawn with **sprite stacking**: each object is a strip of flat top-down slices that the game rotates, squashes and lifts one pixel at a time, so it reads as 3D from any angle without drawing any angles by hand. The method and slice-strip format follow [danielwh2/sprite-stacking](https://github.com/danielwh2/sprite-stacking). The land of the big islands and the mainland is not stacked. It is sculpted in the shader as a height map, in the same palette as the cays.
 
+## Where it's going: a raid-and-extract game
+
+The direction has changed. The shared open sea below is the prototype the game grew out of. The game it is becoming is an extraction shooter in the style of *Escape from Tarkov*, at sea. These are working notes, not settled design.
+
+**The loop.** Fit out at your hideout, pick a ship from your fleet, and sail into a raid: one of a set of separate maps, each a session shared with a handful of other players and NPCs. Find loot, fight for it, and get out through an extraction point before time runs out. What you bring out is yours. Sink or fail to extract and you lose the ship and everything aboard her. Between raids, sell, refit and build up the hideout.
+
+**Maps.** Each map is its own bounded stretch of water and coast with its own layout, loot spots, NPCs and extraction points (some always open, some conditional or one-off). Being worked on in another session.
+
+**Ships and the fleet.** Ship design stays central: distinct classes with different roles, and a wide choice of guns and upgrades that trade against each other (tonnage, speed, handling, firepower, hold). A player owns a fleet, not just one ship, and picks which to risk in each raid. A good ship is worth protecting, so the gear you take in is a real decision.
+
+**Capturing ships.** Board a beaten enemy and you may take her as a prize. A prize is sailed by an NPC crew and follows you. Extract with her and she joins your fleet. Lose her on the way out and she's gone. That makes boarding a risk-and-reward choice in itself: a prize is valuable, but it is slower to bring home and another thing to defend.
+
+**Inventory and hideout.** Gear, cargo and loot as items in a stash and in each ship's hold, and the hideout as the base between raids (stores, workshops, the shipyard, the fleet at anchor). Being worked on by a separate developer.
+
+**What carries over from the prototype.** Sailing, wind, the anchor turn, gunnery, the damage model, the ship classes, guns and upgrades, the shipyard screen, the renderer and art pipeline, the NPC sailing AI, and the cove interior as a starting point for the hideout. Floating plunder from sunk ships and the "only yours once it's home" rule already work like a small extraction loop.
+
+**What changes.** One big shared Caribbean gives way to separate raid maps and a menu or hideout between them. Ports, factions, port control and coves on a shared map may go, or come back in a different form. Gold, prices and losses need to bite: today ships are free and a lost ship is replaced for nothing.
+
+**Open questions.**
+- How long a raid lasts, how many players each map holds, and whether you can go in solo or as a crew.
+- Whether a fleet can go into a raid together, or one ship per player per raid with prizes as the only extra ships.
+- How boarding works: when a ship can be boarded, and how the fight on deck is settled.
+- What loot is (cargo, guns, upgrades, crew, charts, keys to locked spots) and how it is valued.
+- Whether a lost ship's gear can be insured or recovered, as in Tarkov.
+
 ## Run it
 
 With the server (everyone who opens the page shares one world):
@@ -280,6 +305,9 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 - `tools/build_assets.py`: sculpts the ships, islands, rocks and every cove building at every level as voxels and writes the strips, with a finer, solid copy of each building for inside a cove. Each ship class is a spec (size, decks, gun ports, masts, sails) fed to one builder. `tools/build_chart.mjs`: builds the chart from Natural Earth. `tools/build_sfx.py`: generates the sounds.
 
 ## What's next for the shared world
+
+This list predates the move to separate raid maps (above); some of it won't apply any more.
+
 
 - **Crowds.** One process holds the whole Caribbean. If it ever fills, split the sea into regions run by separate processes with hand-over at the borders, and slow the clock locally in a huge battle rather than drop it.
 - **Logging out at sea.** Today a ship vanishes when her captain disconnects; she should stay at sea, defenceless, for a while first.

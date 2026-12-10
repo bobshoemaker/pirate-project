@@ -13,7 +13,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
-import { Chart, CELL, unproject } from './sim/chart.js';
+import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner } from './sim/factions.js';
@@ -73,11 +73,12 @@ const actions = {
   map: () => map?.toggle(),
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
+  spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
 };
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy' };
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
@@ -217,7 +218,11 @@ function onMe(m) {
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = ''; worksOpen = false;
   }
-  if (m.base) { const c = JSON.stringify({ x: Math.round(m.base.x), y: Math.round(m.base.y) }); if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c); }
+  if (m.base) {
+    // kept as longitude and latitude, so it still holds if the chart's scale changes
+    const [lon, lat] = unproject(m.base.x, m.base.y), c = JSON.stringify({ lon: +lon.toFixed(5), lat: +lat.toFixed(5) });
+    if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c);
+  }
   const st = m.ship;
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
   if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
@@ -415,6 +420,19 @@ function coveStacks(b) {
 // where the scaffolding goes up while something is built: on its plot, or for the walls, at the gate
 const SCAFFOLD_AT = { palisade: 'gate' };
 
+/** Ground the land levels off for each cove's yard nearby, so the buildings stand on it: [x, y, radius]. */
+let flatsKey = '', flatsList = [];
+function coveFlats() {
+  const near = [...bases.values()].filter((b) => Math.abs(b.x - cam.x) < 2600 && Math.abs(b.y - cam.y) < 2600)
+    .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 8);
+  const key = near.map((b) => b.id).join();
+  if (key !== flatsKey) {
+    flatsKey = key;
+    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), 64]; });
+  }
+  return flatsList;
+}
+
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -450,7 +468,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail,
+    cam, time: t, sun: SUN, wind, stacks, realWater, waterDetail, flats: coveFlats(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -796,7 +814,11 @@ async function askName() {
    document.getElementById('opening'), { chart, ports, cays });
   const info = document.getElementById('pickInfo');
   let live = {}, chosen = null;
-  if (!fresh) try { opening.mine = JSON.parse(localStorage.getItem('pirate.cove') || 'null'); } catch { /* an old save */ }
+  if (!fresh) try {
+    const c = JSON.parse(localStorage.getItem('pirate.cove') || 'null');
+    // an older save is in world px from when the chart was drawn at half the scale
+    if (c) opening.mine = c.lon != null ? (([x, y]) => ({ x, y }))(project(c.lon, c.lat)) : { x: c.x * 2, y: c.y * 2 };
+  } catch { /* an old save */ }
 
   /** What a captain would find at the cove they've marked. */
   const describe = (s) => {
@@ -857,7 +879,7 @@ async function boot() {
   showMsg('Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   chart = new Chart(polys);
-  renderer.setChart(chart.bytes(), chart.w, chart.h, CELL);
+  renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });
   ports = placePorts(chart);
   cays = placeCays(chart, ports);
   predEnv = { wind: windAt(0), chart, cays };

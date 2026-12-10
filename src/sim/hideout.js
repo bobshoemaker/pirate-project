@@ -75,13 +75,15 @@ function makeCove(chart, b) {
   const N = GW * GH, lv = new Uint8Array(N);
 
   // the land, from the chart: as close up as shows a fair amount of it (a small island whole)
+  // (x, y) may lie off the grid: the land carries on past its edges
+  const chartLand = (s, x, y) => {
+    const [wx, wy] = coveToWorld(jx, jy, heading, (x + 0.5 - AX) * HCELL * s, (y + 0.5 - AY) * HCELL * s);
+    const n = (vnoise(x * 0.17, y * 0.17, S + 1) - 0.5) * 18 + (vnoise(x * 0.5, y * 0.5, S + 2) - 0.5) * 6;
+    return chart.dist(wx, wy) + n * s < 0 ? 1 : 0;
+  };
   const landAt = (s) => {
     const m = new Uint8Array(N);
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-      const [wx, wy] = coveToWorld(jx, jy, heading, (x + 0.5 - AX) * HCELL * s, (y + 0.5 - AY) * HCELL * s);
-      const n = (vnoise(x * 0.17, y * 0.17, S + 1) - 0.5) * 18 + (vnoise(x * 0.5, y * 0.5, S + 2) - 0.5) * 6;
-      m[y * GW + x] = chart.dist(wx, wy) + n * s < 0 ? 1 : 0;
-    }
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) m[y * GW + x] = chartLand(s, x, y);
     return m;
   };
   const inner = (i) => { const x = i % GW, y = (i / GW) | 0; return x >= MARGIN && y >= MARGIN && x < GW - MARGIN && y < GH - MARGIN; };
@@ -123,10 +125,16 @@ function makeCove(chart, b) {
     const h = 3.9 * hilly * (1 - Math.exp(-Math.max(0, wd[i] - 3) / 12)) + (vnoise(x * 0.07, y * 0.07, S + 6) - 0.5) * 2.6 * Math.min(1, wd[i] / 6)
       + (vnoise(x * 0.2, y * 0.2, S + 7) - 0.5) * 0.8;
     let l = 1 + Math.floor(Math.max(0, h - 0.35));
-    // round the edge of the grid it falls away to a beach
-    const e = Math.min(x, y, GW - 1 - x, GH - 1 - y) + (vnoise(x * 0.15, y * 0.15, S + 10) - 0.5) * 5;
-    if (e < 2) { lv[i] = 0; continue; }
-    l = Math.min(l, 1 + Math.floor((e - 2) / 2.5), 5);
+    // towards the edge of the grid it comes down: to a beach where the chart has sea
+    // beyond, and to low ground where the land goes on (a big island's shore runs off the edges)
+    const ex = Math.min(x, GW - 1 - x), ey = Math.min(y, GH - 1 - y);
+    const beyond = ex < ey ? chartLand(scale, x < GW / 2 ? -3 : GW + 2, y) : chartLand(scale, x, y < GH / 2 ? -3 : GH + 2);
+    const e = Math.min(ex, ey) + (vnoise(x * 0.15, y * 0.15, S + 10) - 0.5) * 5;
+    if (beyond) l = Math.min(l, 1 + Math.floor(Math.max(0, e - 3) / 3), 5);
+    else {
+      if (e < 2) { lv[i] = 0; continue; }
+      l = Math.min(l, 1 + Math.floor((e - 2) / 2.5), 5);
+    }
     lv[i] = l;
   }
 
@@ -229,6 +237,20 @@ function makeCove(chart, b) {
   for (const [x, y] of fall || []) mark(x, y, 2);
   for (const [a, c] of bridges) { mark(a[0], a[1], 2); mark(c[0], c[1], 2); }
 
+  // nowhere for a careening beach (the bay ringed by high ground)? cut a slip at the head of the bay
+  const probe = new Cove({ levels: lv, reserved, flat: new Uint8Array(N), bay: { x: bx, y: by } });
+  let slip = probe.findSpot({}, 'slipway', bx - rx - 2, by);
+  if (!slip) {
+    const y0 = by - ry - 4;
+    const x0 = [bx - 2, bx - 9, bx + 5].find((x) => { for (let y = y0; y < y0 + 9; y++) for (let i = x; i < x + 5; i++) if (reserved[y * GW + i]) return false; return true; }) ?? bx - 2;
+    for (let y = y0 - 1; y < y0 + 9; y++) for (let x = x0 - 1; x < x0 + 6; x++) {
+      const i = y * GW + x;
+      reserved[i] = 0;
+      lv[i] = y >= y0 + 5 && x >= x0 && x < x0 + 5 ? 0 : 1;
+    }
+    slip = { x: x0, y: y0, r: 0 };
+  }
+
   // cells a building may stand on: land with the same level all round it (so not on a
   // terrace's lip or foot) and, on the beach, two cells back from the water
   const flat = new Uint8Array(N);
@@ -244,7 +266,9 @@ function makeCove(chart, b) {
     flat[y * GW + x] = ok ? 1 : 0;
   }
 
-  return new Cove({ id: b.id, seed, levels: lv, flat, reserved, bridges, fall, scale, bay: { x: bx, y: by, rx, ry } });
+  // the land off the edges of the grid, for the coast the browser draws round it
+  const beyond = (x, y) => chartLand(scale, x, y) === 1;
+  return new Cove({ id: b.id, seed, levels: lv, flat, reserved, bridges, fall, scale, bay: { x: bx, y: by, rx, ry }, slip, beyond });
 }
 
 /** Footprint turned to rotation r (0-3, quarter turns): [across, deep] on the grid. */
@@ -278,6 +302,8 @@ export class Cove {
   }
 
   levelAt(cx, cy) { return cx < 0 || cy < 0 || cx >= GW || cy >= GH ? 0 : this.levels[cy * GW + cx]; }
+  /** True if there is land at a cell, on the grid or off it (where the chart's land goes on). */
+  landAt(cx, cy) { return cx < 0 || cy < 0 || cx >= GW || cy >= GH ? this.beyond(cx, cy) : this.levels[cy * GW + cx] > 0; }
   /** The level of the ground under an art-px point. */
   levelAtPx(x, y) { return this.levelAt(Math.floor(x / HCELL), Math.floor(y / HCELL)); }
 
@@ -351,7 +377,9 @@ export class Cove {
     };
     for (const id of want) {
       if (out[id]) continue;
-      const spot = this.findSpot(out, id, Math.round(near[id][0]), Math.round(near[id][1]));
+      // the careening beach's spot is kept for it until it is built (some coves have only the one)
+      const keep = !out.slipway && id !== 'slipway' && this.slip ? { ...out, slipway: this.slip } : out;
+      const spot = id === 'slipway' && this.slip && !this.canPlace(out, id, this.slip) ? this.slip : this.findSpot(keep, id, Math.round(near[id][0]), Math.round(near[id][1]));
       if (spot) out[id] = spot;
     }
     return out;

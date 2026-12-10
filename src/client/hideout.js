@@ -252,19 +252,31 @@ function normalOf(V, x, y, z) {
  */
 const PAD = 40;
 function coastField(cove) {
-  const land = (x, y) => cove.levelAt(x, y) > 0;
-  const edge = [];
-  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    const l = land(x, y);
-    if (land(x - 1, y) !== l || land(x + 1, y) !== l || land(x, y - 1) !== l || land(x, y + 1) !== l) edge.push([x, y, l]);
+  const w = GW + 2 * PAD, h = GH + 2 * PAD;
+  const L = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) L[j * w + i] = cove.landAt(i - PAD, j - PAD) ? 1 : 0;
+  // how far each cell is from the nearest cell of the other kind (land or sea): a chamfer sweep, both ways
+  const D = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const x = i % w, y = (i / w) | 0, l = L[i];
+    const other = (x > 0 && L[i - 1] !== l) || (x < w - 1 && L[i + 1] !== l) || (y > 0 && L[i - w] !== l) || (y < h - 1 && L[i + w] !== l);
+    D[i] = other ? 1 : 1e9;
   }
-  const w = GW + 2 * PAD, h = GH + 2 * PAD, bytes = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const x = i - PAD, y = j - PAD, l = land(x, y);
-    let best = 1e9;
-    for (const [ex, ey, el] of edge) if (el !== l) { const d = (ex - x) ** 2 + (ey - y) ** 2; if (d < best) best = d; }
-    const d = (Math.sqrt(best) - 0.5) * HCELL * (l ? -1 : 1);
-    bytes[j * w + i] = Math.max(0, Math.min(255, Math.round(128 + d / 2)));
+  const step = (i, j, c) => { if (L[j] === L[i] && D[j] + c < D[i]) D[i] = D[j] + c; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (x > 0) step(i, i - 1, 1);
+    if (y > 0) { step(i, i - w, 1); if (x > 0) step(i, i - w - 1, Math.SQRT2); if (x < w - 1) step(i, i - w + 1, Math.SQRT2); }
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (x < w - 1) step(i, i + 1, 1);
+    if (y < h - 1) { step(i, i + w, 1); if (x < w - 1) step(i, i + w + 1, Math.SQRT2); if (x > 0) step(i, i + w - 1, Math.SQRT2); }
+  }
+  const bytes = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const d = (Math.min(D[i], 200) - 0.5) * HCELL * (L[i] ? -1 : 1);
+    bytes[i] = Math.max(0, Math.min(255, Math.round(128 + d / 2)));
   }
   return { bytes, w, h };
 }
@@ -295,7 +307,7 @@ export function buildHideout(renderer, cove) {
     tiles.push({ tex: renderer.texture(img, meta, nrm), x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, heading: Math.PI / 2, ao: -1, shallows: false, foamRing: 0 });   // no darkening at the foot: the grass on the low ground starts there
   }
   const f = coastField(cove);
-  const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-PAD * HCELL, -PAD * HCELL] });
+  const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-PAD * HCELL, -PAD * HCELL], terrain: true });
   return { tiles, chart };
 }
 

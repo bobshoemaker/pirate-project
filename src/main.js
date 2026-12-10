@@ -37,7 +37,7 @@ import { Inside } from './client/inside.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, WindDial, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, Hourglass, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
@@ -57,7 +57,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadBar: $('reloadBar'), advice: $('advice'),
-  compass: $('compass'), windDial: $('windDial'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  compass: $('compass'), hourglass: $('hourglass'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -714,16 +714,22 @@ let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
-const windDial = new WindDial(hud.windDial);
+const hourglass = new Hourglass(hud.hourglass);
+let voyageLength = 0;   // the voyage's whole time, for the hourglass
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
   const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
   const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
-  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, home, port: toPort }, frameDt);
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
   if (!p) return;
-  windDial.draw({ cam, squash: SQUASH, heading: p.heading, wind: wind.angle, noGo: p.stats.luff[1] + 0.2, best: p.stats.bestUpwind });
+  const v = VOYAGE ? profile?.voyage : null;
+  const late = !!v && !v.done && v.left < 120;
+  if (v) {
+    voyageLength = Math.max(voyageLength, v.left, (SIZES[VOYAGE.size]?.minutes || 0) * 60);
+    hourglass.draw(v.done ? 0 : v.left / (voyageLength || 1), late, performance.now() / 1000);
+  }
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
@@ -732,11 +738,8 @@ function drawHud() {
   const pos = pointOfSail(off, p.stats);
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
-  // the nav panel is pictures: the compass and the wind dial. Words only for the screen reader and a hover,
-  // and on a voyage the time left, which a picture can't give
-  const v = VOYAGE ? profile?.voyage : null;
-  const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const late = !!v && !v.done && v.left < 120;
+  // the nav panel is pictures: the compass, and on a voyage the hourglass. Words only on a hover
+  const timeText = !v ? '' : v.done ? 'The voyage is over' : `${clock(v.left)} left` + (late ? ': make for a way out!' : '');
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, timeText, late].join(':');
   if (state === hudState) return;
@@ -747,14 +750,12 @@ function drawHud() {
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
   hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
-  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}°`;
+  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
-  hud.windDial.title = `Wind from ${from} · ${anchor || pos}`;
-  hud.windDial.setAttribute('aria-label', hud.windDial.title);
-  hud.voyTime.hidden = !v;
-  hud.voyTime.lastChild.textContent = timeText;
-  hud.voyTime.classList.toggle('late', late);
-  hud.voyTime.title = late ? 'Make for a way out!' : 'Time left on the voyage';
+  hud.hourglass.hidden = !v;
+  hud.hourglass.title = timeText;
+  hud.hourglass.setAttribute('aria-label', timeText);
+  hud.hourglass.classList.toggle('late', late);
   if (profile) {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
     hud.who.textContent = profile.name;

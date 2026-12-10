@@ -38,11 +38,11 @@ import { Inside } from './client/inside.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, WindDial, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
-const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
+const ZOOM_MAX = 12;                     // screen pixels per art pixel at the closest; the farthest is 2 (1 for the debug free camera)
 const INTERP = 0.15;                     // seconds in the past other ships are drawn
 const params = new URLSearchParams(location.search);
 const VOYAGE = MAP_BY_ID[params.get('voyage')] || null;    // the voyage map this page sails, if any
@@ -58,7 +58,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windDial: $('windDial'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  compass: $('compass'), windFrom: $('windFrom'), sailing: $('sailing'), voyTime: $('voyTime'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -69,7 +69,9 @@ const hud = {
 // go to the server with the next step's input.
 // ---------------------------------------------------------------------------
 const held = new Set();
-let zoomSteps = 0, zoomBase = 3;       // zoomBase: the SCALES step that suits the screen
+// The zoom glides: the wheel moves zoomTo, and zoom follows it smoothly. Both are powers of two
+// against the scale that suits the screen, so a notch zooms by the same share wherever you are.
+let zoom = 0, zoomTo = 0;
 let pixScale = 4;                       // the renderer's scale this frame
 // debug: a free camera, off the ship, to look over the land and sea. WASD / arrows
 // (Shift for faster) or a drag pan it, Q / E turn it, the wheel zooms further out than usual
@@ -99,6 +101,7 @@ const actions = {
   ammo3: () => { wantAmmo = 'grape'; },
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase' }),
+  jettison: () => orders.push({ act: 'jettison' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   freeCam: () => setFreeCam(!freeCam),                            // debug
@@ -113,7 +116,7 @@ const actions = {
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison' };
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -143,7 +146,6 @@ function setFreeCam(on) {
   freeCam = on;
   panKeys.clear();
   if (on) { held.delete('left'); held.delete('right'); }
-  else zoomSteps = Math.max(zoomSteps, -2, 1 - zoomBase);
   const b = document.getElementById('freeCam');
   b.classList.toggle('on', on);
   b.textContent = on ? 'Debug: free camera ON' : 'Debug: free camera';
@@ -175,22 +177,19 @@ window.addEventListener('keyup', (e) => {
   panKeys.delete(e.code); inside?.keyUp(e);
 });
 window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); stopAim(false); });
-// The wheel zooms a step at a time. A trackpad or a free-spinning wheel sends a stream of
-// small events, so they are added up: a step takes about one notch of a mouse wheel, and
-// steps come no faster than one every 180 ms, however hard it is spun.
-let wheelAcc = 0, wheelAt = 0, wheelLast = 0;
+// The wheel zooms smoothly: a notch of a mouse wheel is about a fifth closer or farther, a
+// trackpad's stream of small scrolls zooms as finely as the fingers move, and a pinch (which
+// the browser sends as a wheel with Ctrl held) zooms with the fingers too.
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
-  const now = performance.now();
-  if (now - wheelLast > 400 || Math.sign(px) !== Math.sign(wheelAcc)) wheelAcc = 0;   // a new gesture, or turned back
-  wheelLast = now;
-  wheelAcc += px;
-  if (Math.abs(wheelAcc) < 90 || now - wheelAt < 180) { if (Math.abs(wheelAcc) >= 90) wheelAcc = Math.sign(wheelAcc) * 90; return; }
-  zoomSteps = clamp(zoomSteps + (wheelAcc < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
-  wheelAcc = 0;
-  wheelAt = now;
+  let px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
+  if (e.ctrlKey) px *= 4;                                  // a pinch sends small steps
+  zoomTo -= clamp(px, -300, 300) * 0.0025;
 }, { passive: false });
+/** The zoom's limits for this screen, as powers of two against the scale that suits it. */
+function zoomRange(want) {
+  return [Math.log2((freeCam ? 1 : Math.max(2, want * 0.5)) / want), Math.log2(ZOOM_MAX / want)];
+}
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
@@ -833,16 +832,16 @@ let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
-const windDial = new WindDial(hud.windDial);
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
   const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
   const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
-  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, home, port: toPort }, frameDt);
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
   if (!p) return;
-  windDial.draw({ cam, squash: SQUASH, heading: p.heading, wind: wind.angle, noGo: p.stats.luff[1] + 0.2, best: p.stats.bestUpwind });
+  const v = VOYAGE ? profile?.voyage : null;
+  const late = !!v && !v.done && v.left < 120;
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
@@ -851,13 +850,11 @@ function drawHud() {
   const pos = pointOfSail(off, p.stats);
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
-  // the nav panel is pictures: the compass and the wind dial. Words only for the screen reader and a hover,
-  // and on a voyage the time left, which a picture can't give
-  const v = VOYAGE ? profile?.voyage : null;
+  // beside the compass: where the wind is from and how she sails on it, and on a voyage the time left
+  const against = !anchor && off < p.stats.luff[1] + 0.2;   // head to wind: her sails shake and she barely moves
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const late = !!v && !v.done && v.left < 120;
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, timeText, late].join(':');
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, against, timeText, late].join(':');
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
@@ -866,14 +863,16 @@ function drawHud() {
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
   hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
-  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}°`;
+  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
-  hud.windDial.title = `Wind from ${from} · ${anchor || pos}`;
-  hud.windDial.setAttribute('aria-label', hud.windDial.title);
+  hud.windFrom.textContent = 'from ' + from;
+  hud.sailing.textContent = anchor || (against ? 'Against the wind!' : pos);
+  hud.sailing.classList.toggle('against', against);
+  hud.sailing.title = against ? 'Head to wind: the sails shake and she barely moves. Turn off the wind.' : '';
   hud.voyTime.hidden = !v;
   hud.voyTime.lastChild.textContent = timeText;
   hud.voyTime.classList.toggle('late', late);
-  hud.voyTime.title = late ? 'Make for a way out!' : 'Time left on the voyage';
+  hud.voyTime.title = late ? 'Make for a way out!' : '';
   if (profile) {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
     hud.who.textContent = profile.name;
@@ -881,6 +880,8 @@ function drawHud() {
     hud.fac.style.background = f.color;
     hud.gold.textContent = profile.gold;
     hud.cargo.textContent = `${Math.round(profile.ship.cargo)}/${profile.ship.holdMax}`;
+    hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
+    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : '';
     hud.stores.textContent = profile.base ? `${profile.base.warehouse} + ${profile.vault} safe` : '–';
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
@@ -1474,12 +1475,16 @@ async function boot() {
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // zoom levels where the ship's half-size pixels land on whole screen pixels (bar the smallest)
-    const want = canvas.clientHeight * dpr / 250;
-    let base = 0;
-    SCALES.forEach((k, i) => { if (Math.abs(k - want) < Math.abs(SCALES[base] - want)) base = i; });
-    zoomBase = base;
-    renderer.resize(SCALES[clamp(base + zoomSteps, freeCam ? 0 : 1, SCALES.length - 1)]);
+    // the scale that suits the screen: about 250 art px top to bottom, at one where the ships' half-size
+    // pixels land on whole screen pixels, so the view is crisp until you zoom; then the zoom glides
+    // towards where the wheel left it
+    const fit = canvas.clientHeight * dpr / 250;
+    const want = [2, 3, 4, 6, 8, 10, 12].reduce((a, k) => (Math.abs(k - fit) < Math.abs(a - fit) ? k : a));
+    const [lo, hi] = zoomRange(want);
+    zoomTo = clamp(zoomTo, lo, hi);
+    zoom = clamp(zoom + (zoomTo - zoom) * (1 - Math.exp(-dt * 12)), lo, hi);
+    if (Math.abs(zoomTo - zoom) < 0.002) zoom = zoomTo;
+    renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
     draw(renderer, t);

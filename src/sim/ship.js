@@ -30,6 +30,8 @@ const SHIP_INERTIA = 280;                // the frigate's resistance to being sw
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
 export const SAIL_TIME = 2.2;            // seconds to set or take in a group of sails, every mast included
 export const CARGO_PER_HOLD = 24;        // gold's worth of cargo per unit of a class's hold (ships.js)
+export const CARGO_DRAG = 0.15;          // a full hold costs her this share of her speed, and she gathers way slower
+export const JETTISON_TIME = 8;          // seconds for her people to heave a full hold over the side
 
 /**
  * The rigs of a hull in the manifest: what can be shot through, which mast
@@ -117,6 +119,7 @@ export class Ship {
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
+      jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
     });
     this.anchors.starboard.lost = this.anchors.port.lost = false;
     this.resetParts();
@@ -163,6 +166,8 @@ export class Ship {
   // what damage does to her, as shares of what she can do whole (the HUD shows these too)
   get canvasDrive() { return 0.15 + 0.85 * this.rigging; }     // shot-away canvas drives less
   get waterDrag() { return 1 - 0.4 * this.water / 100; }       // water in the hold makes her sluggish
+  get laden() { return this.holdMax > 0 ? clamp(this.cargo / this.holdMax, 0, 1) : 0; }   // how full her hold is
+  get cargoDrag() { return 1 - CARGO_DRAG * this.laden; }       // a full hold sits her deep and slows her
   get steering() { return 0.3 + 0.7 * this.rudderHp / 100; }   // a damaged rudder answers slowly
   get pumping() { return 0.25 + 0.75 * this.pumpsHp / 100; }   // smashed pumps clear the hold slowly
   /** How fast a fire grows (above 0) or is being put out (below), a second. */
@@ -397,12 +402,12 @@ export class Ship {
     // shot-away canvas drives less, and water in the hold makes her sluggish
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
-      * this.canvasDrive * this.waterDrag * (this.sinking ? 0 : 1);
+      * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
     if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
     else {
       const target = drive * this.maxSpeed * this.stats.polar(this.off);
-      // a light ship gathers way and loses it quicker than a heavy one
-      const k = Math.pow(this.stats.inertia, -0.35);
+      // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
+      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35);
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5));
@@ -455,14 +460,14 @@ export class Ship {
       fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
-      cargo: this.cargo, holdMax: this.holdMax, faction: this.faction, cls: this.cls, loadout: this.loadout,
+      cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
       reloadChase: this.reloadChase, wounded: this.wounded, spares: this.spares,
     };
   }
 
   setState(s) {
     for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'holdMax', 'faction',
+      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'holdMax', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };

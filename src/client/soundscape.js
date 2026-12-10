@@ -22,7 +22,7 @@ export class Soundscape {
     this.audio = new Audio();
     this.mode = 'opening';                    // 'opening' (the chart), 'sea' or 'ashore'
     this.prev = null;                         // our ship as she was last frame
-    this.timers = { gull: rand(2, 5), creak: rand(2, 5), slap: rand(1, 3), whistle: 0, tack: 0, grind: 0 };
+    this.timers = { gull: rand(2, 5), creak: rand(2, 5), slap: rand(1, 3), whistle: 0, tack: 0, grind: 0, dump: 0 };
     const unlock = () => this.audio.unlock();
     for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, unlock, { capture: true });
   }
@@ -144,6 +144,9 @@ export class Soundscape {
       else if (!me.anchored && p.anchored && !p.club && lost === p.lost) a.play('anchor_weigh', { ...at, range: 300, vol: 0.9, voices: 1 });
       if (me.fire > 0 && !(p.fire > 0)) a.play('fire_start', { ...at, range: 300, voices: 2 });
       if (me.cargo > p.cargo + 0.5 && !s.profile?.atPort && !s.profile?.atBase) a.play('crates', { ...at, range: 300, voices: 2 });
+      // cargo going over the side: a splash astern every second or so while they heave
+      T.dump -= dt;
+      if (me.jettison && T.dump <= 0) { a.play('splash', { ...at, range: 300, vol: 0.6, voices: 2 }); a.play('crates', { ...at, range: 300, vol: 0.5, voices: 2 }); T.dump = 1.2; }
       // the yards come round: a tack or a gybe
       T.tack -= dt;
       const side = Math.sign(v.brace) || p.side;

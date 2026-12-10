@@ -729,7 +729,7 @@ function enemyIn(poly) {
   };
   for (const [id, v] of views) {
     const o = v.ship;
-    if (id === shipId || o.gone || o.sinking || v.sunk > 5) continue;
+    if (id === shipId || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up
     // a Crown captain's own navy (unless outlawed), or a pirate's fellow pirates, are friends
     if ((me.faction === 'crown' || me.faction === 'pirate') && o.faction === me.faction && !o.outlaw) continue;
     // anywhere on her hull: points from bow to stern, along her centreline and both sides

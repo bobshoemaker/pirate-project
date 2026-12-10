@@ -54,8 +54,8 @@ export class Host {
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({
-        t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT,
-        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null,
+        t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT, windShift: w.windShift || 0,
+        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null, routes: w.routeList(),
       }));
       return;
     }

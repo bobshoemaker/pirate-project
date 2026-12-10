@@ -1,7 +1,7 @@
 /**
  * The chart (M): the same old chart of the West Indies the game opens on,
  * with what is happening now marked over it: who holds each port, the
- * captains' coves, your own, and where your ship is.
+ * captains' coves, your own, the trade routes and where your ship is.
  *
  * The parchment, coasts, roses and towns are painted by the opening's own
  * code (once per size); only the marks are redrawn as the game goes on.
@@ -13,6 +13,7 @@ import { C, text, measure } from './pix.js';
 // a port's flag, in its holder's colours: the Crown's red, the Brethren's black with a white skull, a free port's ochre
 const FLAG = { crown: C.crown, pirate: C.pirate, neutral: C.none };
 const BONE = [236, 228, 206];
+const ROUTE = [92, 66, 44];          // the trade routes' ink: darker than the rhumb lines, so they read through them
 
 export class MapView extends Opening {
   /** el: the #map container; world: { chart, ports, cays }. */
@@ -45,6 +46,7 @@ export class MapView extends Opening {
     const { ports, me, bases, mine } = this.live;
     const pix = new Pix(this.W, this.H);
     const P = (x, y) => { const [a, b] = this.at(x, y); return [Math.round(a), Math.round(b)]; };
+    this.routes(pix, P);
     if (this.world.voyage) { this.voyagePins(pix, P, me); return; }
 
     // other captains' coves: a dot in their side's colour
@@ -123,6 +125,80 @@ export class MapView extends Opening {
     this.pins.getContext('2d').putImageData(pix.img, 0, 0);
   }
 
+  /**
+   * The trade routes (world.routes, from the server): a dotted line along each,
+   * the way the merchantmen go, both ways, and its name beside it, out at sea
+   * and clear of the towns and the other names.
+   */
+  routes(pix, P) {
+    const routes = this.world.routes || [];
+    for (const r of routes) {
+      const pts = r.pts.map(([x, y]) => P(x, y));
+      let run = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay);
+        for (let d = 0; d < L; d += 1, run += 1) if (run % 3 === 0) pix.plot(Math.round(ax + (bx - ax) * d / L), Math.round(ay + (by - ay) * d / L), ROUTE);
+      }
+    }
+    for (const l of this.routeLabels(routes, P)) text(pix, l.str, l.x, l.y, { col: ROUTE });
+  }
+
+  /** Where each route's name goes: worked out once for each size of the chart. */
+  routeLabels(routes, P) {
+    const own = this.live?.bases?.find((b) => b.id === this.live.mine);
+    const key = `${this.W}x${this.H}:${routes.map((r) => r.name).join()}:${own ? own.bx + ',' + own.by : ''}`;
+    if (this.labelKey === key) return this.labels;
+    const { W, H, B, dm } = this;
+    const taken = [...(this.taken || [])];
+    const box = (x, y, w, h) => ({ x, y, w, h });
+    // your cove, ringed and named
+    if (own) { const [x, y] = P(own.bx, own.by); taken.push(box(x - 26, y - 18, 52, 26)); }
+    // a voyage's marks are drawn over the chart, not painted into it: keep clear of them too
+    for (const q of this.world.voyage ? this.world.sites || [] : []) { const [x, y] = P(q.fx, q.fy); taken.push(box(x - 5, y - 8, measure(q.name.toUpperCase(), 8, 0) + 14, 22)); }
+    for (const e of this.world.voyage ? this.world.edges || [] : []) {
+      const [x, y] = P(e.x, e.y), r = Math.max(4, Math.round(e.r * this.k)), w = measure(e.name.toUpperCase(), 8, 0);
+      taken.push(box(x - r, y - r, 2 * r, 2 * r), box(x - w / 2, y + r + 1, w, 11));
+    }
+    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const sea = (x, y) => { const v = dm?.[Math.round(y) * W + Math.round(x)]; return v === undefined ? 1 : v; };
+    const out = [];
+    for (const r of routes) {
+      if (!r.name) continue;
+      const str = r.name.toUpperCase(), w = measure(str, 8, 0) + 2, pts = r.pts.map(([x, y]) => P(x, y));
+      // where along the route, by its length on the chart: the point there and the way it runs
+      const run = [0];
+      for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const total = run[run.length - 1];
+      const at = (d) => {
+        d = Math.max(0, Math.min(total, d));
+        let i = 1;
+        while (i < pts.length - 1 && run[i] < d) i++;
+        const f = (d - run[i - 1]) / ((run[i] - run[i - 1]) || 1);
+        return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+      };
+      let best = null, bs = -Infinity;
+      if (total < w * 0.8) continue;
+      for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) for (const side of [1, -1]) for (const off of [8, 14]) {
+        const [mx, my] = at(total * f), [ax, ay] = at(total * f - 15), [bx, by] = at(total * f + 15);
+        const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
+        const cx = mx + nx * side * off, cy = my + ny * side * off;
+        const b = box(cx - w / 2, cy - 5, w, 10);
+        if (b.x < B + 3 || b.x + b.w > W - B - 3 || b.y < B + 3 || b.y + b.h > H - B - 3) continue;
+        let score = -Math.abs(f - 0.5) * 20 - off * 0.5;
+        for (const t of taken) if (over(t, b)) score -= 100;
+        // out at sea, where the name can be read over the water
+        for (const [sx, sy] of [[b.x, cy], [cx, cy], [b.x + b.w, cy]]) if (sea(sx, sy) < 3) score -= 15;
+        // and not lying across its own line
+        for (let k = 0; k <= 8; k++) { const [px, py] = at(total * f + (k - 4) * w / 8); if (over(b, box(px - 1, py - 1, 2, 2))) score -= 8; }
+        if (score > bs) { bs = score; best = { str, x: Math.round(cx), y: Math.round(cy), b }; }
+      }
+      if (!best) continue;
+      out.push(best); taken.push(best.b);
+    }
+    this.labelKey = key; this.labels = out;
+    return out;
+  }
+
   /** A little flag on a pole, the pole's foot at x, y. */
   flag(pix, x, y, owner) {
     for (let j = 0; j <= 6; j++) pix.plot(x, y - j, C.ink);
@@ -153,7 +229,7 @@ export class MapView extends Opening {
   /** The key, on a slip of paper in the empty Atlantic at the top right. */
   key(pix) {
     const rows = [['flag', 'crown', 'HELD FOR THE CROWN'], ['flag', 'pirate', 'HELD BY THE BRETHREN'], ['flag', 'neutral', 'A FREE PORT'],
-      ['ship', null, 'YOUR SHIP'], ['cove', null, 'YOUR COVE'], ['dot', null, 'OTHER CAPTAINS']];
+      ['ship', null, 'YOUR SHIP'], ['cove', null, 'YOUR COVE'], ['dot', null, 'OTHER CAPTAINS'], ['route', null, 'TRADE ROUTE']];
     const lh = 11, w = Math.max(...rows.map((r) => measure(r[2], 8, 0))) + 26, h = rows.length * lh + 8;
     const x1 = this.W - this.B - 5, x0 = x1 - w, y0 = this.B + 5, y1 = y0 + h;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
@@ -164,6 +240,7 @@ export class MapView extends Opening {
       if (kind === 'flag') this.flag(pix, ix - 3, cy + 3, owner);
       else if (kind === 'ship') this.pointer(pix, ix, cy, 1, 0);
       else if (kind === 'cove') { pix.ring(ix, cy, 4, C.red); pix.disc(ix, cy, 1, C.red); }
+      else if (kind === 'route') { for (let d = -6; d <= 6; d += 3) pix.plot(ix + d, cy, ROUTE); }
       else { pix.disc(ix, cy, 2, C.ink); pix.plot(ix, cy, C.none); }
       text(pix, label, x0 + 19, cy, { align: 'left', col: C.ink, halo: null });
     });

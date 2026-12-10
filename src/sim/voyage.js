@@ -22,6 +22,7 @@ import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
 import { placeCays } from './places.js';
 import { Nav } from './nav.js';
+import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
@@ -167,37 +168,9 @@ export class Voyage extends World {
     const L = layout(map, chart);
     this.places = L.places; this.edges = L.edges; this.points = L.points; this.cays = L.cays;
     this.nav = new Nav(chart);
-    this.lanes = map.lanes.map((l) => this.placeLane(l));
+    this.lanes = map.lanes.map((l) => placeRoute(l, chart, this.nav, (id) => this.points.get(id), (lon, lat) => chart.frame.project(lon, lat)));
     const t = map.traffic;
     this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders };
-  }
-
-  /** A lane's whole route, from its first point to its last, round the land. */
-  placeLane(lane) {
-    const pts = lane.map((p) => {
-      if (typeof p === 'string') {
-        const q = this.points.get(p);
-        if (!q) throw new Error(`${this.map.name}: a lane goes to ${p}, which isn't on the map`);
-        return [q.x, q.y];
-      }
-      let [x, y] = this.chart.frame.project(p[0], p[1]);
-      // a point that fell on the land: the nearest open water
-      for (let r = 0; this.chart.dist(x, y) < 260 && r < 3000; r += 40) {
-        let found = false;
-        for (let a = 0; a < TAU && !found; a += 0.2) {
-          const cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r;
-          if (this.chart.dist(cx, cy) >= 260) { x = cx; y = cy; found = true; }
-        }
-        if (found) break;
-      }
-      return [x, y];
-    });
-    const route = [pts[0]];
-    for (let i = 1; i < pts.length; i++) {
-      const leg = this.nav.route(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) || [pts[i]];
-      route.push(...leg);
-    }
-    return { from: lane[0], to: lane[lane.length - 1], route };
   }
 
   // -------------------------------------------------------------------------
@@ -215,9 +188,10 @@ export class Voyage extends World {
     ship.name = pick(NAMES[role]);
     let x, y, heading = rand(0, TAU);
     if (role === 'trader') {
-      const lane = pick(this.lanes);
-      const route = lane.route.map((p) => p.slice());
-      ship.ai.dest = lane.to;
+      // along one of the trade routes, either way, keeping her own distance off its line
+      const lane = pick(this.lanes), reverse = Math.random() < 0.5;
+      const route = sailRoute(lane.route, this.chart, { reverse, off: rand(40, 220), wander: 90 });
+      ship.ai.dest = reverse ? lane.from : lane.to;
       ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
       ship.maxSpeed *= MERCHANT_SPEED;
       let k = 1;
@@ -280,6 +254,8 @@ export class Voyage extends World {
 
   /** A merchantman's way to where she was bound, after she ran from a fight. */
   routeTo(ship, id) {
+    const back = rejoin(ship, this.nav, ship.ai?.route);
+    if (back) return back;
     const p = this.points.get(id) || this.edges[0];
     return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
   }
@@ -370,7 +346,7 @@ export class Voyage extends World {
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
     if (msg.c === 'land') return this.land(p, say);
-    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugBoardable' || msg.c === 'board') return super.command(id, msg);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
 

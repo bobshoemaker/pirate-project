@@ -14,7 +14,8 @@ import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
 import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
-import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
+import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
+import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
@@ -99,6 +100,7 @@ export class World {
     this.buildScale = opts.buildScale > 0 ? opts.buildScale : 1;   // < 1 builds faster, for testing
     this.buildClock = 0;
     this.t = 0;
+    this.windShift = 0;        // the debug order turns the wind round by this much (see debugWind)
     this.wind = windAt(0);
     this.ships = new Map();
     this.balls = [];
@@ -139,6 +141,7 @@ export class World {
     for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
     this.cays = placeCays(this.chart, this.ports);
     this.nav = new Nav(this.chart);
+    this.lanes = TRADE_ROUTES.map((r) => placeRoute(r, this.chart, this.nav, (id) => this.portById.get(id), project));
     this.sites = placeSites(this.chart, this.ports, this.cays);
     // a saved cove goes back to the free berth nearest where it stood, so coves
     // survive the chart being redrawn (the most recently seen captains first)
@@ -227,10 +230,16 @@ export class World {
     return best;
   }
 
+  /** A merchantman's way on to port after a fight drove her off her route: back to her lane, or straight there. */
   routeTo(ship, portId) {
+    const back = rejoin(ship, this.nav, ship.ai?.route);
+    if (back) return back;
     const p = this.portById.get(portId);
     return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
   }
+
+  /** The trade routes, as the chart marks them. */
+  routeList() { return routeList(this.lanes); }
 
   // -------------------------------------------------------------------------
   // NPCs
@@ -242,16 +251,25 @@ export class World {
     ship.ai = { role };
     let from;
     if (role === 'trader') {
-      // between two ports that will trade with her (not pirate havens), well apart
-      const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
-      from = pick(ok);
-      const far = ok.filter((p) => p !== from && Math.hypot(p.x - from.x, p.y - from.y) > 12000);
-      const to = pick(far.length ? far : ok.filter((p) => p !== from));
-      ship.ai.dest = to.id;
+      // along one of the trade routes, either way, between two ports that will trade with her (not pirate havens)
+      const trades = (id) => portOwner(this.portById.get(id).control) !== 'pirate';
+      const open = this.lanes.filter((l) => trades(l.from) && trades(l.to));
       ship.cargo = Math.round(rand(150, 500));
       ship.maxSpeed *= MERCHANT_SPEED;
-      const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
-      ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
+      if (open.length) {
+        const lane = pick(open), reverse = Math.random() < 0.5;
+        from = this.portById.get(reverse ? lane.to : lane.from);
+        ship.ai.dest = reverse ? lane.from : lane.to;
+        ship.ai.route = sailRoute(lane.route, this.chart, { reverse, off: rand(60, 380), wander: 160 }).slice(1);
+      } else {
+        // every route ends at a pirate haven: any two ports that will have her
+        const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
+        from = pick(ok);
+        const to = pick(ok.filter((p) => p !== from));
+        ship.ai.dest = to.id;
+        const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
+        ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
+      }
     } else if (role === 'navy') {
       from = pick(this.ports.filter((p) => portOwner(p.control) === 'crown'));
       ship.ai.home = from.id;
@@ -634,6 +652,7 @@ export class World {
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
+    if (msg.c === 'debugWind') return this.debugWind(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     const port = p.atPort && this.portById.get(p.atPort);
@@ -760,6 +779,22 @@ export class World {
     this.ships.set(e.id, e);
     this.index();
     say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);
+  }
+
+  /**
+   * Debug: bring the wind round to blow the way a captain's ship is heading, dead
+   * astern of her. It goes on veering and backing a little as it always does,
+   * from there; everyone on this sea gets the same wind.
+   */
+  debugWind(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    const s = p.ship;
+    if (!s || s.sinking || s.gone || p.inside) return say('You need a ship at sea');
+    const now = windAt(this.t, {}, 0).angle;
+    this.windShift = wrap(s.heading - now);
+    windAt(this.t, this.wind, this.windShift);
+    this.emit({ t: 'wind', all: true, shift: this.windShift });
+    say('The wind comes round to blow from dead astern');
   }
 
   debugShip(p, cls, say) {
@@ -1372,7 +1407,7 @@ export class World {
   tick() {
     const dt = DT;
     this.t += dt;
-    windAt(this.t, this.wind);
+    windAt(this.t, this.wind, this.windShift);
     this.takeInputs();
     for (const s of this.ships.values()) if (s.ai) think(s, this, this.env);
     for (const s of this.ships.values()) s.step(dt, this.env);

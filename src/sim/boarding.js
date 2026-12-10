@@ -36,7 +36,8 @@ export const BOARD_HULL = 40;        // hull (of 100) at or below which she can 
 export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
 export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
 const ROUND = 1;                     // seconds a round of the fight takes
-const APPROACH = 2.2;                // seconds to come alongside, lash on and run the gangplanks out before the fighting starts
+const APPROACH = 6;                  // seconds at most to run in alongside her; she is lashed on then wherever she lies
+const PLANKS = 0.7;                  // seconds from lashing on to the first blows: the gangplanks run out
 const MIN_ROUNDS = 3;                 // a fight decided sooner still runs this long on deck before it is called, so it can be seen
 const MAX_ROUNDS = 12;
 export const BOARD_GAP = 9;          // px of water between the two hulls lashed alongside: the gangplanks span it
@@ -48,6 +49,12 @@ const PRIZE_CREW = 0.25;             // her crew's share left to sail her
 const PRIZE_WEAK = 0.35;             // a prize's guns and men fight at this
 const WAKE_STEP = 14;                // art px between points of the captain's wake her prizes follow
 const WAKE_MAX = 260;
+// where a prize keeps station: her own distance astern and off to one side of her captain's wake,
+// each wandering slowly, so she doesn't sit in his wake like a ship on a string
+const KEEP_BACK = [70, 150];          // px astern of the ship ahead of her, more or less
+const KEEP_OFF = [40, 120];           // px off to one side of the wake, more or less
+const KEEP_SWING = [35, 45];          // px each of those swings in and out by
+const KEEP_CLEAR = 120;               // px her station keeps off the land; nearer, she closes in on the wake
 
 /** What kind of fighting men she carries. */
 export function crewQuality(s) {
@@ -109,7 +116,9 @@ export function startBoarding(world, p, say) {
   if (!t) return say(a.stats.boarder ? 'Run alongside a ship to board her' : `Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
   if (t.block) return say(t.block);
   const d = t.ship;
-  world.boardings.set(a.id, { a, d, p, t: 0, clock: APPROACH, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
+  // she lies alongside the way she came up: on the other's heading, or bow to stern if she was heading the other way
+  const dir = Math.cos(a.heading - d.heading) >= 0 ? 1 : -1;
+  world.boardings.set(a.id, { a, d, p, t: 0, clock: 0, lashed: false, dir, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
   a.held = d.held = true;
   a.lashed = d.lashed = a.id;                     // neither works her guns on the other while they are lashed together
   world.struck(d, { from: a });                    // an attack: she remembers, and her escort comes; a Crown captain is a pirate for it
@@ -131,22 +140,67 @@ function endBoarding(world, b) {
   if (!b.d.prizeOf) b.d.held = false;
 }
 
-/** Each step: the lashed ships drift together, and every ROUND the crews trade blows. */
+/**
+ * The boarder runs in alongside. While the gap is wide she sails it: she
+ * sheers in towards her station abeam of the other, the more the wider the
+ * gap, runs up fast from astern and backs her sails if she has shot ahead, the
+ * step carrying her on at the way and heading set here. Within a few yards,
+ * drawn level with her station, or out of time, the grapnels go over and haul her the rest of the way in, and
+ * lashed on she lies in station. Returns whether she lies alongside.
+ */
+const HAUL = 14;                     // px from her station at which the grapnels take over from her helm
+function approach(a, d, b, dt) {
+  // the heading she lies on: the other's, or the reverse of it (bow to stern)
+  const H = b.dir < 0 ? wrap(d.heading + Math.PI) : d.heading;
+  const fx = Math.cos(H), fy = Math.sin(H), nx = -fy, ny = fx;
+  const dnx = -Math.sin(d.heading), dny = Math.cos(d.heading);
+  const gap = a.info.beam + d.info.beam + BOARD_GAP;
+  // the other's way, as it carries her along the line she lies on
+  const match = d.speed * Math.cos(wrap(H - d.heading));
+  // her station: abeam of the other, or a little towards the end she came up level with
+  b.fore ??= clamp((a.x - d.x) * fx + (a.y - d.y) * fy, 0, d.half * 0.35);
+  const tx = d.x + fx * b.fore + dnx * gap * b.side, ty = d.y + fy * b.fore + dny * gap * b.side;
+  const ex = tx - a.x, ey = ty - a.y, dist = Math.hypot(ex, ey);
+  const along = ex * fx + ey * fy, lat = ex * nx + ey * ny;
+  // she sails in until she draws level with her station; past it (or close, or out of time) the grapnels go over
+  if (along >= -8) b.behind = true;
+  const hauled = b.lashed || dist < HAUL || (b.behind && along < -6) || b.t >= APPROACH;
+  if (!hauled) {
+    // her helm: the line she will lie on, turned in towards her station by the gap still to close
+    // (straight, if she has shot past it and is backing down to it)
+    const sheer = along < -10 ? 0 : clamp(Math.atan2(lat, Math.max(0, along) + 30), -0.55, 0.55);
+    const turn = wrap(H + sheer - a.heading), most = 1.2 * dt;
+    a.heading = wrap(a.heading + clamp(turn, -most, most));
+    // her way: enough to keep with the other, and more to run up to her station, less (or backing
+    // her sails) if she is past it; never quite losing way while there is a gap abeam and she isn't past
+    const ahead = ex * Math.cos(a.heading) + ey * Math.sin(a.heading);
+    let want = clamp(match + ahead * 1.5, -18, Math.max(match, 0) + 70);
+    if (along > -10) want = Math.max(want, Math.min(25, Math.abs(lat)));
+    a.speed += (want - a.speed) * (1 - Math.exp(-dt * 3));
+  } else {
+    // the grapnels: hauled in on the lines onto her station, lying on her line with no way of her own
+    const k = 1 - Math.exp(-dt * 2.5);
+    a.x += ex * k; a.y += ey * k;
+    a.heading = wrap(a.heading + wrap(H - a.heading) * k);
+    a.speed += (Math.max(0, match) - a.speed) * k;
+  }
+  return dist < 4 && Math.abs(wrap(H - a.heading)) < 0.2;
+}
+
+/** Each step: the boarder comes alongside, and once lashed on, every ROUND the crews trade blows. */
 export function updateBoarding(world, dt) {
   for (const b of [...world.boardings.values()]) {
     const { a, d } = b;
     if (a.sinking || d.sinking || a.gone || d.gone || !world.ships.has(a.id) || !world.ships.has(d.id) || b.p.ship !== a) { endBoarding(world, b); continue; }
-    // she is brought to and loses her way; the boarder runs in alongside her, matching her, and they lie lashed together
-    d.speed *= Math.exp(-dt * 1.2);
+    // she is brought to and loses her way, and the boarder sails in to lie alongside her
+    d.speed *= Math.exp(-dt * 0.6);
     a.slip = 0; d.slip = 0;
-    const gap = a.info.beam + d.info.beam + BOARD_GAP;
-    const tx = d.x - Math.sin(d.heading) * gap * b.side, ty = d.y + Math.cos(d.heading) * gap * b.side;
-    const k = 1 - Math.exp(-dt * 1.6);
-    a.x += (tx - a.x) * k; a.y += (ty - a.y) * k;
-    a.heading = wrap(a.heading + wrap(d.heading - a.heading) * k);
-    // she keeps the other's way, so the step carries them on together while the pull above closes the gap
-    a.speed = d.speed;
     b.t += dt;
+    const close = approach(a, d, b, dt);
+    if (!b.lashed) {
+      if (!close && b.t < APPROACH) continue;
+      b.lashed = true; b.clock = PLANKS;
+    }
     if ((b.clock -= dt) > 0) continue;
     b.clock = ROUND;
     b.round++;
@@ -301,7 +355,12 @@ export function updateFleet(world, dt) {
     line.sort((x, y) => x.id - y.id);
     let back = L.half;
     for (const s of line) {
-      back += s.half + 28;
+      const k = s.keep ||= {
+        back: KEEP_BACK[0] + Math.random() * (KEEP_BACK[1] - KEEP_BACK[0]),
+        off: (Math.random() < 0.5 ? -1 : 1) * (KEEP_OFF[0] + Math.random() * (KEEP_OFF[1] - KEEP_OFF[0])),
+        p1: Math.random() * TAU, p2: Math.random() * TAU, r1: 0.05 + Math.random() * 0.05, r2: 0.04 + Math.random() * 0.04,
+      };
+      back += s.half + k.back + KEEP_SWING[0] * Math.sin(world.t * k.r1 + k.p1);
       // the point that far back along her wake (past its end, straight on astern of the last point)
       let tx, ty, run = 0, i = 0;
       let px = L.x, py = L.y;
@@ -314,18 +373,29 @@ export function updateFleet(world, dt) {
         }
         run += seg; px = w[i][0]; py = w[i][1];
       }
-      if (tx === undefined) { tx = L.x - Math.cos(L.heading) * back; ty = L.y - Math.sin(L.heading) * back; }
+      let ux = Math.cos(L.heading), uy = Math.sin(L.heading);     // the way the wake runs there
+      if (tx === undefined) { tx = L.x - ux * back; ty = L.y - uy * back; }
+      else {
+        const [qx, qy] = i > 0 ? w[i - 1] : [L.x, L.y], ql = Math.hypot(qx - tx, qy - ty);
+        if (ql > 1) { ux = (qx - tx) / ql; uy = (qy - ty) / ql; }
+      }
       back += s.half;
+      // off to her side of the wake, swinging in and out; closer in where the land is near
+      const off = k.off + KEEP_SWING[1] * Math.sin(world.t * k.r2 + k.p2);
+      for (const f of [1, 0.5, 0]) {
+        const ox = tx - uy * off * f, oy = ty + ux * off * f;
+        if (f === 0 || world.chart.dist(ox, oy) >= KEEP_CLEAR) { tx = ox; ty = oy; break; }
+      }
       const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
       s.held = true;
       // steer for her station; once on it, lie the way her captain does
-      const want = d > 18 ? Math.atan2(dy, dx) : L.heading;
+      const want = d > 30 ? Math.atan2(dy, dx) : L.heading;
       const turn = clamp(wrap(want - s.heading), -1.4 * dt, 1.4 * dt);
       s.heading = wrap(s.heading + turn);
       s.rudder = clamp(turn / dt / 1.4, -1, 1);
       // her captain's speed, and more while she is behind her station, less while she is ahead of it
       const ahead = dx * Math.cos(s.heading) + dy * Math.sin(s.heading);
-      s.speed = clamp(L.speed + ahead * 0.7, 0, Math.max(L.speed, 10) + 45);
+      s.speed = clamp(L.speed + ahead * 0.45, 0, Math.max(L.speed, 10) + 45);
       s.slip = 0;
       s.sail = Math.max(1, L.sail);
       prizeFire(world, s, L);

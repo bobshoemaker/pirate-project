@@ -268,6 +268,7 @@ export class Opening {
       }
     }
 
+    this.taken = boxes;           // what's written where, so the map view's own labels keep clear of it
     this.paintFrame(pix);
   }
 
@@ -333,6 +334,8 @@ export class Opening {
     for (let y = y0; y <= y0 + 14; y++) for (let x = x0; x <= x0 + w; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
     pix.line(x0, y0, x0 + w, y0, C.ink); pix.line(x0, y0 + 14, x0 + w, y0 + 14, C.ink); pix.line(x0, y0, x0, y0 + 14, C.ink); pix.line(x0 + w, y0, x0 + w, y0 + 14, C.ink);
     text(pix, name, x0 + w / 2, y0 + 7, { spacing: 2, col: C.red, halo: null });
+    boxes.push({ x: x0, y: y0, w, h: 16 });
+    this.taken = boxes;
     this.paintFrame(pix);
   }
 

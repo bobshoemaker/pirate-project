@@ -35,6 +35,22 @@ export const PORTS = [
   { id: 'st-johns', name: 'St. John’s', lon: -61.85, lat: 17.13, control: 20 },
 ];
 
+/**
+ * The trade routes of the Caribbean, sailed both ways by merchantmen bound
+ * between ports that will trade with them (src/sim/lanes.js). via: ports by id,
+ * and [lon, lat] points where the route has to keep to a passage or open sea.
+ */
+export const TRADE_ROUTES = [
+  { name: 'The Treasure Road', via: ['portobelo', 'cartagena', [-80.0, 15.2], [-85.2, 21.1], 'havana'] },
+  { name: 'The Jamaica Road', via: ['port-royal', [-76.2, 14.0], 'cartagena'] },
+  { name: 'The Windward Passage', via: ['santiago', [-74.1, 19.85], [-71.5, 20.35], [-68.2, 19.0], 'san-juan'] },
+  { name: 'The Island Chain', via: ['port-of-spain', 'bridgetown', 'saint-pierre', 'st-johns', 'st-thomas'] },
+  { name: 'The Mona Passage', via: ['santo-domingo', [-67.9, 17.9], 'san-juan'] },
+  { name: 'The Curaçao Trade', via: ['willemstad', 'riohacha', 'cartagena'] },
+  { name: 'The Spanish Main', via: ['willemstad', [-65.5, 11.3], 'port-of-spain'] },
+  { name: 'The Leeward Run', via: ['st-johns', [-66.5, 17.2], 'santo-domingo', [-73.2, 17.6], 'port-royal'] },
+];
+
 export const PORT_RADIUS = 320;    // art px from the anchorage within which a ship can put in
 export const FORT_RANGE = 360;
 

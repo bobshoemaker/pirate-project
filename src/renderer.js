@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, FULL_VS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -58,6 +58,44 @@ export class DiscBatch {
   }
 }
 
+/**
+ * A growable list of boxes (debris) drawn in one call: screen x, y (art px),
+ * world height, nearness to the camera; half sizes and a seed; the rotation by
+ * rows (world = R * local); colour and whether the sea cuts it off.
+ */
+export const BOX_FLOATS = 21;
+export class BoxBatch {
+  constructor(cap = 256) {
+    this.data = new Float32Array(cap * BOX_FLOATS);
+    this.count = 0;
+  }
+  clear() { this.count = 0; }
+  add(sx, sy, z, near, hx, hy, hz, seed, R, r, g, b, clip) {
+    if ((this.count + 1) * BOX_FLOATS > this.data.length) {
+      const d = new Float32Array(this.data.length * 2);
+      d.set(this.data);
+      this.data = d;
+    }
+    const d = this.data;
+    let i = this.count++ * BOX_FLOATS;
+    d[i++] = sx; d[i++] = sy; d[i++] = z; d[i++] = near;
+    d[i++] = hx; d[i++] = hy; d[i++] = hz; d[i++] = seed;
+    for (let k = 0; k < 9; k++) d[i++] = R[k];
+    d[i++] = r; d[i++] = g; d[i++] = b; d[i++] = clip ? 1 : 0;
+  }
+}
+
+/** A growable list of water in the air: head x, y, streak dx, dy (art px); radius, opacity, kind (0 drop, 1 mist), seed. */
+export class SprayBatch {
+  constructor(cap = 512) { this.data = new Float32Array(cap * 8); this.count = 0; }
+  clear() { this.count = 0; }
+  add(x, y, sx, sy, r, op, kind, seed) {
+    if ((this.count + 1) * 8 > this.data.length) { const d = new Float32Array(this.data.length * 2); d.set(this.data); this.data = d; }
+    const i = this.count++ * 8, d = this.data;
+    d[i] = x; d[i + 1] = y; d[i + 2] = sx; d[i + 3] = sy; d[i + 4] = r; d[i + 5] = op; d[i + 6] = kind; d[i + 7] = seed;
+  }
+}
+
 export class Renderer {
   constructor(canvas) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -66,6 +104,8 @@ export class Renderer {
     this.canvas = canvas;
     this.stack = program(gl, STACK_VS, STACK_FS);
     this.disc = program(gl, DISC_VS, DISC_FS);
+    this.box = program(gl, BOX_VS, BOX_FS);
+    this.spray = program(gl, SPRAY_VS, SPRAY_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
@@ -93,6 +133,32 @@ export class Renderer {
     for (const [loc, size, off] of layout) {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    // debris boxes: the same unit quad, with each box's numbers per instance
+    this.boxVao = gl.createVertexArray();
+    gl.bindVertexArray(this.boxVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.boxBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.boxBuf);
+    for (const [loc, size, off] of [[1, 4, 0], [2, 4, 4], [3, 3, 8], [4, 3, 11], [5, 3, 14], [6, 4, 17]]) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, BOX_FLOATS * 4, off * 4);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    // water in the air
+    this.sprayVao = gl.createVertexArray();
+    gl.bindVertexArray(this.sprayVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.sprayBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sprayBuf);
+    for (const [loc, off] of [[1, 0], [2, 4]]) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 32, off * 4);
       gl.vertexAttribDivisor(loc, 1);
     }
     gl.bindVertexArray(null);
@@ -565,6 +631,39 @@ export class Renderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
   }
 
+  /** Debris boxes, into the full-resolution layer. depthMode 0: by nearness (over everything else); 1: by height, as the stacks. */
+  _drawBoxes(batch, cam, sun, depthMode) {
+    if (!batch || !batch.count) return;
+    const gl = this.gl, u = this.box.u;
+    gl.useProgram(this.box.p);
+    this._space(u, true);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uCell, 0.5);
+    gl.uniform2f(u.uCam, cam.cos, cam.sin);
+    gl.uniform2f(u.uSun, sun.x, sun.y);
+    gl.uniform1i(u.uDepthMode, depthMode);
+    gl.bindVertexArray(this.boxVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.boxBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * BOX_FLOATS), gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
+  }
+
+  /** Water in the air, into the full-resolution layer, over everything. */
+  _drawSpray(batch, cam, sun) {
+    if (!batch || !batch.count) return;
+    const gl = this.gl, u = this.spray.u;
+    gl.useProgram(this.spray.p);
+    this._space(u, true);
+    gl.uniform1f(u.uCell, 0.5);
+    // towards the sun on the screen: its bearing, and up, since it stands high
+    const [sx, sy] = this.projectDir(cam, sun.x, sun.y), l = Math.hypot(sx, sy - 0.9) || 1;
+    gl.uniform2f(u.uSunScr, sx / l, (sy - 0.9) / l);
+    gl.bindVertexArray(this.sprayVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sprayBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, batch.count * 8), gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
+  }
+
   /** Set the coordinate uniforms for drawing into the art-pixel buffers, or the full-resolution layer. */
   _space(u, grid) {
     const gl = this.gl, k = this.scale;
@@ -687,14 +786,21 @@ export class Renderer {
     this._blitLand();   // the land first, under everything that floats
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
+    this._drawBoxes(scene.flotsam, cam, sun, 1);   // wreckage afloat, under the ships that sail through it
     this._useStack(true);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, 'grid');
       this._drawAfloat(s, 0);
     }
     this._drawDiscs(scene.cable, true, true);   // anchor cables, depth-tested against the ships
+    if (scene.debris?.count) {
+      // wreckage in the air: over the ships, and in front of and behind its own pieces
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this._drawBoxes(scene.debris, cam, sun, 0);
+    }
     gl.disable(gl.DEPTH_TEST);
     this._drawDiscs(scene.air, true);
+    this._drawSpray(scene.spray, cam, sun);
     gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };

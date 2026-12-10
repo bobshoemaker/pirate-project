@@ -20,6 +20,9 @@
   #speed { color: #e8b84a; min-width: 4.5em; text-align: right; }
   #water { font: inherit; color: #121320; background: #e8b84a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #spawnEnemy { font: inherit; color: #f3e9cf; background: #a8352a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #debug { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; line-height: 1.5; }
+  #freeCam { font: inherit; color: #f3e9cf; background: #3b5a7a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #freeCam.on { background: #2f8a5a; }
   #wind { top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
   #windArrow { width: 22px; height: 22px; display: block; }
   #pos { color: #e8b84a; }
@@ -159,7 +162,7 @@
 <body>
 <canvas id="game" aria-label="Your ship on the Caribbean sea"></canvas>
 
-<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button></div>
+<div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
 
 <div id="damage" class="panel" aria-label="Ship's condition">
   <span>Ship</span><b id="shipName">Frigate</b>
@@ -173,6 +176,7 @@
   <span>Guns</span><b id="guns" title="Guns on their carriages, port and starboard">P5 · S5</b>
   <span>Shot</span><b id="ammo">Round shot</b>
   <span>Anchors</span><b id="anchors">⚓⚓</b>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button></div>
 </div>
 
 <div id="feed" class="panel" hidden aria-live="polite"></div>
@@ -224,6 +228,7 @@
   <div><b>M</b>the chart</div>
   <div><b>V</b>3D or pixel water</div>
   <div><b>K</b>debug: spawn an enemy ship nearby</div>
+  <div><b>G</b>debug: free camera to look around</div>
 </div>
 
 <div id="touch">

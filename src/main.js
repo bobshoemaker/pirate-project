@@ -13,7 +13,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
-import { Chart, CELL, project, unproject } from './sim/chart.js';
+import { Chart, CELL, WORLD_W, WORLD_H, project, unproject } from './sim/chart.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner } from './sim/factions.js';
@@ -29,7 +29,7 @@ import { BUILDINGS, plotAt, unpackLevels, nextLevel, effect } from './sim/bases.
 import { Inside } from './client/inside.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
-const SCALES = [2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel
+const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
 const INTERP = 0.15;                     // seconds in the past other ships are drawn
 const params = new URLSearchParams(location.search);
 
@@ -49,7 +49,13 @@ const hud = {
 // go to the server with the next step's input.
 // ---------------------------------------------------------------------------
 const held = new Set();
-let zoomSteps = 0;
+let zoomSteps = 0, zoomBase = 3;       // zoomBase: the SCALES step that suits the screen
+let pixScale = 4;                       // the renderer's scale this frame
+// debug: a free camera, off the ship, to look over the land and sea. WASD / arrows
+// (Shift for faster) or a drag pan it, Q / E turn it, the wheel zooms further out than usual
+let freeCam = false;
+const panKeys = new Set();
+const PAN_KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 let realWater = true;                   // realistic 3D waves, or the pixel-art ocean
 let waterDetail = 14;                   // wave octaves for the 3D water; drops if the frame rate suffers
 let wantSail = 0;
@@ -74,11 +80,24 @@ const actions = {
   chase: () => orders.push({ act: 'chase' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
+  freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => { if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' }); },
 };
-const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight' };
+const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyV: 'water', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam' };
+
+function setFreeCam(on) {
+  if (inside?.active) on = false;         // ashore the camera is free already
+  freeCam = on;
+  panKeys.clear();
+  if (on) { held.delete('left'); held.delete('right'); }
+  else zoomSteps = Math.max(zoomSteps, -2, 1 - zoomBase);
+  const b = document.getElementById('freeCam');
+  b.classList.toggle('on', on);
+  b.textContent = on ? 'Debug: free camera ON' : 'Debug: free camera';
+  hudState = '';
+}
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
@@ -87,14 +106,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
+  if (freeCam) {                          // the pan keys move the camera, not the ship
+    if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
+    if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
+  }
   if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); e.preventDefault(); }
   if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); inside?.keyUp(e); });
-window.addEventListener('blur', () => { held.clear(); inside?.keys.clear(); });
+window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); panKeys.delete(e.code); inside?.keyUp(e); });
+window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), -2, 4);
+  zoomSteps = clamp(zoomSteps + (e.deltaY < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
 }, { passive: false });
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
@@ -106,6 +129,10 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
   if (inside?.active) { if (drag.moved > 4) inside.drag(dx, dy, cam); }
+  else if (freeCam) {
+    const k = Math.min(window.devicePixelRatio || 1, 2) / pixScale, u = -dx * k, v = -dy * k / SQUASH;
+    cam.x += u * cam.cos - v * cam.sin; cam.y += u * cam.sin + v * cam.cos;
+  }
   else if (Math.abs(dx) > 0) cam.angle -= dx * 0.006;
   drag.x = e.clientX; drag.y = e.clientY;
 });
@@ -214,7 +241,7 @@ function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
   if (inside && !!m.inside !== inside.active) {
-    if (m.inside) inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); else { inside.leave(cam); wantSail = 0; }
+    if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = ''; worksOpen = false;
   }
@@ -374,7 +401,15 @@ function update(dt, t) {
   cam.spin += (want * 1.5 - cam.spin) * (1 - Math.exp(-dt * 8));
   cam.angle += cam.spin * dt;
   for (const v of views.values()) v.animate(dt, t, wind);
-  if (meView) { cam.x = meView.x; cam.y = meView.y; }
+  if (freeCam) {
+    let right = 0, down = 0;
+    for (const c of panKeys) { right += PAN_KEYS[c][0]; down += PAN_KEYS[c][1]; }
+    // a steady speed across the screen, whatever the zoom
+    const speed = 900 / pixScale * (held.has('fast') ? 4 : 1);
+    const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
+    cam.x = clamp(cam.x + (right * c - down * s) * speed * dt, 0, WORLD_W);
+    cam.y = clamp(cam.y + (right * s + down * c) * speed * dt, 0, WORLD_H);
+  } else if (meView) { cam.x = meView.x; cam.y = meView.y; }
   fx.update(dt);
   shake = Math.max(0, shake - dt);
 }
@@ -557,12 +592,12 @@ function drawHud() {
   const p = me;
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
-  const [lon, lat] = unproject(p.x, p.y);
+  const [lon, lat] = freeCam ? unproject(cam.x, cam.y) : unproject(p.x, p.y);   // the free camera's spot, while it's out
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw].join(':') : '';
-  const state = wantSail + ':' + knots + ':' + realWater + ':' + pos + ':' + anchor + ':' + ll + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
+  const state = wantSail + ':' + knots + ':' + realWater + ':' + pos + ':' + anchor + ':' + ll + ':' + freeCam + ':' + prof + ':' + (net?.mode) + ':' + Math.round(rtt * 100);
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
@@ -910,7 +945,9 @@ async function boot() {
     const want = canvas.clientHeight * dpr / 250;
     let base = 0;
     SCALES.forEach((k, i) => { if (Math.abs(k - want) < Math.abs(SCALES[base] - want)) base = i; });
-    renderer.resize(SCALES[clamp(base + zoomSteps, 0, SCALES.length - 1)]);
+    zoomBase = base;
+    renderer.resize(SCALES[clamp(base + zoomSteps, freeCam ? 0 : 1, SCALES.length - 1)]);
+    pixScale = renderer.scale;
     update(dt, t);
     draw(renderer, t);
     drawHud();

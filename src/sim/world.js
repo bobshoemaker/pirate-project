@@ -614,6 +614,7 @@ export class World {
     if (BASE_ORDERS.has(msg.c)) return this.baseCommand(p, msg, say);
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
+    if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);
@@ -680,9 +681,17 @@ export class World {
     if (s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
     const holdMax = Math.round(st.hold * CARGO_PER_HOLD);
     if (s.cargo > holdMax) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
+    this.replaceShip(p, loadout);
+    prof.loadout = loadout;
+    say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
+  }
+
+  /** Put a captain in a new ship where her old one lies, keeping her name, colours, cargo (as far as the hold takes) and sails. */
+  replaceShip(p, loadout) {
+    const s = p.ship;
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     Object.assign(next, {
-      owner: s.owner, faction: s.faction, name: s.name, cargo: s.cargo, outlawUntil: s.outlawUntil,
+      owner: s.owner, faction: s.faction, name: s.name, cargo: Math.min(s.cargo, next.holdMax), outlawUntil: s.outlawUntil,
       sail: s.sail, set: s.set.slice(), ammo: s.ammo, speed: Math.min(s.speed, 50 * next.maxSpeed),
       warned: s.warned, lastHit: s.lastHit,
     });
@@ -690,10 +699,24 @@ export class World {
     for (const b of this.balls) if (b.from === s) b.from = next;
     if (!p.inside) this.ships.set(s.id, next);
     p.ship = next;
-    prof.loadout = loadout;
     this.index();
     this.emit({ t: 'info', ship: next.id, x: next.x, y: next.y });
-    say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
+    return next;
+  }
+
+  /**
+   * Debug: swap her into any class at once, wherever she is and whatever state
+   * she is in (sound, with her standard guns). A playable class is kept as her
+   * loadout, so she sails it on the next map too.
+   */
+  debugShip(p, cls, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!SHIP_CLASSES[cls]) return say('No such class');
+    if (p.ship.sinking) return say('Too late: she’s going down');
+    const loadout = defaultLoadout(cls);
+    this.replaceShip(p, loadout);
+    if (validLoadout(loadout)) p.profile.loadout = loadout;
+    say(`Debug: now sailing a ${SHIP_CLASSES[cls].name.toLowerCase()}`);
   }
 
   /** Orders given at a base: the captain's own (stow, load, lock, unlock, patch) or another's (raid). */

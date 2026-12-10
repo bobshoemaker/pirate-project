@@ -29,6 +29,7 @@ import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
 import { Opening } from './client/opening.js';
+import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
@@ -44,8 +45,12 @@ const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 on
 const INTERP = 0.15;                     // seconds in the past other ships are drawn
 const params = new URLSearchParams(location.search);
 const VOYAGE = MAP_BY_ID[params.get('voyage')] || null;    // the voyage map this page sails, if any
+const DEBUG = params.has('debug');                          // a session launched with the debug panel (src/client/menu.js)
+// a bare address shows the home menu; anything naming a session goes straight to it
+const MENU = !VOYAGE && !['sea', 'name', 'at', 'region', 'voyage'].some((k) => params.has(k));
 
 const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const canvas = $('game');
 const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
@@ -101,12 +106,13 @@ const actions = {
     if (profile?.base && profile.atBase === profile.base.id) net?.send({ t: 'cmd', c: 'enter' });
   },
   voyages: () => toggleVoyages(),
+  debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel' };
 
 function setFreeCam(on) {
   if (inside?.active) on = false;         // ashore the camera is free already
@@ -129,6 +135,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
+  if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
   if (freeCam) {                          // the pan keys move the camera, not the ship
     if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
     if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
@@ -288,7 +295,7 @@ function onSnapshot(snap) {
 }
 
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
-let coveSaved = null;
+let coveSaved = null, shipAsked = false;
 function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
@@ -304,6 +311,12 @@ function onMe(m) {
     if (c !== coveSaved) localStorage.setItem('pirate.cove', coveSaved = c);
   }
   const st = m.ship;
+  // a session launched with &ship: swap her into it once, as soon as she's aboard
+  if (!shipAsked && DEBUG && st.cls && !st.sinking) {
+    shipAsked = true;
+    const want = params.get('ship');
+    if (want && CLASSES[want] && want !== st.cls) net?.send({ t: 'cmd', c: 'debugShip', cls: want });
+  }
   if (wasSinking && !st.sinking) { wantSail = 0; pending = []; }
   if (!me || me.cls !== st.cls || JSON.stringify(me.loadout) !== JSON.stringify(st.loadout)) {
     meView = makeView(st.loadout || st.cls, st.id);
@@ -985,6 +998,47 @@ function sailTo(id) {
   const s = q.toString();
   location.href = location.pathname + (s ? '?' + s.replace(/=(&|$)/g, '$1') : '');
 }
+// ---------------------------------------------------------------------------
+// The debug panel (B), in a session launched from the menu with &debug
+// ---------------------------------------------------------------------------
+function toggleDebugPanel() {
+  const el = document.getElementById('debugPanel');
+  if (!DEBUG) { toast('Debug tools: launch from the menu with the debug panel ticked'); return; }
+  if (!el.hidden) { el.hidden = true; sound.ui('page', 0.6); return; }
+  if (shipyard?.open) shipyard.close();
+  const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'caribbean';
+  const mapName = (id) => (id === 'caribbean' ? 'The Caribbean' : MAP_BY_ID[id].name);
+  el.innerHTML = '<h2>Debug: ship and map</h2>'
+    + '<p class="hint">Change ship on the spot: she is swapped in where she lies, sound, with her standard guns. Change map and the page reloads on it in the same ship.</p>'
+    + `<h3>Ship · now ${esc(cur ? CLASSES[cur].name : '–')}</h3><div class="row">`
+    + Object.keys(CLASSES).map((k) => `<button data-dbg-ship="${k}" class="${k === cur ? 'on' : ''}">${esc(CLASSES[k].name)}${CLASSES[k].npc ? ' (NPC)' : ''}</button>`).join('')
+    + `</div><h3>Map · now ${esc(mapName(here))}</h3><div class="row">`
+    + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
+    + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
+  el.hidden = false;
+  sound.ui('page', 0.6);
+}
+document.getElementById('debugPanel').addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  const el = document.getElementById('debugPanel');
+  if (t.dataset.dbgShip) {
+    net?.send({ t: 'cmd', c: 'debugShip', cls: t.dataset.dbgShip });
+    sound.ui('hammer', 0.8);
+    el.hidden = true;
+  } else if (t.dataset.dbgMap) {
+    sound.ui('bell', 0.8);
+    // the same ship, name and test flags on the new map
+    location.href = sessionURL({ map: t.dataset.dbgMap, ship: me?.cls || params.get('ship'), name: localStorage.getItem('pirate.name') || params.get('name') || 'Captain',
+      debug: true, offline: params.has('offline') });
+  } else if ('dbgMenu' in t.dataset) location.href = menuURL();
+  else if ('dbgClose' in t.dataset) { el.hidden = true; sound.ui('page', 0.6); }
+});
+if (DEBUG) {
+  document.getElementById('debugBtn').hidden = false;
+  for (const el of document.querySelectorAll('.debugOnly')) el.hidden = false;
+}
+
 /** How the voyage ended for us. */
 function voyageEnd(ev) {
   const el = document.getElementById('voyageEnd');
@@ -1220,6 +1274,12 @@ function hearFrame(renderer, dt) {
 }
 
 async function boot() {
+  if (MENU) {                              // the home menu: launching loads the page again on the chosen session
+    hud.msg.hidden = true;
+    sound.mode = 'opening';
+    document.getElementById('home').hidden = false;
+    return showMenu(document.getElementById('menu'), { sound });
+  }
   const renderer = new Renderer(canvas);
   const url = (f) => new URL(f, document.baseURI).href;
   tex = {};

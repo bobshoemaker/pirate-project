@@ -48,7 +48,14 @@ Without a server, serve the folder as plain files (or open it on GitHub Pages) a
 python3 -m http.server 8000
 ```
 
-`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the opening chart, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`). With `?name=`, `&at=27131,11573` asks for the cove nearest that spot on the chart instead (handy for seeing a particular cove from the inside).
+**The home menu.** Opening the bare address shows the menu: pick a map (the Caribbean, or any of the voyage maps), a ship and a name, and launch. Each map card lists its size, climate, length and the local shipping its waters bring; the ship card shows the class's numbers. Two ticks: **Debug panel** (on by default) and **Sail alone** (offline, in this browser). The choices are remembered for next time. Launching loads the page again with the session in the address (`?voyage=strait&ship=xebec&name=Anne&debug`, or `?sea=caribbean&...` for the open world), so a session can be bookmarked or shared. A new captain bound for the Caribbean still marks a home on the opening chart first.
+
+**The debug panel** (B, or the green button under the ship panel), in a session launched with it ticked (`&debug` in the address):
+- **Ship:** swap into any class on the spot, the trader included, where she lies, sound, with her standard guns. A playable class is saved as her loadout. The server refuses this when it runs with `NO_DEBUG=1`, as it does spawning enemies.
+- **Map:** reload on any map in the same ship, name and flags. Leaving a voyage this way gives it up.
+- **Main menu:** back to the home menu.
+
+`?offline` forces this mode even when a server is there, and `?lag=150` adds 150 ms each way, to see how the game feels on a slow connection. `?name=Anne` skips the menu and the opening chart, and `?region=jamaica` picks a new captain's home waters (`bahamas`, `cuba`, `hispaniola`, `jamaica`, `antilles`, `main` or `honduras`). With `?name=`, `&at=27131,11573` asks for the cove nearest that spot on the chart instead (handy for seeing a particular cove from the inside).
 
 ## Controls
 
@@ -68,6 +75,7 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
 | Mouse wheel | Zoom, a step a notch. A trackpad's stream of small scrolls is added up, so a swipe moves a step or two, and a hard spin moves one step at a time |
+| B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked) |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 

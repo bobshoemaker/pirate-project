@@ -363,7 +363,7 @@ export class Voyage extends World {
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
     if (msg.c === 'land') return this.land(p, say);
-    if (msg.c === 'name' || msg.c === 'spawnEnemy') return super.command(id, msg);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip') return super.command(id, msg);
     say('That can wait till you are home');
   }
 

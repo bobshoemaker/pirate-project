@@ -219,6 +219,45 @@
   #voyageEnd .row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
   #voyageEnd button.crown { background: var(--red); }
   @media (max-width: 560px) { #voyages .maps { grid-template-columns: 1fr; } }
+  /* the home menu (src/client/menu.js) */
+  #home { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }
+  #home[hidden] { display: none; }
+  #menu { position: relative; width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; pointer-events: auto; line-height: 1.5; }
+  #menu .menu-head { display: flex; align-items: baseline; gap: 14px; margin: 2px 0 6px; }
+  #menu h1 { margin: 0; font-size: 17px; color: var(--red); }
+  #menu h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
+  #menu .dim, #menu small { opacity: 0.72; }
+  #menu .menu-body { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+  #menu .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #menu .maps.one { grid-template-columns: 1fr; }
+  #menu button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 4px 9px; cursor: pointer; border-radius: 0; box-shadow: none; }
+  #menu button:hover { background: var(--paperLo); }
+  #menu button.on { background: var(--ochre); }
+  #menu button.map { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 6px 9px; }
+  #menu button.map b { color: var(--val); }
+  #menu button.map em { font-style: normal; color: var(--seaInk); font-size: 10px; }
+  #menu .ships { display: flex; flex-wrap: wrap; gap: 4px; }
+  #menu .ship-card { margin: 8px 0; padding: 6px 8px; border: 2px dashed var(--faded); }
+  #menu .ship-card b { color: var(--val); }
+  #menu .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 4px 0; }
+  #menu .stats i { font-style: normal; color: var(--val); float: right; }
+  #menu input#menuName { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 4px 0 2px; background: var(--paperHi); color: var(--ink); border: 0; }
+  #menu label.check { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; cursor: pointer; }
+  #menu button.go { display: block; width: 100%; margin-top: 8px; padding: 7px; background: var(--red); color: var(--paperHi); border-color: var(--red); font-weight: 700; }
+  #menu button.go:hover { background: var(--val); }
+  @media (max-width: 820px) { #menu .menu-body { grid-template-columns: 1fr; } #menu .maps { grid-template-columns: 1fr; } }
+  /* the debug panel in a session launched with &debug */
+  #debugBtn { font: inherit; color: var(--paperHi); background: var(--okInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #debugPanel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; pointer-events: auto; line-height: 1.5; z-index: 7; }
+  #debugPanel[hidden] { display: none; }
+  #debugPanel h2 { margin: 0 0 4px; font-size: 15px; color: var(--val); }
+  #debugPanel h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
+  #debugPanel .hint { opacity: 0.75; margin: 4px 0; }
+  #debugPanel .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  #debugPanel button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 3px 8px; cursor: pointer; border-radius: 0; box-shadow: none; }
+  #debugPanel button:hover { background: var(--paperLo); }
+  #debugPanel button.on { background: var(--ochre); }
+  #debugPanel .foot { display: flex; justify-content: space-between; margin-top: 10px; }
   #yard h2 { margin: 0; font-size: 14px; color: var(--val); font-weight: 700; }
   #yard h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
   #yard h3 em { font-style: normal; color: var(--ink); font-weight: 400; }
@@ -286,7 +325,7 @@
     <span>Anchors</span><b id="anchors">⚓⚓</b>
   </div>
   <p id="advice" hidden></p>
-  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
 
 <div id="feed" class="panel" hidden aria-live="polite"></div>
@@ -355,6 +394,7 @@
   <div><b>N</b>sound on or off</div>
   <div><b>K</b>debug: spawn an enemy ship nearby</div>
   <div><b>G</b>debug: free camera to look around</div>
+  <div class="debugOnly" hidden><b>B</b>debug: change ship or map</div>
 </div>
 
 <div id="touch">
@@ -380,6 +420,9 @@
 <div id="yard" class="panel" hidden role="dialog" aria-label="Shipyard"></div>
 <div id="voyages" class="panel" hidden role="dialog" aria-label="Voyages"></div>
 <div id="voyageEnd" class="panel" hidden role="dialog" aria-label="The voyage is over"></div>
+<div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship and map"></div>
+
+<div id="home" hidden><div id="menu" class="panel" role="dialog" aria-label="Set a course"></div></div>
 
 <div id="msg" class="panel">Rigging the ship…</div>
 

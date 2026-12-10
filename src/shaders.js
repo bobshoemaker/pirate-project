@@ -327,7 +327,8 @@ void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0); }`;
 export const WATER_FS = `#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 uRes;       // art-pixel buffer size
+uniform vec2 uRes;       // the art-pixel view's size
+uniform vec2 uBuf;       // the size of the buffers it is drawn into, from their corner (uMask, uRefl)
 uniform vec2 uCanvas;    // real canvas size
 uniform float uScale;    // canvas pixels per art pixel
 uniform vec2 uShake;
@@ -461,8 +462,8 @@ void main() {
   vec3 R = reflect(-V, N);
 
   // ---- masks, sampled softly (they are drawn small)
-  vec2 muv = vec2(pa.x / uRes.x, 1.0 - pa.y / uRes.y);
-  vec2 tx = 1.0 / uRes;
+  vec2 muv = vec2(pa.x, uRes.y - pa.y) / uBuf;
+  vec2 tx = 1.0 / uBuf;
   vec2 nscr = vec2(N.x * uCamRot.x + N.y * uCamRot.y, -(-N.x * uCamRot.y + N.y * uCamRot.x) * uSquash);  // normal in mask uv directions
   vec4 mk = texture(uMask, muv) * 0.4;
   float land = 0.0;

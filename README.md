@@ -68,7 +68,7 @@ python3 -m http.server 8000
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
 | Mouse wheel | Zoom, a step a notch. A trackpad's stream of small scrolls is added up, so a swipe moves a step or two, and a hard spin moves one step at a time |
-| K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig or schooner; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
+| K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 
 On a touch screen the same actions are on-screen buttons.
@@ -144,7 +144,7 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 
 **Raiding.** Lie still off someone else's cove and you can send a raiding party ashore. The panel shows how well stocked their warehouse looks and what walls it has. The party needs 20 seconds (longer behind a palisade) with you lying still within a couple of hundred yards, while the cove's battery fires on you. Sail off or sink and they come back empty-handed. If they make it, you carry off 40% of the warehouse (less behind a palisade), up to what your hold takes. A raided cove is left alone for half an hour. The owner is told while it happens if they are on, and when they next come aboard if not. Crown captains don't raid the Crown and pirates don't raid the Brethren. A Crown captain who raids anyone but a pirate is declared an outlaw.
 
-**The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs and schooners cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
+**The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs, schooners and brigantines cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
 ## Voyages
 
@@ -219,25 +219,53 @@ Press F (or the anchor button on a touch screen) to let go the anchor. It drops 
 
 Press Y in a port that will have you, or at your own cove, to open the shipyard (the port and cove panels have a button for it too). Pick a class, its guns and its upgrades, and see what they do to her numbers before you fit out. The world doesn't stop while it is open. The yard won't refit a ship that is damaged (have her repaired or patched first), on fire, sinking or in a fight, or one with more cargo aboard than the new hold takes. Your loadout is saved with your captain on the server, and every new captain starts in a standard frigate.
 
-| Class | Hull | Crew | Guns a side | Tonnage | Upgrade slots (hull, rig, guns, crew, hold) | At risk | Best for |
+| Class | Hull | Crew | Guns a side | Tonnage | Upgrade slots (hull, rig, guns, crew, hold) | Price (at risk, standard guns) | Best for |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sloop | 45 | 20 | 3 light | 10 | 1, 1, 1, 1, 1 | 1,800 | Scouting and running: fore-and-aft rigged, so she points about 45° off the wind (square-riggers manage 55°), and turns half again as fast as a frigate |
-| Schooner | 55 | 28 | 4 light | 13 | 1, 2, 1, 1, 1 | 2,900 | Raiding: the fastest ship on a reach and to windward (fore-and-aft rigged, 10% faster than the rest), turns well, two rig slots; a light hull |
-| Brig | 70 | 35 | 4 medium | 18 | 2, 1, 1, 2, 1 | 4,300 | The all-rounder |
-| Fluyt | 85 | 30 | 3 light | 20 | 2, 1, 1, 1, 3 | 4,800 | Hauling: 1,920 of hold, more than twice a frigate's, and three hold slots; slow (82%) and clumsy, few guns, a small crew |
-| Frigate | 100 | 60 | 5 medium | 26 | 2, 2, 2, 2, 1 | 9,000 | Hunting: the most guns and the crew to work them, but costly to lose |
+| War canoe | 25 | 26 | 1 light | 6 | 0, 1, 1, 2, 0 | 600 (700) | Boarding: paddles keep her at half speed whatever the wind, even dead into it; turns on the spot; muskets built in; one good hit sinks her |
+| Sloop | 45 | 20 | 3 light | 10 | 1, 1, 1, 1, 1 | 1,500 (1,800) | Scouting and running: fore-and-aft rigged, so she points about 45° off the wind (square-riggers manage 55°), and turns half again as fast as a frigate |
+| Schooner | 55 | 28 | 4 light | 13 | 1, 2, 1, 1, 1 | 2,500 (2,900) | Raiding: the fastest ship on a reach and to windward (fore-and-aft rigged, 10% faster than the rest), turns well, two rig slots; a light hull |
+| Xebec | 55 | 55 | 5 light | 15 | 1, 1, 2, 2, 1 | 3,200 (3,700) | Corsair work: three lateen sails, sweeps that keep her moving at a third of her speed in any wind, a big crew and swivels built in; a thin hull |
+| Dhow | 60 | 26 | 2 light | 12 | 1, 1, 1, 1, 2 | 2,400 (2,600) | Trading under sail: two lateen sails that point well, a good hold (1,080), light handling; barely armed |
+| Brigantine | 60 | 32 | 4 light | 15 | 1, 2, 1, 1, 1 | 2,800 (3,200) | Privateering: square sails on the fore, a fore-and-aft main, so she works to windward better than a square-rigger and runs better than a sloop |
+| Brig | 70 | 35 | 4 medium | 18 | 2, 1, 1, 2, 1 | 3,500 (4,300) | The all-rounder |
+| Fluyt | 85 | 30 | 3 light | 20 | 2, 1, 1, 1, 3 | 4,500 (4,800) | Hauling: 1,920 of hold, more than twice a frigate's, and three hold slots; slow (82%) and clumsy, few guns, a small crew |
+| Junk | 90 | 45 | 4 medium | 20 | 2, 1, 1, 2, 2 | 5,500 (6,300) | Holding on: bulkheads built in (holes let in 40% less water) and battened sails that take 25% less from shot; points like a fore-and-aft rig; a big hold (1,200); slowish (90%) |
+| Frigate | 100 | 60 | 5 medium | 26 | 2, 2, 2, 2, 1 | 8,000 (9,000) | Hunting: the most guns and the crew to work them, but costly to lose |
+| Galleon | 150 | 90 | 6 heavy, on two decks | 36 | 3, 1, 2, 2, 2 | 14,000 (16,100) | Slugging: the stoutest hull and heaviest broadside afloat and a big hold (1,680), but the slowest (74%) and clumsiest ship there is, and a fortune to lose |
 
-The merchantman is a sixth class, the trader: a deep hold and a stout hull (110), a small crew, slow, with three light guns a side. The navy sails frigates with gunlocks and marines; the pirates sail brigs with medium guns or schooners with light ones, both with swivel guns.
+The price is what the hull and rig cost; guns and upgrades are priced on top, and the total is what she puts at risk. The shipyard shows each class's price, where she comes from and the waters she sails. Refitting is still free: charging for ships waits for the fleet and hideout work, which will decide what a player owns.
 
-**Telling them apart.** Every class has its own outline and its own paint, so you can tell what is coming before you can make out her flag (sails and colours are the owner's):
+The merchantman is a twelfth class, the trader, for NPCs only: a deep hold and a stout hull (110), a small crew, slow, with three light guns a side. The navy sails frigates with gunlocks and marines; the pirates sail brigs with medium guns, or schooners or brigantines with light ones, all with swivel guns.
+
+**Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
+
+**Waters.** Ships come from different seas and different peoples, so each class lists the waters she belongs in (`WATERS` and `classesIn(water)` in `src/ships.js`), for raid maps to fill themselves with ships that fit:
+
+| Waters | Classes |
+| --- | --- |
+| Caribbean and the Spanish Main | war canoe, sloop, schooner, brigantine, brig, fluyt, frigate, galleon |
+| Atlantic coasts | sloop, schooner, brigantine, brig, fluyt, frigate, galleon |
+| Mediterranean and the Barbary Coast | xebec, brigantine, brig, frigate |
+| Indian Ocean (Red Sea, Arabia, India, Madagascar) | dhow, fluyt, junk, frigate |
+| South China Sea and the Indies | fluyt, junk, galleon |
+
+The trader sails all of them. Any class can still be fitted out anywhere in the shared world as it is today.
+
+**Telling them apart.** Every class has its own outline and its own paint, so you can tell what is coming before you can make out her flag:
 
 | Class | Outline | Paint |
 | --- | --- | --- |
+| War canoe | Tiny, an open dugout full of paddlers, one small spritsail | Bare wood, a pale sail |
 | Sloop | Short, one mast, a big fore-and-aft mainsail and a square topsail | Blue topsides, a white rail |
 | Schooner | Long, low and narrow, two masts raked aft with big fore-and-aft sails, a small square fore topsail, a long bowsprit | Black, one pale stripe, a coppered bottom |
+| Xebec | Long and narrow, overhanging at both ends with a beak, three lateen sails (the foremast raked forward), a row of oars | Ochre with a red stripe and green topsides |
+| Dhow | A long raked stem, a high square carved stern, two lateen sails on masts raked forward, no bowsprit | Teak, a blue carved stern, a white bottom |
+| Brigantine | Two masts: square sails with a topgallant on the fore, a big fore-and-aft mainsail | Oxblood red, black topsides, a white stripe |
 | Brig | Two masts, all square sails, a spanker | Black with an ochre band her guns run out through |
 | Fluyt | Short and broad, sides leaning in to a narrow deck, a tall rounded stern, square sails on two masts and a lateen mizzen, decks stacked with cargo | Oak below, green upperworks, a gilded wale |
-| Frigate | The biggest, three masts with topgallants, a gun deck of lidded ports below | Brown with a gilded wale and red topsides |
+| Junk | A flat transom bow with an eye on each side, a high stern and great rudder, three unstayed masts with ribbed lugsails | Dark wood, red upperworks, tanned red-brown sails |
+| Frigate | Three masts with topgallants, a gun deck of lidded ports below | Brown with a gilded wale and red topsides |
+| Galleon | The biggest: towering castles fore and aft, a beak, two tiers of lidded ports, a lateen mizzen | Dark wood, red and gold |
 
 **Guns.** Every class can carry any battery; the guns are what weigh most.
 
@@ -257,7 +285,7 @@ The merchantman is a sixth class, the trader: a deep hold and a stout hull (110)
 - Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (repairs faster and further: rudder to 85%, pumps to 90%), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
 - Hold: an extra hold (half as much cargo again) and a strongbox (when she sinks, a fifth of her cargo is saved and turns up in your cove's warehouse).
 
-A hold unit is 24 pieces of eight of cargo: a sloop carries 240, a schooner 336, a brig 600, a frigate 720, a fluyt 1,920.
+A hold unit is 24 pieces of eight of cargo: a war canoe carries 96, a sloop 240, a xebec 288, a schooner 336, a brigantine 432, a brig 600, a frigate 720, a dhow 1,080, a junk 1,200, a galleon 1,680, a fluyt 1,920.
 
 **Tonnage.** Guns and upgrades together must fit her tonnage, and the more of it is used the slower she sails and turns and the deeper she sits. A frigate with heavy guns and a full set of upgrades is about 5% slower than a bare one.
 
@@ -370,7 +398,7 @@ python3 tools/build_assets.py --preview
 
 This rewrites `assets/` and saves an eight-angle check sheet to `check.png`. It needs Pillow and NumPy.
 
-There are six ship classes (sloop, schooner, brig, fluyt, frigate and trader), each a spec in `tools/build_assets.py` built by the same code. A spec gives the hull's lines (`shape`: how full the stern, how fine or bluff the bow, how far the sides tumble home), its decks, masts (`rake` leans them aft), sails, guns and deck clutter; `PAINT` gives each class its colours over the owner's. A fore-and-aft sail can be a gaff sail or a lateen (`lateen=True`: a long slanting yard and no boom). Each ship is a hull plus its rigs: the yards and square sails of each mast, each fore-and-aft sail (the spanker, the sloop's or schooner's mainsail and foresail, the fluyt's lateen; the last one carries the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, `mast` (which mast carries it), `drive` (its share of her speed), `delay` and `braceRate` (when it starts setting sail and how fast its yards swing), and the slices of its sails, which the shader uses to send ripples through the cloth. A fore-and-aft sail also has `gaff` (its boom, throat and peak slices and how far aft its gaff and boom reach) and `group`: it is built flat, and the shader bellies it out to leeward and twists its head off, on whichever side the wind fills it. A hull has `hull`: its length, beam, rail heights along it, gun ports and masthead height, which the game uses for hits, guns, wake and collisions.
+There are twelve ship classes, each a spec in `tools/build_assets.py` built by the same code. A spec gives the hull's lines (`shape`: how full the stern, how fine or bluff the bow, `bow_min` for a flat transom bow, how far the sides tumble home), its decks, masts (`rake` leans them aft, or forward if negative, one for all or one per mast), sails, guns (`port_rows` for more than one tier of lidded ports) and deck clutter. Optional parts: `beak`, `oars`, `oculus` (an eye painted on the bow), `sprit=0` for no bowsprit, `head=False` for no figurehead, `wheel=None` for a tiller, `tops=False` and `shrouds=False` for pole masts. `PAINT` gives each class its colours, sails included. A fore-and-aft sail can be a gaff sail, a lateen (`lateen=True`: a long slanting yard and no boom) or a battened lugsail (`battens`: a batten every so many voxels), and `group` says whether it sets with battle sail (A) or full sail (B). Masts are named fore, main and mizzen, so a class has at most three. Each ship is a hull plus its rigs: the yards and square sails of each mast, each fore-and-aft sail (spanker, mainsail, foresail, lateen; the last one in the spec carries the ensign) and the pennant. Each rig is its own small stack, cropped around its mast, so the game can turn it about the mast to trim it to the wind. A depth buffer lets the rigs pass in front of and behind the masts and each other correctly. In the manifest a rig has `parent` (its hull), `along` (how far forward of the hull's centre its mast stands, in art pixels), `zBase` (the slice it starts at), `kind`, `mast` (which mast carries it), `drive` (its share of her speed), `delay` and `braceRate` (when it starts setting sail and how fast its yards swing), and the slices of its sails, which the shader uses to send ripples through the cloth. A fore-and-aft sail also has `gaff` (its boom, throat and peak slices and how far aft its gaff and boom reach) and `group`: it is built flat, and the shader bellies it out to leeward and twists its head off, on whichever side the wind fills it. A hull has `hull`: its length, beam, rail heights along it, gun ports and masthead height, which the game uses for hits, guns, wake and collisions.
 
 Every sail is built both set and furled. A third image (`*_t.png`) tags the sail voxels: which group they belong to (topsails and jibs for battle sail, courses and spanker for full sail) and how far down the sail each one is. The game reveals or hides them over about two seconds, staggered so each mast, and each sail on a mast, starts at a different moment. Sails drop from their yards and furl back up rather than switching instantly, and the ship's speed follows how much canvas is set.
 

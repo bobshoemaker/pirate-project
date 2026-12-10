@@ -151,20 +151,28 @@ ORIGINS = {
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, me hearties! We sail with the tide!',)}),
     'colonial': ('OGyelsffwDyFULUhgXxj', {
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, boys! We sail with the tide!',)}),
-    'spanish': ('ukqjqyx9oKNML8iAX4SK', {
+    'spanish': ('KUVQh1RV8EprljOu0kIh', {
         'vo_fire': ('[shouting] ¡Fuego!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
         'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! ¡Vamos!'),
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, muchachos! We sail with the tide!',)}),
-    'french': ('Pd5ilyQlnlWqbJC3Alik', {
+    'french': ('KkfSyeir4BBaqFOmoLVg', {
         'vo_fire': ('[shouting] Feu!', '[shouting] Fire as she bears!', "[shouting] Give 'em a broadside, lads!", "[shouting, fierce] Let 'em have it!"),
         'vo_board': ('[roaring] Boarders away!', '[roaring] Grappling hooks over! Take her, lads!', '[roaring] Over the side, and give no quarter! En avant!'),
         'vo_setsail': ('[commanding] Weigh anchor and hoist the colours, mes amis! We sail with the tide!',)}),
 }
+# And a woman captain from each, described the same way but as a woman ("..., a woman in her forties ...";
+# the Spanish and French with a thick, heavy accent): their sets are vo_fire.spanish-f and so on, chosen by the
+# player's choice of voice. An origin with no voice id here has no woman captain yet.
+WOMEN = {'navy': 'bWZIfU4lHNkyW0xIkTtw', 'cockney': 'thC6oYomsD3Gyk7ZsUdt', 'westcountry': 'ylnrVNeRNKeTCWcmVfd4',
+         'colonial': 'iBj0ZB4h1yaGtxjkKuRM', 'spanish': 'yuHAB5WWv4L6JBvazBsd'}
+CAPTAIN = [n for n, s in list(S.items()) if s.get('voice') == 'captain']
 for o, (vid, own) in ORIGINS.items():
-    VOICES['captain.' + o] = vid
-    for n in [n for n, s in list(S.items()) if s.get('voice') == 'captain']:
-        lines = own.get(n, S[n]['lines'])
-        S[f'{n}.{o}'] = dict(n=len(lines), dur=0, voice='captain.' + o, lines=lines, prompt=' / '.join(lines), origin=o)
+    for key, voice in [(o, vid), (o + '-f', WOMEN.get(o))]:
+        if not voice: continue
+        VOICES['captain.' + key] = voice
+        for n in CAPTAIN:
+            lines = own.get(n, S[n]['lines'])
+            S[f'{n}.{key}'] = dict(n=len(lines), dur=0, voice='captain.' + key, lines=lines, prompt=' / '.join(lines), origin=key)
 # --- loops ------------------------------------------------------------------
 L = dict(loop=True, lufs=-20)
 sfx('amb_ocean', 1, 30, 'Open ocean ambience far out at sea: deep rolling swell, waves washing and breaking softly, gentle wind, no birds', **L)

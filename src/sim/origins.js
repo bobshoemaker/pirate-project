@@ -36,5 +36,9 @@ export const ORIGINS = {
   },
 };
 
+/** The captain's voice, chosen with the origin: a man's or a woman's. */
+export const VOICE = { m: 'A man', f: 'A woman' };
+export const voiceOf = (v) => (v === 'f' ? 'f' : 'm');
+
 /** An origin id as given, or null if it isn't one. */
 export const origin = (id) => (typeof id === 'string' && Object.hasOwn(ORIGINS, id) ? id : null);

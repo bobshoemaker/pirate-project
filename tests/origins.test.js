@@ -13,6 +13,12 @@ test('a captain chooses where they hail from; it is kept and sent back, and noth
   assert.equal(p.profile.origin, 'spanish');
   assert.equal(w.me(p).origin, 'spanish');
   assert.equal(p.profile.faction, before);                 // an origin is not a side
+  assert.equal(w.me(p).voice, 'm');
+  w.command(p.id, { c: 'origin', origin: 'french', voice: 'f' });
+  assert.deepEqual([p.profile.origin, w.me(p).voice], ['french', 'f']);
+  w.command(p.id, { c: 'origin', origin: 'french', voice: 'x' });
+  assert.equal(p.profile.voice, 'm');
+  w.command(p.id, { c: 'origin', origin: 'spanish' });
   for (const bad of ['klingon', '__proto__', 'constructor', 42, null]) w.command(p.id, { c: 'origin', origin: bad });
   assert.equal(p.profile.origin, 'spanish');
   assert.equal(origin('toString'), null);
@@ -25,5 +31,7 @@ test('every origin has the full set of captain lines on disk', () => {
     const set = SFX[`${n}.${o}`];
     assert.ok(set && set.origin === o, `${n}.${o}`);
     for (const f of set.files) assert.ok(fs.existsSync(new URL(`../assets/sfx/${f}`, import.meta.url)), f);
+    // a woman captain, where there is one, has every line too
+    if (SFX[`vo_setsail.${o}-f`]) assert.ok(SFX[`${n}.${o}-f`]?.origin === `${o}-f`, `${n}.${o}-f`);
   }
 });

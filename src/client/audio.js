@@ -25,6 +25,8 @@ const XF = 1.5;                               // seconds a bed's passes overlap
 const CURVE_IN = new Float32Array(33).map((_, i) => Math.sin(i / 32 * Math.PI / 2));
 const CURVE_OUT = CURVE_IN.slice().reverse();
 const MAX_VOICES = 48;
+/** The set of captain lines for an origin and a voice ('m' or 'f'): 'spanish-f', or the man's where there's no woman's yet. */
+export const captainKey = (origin, voice) => (!origin ? null : voice === 'f' && SFX[`vo_setsail.${origin}-f`] ? `${origin}-f` : origin);
 export const ONE_SHOTS = Object.keys(SFX).filter((n) => !SFX[n].loop).length;
 
 export class Audio {
@@ -35,7 +37,7 @@ export class Audio {
     this.voices = new Map();                  // name -> how many are sounding
     this.total = 0;
     this.beds = new Map();
-    this.origin = localStorage.getItem('pirate.origin') || null;
+    this.origin = captainKey(localStorage.getItem('pirate.origin'), localStorage.getItem('pirate.voice'));   // the captain's set: 'spanish' or 'spanish-f'
     this.loading = new Map();                 // name -> promise of its takes
     this.muted = localStorage.getItem('pirate.mute') === '1' || new URLSearchParams(location.search).has('mute');
     this.volume = 0.8;
@@ -86,11 +88,11 @@ export class Audio {
     return this.loading.get(name);
   }
 
-  /** The player hails from here now: load that captain's lines. */
-  setOrigin(o) {
-    this.origin = o || null;
-    if (o) localStorage.setItem('pirate.origin', o);
-    if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === o) this.fetch(n);
+  /** The player hails from here now, with this voice ('m' or 'f'): load that captain's lines. */
+  setOrigin(origin, voice = 'm') {
+    const key = this.origin = captainKey(origin, voice);
+    if (origin) { localStorage.setItem('pirate.origin', origin); localStorage.setItem('pirate.voice', voice); }
+    if (this.ctx) for (const n of Object.keys(SFX)) if (SFX[n].origin === key) this.fetch(n);
   }
 
   /** The take of a line to play: our origin's captain's, once it has loaded, else the plain one. */

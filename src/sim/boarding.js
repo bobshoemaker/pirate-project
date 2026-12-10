@@ -56,6 +56,19 @@ const KEEP_BACK = [70, 150];          // px astern of the ship ahead of her, mor
 const KEEP_OFF = [40, 120];           // px off to one side of the wake, more or less
 const KEEP_SWING = [35, 45];          // px each of those swings in and out by
 const KEEP_CLEAR = 120;               // px her station keeps off the land; nearer, she closes in on the wake
+// her people are held below under a guard of her captain's men; while the captain fights, they may rise
+export const RANSOM = 12;                    // gold each prisoner fetches when she is sold
+const GUARD_START = 2;                // of the captain's men put aboard to guard them when she strikes
+const GUARD_STEP = 2;                 // men sent across or called back at a time
+const GUARD_MAX = 12;
+const KEEP_CREW = 4;                  // men the captain keeps at least, sending guards across
+const ALONGSIDE = 250;                // px: near enough to send men across in the boats, or shift cargo
+const UNREST_RATE = 0.03;             // a second, at even odds, far off, with her captain hard pressed
+export const UNREST_WARN = 0.6;       // the prize crew sends word of trouble below
+const UNREST_CALM = 0.03;             // a second it settles, out of a fight
+const RISE_GRACE = 5;                 // seconds into a fight before anything stirs below
+const RISE_FAR = [150, 600];          // px off her captain: from the first the prisoners grow bolder, by the second as bold as they get
+const RISEN_GONE = 900;               // px clear of her captain a risen prize has got away
 
 /** What kind of fighting men she carries. */
 export function crewQuality(s) {
@@ -75,9 +88,9 @@ const strength = (s, edge) => s.crew * crewQuality(s) * Math.sqrt(edge);
 export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25;
 
 /** What she is worth taken: her hold, and her stores and fittings. */
-export const plunderOf = (d) => Math.round(d.cargo + STORES * (CLASSES[d.cls]?.value || 0));
+export const plunderOf = (d) => Math.round(d.cargo + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
 /** What a prize fetches sold, with what she carries. */
-export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0));
+export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
 
 /** The hull `a` must batter a ship down to before she can board her: any, for a boarder. */
 export const boardHull = (a) => (a?.stats?.boarder ? 100 : BOARD_HULL);
@@ -279,6 +292,12 @@ function repel(world, b) {
 
 /** She has struck: a scratch crew under a prize master, her hull patched to swim, and she follows her captain. */
 function makePrize(world, d, p) {
+  // what she was, to be again if her people retake her; her survivors go below as prisoners, under a guard of the captain's men
+  const was = d.risen?.was || { ai: { ...d.ai, hove: false, struck: null }, faction: d.faction };
+  const guard = clamp(Math.floor(p.ship.crew) - KEEP_CREW + 1, 0, GUARD_START);
+  p.ship.crew -= guard;
+  d.captive = { prisoners: Math.max(0, Math.round(d.crew)), guard, unrest: 0, warned: false, was };
+  d.risen = null; d.keep = null; d.plundered = true;
   d.ai = { role: 'prize' };
   d.prizeOf = p.id;
   d.faction = p.ship.faction;
@@ -424,6 +443,88 @@ function giveWay(world, s, k) {
 }
 
 /**
+ * How fast the trouble below grows in a prize, a second: the more prisoners (and
+ * her own hands working her) to each guard, the further she is from her captain's guns, and the worse the
+ * fight is going for her captain, the bolder they get.
+ */
+function unrestRate(s, L) {
+  const c = s.captive;
+  const odds = (c.prisoners + 0.5 * s.crew) / (1 + 2 * c.guard);        // her own hands, working her under the guard's eye, would join in
+  const far = clamp((Math.hypot(s.x - L.x, s.y - L.y) - RISE_FAR[0]) / (RISE_FAR[1] - RISE_FAR[0]), 0, 1);
+  const losing = clamp((1 - L.hull / 100) * 1.2 + (1 - L.crew / Math.max(1, L.crewMax)) * 0.8, 0, 1.5);
+  return UNREST_RATE * odds * (0.25 + far) * (0.3 + losing);
+}
+
+/** The prisoners rise, overpower her guard and take her back: she runs from her captain. */
+function rise(world, s, p) {
+  const L = p.ship, c = s.captive;
+  s.prizeOf = null; s.held = false; s.keep = null;
+  s.faction = c.was.faction;
+  s.crew = Math.max(1, Math.round(s.crew + c.prisoners));
+  s.weak = 0.7;                                     // a beaten crew, short of arms
+  s.ai = { ...c.was.ai, route: null, target: null, hunting: false, broke: null, struck: null, hove: false, rose: { from: L.id } };
+  s.aggro = { by: L.id, t: world.t };
+  s.risen = { from: p.id, was: c.was };
+  s.captive = null;
+  world.feed(L, null, `The prisoners have risen on the ${s.name}! ${c.guard ? `Her guard of ${c.guard} is overpowered and she` : 'She'} runs for it`, true);
+  world.emit({ t: 'toast', to: p.id, text: `The ${s.name}'s prisoners have taken her back! Catch her and board her again before she gets away.` });
+  world.emit({ t: 'rising', to: p.id, ship: s.id, x: s.x, y: s.y });
+  world.emit({ t: 'info', ship: s.id, x: s.x, y: s.y });
+}
+
+/** A prize her people have retaken runs from her captain; far enough off, she has got clean away. */
+function updateRisen(world) {
+  for (const s of world.ships.values()) {
+    if (!s.risen || s.sinking) continue;
+    const p = world.players.get(s.risen.from), L = p?.ship;
+    if (!L || p.inside || p.voyage?.done || !world.ships.has(L.id) || Math.hypot(s.x - L.x, s.y - L.y) > RISEN_GONE) {
+      if (L && !L.sinking && world.ships.has(L.id)) world.feed(L, null, `The ${s.name} has got clean away`, true);
+      world.ships.delete(s.id);
+      continue;
+    }
+    s.aggro = { by: L.id, t: world.t };            // she keeps running from her
+  }
+}
+
+/** A captain's orders for one of her prizes, from the inventory (src/client/inventory.js). */
+export function prizeOrder(world, p, msg, say) {
+  const L = p.ship, s = world.ships.get(Number(msg.id));
+  if (!L || L.sinking || p.inside || !world.ships.has(L.id)) return say('You need a ship at sea');
+  if (!s || s.prizeOf !== p.id || s.sinking) return say('She is not one of your prizes');
+  const c = s.captive, near = Math.hypot(s.x - L.x, s.y - L.y) <= ALONGSIDE;
+  if (msg.act === 'guard') {
+    if (!near) return say(`Bring the ${s.name} within hail to send men across`);
+    const n = Math.min(GUARD_STEP, GUARD_MAX - c.guard, Math.floor(L.crew) - KEEP_CREW);
+    if (n <= 0) return say(c.guard >= GUARD_MAX ? 'She has all the guard she can berth' : 'You can’t spare the men');
+    L.crew -= n; c.guard += n;
+    say(`${n} men cross to the ${s.name} to guard her prisoners`);
+  } else if (msg.act === 'recall') {
+    if (!near) return say(`Bring the ${s.name} within hail to call men back`);
+    const n = Math.min(GUARD_STEP, c.guard, Math.floor(L.crewMax - L.crew));
+    if (n <= 0) return say(c.guard ? 'You have no room for them' : 'She has no guard to call back');
+    L.crew += n; c.guard -= n;
+    say(`${n} men come back from the ${s.name}`);
+  } else if (msg.act === 'release') {
+    if (!c.prisoners) return say('She holds no prisoners');
+    say(`The ${s.name}'s ${c.prisoners === 1 ? 'prisoner is' : c.prisoners + ' prisoners are'} put over the side in her boats: no ransom, and fewer to rise`);
+    c.prisoners = 0; c.unrest *= 0.4;
+  } else if (msg.act === 'cargo') {
+    if (!near) return say(`Bring the ${s.name} within hail to shift her cargo`);
+    if (p.fleetFought) return say('Not in the middle of a fight');
+    const room = L.holdMax - L.cargo - weight(p.profile.inventory?.cargo || {});
+    const take = Math.floor(Math.max(0, Math.min(s.cargo, room)));
+    if (take <= 0) return say(s.cargo >= 1 ? 'Your hold is full' : 'Her hold is empty');
+    L.cargo += take; s.cargo -= take;
+    say(`${take} gold's worth shifted aboard from the ${s.name}`);
+  } else if (msg.act === 'scuttle') {
+    if (near) L.crew = Math.min(L.crewMax, L.crew + c.guard);       // her guard comes back in the boats
+    say(`The ${s.name} is fired and scuttled${near && c.guard ? `; her guard comes back aboard` : ''}`);
+    s.held = false; s.prizeOf = null; s.captive = null; s.ai = { role: 'prize', adrift: true };
+    s.founder(world.env);
+  }
+}
+
+/**
  * Each step: every prize keeps her place in the line astern of her captain,
  * following the wake she has sailed (so a prize goes round a headland, not
  * over it), catching up when she falls back. When her captain is fighting
@@ -433,6 +534,7 @@ function giveWay(world, s, k) {
  * gradually, turns only as fast as her way lets her, and gives way to hulls ahead.
  */
 export function updateFleet(world, dt) {
+  updateRisen(world);
   const lines = new Map();
   for (const s of world.ships.values()) {
     if (!s.prizeOf || s.sinking) continue;
@@ -460,9 +562,19 @@ export function updateFleet(world, dt) {
     if (foes.length) p.fleetFight = world.t;
     const fighting = p.fleetFight !== undefined && world.t - p.fleetFight < THREAT_HOLD;
     if (!fighting && p.fleetFought) w.length = 1;     // the fight's wake is all loops: fall in straight astern of her
+    if (fighting && !p.fleetFought) { p.fleetFrom = world.t; p.fleetRose = false; }
     p.fleetFought = fighting;
     let back = L.half;
     line.forEach((s, slot) => {
+      // below decks: the prisoners grow bolder while she fights, and settle once it's over
+      const c = s.captive;
+      if (c) {
+        if (foes.length && world.t - p.fleetFrom > RISE_GRACE && !p.fleetRose) c.unrest += unrestRate(s, L) * (0.6 + 0.8 * Math.random()) * dt;
+        else c.unrest = Math.max(0, c.unrest - UNREST_CALM * dt);
+        if (c.unrest >= UNREST_WARN && !c.warned) { c.warned = true; world.feed(L, null, `Trouble below decks on the ${s.name}: her prisoners are restless`, true); }
+        if (c.unrest < UNREST_WARN * 0.6) c.warned = false;
+        if (c.unrest >= 1) { p.fleetRose = true; rise(world, s, p); return; }
+      }
       const k = s.keep ||= {
         back: KEEP_BACK[0] + Math.random() * (KEEP_BACK[1] - KEEP_BACK[0]),
         off: (Math.random() < 0.5 ? -1 : 1) * (KEEP_OFF[0] + Math.random() * (KEEP_OFF[1] - KEEP_OFF[0])),
@@ -521,10 +633,17 @@ export function updateFleet(world, dt) {
 export function boardInfo(world, p) {
   const a = p.ship;
   const b = world.boardings.get(a.id);
-  const fleet = prizesOf(world, p).map((s) => ({ id: s.id, name: s.name, cls: s.cls, hull: Math.round(s.hull), cargo: Math.round(s.cargo), value: prizeValue(s) }));
+  const fleet = prizesOf(world, p).map((s) => ({
+    id: s.id, name: s.name, cls: s.cls, hull: Math.round(s.hull), cargo: Math.round(s.cargo), value: prizeValue(s),
+    crew: Math.round(s.crew), prisoners: s.captive?.prisoners || 0, guard: s.captive?.guard || 0,
+    unrest: Math.round((s.captive?.unrest || 0) * 20) / 20, dist: Math.round(Math.hypot(s.x - a.x, s.y - a.y) / 10) * 10,
+  }));
+  const risen = [];
+  for (const s of world.ships.values()) if (s.risen?.from === p.id && !s.sinking) risen.push(s.id);
+  const fleetInfo = { alongside: ALONGSIDE, fighting: !!p.fleetFought, risen };
   if (b) {
     return {
-      prizes: fleet,
+      prizes: fleet, fleetInfo,
       boarding: { name: b.d.name, ours: a.crew, theirs: b.d.crew, startOurs: b.startA, startTheirs: b.startD, round: b.round, edge: Math.round(hullEdge(a, b.d) * 100) / 100 },
     };
   }
@@ -535,5 +654,5 @@ export function boardInfo(world, p) {
     odds: Math.round(strength(a, hullEdge(a, t.ship)) / Math.max(0.5, strength(t.ship, 1 / hullEdge(a, t.ship))) * 100) / 100,
     loot: plunderOf(t.ship),
   } : null;
-  return { prizes: fleet, target };
+  return { prizes: fleet, fleetInfo, target };
 }

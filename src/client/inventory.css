@@ -282,3 +282,27 @@
   #inventory .trader-standing { clear: both; }
   #inventory footer > span { max-width: 50%; font-size: 8px; }
 }
+
+/* ---- at sea: the prizes in company (src/client/prizes.js) ---------------------------------- */
+#inventory .prize-list { margin-top: 18px; }
+#inventory .prize-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 10px 6px 12px; border-bottom: 1px solid var(--rule); }
+#inventory .prize-card.bad { background: rgba(166, 48, 30, 0.08); box-shadow: inset 3px 0 0 var(--red); }
+#inventory .prize-picture { display: flex; align-items: center; justify-content: center; min-height: 64px; }
+#inventory .prize-picture img { width: 112px; height: auto; image-rendering: auto; filter: drop-shadow(3px 4px 0 rgba(56, 38, 22, 0.3)); }
+#inventory .prize-picture i { width: 96px; height: 40px; background: var(--paperLo); box-shadow: inset 0 0 0 2px var(--rule); }
+#inventory .prize-body h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 0; }
+#inventory .prize-body p { font-size: 9px; line-height: 1.6; margin: 3px 0; }
+#inventory .prize-hull, #inventory .mood-track { height: 6px; background: var(--paperLo); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .prize-hull i, #inventory .mood-track i { display: block; height: 100%; background: var(--okInk); }
+#inventory .prize-mood { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; align-items: center; gap: 8px; margin: 6px 0; font-size: 9px; }
+#inventory .prize-mood > span { color: var(--faded); }
+#inventory .mood-track.ok i { background: var(--ok); }
+#inventory .mood-track.warn i { background: var(--ochre); }
+#inventory .mood-track.bad i { background: var(--red); animation: inv-blink 1.2s steps(2) infinite; }
+#inventory .prize-mood b.ok { color: var(--okInk); }
+#inventory .prize-mood b.warn { color: var(--val); }
+#inventory .prize-mood b.bad { color: var(--red); }
+#inventory .prize-orders { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+#inventory .prize-orders button { padding: 4px 7px; font-size: 9px; }
+#inventory .prize-orders button.danger { color: var(--paperHi); background: var(--red); }
+#inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }

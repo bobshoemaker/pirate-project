@@ -25,7 +25,7 @@ import { Nav } from './nav.js';
 import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
 import { collide, blowHarm } from './collide.js';
-import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue } from './boarding.js';
+import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
@@ -731,6 +731,7 @@ export class World {
     if (msg.c === 'debugWind') return this.debugWind(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
+    if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);

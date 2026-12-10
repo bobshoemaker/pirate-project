@@ -215,6 +215,13 @@ export function think(ship, world, env) {
   const ai = ship.ai;
   if (ship.sinking || ai.role === 'prize') { ship.helm = 0; return; }   // a prize follows her captain (src/sim/boarding.js)
   if (ai.hove) { ship.sail = 0; ship.helm = 0; return; }                // a debug target, lying hove to to be boarded
+  if (ai.rose) {
+    // a prize her prisoners have retaken: she runs from the captain who took her (src/sim/boarding.js)
+    const from = world.ships.get(ai.rose.from);
+    if (from && !from.sinking) flee(ship, from, env, world, ai);
+    else ship.sail = 2;
+    return;
+  }
   ai.look = (ai.look || 0) - 1;
   const foe = attacker(ship, world);
 

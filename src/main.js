@@ -41,7 +41,7 @@ import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
 import { captainKey } from './client/audio.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
-import { boardHull, BOARD_GAP } from './sim/boarding.js';
+import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
@@ -412,7 +412,7 @@ function applyLocal(inp) {
   me.ammo = inp.ammo;
 }
 
-const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd']);
+const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd', 'rising']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
@@ -486,6 +486,9 @@ function playEvent(ev) {
     if (own) shake = Math.max(shake, 0.12 + 0.6 * ev.p);
     else if (meView && Math.hypot(ev.x - meView.x, ev.y - meView.y) < 200) shake = Math.max(shake, 0.2 * ev.p);
     sound.event(ev, ev.x, ev.y, own);
+  } else if (ev.t === 'rising') {
+    // her prisoners rise on a prize: shots and shouting aboard her (src/sim/boarding.js)
+    sound.event(ev, v ? v.x : ev.x, v ? v.y : ev.y, false);
   } else if (ev.t === 'scrape') {
     fx.scrape(ev.x, ev.y, ev.p);
     sound.event(ev, ev.x, ev.y, ev.a === shipId || ev.b === shipId);
@@ -1125,14 +1128,16 @@ function drawLabels(renderer) {
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;
-    const ours = s.prize && profile?.prizes?.some((q) => q.id === id);   // one of our prizes, following us
+    const mine = s.prize && profile?.prizes?.find((q) => q.id === id);   // one of our prizes, following us
+    const ours = !!mine;
+    const risen = profile?.fleetInfo?.risen?.includes(id);              // one of ours, her prisoners risen and running
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
-    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
+    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
-    el.style.color = ours ? '#8fd08a' : f.color;
+    el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
     const hurt = s.hull < 99 && !s.sinking;
     el.children[2].hidden = !hurt;
     if (hurt) el.children[2].firstChild.style.width = Math.round(s.hull) + '%';

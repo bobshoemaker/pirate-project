@@ -407,6 +407,78 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------------------
+// Water in the air: drops drawn as little lit beads trailing a streak along
+// their flight (the streak thinned by an ordered dither, as in hand-made pixel
+// art), and white water and mist as solid shaded puffs that shrink away, as
+// the smoke does. All in half-art-pixel cells.
+// ---------------------------------------------------------------------------
+export const SPRAY_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+layout(location=1) in vec4 aA;      // head x, y (art px), streak back to the tail (art px)
+layout(location=2) in vec4 aB;      // radius, opacity, kind (0 drop, 1 mist), seed
+uniform vec2 uRes;
+flat out vec4 vA;
+flat out vec4 vB;
+void main() {
+  vec2 lo = min(aA.xy, aA.xy - aA.zw) - aB.x - 1.0, hi = max(aA.xy, aA.xy - aA.zw) + aB.x + 1.0;
+  vec2 p = mix(lo, hi, aPos);
+  vec2 c = p / uRes * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+  vA = aA; vB = aB;
+}`;
+
+export const SPRAY_FS = `#version 300 es
+precision highp float;
+uniform float uPix;
+uniform float uTargetH;
+uniform float uCell;
+uniform vec2 uSunScr;      // towards the sun on the screen
+flat in vec4 vA;
+flat in vec4 vB;
+out vec4 o;
+float bayer(ivec2 p) {
+  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
+}
+void main() {
+  vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  ivec2 cell = ivec2(floor(fa / uCell));
+  vec2 c = (vec2(cell) + 0.5) * uCell;              // on one half-pixel grid for all of them, so neighbouring drops agree
+  float r = vB.x, op = vB.y;
+  vec3 col;
+  if (vB.z < 0.5) {
+    // a drop: its head, and a tapering streak behind it
+    vec2 head = vA.xy, back = vA.zw;
+    float L2 = dot(back, back);
+    float t = L2 > 1e-4 ? clamp(dot(head - c, back) / L2, 0.0, 1.0) : 0.0;
+    vec2 near = head - back * t;
+    float rr = r * (1.0 - 0.6 * t);
+    vec2 d = (c - near) / max(rr, 0.01);
+    if (dot(d, d) > 1.0) discard;
+    float dens = op * (1.0 - 0.75 * t);             // the streak is thinner water than the drop
+    if (bayer(cell) > dens) discard;
+    vec2 n = (c - head) / max(r, 0.01);
+    float lit = dot(n, uSunScr);
+    col = t > 0.3 ? vec3(0.80, 0.92, 0.95)
+        : lit > 0.35 ? vec3(1.0, 1.0, 0.97)          // the glint on the sunward side
+        : n.y > 0.35 ? vec3(0.55, 0.76, 0.84)        // the shaded underside, the sea's own colour
+        : vec3(0.84, 0.95, 0.97);
+  } else {
+    // white water and mist: a solid puff (it shrinks away rather than fading), lit on its sunward side,
+    // the sea's blue in its shade, with a ragged edge
+    vec2 d = (c - vA.xy) / max(r, 0.01);
+    float q = dot(d, d);
+    float rag = 0.82 + 0.18 * bayer(cell + ivec2(int(vB.w * 97.0)));
+    if (q > rag) discard;
+    float lit = dot(d, uSunScr);
+    col = lit > 0.25 ? vec3(0.99, 1.0, 1.0) : (lit > -0.35 ? vec3(0.88, 0.95, 0.97) : vec3(0.68, 0.84, 0.9));
+  }
+  gl_FragDepth = gl_FragCoord.z;
+  o = vec4(col, 0.6);                               // drawn as smoke and spray are: no ink outline
+}`;
+
+// ---------------------------------------------------------------------------
 // Full-screen passes: the ocean, with the sprites composited over it, and the land.
 // ---------------------------------------------------------------------------
 export const FULL_VS = `#version 300 es

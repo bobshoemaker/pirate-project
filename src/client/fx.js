@@ -15,19 +15,43 @@ const SHADOW_LEN = 0.62;
 export const foam = [];       // blobs on the water surface
 export const air = [];        // smoke, spray, splinters
 export const balls = new Map();
+export const spray = [];      // water in the air: drops and mist (the renderer's spray shader)
+const SPRAY_MAX = 2500;
 
-export function splash(x, y) {
+/** A drop of water thrown from (x, y, z) at (vx, vy, vz); r its size in art px. */
+export function drop(x, y, z, vx, vy, vz, r = rand(0.35, 0.6)) {
+  if (spray.length >= SPRAY_MAX) return;
+  spray.push({ x, y, z, vx, vy, vz, r, mist: false, age: 0, life: 3, seed: Math.random() });
+}
+/** A puff of spray mist at (x, y, z), swelling to r and thinning away over its life. */
+export function mist(x, y, z, vx, vy, vz, r, life, jet = false) {
+  if (spray.length >= SPRAY_MAX) return;
+  spray.push({ x, y, z, vx, vy, vz, r, mist: true, jet, age: 0, life, seed: Math.random() });
+}
+
+/**
+ * Water thrown up at (x, y): a column that leaps and falls back, a ring of
+ * spray round its foot, a breath of mist, and foam where it all comes down.
+ * size: 1 for a cannonball, more for something bigger.
+ */
+export function splash(x, y, size = 1) {
   for (let i = 0; i < 7; i++) {
-    const a = rand(0, TAU), s = rand(3, 9);
-    foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.5, r1: 4.5, life: rand(1, 1.8), age: 0, k: 1, drag: 1.2 });
+    const a = rand(0, TAU), s = rand(3, 9) * size;
+    foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.5, r1: 4.5 * Math.sqrt(size), life: rand(1, 1.8), age: 0, k: 1, drag: 1.2 });
   }
-  for (let i = 0; i < 7; i++) {
-    const a = rand(0, TAU), s = rand(2, 12);
-    air.push({
-      x, y, z: 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(22, 42),
-      r0: rand(0.8, 1.4), r1: 0.7, life: 1.4, age: 0, col: i % 2 ? [0.93, 0.98, 0.96] : [0.64, 0.87, 0.9], g: GRAVITY, water: true,
-    });
+  // the column: a jet of white water that leaps and collapses, and drops flung up with it
+  for (let i = 0; i < 5; i++) mist(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), 0.5, rand(-1, 1), rand(-1, 1), (18 + i * 7) * Math.sqrt(size), (2.4 - i * 0.3) * Math.sqrt(size), 0.5 + i * 0.12, true);
+  for (let i = 0; i < Math.round(24 * size); i++) {
+    const a = rand(0, TAU), s = rand(0, 6) * Math.sqrt(size);
+    drop(x + rand(-1.5, 1.5), y + rand(-1.5, 1.5), 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(24, 50) * Math.sqrt(size), rand(0.5, 0.9));
   }
+  // the crown: thrown out low round its foot
+  for (let i = 0; i < Math.round(12 * size); i++) {
+    const a = (i / Math.round(12 * size)) * TAU + rand(-0.2, 0.2), s = rand(8, 15) * Math.sqrt(size);
+    drop(x, y, 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(12, 22), rand(0.3, 0.5));
+  }
+  // and a breath of mist hanging over it
+  for (let i = 0; i < Math.round(2 + size); i++) mist(x + rand(-2, 2), y + rand(-2, 2), rand(4, 10), rand(-2, 2), rand(-2, 2), rand(2, 5), rand(3, 5) * Math.sqrt(size), rand(0.9, 1.5));
 }
 
 export function burst(x, y, z, cols, n, up, wind) {
@@ -116,7 +140,7 @@ export function wreck(kind, x, y, z, vx, vy, vz, spin, col = woodCol()) {
  * A spray of wreckage out of a blow at (x, y, z): thrown along (dx, dy) and to
  * either side of it (both ways if both), and up. n: { plank, timber, splinter, spar }.
  */
-function spray(x, y, z, dx, dy, n, speed, up, both = true) {
+function scatter(x, y, z, dx, dy, n, speed, up, both = true) {
   const tx = -dy, ty = dx;
   for (const kind of ['plank', 'timber', 'splinter', 'spar']) {
     for (let i = 0; i < (n[kind] || 0); i++) {
@@ -135,18 +159,20 @@ function spray(x, y, z, dx, dy, n, speed, up, both = true) {
  * between them. (nx, ny) runs from one ship to the other; power is 0..1.
  */
 export function ram(x, y, nx, ny, power, wind) {
-  spray(x, y, 6, nx, ny, {
+  scatter(x, y, 6, nx, ny, {
     plank: Math.round(2 + 9 * power * power), timber: Math.round(1 + 4 * power), splinter: Math.round(5 + 16 * power),
   }, 16 + 34 * power, 22 + 48 * power);
   const tx = -ny, ty = nx;
-  // the sea thrown up between the hulls
+  // the sea thrown up between the hulls: a sheet of spray along the line where they meet
   if (power > 0.2) {
-    for (let i = 0; i < Math.round(3 + 6 * power); i++) {
-      const a = rand(0, TAU), s = rand(4, 14);
-      air.push({
-        x: x + tx * rand(-6, 6), y: y + ty * rand(-6, 6), z: 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(16, 24 + 26 * power),
-        r0: rand(0.5, 0.9), r1: 0.4, life: 1.1, age: 0, col: i % 2 ? [0.93, 0.98, 0.96] : [0.72, 0.9, 0.93], g: GRAVITY, water: true,
-      });
+    for (let i = 0; i < Math.round(10 + 26 * power); i++) {
+      const along = rand(-1, 1), side = Math.random() < 0.5 ? -1 : 1, s = rand(4, 12 + 10 * power);
+      drop(x + tx * along * 8, y + ty * along * 8, 0.5, nx * side * s + tx * along * 4, ny * side * s + ty * along * 4, rand(18, 30 + 34 * power), rand(0.35, 0.65));
+    }
+    // white water thrown up out of the gap, in jets along it
+    for (let i = 0; i < Math.round(2 + 4 * power); i++) {
+      const along = rand(-1, 1) * 8, side = Math.random() < 0.5 ? -1 : 1;
+      mist(x + tx * along, y + ty * along, 0.5, nx * side * rand(2, 6), ny * side * rand(2, 6), rand(16, 22 + 18 * power), rand(1.6, 2.6), rand(0.5, 0.8), true);
     }
     for (let i = 0; i < 10; i++) {
       const a = rand(0, TAU), s = rand(3, 12);
@@ -165,14 +191,14 @@ export function ram(x, y, nx, ny, power, wind) {
 /** Hulls grinding along each other: a spit of splinters and churned foam. */
 export function scrape(x, y, power) {
   const a = rand(0, TAU);
-  spray(x, y, 4, Math.cos(a), Math.sin(a), { splinter: Math.round(1 + 3 * power) }, 14, 18);
+  scatter(x, y, 4, Math.cos(a), Math.sin(a), { splinter: Math.round(1 + 3 * power) }, 14, 18);
   for (let i = 0; i < 3; i++) foam.push({ x: x + rand(-4, 4), y: y + rand(-4, 4), vx: rand(-4, 4), vy: rand(-4, 4), r0: 1.2, r1: 3.5, life: rand(0.8, 1.4), age: 0, k: 0.9, drag: 1.2 });
 }
 
 /** A ball through her side at (x, y, z): splinters and now and then a piece of plank, and a puff of smoke. */
 export function hullHit(x, y, z, wind) {
   const a = rand(0, TAU);
-  spray(x, y, z, Math.cos(a), Math.sin(a), { splinter: Math.round(rand(4, 8)), plank: Math.random() < 0.35 ? 1 : 0, timber: Math.random() < 0.25 ? 1 : 0 }, 22, 34);
+  scatter(x, y, z, Math.cos(a), Math.sin(a), { splinter: Math.round(rand(4, 8)), plank: Math.random() < 0.35 ? 1 : 0, timber: Math.random() < 0.25 ? 1 : 0 }, 22, 34);
   for (let i = 0; i < 3; i++) {
     air.push({
       x, y, z: z + 1, vx: rand(-8, 8) + wind.x * 6, vy: rand(-8, 8) + wind.y * 6, vz: rand(3, 9),
@@ -185,13 +211,13 @@ export function hullHit(x, y, z, wind) {
 export function blowUp(x, y) {
   for (let i = 0; i < 3; i++) {
     const a = rand(0, TAU);
-    spray(x, y, 8, Math.cos(a), Math.sin(a), { plank: 6, timber: 4, splinter: 10, spar: i === 0 ? 2 : 0 }, 60, 90);
+    scatter(x, y, 8, Math.cos(a), Math.sin(a), { plank: 6, timber: 4, splinter: 10, spar: i === 0 ? 2 : 0 }, 60, 90);
   }
 }
 
 /** A mast goes over the side at (x, y, z): pieces of the spar and its yards. */
 export function mastFall(x, y, z, dx, dy) {
-  spray(x, y, z, dx, dy, { spar: 2, splinter: 6, timber: 1 }, 18, 20, false);
+  scatter(x, y, z, dx, dy, { spar: 2, splinter: 6, timber: 1 }, 18, 20, false);
 }
 
 /**
@@ -260,6 +286,19 @@ export function update(dt) {
     }
   }
   updateDebris(dt);
+  for (let i = spray.length - 1; i >= 0; i--) {
+    const p = spray[i];
+    p.age += dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if (p.jet) p.vz -= GRAVITY * dt;                 // white water: thrown up, and falls back
+    else if (p.mist) { const k = Math.exp(-dt * 1.5); p.vx *= k; p.vy *= k; p.vz *= k; }
+    else { p.vz -= GRAVITY * dt; const k = Math.exp(-dt * 0.3); p.vx *= k; p.vy *= k; }
+    if (p.age >= p.life || ((!p.mist || p.jet) && p.z < 0)) {
+      // where a drop comes down, a fleck of foam
+      if (!p.mist && Math.random() < 0.5) foam.push({ x: p.x, y: p.y, vx: 0, vy: 0, r0: 0.6, r1: 1.6, life: 0.6, age: 0, k: 0.6 });
+      spray[i] = spray[spray.length - 1]; spray.pop();
+    }
+  }
   // a busy sea fills up with foam: keep the newest
   if (foam.length > 6000) foam.splice(0, foam.length - 6000);
 }
@@ -288,9 +327,9 @@ function updateDebris(dt) {
           const a = rand(0, TAU), s = rand(2, 7);
           foam.push({ x: d.x, y: d.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.2, r1: rand(2.5, 3 + big * 0.5), life: rand(0.9, 1.6), age: 0, k: 1, drag: 1.4 });
         }
-        for (let k = 0; k < 2; k++) {
-          const a = rand(0, TAU);
-          air.push({ x: d.x, y: d.y, z: 0.5, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, vz: rand(10, 18), r0: 0.5, r1: 0.4, life: 0.8, age: 0, col: [0.9, 0.97, 0.97], g: GRAVITY, water: true });
+        for (let k = 0; k < 3 + Math.min(6, big * 2); k++) {
+          const a = rand(0, TAU), s = rand(3, 8);
+          drop(d.x, d.y, 0.3, Math.cos(a) * s + d.vx * 0.2, Math.sin(a) * s + d.vy * 0.2, rand(10, 16 + big * 2), rand(0.3, 0.5));
         }
         d.afloat = true; d.age = 0; d.z = 0; d.vz = 0; d.vx *= 0.25; d.vy *= 0.25;
       }
@@ -338,6 +377,24 @@ export function draw(renderer, cam, sun, b) {
     if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
     const a = f.age / f.life, r = f.r0 + (f.r1 - f.r0) * Math.sqrt(a);
     b.foam.add(x, y, r, r * SQUASH, 0, f.k * Math.pow(1 - a, 1.3), 0, 1);
+  }
+  // water in the air: each drop with a streak back along its flight, the mist swelling as it thins
+  if (b.spray) {
+    for (const p of spray) {
+      const [x, y] = renderer.project(cam, p.x, p.y, p.z);
+      if (x < -12 || y < -40 || x > W + 12 || y > H + 12) continue;
+      if (p.mist) {
+        // it swells, then shrinks away
+        const a = p.age / p.life, r = p.r * (a < 0.3 ? 0.6 + a / 0.3 * 0.4 : 1 - (a - 0.3) / 0.7 * 0.9);
+        b.spray.add(x, y, 0, 0, r, 1, 1, p.seed);
+      } else {
+        const [vx, vy] = renderer.projectDir(cam, p.vx, p.vy);
+        let sx = vx * 0.045, sy = (vy - p.vz) * 0.045;
+        const L = Math.hypot(sx, sy);
+        if (L > 3) { sx *= 3 / L; sy *= 3 / L; }
+        b.spray.add(x, y, sx, sy, p.r, 0.95, 0, p.seed);
+      }
+    }
   }
   for (const ball of balls.values()) {
     const [x, y] = renderer.project(cam, ball.x, ball.y, ball.z);

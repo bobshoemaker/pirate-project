@@ -15,7 +15,7 @@
  */
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
-import { Renderer, DiscBatch, BoxBatch, SQUASH } from './renderer.js';
+import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
@@ -481,12 +481,12 @@ function playEvent(ev) {
     const x = v ? v.x : ev.x, y = v ? v.y : ev.y;
     fx.burst(x, y, 8, [[1, 0.8, 0.3], [1, 0.5, 0.15], [1, 0.65, 0.2]], 40, 90, wind);   // fire
     fx.blowUp(x, y);                                                                // and her timbers, every way
-    for (let i = 0; i < 4; i++) fx.splash(x + fx.rand(-25, 25), y + fx.rand(-10, 10));
+    for (let i = 0; i < 4; i++) fx.splash(x + fx.rand(-25, 25), y + fx.rand(-10, 10), 1.6);
     if (meView && Math.hypot(x - meView.x, y - meView.y) < 300) shake = 0.6;
     sound.event(ev, x, y, ev.ship === shipId);
   } else if (ev.t === 'sinking') {
     const x = v ? v.x : ev.x, y = v ? v.y : ev.y;
-    for (let i = 0; i < 3; i++) fx.splash(x + fx.rand(-20, 20), y + fx.rand(-8, 8));
+    for (let i = 0; i < 3; i++) fx.splash(x + fx.rand(-20, 20), y + fx.rand(-8, 8), 1.3);
     sound.event(ev, x, y, ev.ship === shipId);
   }
 }
@@ -584,7 +584,7 @@ function update(dt, t) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
-const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch() };
+const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1;
 
@@ -762,7 +762,7 @@ function draw(renderer, t) {
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
     cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
-    foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam,
+    foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
 }
@@ -1722,7 +1722,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
-  window.__game = { get aimHot() { return aimHot; }, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { fx, batches, get aimHot() { return aimHot; }, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

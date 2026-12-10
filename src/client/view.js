@@ -94,7 +94,7 @@ export class ShipView {
       r.tiltHeading = this.heading;
       r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;
       r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);
-      r.sunk = r.sim.felled ? 999 : this.sunk;
+      r.sunk = r.sim.felled || (r.kind === 'flag' && s.struck) ? 999 : this.sunk;   // a struck merchantman has hauled down her colours
       r.holes = (1 - r.sim.hp / 100) * 0.55;
     }
   }
@@ -207,7 +207,7 @@ export function applyRemote(ship, a, b, f) {
   ship.heading = lerpAngle(a.heading, b.heading, f);
   for (const k of ['speed', 'slip', 'spin', 'rudder', 'sunk', 'drop', 'cableOut', 'taut']) ship[k] = lerp(a[k], b[k], f);
   ship.set[0] = lerp(a.set[0], b.set[0], f); ship.set[1] = lerp(a.set[1], b.set[1], f);
-  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player']) ship[k] = b[k];
+  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player', 'struck']) ship[k] = b[k];
   ship.anchorAt = b.anchorAt;
   ship.club = b.club ? {} : null;
   ship.wreck = b.wreck;

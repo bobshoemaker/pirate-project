@@ -712,15 +712,14 @@ function draw(renderer, t) {
 /**
  * The guns laid on the pointer, drawn as a ghost on a see-through layer over the
  * sea: the curved plane the broadside's balls fly through, from the foremost gun's
- * arc to the aftmost's, fading in towards the fall of shot; a ring where each
- * gun's ball comes down and a mark on the middle one. White when that side is
- * loaded, a dull red while it is not.
+ * arc to the aftmost's, fading in towards the fall of shot. White when that side
+ * is loaded, tinged red with an enemy ship in its path, grey while it is loading.
  */
 const aimLayer = $('aimLayer'), aimCtx = aimLayer.getContext('2d');
 // seen from above a ball rises only a few pixels; the ghost is drawn this much taller so the
 // arc reads at a glance (it starts and lands where the balls do)
 const ARC_LIFT = 2;
-let aimDrawn = false;
+let aimDrawn = false, aimHot = false;   // aimHot: an enemy in the guns' path (handy in the console)
 function drawAim(renderer) {
   const aim = aiming && !inside?.active && meView && currentAim();
   if (!aim) { if (aimDrawn) { aimCtx.clearRect(0, 0, aimLayer.width, aimLayer.height); aimDrawn = false; } return; }
@@ -732,12 +731,21 @@ function drawAim(renderer) {
   aimDrawn = true;
   const ammo = AMMO[wantAmmo], side = aim.side;
   const ready = me.reloadOf(side) <= 0 && me.gunsReady(side) > 0;
-  const rgb = ready ? '255, 255, 255' : '235, 120, 105';
   const ox = meView.x - me.x, oy = meView.y - me.y;       // drawn where the ship is drawn
   const at = (x, y, z = 0) => { const [sx, sy] = renderer.project(cam, x + ox, y + oy, z); return [sx * k, sy * k]; };
-  const guns = me.guns.map((along, i) => ({ along, up: me.gunsUp[side][i] }));
-  const mid = guns.reduce((m, q) => (Math.abs(q.along) < Math.abs(m.along) ? q : m), guns[0]);
+  const alongs = me.guns;
+  const mid = alongs.reduce((m, a) => (Math.abs(a) < Math.abs(m) ? a : m), alongs[0]);
+  const foreAt = Math.max(...alongs), aftAt = Math.min(...alongs);
   const fall = (L) => (L.vz + Math.sqrt(L.vz * L.vz + 2 * L.g * L.z)) / L.g;
+  // the water the broadside sweeps, from the muzzles out to where the balls come down
+  const sweep = [];
+  for (const [along, out] of [[foreAt, 0], [foreAt, 1], [aftAt, 1], [aftAt, 0]]) {
+    const L = launch(me, side, along, ammo, aim), t = out ? fall(L) : 0;
+    sweep.push([L.x + ox + L.vx * t, L.y + oy + L.vy * t]);
+  }
+  // white; a little red with an enemy in it; grey while that side is loading
+  aimHot = enemyIn(sweep);
+  const rgb = !ready ? '170, 170, 170' : aimHot ? '255, 140, 125' : '255, 255, 255';
 
   // the curved plane the broadside's balls sweep through: from the foremost gun's arc to
   // the aftmost's, brightening towards the fall of shot
@@ -750,8 +758,7 @@ function drawAim(renderer) {
     }
     return pts;
   };
-  const alongs = guns.map((q) => q.along);
-  const fore = arcOf(Math.max(...alongs)), aft = arcOf(Math.min(...alongs)), mids = arcOf(mid.along);
+  const fore = arcOf(foreAt), aft = arcOf(aftAt), mids = arcOf(mid);
   const [x0, y0] = mids[0], [x1, y1] = mids[n];
   const sheet = c.createLinearGradient(x0, y0, x1, y1);
   sheet.addColorStop(0, `rgba(${rgb}, 0.04)`);
@@ -778,23 +785,32 @@ function drawAim(renderer) {
   c.beginPath(); c.moveTo(fore[n][0], fore[n][1]); c.lineTo(aft[n][0], aft[n][1]);
   c.strokeStyle = `rgba(${rgb}, 0.9)`; c.lineWidth = 1.5 * dpr; c.stroke();
   c.restore();
+}
 
-  // where each gun's ball comes down: a ring on the water (faint for a dismounted gun)
-  const ry = SQUASH;
-  for (const q of guns) {
-    const G = launch(me, side, q.along, ammo, aim), t = fall(G);
-    const [x, y] = at(G.x + G.vx * t, G.y + G.vy * t);
-    c.beginPath();
-    c.ellipse(x, y, 3.2 * k, 3.2 * k * ry, 0, 0, Math.PI * 2);
-    c.strokeStyle = `rgba(${rgb}, ${q.up ? 0.75 : 0.2})`; c.lineWidth = 1 * dpr;
-    c.stroke();
+/** Is a ship we'd fire on (anyone afloat bar our own side) in this patch of water? */
+function enemyIn(poly) {
+  const inside = (x, y) => {
+    let hit = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  for (const [id, v] of views) {
+    const o = v.ship;
+    if (id === shipId || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up
+    // a Crown captain's own navy (unless outlawed), or a pirate's fellow pirates, are friends
+    if ((me.faction === 'crown' || me.faction === 'pirate') && o.faction === me.faction && !o.outlaw) continue;
+    // anywhere on her hull: points from bow to stern, along her centreline and both sides
+    const fx = Math.cos(v.heading), fy = Math.sin(v.heading), beam = o.info.beam;
+    for (let al = -0.85; al <= 0.86; al += 0.34) {
+      for (const ac of [-beam, 0, beam]) {
+        if (inside(v.x + fx * al * o.half - fy * ac, v.y + fy * al * o.half + fx * ac)) return true;
+      }
+    }
   }
-  // and a mark on the middle one: a red diamond with a white rim
-  const s = 3.5 * dpr;
-  c.beginPath();
-  c.moveTo(x1, y1 - s); c.lineTo(x1 + s, y1); c.lineTo(x1, y1 + s); c.lineTo(x1 - s, y1); c.closePath();
-  c.fillStyle = ready ? '#d8342a' : 'rgba(150, 70, 60, 0.8)'; c.fill();
-  c.strokeStyle = 'rgba(255, 255, 255, 0.9)'; c.lineWidth = 1 * dpr; c.stroke();
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,7 +1034,8 @@ function drawLabels(renderer) {
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= BOARD_HULL && s.crew > 0;
-    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
+    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
+      : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
     el.style.color = ours ? '#8fd08a' : f.color;
     const hurt = s.hull < 99 && !s.sinking;
@@ -1628,7 +1645,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, region, at });
-  window.__game = { get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
+  window.__game = { get aimHot() { return aimHot; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; } };   // handy in the console
 }
 
 boot().catch((err) => {

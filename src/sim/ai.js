@@ -7,7 +7,7 @@
  * They sail the same ships by the same rules as the players: they have to
  * tack to get upwind, keep off the rocks, and bring a broadside to bear.
  */
-import { BEST_UPWIND, clamp, wrap } from './ship.js';
+import { BEST_UPWIND, DT, clamp, wrap } from './ship.js';
 import { hostile } from './factions.js';
 import { portOwner } from './factions.js';
 
@@ -116,16 +116,82 @@ export function flee(ship, foe, env, world, ai) {
   }
 }
 
+/**
+ * A merchant crew is paid to carry cargo, not to die for it: a hit or two, or
+ * the ship that fired on her closing to within hail (or hanging within gunshot for
+ * a few seconds), and she strikes her colours. One that has
+ * been stripped once runs for it next time rather than strike again.
+ */
+export function beaten(ship, foe) {
+  if (ship.ai.spared) return ship.hull < 25;
+  const d = Math.hypot(foe.x - ship.x, foe.y - ship.y);
+  // an armed pursuer she can't shake off, hanging on her quarter within gunshot, wears her down too
+  ship.ai.pressed = d < 170 ? (ship.ai.pressed || 0) + DT : Math.max(0, (ship.ai.pressed || 0) - DT * 0.5);
+  return ship.hull < 85 || ship.crew < ship.crewMax * 0.8 || ship.rigging < 0.75 || d < 130 || ship.ai.pressed > 8;
+}
+
+/**
+ * Struck: she lies hove to, sails furled and guns silent, while whoever beat
+ * her comes alongside to plunder her (World.updatePrizes). Stripped, or left
+ * alone for a while, she makes sail again for wherever she was going.
+ */
+function heaveTo(ship, world, env, ai) {
+  ship.sail = 0; ship.helm = 0;
+  const s = ai.struck;
+  const done = s.stripped ? world.t - s.stripped > 8 : world.t - s.seen > 90;
+  if (!done) return;
+  ai.struck = null; ai.spared = true; ship.aggro = null; ai.target = null; ai.hunting = false;
+  ai.route = ai.dest ? world.routeTo(ship, ai.dest) : null;
+}
+
 /** Look about for a ship to attack: the nearest she is hostile to, preferring the kind she hunts. */
-function lookout(ship, world, range, prefer, by = ship) {
+function lookout(ship, world, range, prefer, by = ship, ok = null) {
   let best = null, bd = Infinity;
   for (const o of world.shipsNear(ship.x, ship.y, range)) {
-    if (o === ship || o === by || o.gone || !hostile(by, o, world.t)) continue;
+    if (o === ship || o === by || o.gone || o.ai?.struck || !hostile(by, o, world.t) || (ok && !ok(o))) continue;
     let d = Math.hypot(o.x - ship.x, o.y - ship.y);
     if (prefer && !prefer(o)) d += 350;
     if (d < bd) { bd = d; best = o; }
   }
   return best;
+}
+
+/** Is another hunter of her kind (a patrol, or a pirate) already fighting this ship? Then she leaves it to her. */
+function takenBy(o, ship, world) {
+  for (const n of world.shipsNear(o.x, o.y, 700)) {
+    if (n === ship || n.sinking || !n.ai || n.ai.role !== ship.ai.role || n.ai.broke) continue;
+    if (n.ai.target === o.id && n.ai.hunting) return true;
+  }
+  return false;
+}
+
+/**
+ * Below about a third of her hull a warship or a pirate has had enough. A
+ * pirate beaten by a captain strikes her colours and can be plundered like a
+ * merchantman (once; next time she runs); a warship breaks off and runs for it,
+ * and won't come back to that fight for a while. Returns true while she is running.
+ */
+export const BREAK_HULL = 35;
+function brokeOff(ship, world, env, ai, foe) {
+  const enemy = foe || (ai.target && world.ships.get(ai.target));
+  if (!ai.broke && ship.hull < BREAK_HULL && enemy && !enemy.sinking) {
+    if (ai.role === 'raider' && enemy.owner && !ai.spared) { world.strike(ship, enemy); return true; }
+    ai.broke = { t: world.t, from: enemy.id };
+    ai.target = null; ai.hunting = false;
+    if (enemy.owner) world.emit({ t: 'feed', to: enemy.owner, us: false, text: `The ${ship.name} breaks off and runs`, big: true, n: 0 });
+  }
+  if (!ai.broke) return false;
+  const from = world.ships.get(ai.broke.from);
+  const away = !from || from.sinking || Math.hypot(from.x - ship.x, from.y - ship.y) > 1000;
+  if (world.t - ai.broke.t > 120 || (away && world.t - ai.broke.t > 20)) {
+    ai.broke = null; ship.aggro = null; ai.route = null;
+    ai.look = 30 * 30;          // she keeps out of trouble for a while before she hunts again
+    return false;
+  }
+  if (from && !away) { flee(ship, from, env, world, ai); return true; }
+  ship.sail = 2;
+  if (!ai.route || followRoute(ship, ai, env)) ai.route = nextLeg(ship, world, ai);
+  return true;
 }
 
 /** Someone fired on her: she remembers who, for a minute or so. */
@@ -146,6 +212,8 @@ export function think(ship, world, env) {
 
   if (ai.role === 'escort') { escort(ship, world, env, ai, foe); return; }
   if (ai.role === 'trader') {
+    if (ai.struck) { heaveTo(ship, world, env, ai); return; }
+    if (foe && beaten(ship, foe)) { world.strike(ship, foe); return; }
     if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
     if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }
     ship.sail = 2;
@@ -153,16 +221,28 @@ export function think(ship, world, env) {
     return;
   }
 
-  // the navy and the pirates hunt
+  // the navy and the pirates hunt; beaten, a pirate strikes and a warship breaks off
+  if (ai.struck) { heaveTo(ship, world, env, ai); return; }
+  if (brokeOff(ship, world, env, ai, foe)) return;
   if (ai.look <= 0) {
     ai.look = 30;
     const range = ai.role === 'navy' ? 850 : 700;
     const prefer = ai.role === 'raider' ? (o) => o.faction === 'trade' : null;
-    const t = foe || lookout(ship, world, range, prefer);
+    // she leaves a ship another of her kind is already fighting, unless it fired on her
+    const free = (o) => !takenBy(o, ship, world);
+    const t = foe || lookout(ship, world, range, prefer, ship, free);
     ai.target = t ? t.id : null;
   }
   const target = ai.target && world.ships.get(ai.target);
-  if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1500) {
+  if (target?.ai?.struck && !target.ai.struck.stripped && ai.role === 'raider') {
+    // she has struck: lay her alongside and take what she carries (World.updatePrizes)
+    const d = Math.hypot(target.x - ship.x, target.y - ship.y);
+    steer(ship, avoid(ship, Math.atan2(target.y - ship.y, target.x - ship.x), env, ai));
+    ship.sail = d > 140 ? 2 : d > 45 ? 1 : 0;
+    return;
+  }
+  if (target?.ai?.struck) { ai.target = null; ai.look = 0; }      // nothing more to fight for
+  else if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1500) {
     if (!ai.hunting) ai.hunting = true;
     engage(ship, target, env, world, ai);
     return;
@@ -180,6 +260,12 @@ export function think(ship, world, env) {
  */
 function escort(ship, world, env, ai, foe) {
   const ward = world.ships.get(ai.ward);
+  if (ship.hull < BREAK_HULL && foe) {
+    // beaten: she leaves her charge to its fate and runs, and patrols where she is afterwards
+    ai.role = 'navy'; ai.patrol = { x: ship.x, y: ship.y }; ai.route = null; ai.extra = true;
+    brokeOff(ship, world, env, ai, foe);
+    return;
+  }
   let target = foe;
   if (!target && ward?.aggro && world.t - ward.aggro.t < 60) target = world.ships.get(ward.aggro.by);
   if (!target && ward && (ai.look || 0) <= 0) {

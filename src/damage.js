@@ -27,7 +27,7 @@ export const AMMO = {
     rig: 4,             // canvas and rigging points when it passes through a mast's sails
     mast: [30, 50],     // mast points when it strikes the mast itself
     aloft: 0.15,        // mean hands aloft brought down with it
-    crit: { gun: 0.2, rudder: 0.3, pumps: 0.3, fire: 0.012, anchor: 0.08, yard: 0.05 },
+    crit: { gun: 0.2, rudder: 0.3, pumps: 0.1, fire: 0.012, anchor: 0.08, yard: 0.05 },
   },
   chain: {
     name: 'Chain shot', speed: 150, vz: [33, 40], n: 1, spread: 14, r: 1.5,
@@ -43,6 +43,9 @@ export const AMMO = {
   },
 };
 export const AMMO_ORDER = ['round', 'chain', 'grape'];
+// the share of the table's hull damage, and of its leaking, a hit does: fights last a minute or more,
+// with time to manoeuvre, cripple or run, rather than ending as soon as the first holes flood her
+export const HULL_HARM = 0.4, LEAK_HARM = 0.3;
 
 export const MASTS = ['fore', 'main', 'mizzen'];
 /** Which mast carries each part of the rig, when the art does not say (rig.mast). */
@@ -125,10 +128,10 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
 
   // hull is kept as a share of her strength, so a small ship loses more of it to each ball
   const scale = ship.hullScale ?? 1;
-  ship.hull = Math.max(0, ship.hull - ammo.hull * power * scale * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
+  ship.hull = Math.max(0, ship.hull - HULL_HARM * ammo.hull * power * scale * (pen ? 1 : 0.3) * (0.7 + 0.6 * rng()) * (end === 'stern' ? 1.2 : 1));
   if (pen) {
     // and her hold fills faster from the same hole
-    const leak = (waterline ? ammo.leak : ammo.leak * 0.15) * (0.6 + 0.8 * rng()) * Math.sqrt(scale) * S(ship, 'leak');
+    const leak = LEAK_HARM * (waterline ? ammo.leak : ammo.leak * 0.15) * (0.6 + 0.8 * rng()) * Math.sqrt(scale) * S(ship, 'leak');
     ship.leak += leak;
     if (waterline && leak > 0.3) out.events.push({ text: 'Holed below the waterline' });
   } else if (ammo.pen > 0.3) {

@@ -30,6 +30,11 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
+const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
+export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
+const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
+const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
@@ -52,7 +57,7 @@ const NAMES = {
 // schooners and brigantines with swivels for boarding range (one of the list, at random)
 const LOADOUT_OF = {
   trader: [{ cls: 'trader', battery: 'light', upgrades: [] }],
-  navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks', 'marines'] }],
+  navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks'] }],
   raider: [{ cls: 'brig', battery: 'medium', upgrades: ['swivels'] },
     { cls: 'schooner', battery: 'light', upgrades: ['swivels'] },
     { cls: 'brigantine', battery: 'light', upgrades: ['swivels'] }],
@@ -241,6 +246,7 @@ export class World {
       const to = pick(far.length ? far : ok.filter((p) => p !== from));
       ship.ai.dest = to.id;
       ship.cargo = Math.round(rand(150, 500));
+      ship.maxSpeed *= MERCHANT_SPEED;
       const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
       ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
     } else if (role === 'navy') {
@@ -1058,12 +1064,19 @@ export class World {
   /** A fort fires on a hostile ship in range, leading her. spread: how far off the balls may fall, in art px. */
   fortFire(port, target, spread = 10) {
     const z0 = 9, sp = 170;
+    // the gunners judge her way by eye, and often wrongly, and the farther she is the worse they guess the range
+    const lead = rand(0.3, 1.3);
     let tx = target.x, ty = target.y;
     for (let i = 0; i < 2; i++) {
       const T = Math.hypot(tx - port.fort.x, ty - port.fort.y) / sp;
-      tx = target.x + Math.cos(target.heading) * target.speed * T;
-      ty = target.y + Math.sin(target.heading) * target.speed * T;
+      tx = target.x + Math.cos(target.heading) * target.speed * T * lead;
+      ty = target.y + Math.sin(target.heading) * target.speed * T * lead;
     }
+    const D = Math.hypot(tx - port.fort.x, ty - port.fort.y) || 1;
+    const ux = (tx - port.fort.x) / D, uy = (ty - port.fort.y) / D;
+    const over = rand(-1, 1) * D * 0.1;       // the salvo falls short or over together
+    tx += ux * over; ty += uy * over;
+    spread *= 1.8;
     const list = [];
     for (let k = 0; k < 2; k++) {
       const ax = tx + rand(-spread, spread), ay = ty + rand(-spread, spread);
@@ -1071,7 +1084,7 @@ export class World {
       const b = {
         id: this.nextBall++, x: port.fort.x, y: port.fort.y, z: z0, x0: port.fort.x, y0: port.fort.y,
         vx: (ax - port.fort.x) / T, vy: (ay - port.fort.y) / T, vz: (4 - z0) / T + 0.5 * GRAVITY * T,
-        from: null, fort: port, ammo: AMMO.round, kind: 'round',
+        from: null, fort: port, ammo: AMMO.round, kind: 'round', power: FORT_POWER,
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
@@ -1144,13 +1157,21 @@ export class World {
         if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
         else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
       }
-      if (!hit && b.z <= 0) hit = { k: 'water' };
+      if (!hit && b.z <= 0) { hit = { k: 'water' }; if (b.from) this.acrossBows(b); }
       // a ball that flew off the edge of anything that matters is forgotten
       if (!hit && Math.hypot(b.x - b.x0, b.y - b.y0) > 900) { this.balls.splice(i, 1); continue; }
       if (hit) {
         this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(b.z), ...hit });
         this.balls.splice(i, 1);
       }
+    }
+  }
+
+  /** A ball splashing close to a merchantman is a shot across her bows: she knows who means her harm, hit or not. */
+  acrossBows(b) {
+    for (const s of this.shipsNear(b.x, b.y, WARNING_SHOT)) {
+      if (s === b.from || s.ai?.role !== 'trader' || s.sinking || Math.hypot(s.x - b.x, s.y - b.y) > WARNING_SHOT) continue;
+      if (!s.aggro || s.aggro.by !== b.from.id) s.aggro = { by: b.from.id, t: this.t };
     }
   }
 
@@ -1244,6 +1265,46 @@ export class World {
     }
   }
 
+  /** A merchantman gives up to `by`: she heaves to, and whoever comes alongside may plunder her. */
+  strike(ship, by) {
+    ship.ai.struck = { t: this.t, seen: this.t, by: by.id, stripped: 0, took: {} };
+    ship.sail = 0;
+    if (by.owner) {
+      const what = ship.cargo >= 1 ? 'Come alongside to plunder her' : 'Her hold is empty';
+      this.emit({ t: 'feed', to: by.owner, us: false, text: `The ${ship.name} strikes her colours! ${what}`, big: true, n: 0 });
+    }
+  }
+
+  /**
+   * Struck merchantmen: a ship that lies alongside (players and pirates) has her
+   * people carry the cargo across, a few seconds for the lot.
+   */
+  updatePrizes(dt) {
+    for (const s of this.ships.values()) {
+      const st = s.ai?.struck;
+      if (!st || s.sinking || st.stripped || s.held) continue;   // held: boarded, and the fight settles what is carried off (src/sim/boarding.js)
+      if (s.cargo < 1) { st.stripped = this.t; continue; }
+      for (const o of this.shipsNear(s.x, s.y, PRIZE_RANGE)) {
+        if (o === s || o.sinking || (!o.owner && o.faction !== 'pirate')) continue;
+        if (Math.hypot(o.x - s.x, o.y - s.y) > PRIZE_RANGE || o.speed > 35) continue;
+        st.seen = this.t;
+        const room = o.holdMax - o.cargo;
+        if (room < 1) { if (o.owner && !st.took[o.id + 'full']) { st.took[o.id + 'full'] = 1; this.emit({ t: 'toast', to: o.owner, text: 'Your hold is full' }); } continue; }
+        if (!st.took[o.id]) { st.took[o.id] = 0; if (o.owner) this.emit({ t: 'toast', to: o.owner, text: `Your people swarm aboard the ${s.name}` }); }
+        const n = Math.min(s.cargo, room, PRIZE_RATE * dt);
+        s.cargo -= n; o.cargo += n; st.took[o.id] += n;
+        if (s.cargo < 1) {
+          o.cargo += s.cargo; st.took[o.id] += s.cargo; s.cargo = 0; st.stripped = this.t;
+          for (const [id, got] of Object.entries(st.took)) {
+            const by = this.ships.get(Number(id));
+            if (by?.owner && got >= 1) this.emit({ t: 'toast', to: by.owner, text: `The ${s.name} is stripped: ${Math.round(got)} gold's worth of plunder aboard` });
+          }
+        }
+        break;
+      }
+    }
+  }
+
   updateCrates(dt) {
     for (const c of this.crates.values()) {
       c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
@@ -1296,6 +1357,7 @@ export class World {
     this.updateBalls(dt);
     this.smallArms(dt);
     this.updateJettison(dt);
+    this.updatePrizes(dt);
     this.updateCrates(dt);
     this.updateForts(dt);
 

@@ -16,7 +16,7 @@
  * world's ports or coves, so the ships, guns, damage and AI all work the same.
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
-import { World, NAMES, pick, rand } from './world.js';
+import { World, NAMES, pick, rand, MERCHANT_SPEED } from './world.js';
 import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
@@ -219,6 +219,7 @@ export class Voyage extends World {
       const route = lane.route.map((p) => p.slice());
       ship.ai.dest = lane.to;
       ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
+      ship.maxSpeed *= MERCHANT_SPEED;
       let k = 1;
       if (anywhere && route.length > 2) k = 1 + Math.floor(rand(0, route.length - 2));
       const [ax, ay] = route[k - 1], [bx, by] = route[k];
@@ -390,12 +391,17 @@ export class Voyage extends World {
     say(site.kind === 'village' ? `Your party goes ashore at ${site.name}` : `Your party storms ${site.name}`);
   }
 
-  /** Word of an attack goes round: the patrols nearby come for the ship that made it. */
+  /** Word of an attack goes round: the nearest patrol that isn't already fighting comes, one at a time. */
   alarm(site, ship) {
+    let best = null, bd = ALARM_RANGE;
     for (const o of this.ships.values()) {
-      if (o.ai?.role !== 'navy' || o.sinking || Math.hypot(o.x - site.x, o.y - site.y) > ALARM_RANGE) continue;
-      o.aggro = { by: ship.id, t: this.t };
+      if (o.ai?.role !== 'navy' || o.sinking || o.ai.broke || o.ai.struck) continue;
+      if ((o.ai.target === ship.id && o.ai.hunting) || (o.aggro?.by === ship.id && this.t - o.aggro.t < 60)) return;   // one is already on her way
+      if (o.ai.hunting) continue;
+      const d = Math.hypot(o.x - site.x, o.y - site.y);
+      if (d < bd) { bd = d; best = o; }
     }
+    if (best) best.aggro = { by: ship.id, t: this.t };
   }
 
   // -------------------------------------------------------------------------

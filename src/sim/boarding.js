@@ -171,7 +171,8 @@ function win(world, b, struck) {
   const { a, d, p } = b;
   endBoarding(world, b);
   // a merchant crew is quicker to strike than a man-of-war's, and a beaten one quicker than a fresh one
-  const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1), 0.1, 0.9);
+  // and one that had already struck her colours before the boarders came over all the more so
+  const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1) + (d.ai?.struck ? 0.3 : 0), 0.1, 0.9);
   const surrender = d.crew > 0 && Math.random() < chance;
   const loot = plunderOf(d);
   const take = Math.max(0, Math.min(loot, a.holdMax - a.cargo));

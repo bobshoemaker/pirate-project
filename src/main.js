@@ -32,7 +32,7 @@ import { MapView } from './client/map.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
-import { BOARD_HULL, BOARD_GAP } from './sim/boarding.js';
+import { boardHull, BOARD_GAP } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
@@ -1033,7 +1033,7 @@ function drawLabels(renderer) {
     const ours = s.prize && profile?.fleet?.some((q) => q.id === id);   // one of our prizes, following us
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= BOARD_HULL && s.crew > 0;
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
     const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }

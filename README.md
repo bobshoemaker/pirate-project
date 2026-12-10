@@ -241,7 +241,7 @@ Press Y in a port that will have you, or at your own cove, to open the shipyard 
 
 | Class | Hull | Crew | Guns a side | Tonnage | Upgrade slots (hull, rig, guns, crew, hold) | Price (at risk, standard guns) | Best for |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| War canoe | 25 | 26 | 1 light | 6 | 0, 1, 1, 2, 0 | 600 (700) | Boarding: paddles keep her at half speed whatever the wind, even dead into it; turns on the spot; muskets built in; one good hit sinks her |
+| War canoe | 35 | 26 | 1 light | 6 | 0, 1, 1, 2, 0 | 600 (700) | Boarder: boards any ship at any hull, her men fight 30% harder; paddles keep her at half speed whatever the wind, even dead into it; turns on the spot; muskets and swivels built in; a few good hits sink her |
 | Sloop | 45 | 20 | 3 light | 10 | 1, 1, 1, 1, 1 | 1,500 (1,800) | Scouting and running: fore-and-aft rigged, so she points about 45° off the wind (square-riggers manage 55°), and turns half again as fast as a frigate |
 | Schooner | 55 | 28 | 4 light | 13 | 1, 2, 1, 1, 1 | 2,500 (2,900) | Raiding: the fastest ship on a reach and to windward (fore-and-aft rigged, 10% faster than the rest), turns well, two rig slots; a light hull |
 | Xebec | 55 | 55 | 5 light | 15 | 1, 1, 2, 2, 1 | 3,200 (3,700) | Corsair work: three lateen sails, sweeps that keep her moving at a third of her speed in any wind, a big crew and swivels built in; a thin hull |
@@ -257,7 +257,7 @@ The price is what the hull and rig cost; guns and upgrades are priced on top, an
 
 The merchantman is a twelfth class, the trader, for NPCs only: a deep hold, thin planking (hull 55) and a small crew (20), slow, with three light guns a side. The navy sails frigates with gunlocks; the pirates sail brigs with medium guns, or schooners or brigantines with light ones, all with swivel guns.
 
-**Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
+**Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), swivels and boarding (`boarder`: she boards at any hull and her men fight 30% harder), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
 
 **Waters.** Ships come from different seas and different peoples, so each class lists the waters she belongs in (`WATERS` and `classesIn(water)` in `src/ships.js`), for raid maps to fill themselves with ships that fit:
 
@@ -378,10 +378,14 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 
 Shoot an NPC ship down to **40% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
 
+**The war canoe is a boarder.** She needn't shoot anyone down first: she can board any ship at any hull, if she gets alongside. Her men fight 30% harder than other boarders, and her built-in swivels and muskets sweep the deck as they go over. Coming in bow-on, small and quick, she is hard to hit. With a full crew she takes merchantmen every time, a pirate sloop nearly every time, a schooner four times in five, a brigantine about half the time and a brig rarely. A navy frigate throws her back every time unless the frigate is badly hurt. If she is thrown back she is lying alongside with half her crew gone and a hull that a few hits will sink.
+
 She is brought to and loses her way, and your ship runs in alongside her, a few yards of water between the hulls, and lies lashed to her (a couple of seconds). Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
 - **Men.** How many are left of each crew, after the broadsides.
-- **What kind of men.** Merchant seamen fight at 0.6, a navy's crews at 1.1, pirates at 1.25, a captain's own men at 1. Marines add 35% and swivels 15%, and both sweep the deck with an opening volley as the boarders go over.
+- **What kind of men.** Merchant seamen fight at 0.6, a navy's crews at 1.1, pirates at 1.25, a captain's own men at 1. Marines add 35% and swivels 15%, and both sweep the deck with an opening volley as the boarders go over. A boarder (the war canoe) multiplies all that by 1.3.
 - **The ships.** The sounder hull gives a big advantage, up to three to one: the battered ship's people are fighting on a wreck.
+
+While the two ships lie lashed together neither works her great guns, swivels or muskets on the other: the crews are at grips, and the round above is all the fighting between them. Any other ship nearby can still fire on either.
 
 Her people break once half of them are down, or sooner if they are plainly beaten. The boarders give up a little sooner, being on a strange deck. A fight lasts a few seconds, at most twelve rounds. T again cuts the lashings and calls the boarders back.
 

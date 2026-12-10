@@ -18,6 +18,7 @@ import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
+import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
 import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
@@ -360,7 +361,7 @@ function onMe(m) {
   const bx = me.x, by = me.y, bh = me.heading;
   me.setState(st);
   pending = pending.filter((i) => i.seq > m.ack);
-  if (!st.sinking && !m.inside) for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); }
+  if (!st.sinking && !m.inside) { const near = hullsNear(); for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); keepClear(me, near); } }
   meView.correct(bx - me.x, by - me.y, wrap(bh - me.heading));
   const t = snaps.length ? snaps[snaps.length - 1].t : serverNow();
   meHist.push({ t, x: st.x, y: st.y });
@@ -375,7 +376,7 @@ function applyLocal(inp) {
   me.ammo = inp.ammo;
 }
 
-const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley']);
+const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape']);
 function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
@@ -424,6 +425,26 @@ function playEvent(ev) {
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
     else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
     else fx.splash(x, y);
+  } else if (ev.t === 'ram') {
+    // two hulls come together: planks fly, both ships heel away from the blow, and ours shakes the screen
+    const own = ev.a === shipId || ev.b === shipId;
+    fx.ram(ev.x, ev.y, ev.nx, ev.ny, ev.p, wind);
+    for (const [id, dir] of [[ev.a, -1], [ev.b, 1]]) {
+      const w = views.get(id);
+      if (!w) continue;
+      // which way she heels: the blow's push across her deck
+      const across = (-Math.sin(w.heading) * ev.nx + Math.cos(w.heading) * ev.ny) * dir;
+      const along = (Math.cos(w.heading) * ev.nx + Math.sin(w.heading) * ev.ny) * dir;
+      w.kick += across * (0.05 + 0.3 * ev.p) * (id === ev.by ? 0.6 : 1);
+      w.jolt = (w.jolt || 0) - along * (0.04 + 0.16 * ev.p);
+      w.flash = Math.max(w.flash, 0.3 + 0.5 * ev.p);
+    }
+    if (own) shake = Math.max(shake, 0.12 + 0.6 * ev.p);
+    else if (meView && Math.hypot(ev.x - meView.x, ev.y - meView.y) < 200) shake = Math.max(shake, 0.2 * ev.p);
+    sound.event(ev, ev.x, ev.y, own);
+  } else if (ev.t === 'scrape') {
+    fx.scrape(ev.x, ev.y, ev.p);
+    sound.event(ev, ev.x, ev.y, ev.a === shipId || ev.b === shipId);
   } else if (ev.t === 'splash') {
     fx.splash(ev.x, ev.y);
     sound.event(ev, ev.x, ev.y);
@@ -451,6 +472,16 @@ function playEvent(ev) {
 // Stepping
 // ---------------------------------------------------------------------------
 let acc = 0;
+/** The other ships as they are drawn, for keeping our predicted hull out of theirs (the server settles the blows). */
+function hullsNear() {
+  const out = [];
+  if (!me) return out;
+  for (const [id, v] of views) {
+    if (id === shipId || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
+    if (Math.abs(v.x - me.x) < 120 && Math.abs(v.y - me.y) < 120) out.push({ x: v.x, y: v.y, heading: v.heading, half: v.ship.half, info: v.ship.info });
+  }
+  return out;
+}
 function stepInputs(dt) {
   acc = Math.min(acc + dt, DT * 8);
   const out = [];
@@ -465,6 +496,7 @@ function stepInputs(dt) {
       windAt(serverNow() + rtt / 2, predEnv.wind);
       applyLocal(inp);
       me.step(DT, predEnv, true);
+      keepClear(me, hullsNear());
     }
   }
   if (pending.length > 120) pending.splice(0, pending.length - 120);

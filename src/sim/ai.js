@@ -12,6 +12,7 @@ import { hostile } from './factions.js';
 import { portOwner } from './factions.js';
 
 const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
+const SHIP_LOOK = [35, 75, 120];   // and for other ships
 
 /**
  * The heading to make for a point: straight there if the wind allows,
@@ -32,13 +33,19 @@ export function headingFor(ship, tx, ty, wind, ai) {
   return ai.tack > 0 ? h1 : h2;
 }
 
-/** Bear away from land or a cay ahead: the nearest clear heading to the one wanted. */
+/** Bear away from land, a cay or another ship ahead: the nearest clear heading to the one wanted. */
 export function avoid(ship, h, env, ai) {
+  // other hulls close ahead (not the one she means to fight or lay alongside): ships collide (collide.js)
+  const hulls = env.near ? env.near(ship.x, ship.y, 170).filter((o) => o !== ship && o.id !== ai.target && !o.gone && !(o.sinking && o.sunk > 10)) : [];
   const clearAt = (hh) => LOOK.every((L) => {
     const x = ship.x + Math.cos(hh) * L, y = ship.y + Math.sin(hh) * L;
     if (env.chart.dist(x, y) < 40) return false;
     return !env.cays.near(x, y).some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 22);
-  });
+  }) && hulls.every((o) => SHIP_LOOK.every((L) => {
+    // where she'll be after sailing L, against where the other will be by then
+    const t = L / Math.max(ship.speed, 12), ox = o.x + Math.cos(o.heading) * o.speed * t, oy = o.y + Math.sin(o.heading) * o.speed * t;
+    return Math.hypot(ship.x + Math.cos(hh) * L - ox, ship.y + Math.sin(hh) * L - oy) > o.half * 0.7 + ship.info.beam + 14;
+  }));
   if (clearAt(h)) return h;
   for (let k = 1; k <= 12; k++) {
     // try the side she turned to last time first, so she doesn't dither

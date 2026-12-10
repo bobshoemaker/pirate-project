@@ -1274,6 +1274,750 @@ export default {
   ],
   "origin": "french"
  },
+ "vo_fire.french-f": {
+  "files": [
+   "vo_fire.french-f_0.mp3",
+   "vo_fire.french-f_1.mp3",
+   "vo_fire.french-f_2.mp3",
+   "vo_fire.french-f_3.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_sails_up.french-f": {
+  "files": [
+   "vo_sails_up.french-f_0.mp3",
+   "vo_sails_up.french-f_1.mp3",
+   "vo_sails_up.french-f_2.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_sails_down.french-f": {
+  "files": [
+   "vo_sails_down.french-f_0.mp3",
+   "vo_sails_down.french-f_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_anchor_drop.french-f": {
+  "files": [
+   "vo_anchor_drop.french-f_0.mp3",
+   "vo_anchor_drop.french-f_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_tack.french-f": {
+  "files": [
+   "vo_tack.french-f_0.mp3",
+   "vo_tack.french-f_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_abandon.french-f": {
+  "files": [
+   "vo_abandon.french-f_0.mp3",
+   "vo_abandon.french-f_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_board.french-f": {
+  "files": [
+   "vo_board.french-f_0.mp3",
+   "vo_board.french-f_1.mp3",
+   "vo_board.french-f_2.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_board_lost.french-f": {
+  "files": [
+   "vo_board_lost.french-f_0.mp3",
+   "vo_board_lost.french-f_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_ashore.french-f": {
+  "files": [
+   "vo_ashore.french-f_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_setsail.french-f": {
+  "files": [
+   "vo_setsail.french-f_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_setsail.navy.crown": {
+  "files": [
+   "vo_setsail.navy.crown_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_fire.navy.crown": {
+  "files": [
+   "vo_fire.navy.crown_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_board.navy.crown": {
+  "files": [
+   "vo_board.navy.crown_0.mp3",
+   "vo_board.navy.crown_1.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_join.navy.crown": {
+  "files": [
+   "vo_join.navy.crown_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_outlaw.navy.crown": {
+  "files": [
+   "vo_outlaw.navy.crown_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_setsail.navy.pirate": {
+  "files": [
+   "vo_setsail.navy.pirate_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_fire.navy.pirate": {
+  "files": [
+   "vo_fire.navy.pirate_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_board.navy.pirate": {
+  "files": [
+   "vo_board.navy.pirate_0.mp3",
+   "vo_board.navy.pirate_1.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_join.navy.pirate": {
+  "files": [
+   "vo_join.navy.pirate_0.mp3"
+  ],
+  "origin": "navy"
+ },
+ "vo_setsail.navy-f.crown": {
+  "files": [
+   "vo_setsail.navy-f.crown_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_fire.navy-f.crown": {
+  "files": [
+   "vo_fire.navy-f.crown_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_board.navy-f.crown": {
+  "files": [
+   "vo_board.navy-f.crown_0.mp3",
+   "vo_board.navy-f.crown_1.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_join.navy-f.crown": {
+  "files": [
+   "vo_join.navy-f.crown_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_outlaw.navy-f.crown": {
+  "files": [
+   "vo_outlaw.navy-f.crown_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_setsail.navy-f.pirate": {
+  "files": [
+   "vo_setsail.navy-f.pirate_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_fire.navy-f.pirate": {
+  "files": [
+   "vo_fire.navy-f.pirate_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_board.navy-f.pirate": {
+  "files": [
+   "vo_board.navy-f.pirate_0.mp3",
+   "vo_board.navy-f.pirate_1.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_join.navy-f.pirate": {
+  "files": [
+   "vo_join.navy-f.pirate_0.mp3"
+  ],
+  "origin": "navy-f"
+ },
+ "vo_setsail.cockney.crown": {
+  "files": [
+   "vo_setsail.cockney.crown_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_fire.cockney.crown": {
+  "files": [
+   "vo_fire.cockney.crown_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_board.cockney.crown": {
+  "files": [
+   "vo_board.cockney.crown_0.mp3",
+   "vo_board.cockney.crown_1.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_join.cockney.crown": {
+  "files": [
+   "vo_join.cockney.crown_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_outlaw.cockney.crown": {
+  "files": [
+   "vo_outlaw.cockney.crown_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_setsail.cockney.pirate": {
+  "files": [
+   "vo_setsail.cockney.pirate_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_fire.cockney.pirate": {
+  "files": [
+   "vo_fire.cockney.pirate_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_board.cockney.pirate": {
+  "files": [
+   "vo_board.cockney.pirate_0.mp3",
+   "vo_board.cockney.pirate_1.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_join.cockney.pirate": {
+  "files": [
+   "vo_join.cockney.pirate_0.mp3"
+  ],
+  "origin": "cockney"
+ },
+ "vo_setsail.cockney-f.crown": {
+  "files": [
+   "vo_setsail.cockney-f.crown_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_fire.cockney-f.crown": {
+  "files": [
+   "vo_fire.cockney-f.crown_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_board.cockney-f.crown": {
+  "files": [
+   "vo_board.cockney-f.crown_0.mp3",
+   "vo_board.cockney-f.crown_1.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_join.cockney-f.crown": {
+  "files": [
+   "vo_join.cockney-f.crown_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_outlaw.cockney-f.crown": {
+  "files": [
+   "vo_outlaw.cockney-f.crown_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_setsail.cockney-f.pirate": {
+  "files": [
+   "vo_setsail.cockney-f.pirate_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_fire.cockney-f.pirate": {
+  "files": [
+   "vo_fire.cockney-f.pirate_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_board.cockney-f.pirate": {
+  "files": [
+   "vo_board.cockney-f.pirate_0.mp3",
+   "vo_board.cockney-f.pirate_1.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_join.cockney-f.pirate": {
+  "files": [
+   "vo_join.cockney-f.pirate_0.mp3"
+  ],
+  "origin": "cockney-f"
+ },
+ "vo_setsail.westcountry.crown": {
+  "files": [
+   "vo_setsail.westcountry.crown_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_fire.westcountry.crown": {
+  "files": [
+   "vo_fire.westcountry.crown_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_board.westcountry.crown": {
+  "files": [
+   "vo_board.westcountry.crown_0.mp3",
+   "vo_board.westcountry.crown_1.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_join.westcountry.crown": {
+  "files": [
+   "vo_join.westcountry.crown_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_outlaw.westcountry.crown": {
+  "files": [
+   "vo_outlaw.westcountry.crown_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_setsail.westcountry.pirate": {
+  "files": [
+   "vo_setsail.westcountry.pirate_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_fire.westcountry.pirate": {
+  "files": [
+   "vo_fire.westcountry.pirate_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_board.westcountry.pirate": {
+  "files": [
+   "vo_board.westcountry.pirate_0.mp3",
+   "vo_board.westcountry.pirate_1.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_join.westcountry.pirate": {
+  "files": [
+   "vo_join.westcountry.pirate_0.mp3"
+  ],
+  "origin": "westcountry"
+ },
+ "vo_setsail.westcountry-f.crown": {
+  "files": [
+   "vo_setsail.westcountry-f.crown_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_fire.westcountry-f.crown": {
+  "files": [
+   "vo_fire.westcountry-f.crown_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_board.westcountry-f.crown": {
+  "files": [
+   "vo_board.westcountry-f.crown_0.mp3",
+   "vo_board.westcountry-f.crown_1.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_join.westcountry-f.crown": {
+  "files": [
+   "vo_join.westcountry-f.crown_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_outlaw.westcountry-f.crown": {
+  "files": [
+   "vo_outlaw.westcountry-f.crown_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_setsail.westcountry-f.pirate": {
+  "files": [
+   "vo_setsail.westcountry-f.pirate_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_fire.westcountry-f.pirate": {
+  "files": [
+   "vo_fire.westcountry-f.pirate_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_board.westcountry-f.pirate": {
+  "files": [
+   "vo_board.westcountry-f.pirate_0.mp3",
+   "vo_board.westcountry-f.pirate_1.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_join.westcountry-f.pirate": {
+  "files": [
+   "vo_join.westcountry-f.pirate_0.mp3"
+  ],
+  "origin": "westcountry-f"
+ },
+ "vo_setsail.colonial.crown": {
+  "files": [
+   "vo_setsail.colonial.crown_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_fire.colonial.crown": {
+  "files": [
+   "vo_fire.colonial.crown_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_board.colonial.crown": {
+  "files": [
+   "vo_board.colonial.crown_0.mp3",
+   "vo_board.colonial.crown_1.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_join.colonial.crown": {
+  "files": [
+   "vo_join.colonial.crown_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_outlaw.colonial.crown": {
+  "files": [
+   "vo_outlaw.colonial.crown_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_setsail.colonial.pirate": {
+  "files": [
+   "vo_setsail.colonial.pirate_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_fire.colonial.pirate": {
+  "files": [
+   "vo_fire.colonial.pirate_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_board.colonial.pirate": {
+  "files": [
+   "vo_board.colonial.pirate_0.mp3",
+   "vo_board.colonial.pirate_1.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_join.colonial.pirate": {
+  "files": [
+   "vo_join.colonial.pirate_0.mp3"
+  ],
+  "origin": "colonial"
+ },
+ "vo_setsail.colonial-f.crown": {
+  "files": [
+   "vo_setsail.colonial-f.crown_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_fire.colonial-f.crown": {
+  "files": [
+   "vo_fire.colonial-f.crown_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_board.colonial-f.crown": {
+  "files": [
+   "vo_board.colonial-f.crown_0.mp3",
+   "vo_board.colonial-f.crown_1.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_join.colonial-f.crown": {
+  "files": [
+   "vo_join.colonial-f.crown_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_outlaw.colonial-f.crown": {
+  "files": [
+   "vo_outlaw.colonial-f.crown_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_setsail.colonial-f.pirate": {
+  "files": [
+   "vo_setsail.colonial-f.pirate_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_fire.colonial-f.pirate": {
+  "files": [
+   "vo_fire.colonial-f.pirate_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_board.colonial-f.pirate": {
+  "files": [
+   "vo_board.colonial-f.pirate_0.mp3",
+   "vo_board.colonial-f.pirate_1.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_join.colonial-f.pirate": {
+  "files": [
+   "vo_join.colonial-f.pirate_0.mp3"
+  ],
+  "origin": "colonial-f"
+ },
+ "vo_setsail.spanish.crown": {
+  "files": [
+   "vo_setsail.spanish.crown_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_fire.spanish.crown": {
+  "files": [
+   "vo_fire.spanish.crown_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_board.spanish.crown": {
+  "files": [
+   "vo_board.spanish.crown_0.mp3",
+   "vo_board.spanish.crown_1.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_join.spanish.crown": {
+  "files": [
+   "vo_join.spanish.crown_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_outlaw.spanish.crown": {
+  "files": [
+   "vo_outlaw.spanish.crown_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_setsail.spanish.pirate": {
+  "files": [
+   "vo_setsail.spanish.pirate_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_fire.spanish.pirate": {
+  "files": [
+   "vo_fire.spanish.pirate_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_board.spanish.pirate": {
+  "files": [
+   "vo_board.spanish.pirate_0.mp3",
+   "vo_board.spanish.pirate_1.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_join.spanish.pirate": {
+  "files": [
+   "vo_join.spanish.pirate_0.mp3"
+  ],
+  "origin": "spanish"
+ },
+ "vo_setsail.spanish-f.crown": {
+  "files": [
+   "vo_setsail.spanish-f.crown_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_fire.spanish-f.crown": {
+  "files": [
+   "vo_fire.spanish-f.crown_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_board.spanish-f.crown": {
+  "files": [
+   "vo_board.spanish-f.crown_0.mp3",
+   "vo_board.spanish-f.crown_1.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_join.spanish-f.crown": {
+  "files": [
+   "vo_join.spanish-f.crown_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_outlaw.spanish-f.crown": {
+  "files": [
+   "vo_outlaw.spanish-f.crown_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_setsail.spanish-f.pirate": {
+  "files": [
+   "vo_setsail.spanish-f.pirate_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_fire.spanish-f.pirate": {
+  "files": [
+   "vo_fire.spanish-f.pirate_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_board.spanish-f.pirate": {
+  "files": [
+   "vo_board.spanish-f.pirate_0.mp3",
+   "vo_board.spanish-f.pirate_1.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_join.spanish-f.pirate": {
+  "files": [
+   "vo_join.spanish-f.pirate_0.mp3"
+  ],
+  "origin": "spanish-f"
+ },
+ "vo_setsail.french.crown": {
+  "files": [
+   "vo_setsail.french.crown_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_fire.french.crown": {
+  "files": [
+   "vo_fire.french.crown_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_board.french.crown": {
+  "files": [
+   "vo_board.french.crown_0.mp3",
+   "vo_board.french.crown_1.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_join.french.crown": {
+  "files": [
+   "vo_join.french.crown_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_outlaw.french.crown": {
+  "files": [
+   "vo_outlaw.french.crown_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_setsail.french.pirate": {
+  "files": [
+   "vo_setsail.french.pirate_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_fire.french.pirate": {
+  "files": [
+   "vo_fire.french.pirate_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_board.french.pirate": {
+  "files": [
+   "vo_board.french.pirate_0.mp3",
+   "vo_board.french.pirate_1.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_join.french.pirate": {
+  "files": [
+   "vo_join.french.pirate_0.mp3"
+  ],
+  "origin": "french"
+ },
+ "vo_setsail.french-f.crown": {
+  "files": [
+   "vo_setsail.french-f.crown_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_fire.french-f.crown": {
+  "files": [
+   "vo_fire.french-f.crown_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_board.french-f.crown": {
+  "files": [
+   "vo_board.french-f.crown_0.mp3",
+   "vo_board.french-f.crown_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_join.french-f.crown": {
+  "files": [
+   "vo_join.french-f.crown_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_outlaw.french-f.crown": {
+  "files": [
+   "vo_outlaw.french-f.crown_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_setsail.french-f.pirate": {
+  "files": [
+   "vo_setsail.french-f.pirate_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_fire.french-f.pirate": {
+  "files": [
+   "vo_fire.french-f.pirate_0.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_board.french-f.pirate": {
+  "files": [
+   "vo_board.french-f.pirate_0.mp3",
+   "vo_board.french-f.pirate_1.mp3"
+  ],
+  "origin": "french-f"
+ },
+ "vo_join.french-f.pirate": {
+  "files": [
+   "vo_join.french-f.pirate_0.mp3"
+  ],
+  "origin": "french-f"
+ },
  "amb_ocean": {
   "files": [
    "amb_ocean_0.mp3"

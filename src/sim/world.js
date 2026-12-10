@@ -29,6 +29,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
@@ -53,7 +54,7 @@ const NAMES = {
 // schooners and brigantines with swivels for boarding range (one of the list, at random)
 const LOADOUT_OF = {
   trader: [{ cls: 'trader', battery: 'light', upgrades: [] }],
-  navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks', 'marines'] }],
+  navy: [{ cls: 'frigate', battery: 'medium', upgrades: ['locks'] }],
   raider: [{ cls: 'brig', battery: 'medium', upgrades: ['swivels'] },
     { cls: 'schooner', battery: 'light', upgrades: ['swivels'] },
     { cls: 'brigantine', battery: 'light', upgrades: ['swivels'] }],
@@ -1023,12 +1024,19 @@ export class World {
   /** A fort fires on a hostile ship in range, leading her. spread: how far off the balls may fall, in art px. */
   fortFire(port, target, spread = 10) {
     const z0 = 9, sp = 170;
+    // the gunners judge her way by eye, and often wrongly, and the farther she is the worse they guess the range
+    const lead = rand(0.3, 1.3);
     let tx = target.x, ty = target.y;
     for (let i = 0; i < 2; i++) {
       const T = Math.hypot(tx - port.fort.x, ty - port.fort.y) / sp;
-      tx = target.x + Math.cos(target.heading) * target.speed * T;
-      ty = target.y + Math.sin(target.heading) * target.speed * T;
+      tx = target.x + Math.cos(target.heading) * target.speed * T * lead;
+      ty = target.y + Math.sin(target.heading) * target.speed * T * lead;
     }
+    const D = Math.hypot(tx - port.fort.x, ty - port.fort.y) || 1;
+    const ux = (tx - port.fort.x) / D, uy = (ty - port.fort.y) / D;
+    const over = rand(-1, 1) * D * 0.1;       // the salvo falls short or over together
+    tx += ux * over; ty += uy * over;
+    spread *= 1.8;
     const list = [];
     for (let k = 0; k < 2; k++) {
       const ax = tx + rand(-spread, spread), ay = ty + rand(-spread, spread);
@@ -1036,7 +1044,7 @@ export class World {
       const b = {
         id: this.nextBall++, x: port.fort.x, y: port.fort.y, z: z0, x0: port.fort.x, y0: port.fort.y,
         vx: (ax - port.fort.x) / T, vy: (ay - port.fort.y) / T, vz: (4 - z0) / T + 0.5 * GRAVITY * T,
-        from: null, fort: port, ammo: AMMO.round, kind: 'round',
+        from: null, fort: port, ammo: AMMO.round, kind: 'round', power: FORT_POWER,
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);

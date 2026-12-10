@@ -155,6 +155,8 @@ Building everything costs about 12,800, some 25 good prizes. The numbers live in
 
 **The NPCs.** Ninety merchantmen ply between the ports that will trade with them, carrying cargo. Twenty-six navy frigates patrol the waters round the Crown's ports and hunt pirates. Thirty-six pirate brigs, schooners and brigantines cruise between ports, lying in wait on the lanes and preying on the trade. They sail by the same rules as you: they tack to get upwind, keep off the rocks, and bring their broadsides to bear. A merchantman runs if attacked and fires back, but she is easy prey; anyone fired on remembers who did it. Sunk or arrived, they are replaced.
 
+**Beaten NPCs give up.** A pirate or a warship brought below about a third of her hull has had enough. A pirate beaten by a captain strikes her colours and can be plundered like a merchantman; a warship, or a pirate that has struck once already, breaks off and runs, and keeps out of trouble for half a minute or so before she hunts again. An escort that breaks off leaves her charge. They also don't gang up: a patrol or a pirate leaves a ship that another of her kind is already fighting, unless that ship fires on her too.
+
 **Taking a merchantman.** Her crew is paid to carry cargo, not to die for it. Once she is hit hard (hull under 85%, a fifth of her crew down, or her rigging badly cut up), or the ship that fired on her closes to within about 130 px, she **strikes her colours**: she hauls down her pennant, furls her sails and lies still with her guns silent, and her label reads "Struck her colours". Come alongside (within about 60 px, at no more than a slow drift) and your people swarm aboard and carry her cargo across, about 70 gold's worth a second, until she is empty or your hold is full. Pirate NPCs plunder struck merchantmen the same way. Stripped, or left alone for a minute and a half, she makes sail again; one that has struck once runs for it next time rather than strike again. You can still sink her instead, but her cargo then floats as crates, and part of it is lost.
 
 ## Voyages
@@ -181,7 +183,7 @@ The Caribbean is the shared world you live in. A **voyage** is a raid on another
 
   So xebecs sail the Strait and the Cyclades, junks and galleons the Pearl River, and dhows and junks Madagascar and Malacca.
 - **Forts.** A fort fires on any captain within its reach. Batter it from the water: shot that lands on the shore in front of its walls counts too. Once it is silenced, land a party.
-- **Landing.** Lie within a few hundred yards of the site, hove to or at anchor, with at least 30% of your crew, and press H. The storm takes 22 to 50 seconds by the size of the place, and the fighting ashore costs crew. Drift off, or fall below a fifth of your crew, and the party is thrown back. When it succeeds you carry off the plunder, up to what your hold takes. A village's men sign on with you, and a fort's freed prisoners join your crew. A landing raises the alarm, and patrols nearby come for you.
+- **Landing.** Lie within a few hundred yards of the site, hove to or at anchor, with at least 30% of your crew, and press H. The storm takes 22 to 50 seconds by the size of the place, and the fighting ashore costs crew. Drift off, or fall below a fifth of your crew, and the party is thrown back. When it succeeds you carry off the plunder, up to what your hold takes. A village's men sign on with you, and a fort's freed prisoners join your crew. A landing raises the alarm, and the nearest patrol that isn't already fighting comes for you, one at a time.
 - **Getting out.** The green rings at the edge of the chart are the ways out. You come in on one, so they only open once you have stood out from it. Then hold her inside any ring for 10 seconds and she is clear away. The green arrowhead and bearing on the compass point to the nearest one (no arrow on the sea itself), a green ring round the card shows she is being counted out, and the time left counts down beside the compass.
 - **Other captains** sail the same sitting: the server starts one per map and fills it until it is full or 40% of its time has gone. They come in by the way in furthest from anyone already there. A sunk captain's haul floats as crates for whoever gets to it first.
 - **Your record** (voyages made, escapes, plunder, best haul) is kept with your captain and shown in the picker.
@@ -252,7 +254,7 @@ Press Y in a port that will have you, or at your own cove, to open the shipyard 
 
 The price is what the hull and rig cost; guns and upgrades are priced on top, and the total is what she puts at risk. The shipyard shows each class's price, where she comes from and the waters she sails. Refitting is still free: charging for ships waits for the fleet and hideout work, which will decide what a player owns.
 
-The merchantman is a twelfth class, the trader, for NPCs only: a deep hold, thin planking (hull 55) and a small crew (20), slow, with three light guns a side. The navy sails frigates with gunlocks and marines; the pirates sail brigs with medium guns, or schooners or brigantines with light ones, all with swivel guns.
+The merchantman is a twelfth class, the trader, for NPCs only: a deep hold, thin planking (hull 55) and a small crew (20), slow, with three light guns a side. The navy sails frigates with gunlocks; the pirates sail brigs with medium guns, or schooners or brigantines with light ones, all with swivel guns.
 
 **Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
 
@@ -339,13 +341,13 @@ What one hit does on average at 40 px (at 110 px everything is about a third les
 | | Round shot | Chain shot | Grapeshot (per ball, four a gun) |
 | --- | --- | --- | --- |
 | Goes through the side | 95% | 35% | 10% |
-| Hull | 4.8 | 0.7 | 0.1 |
-| Leak at the waterline | 0.5 water/s | 0.03 | none |
+| Hull | 1.9 | 0.3 | under 0.1 |
+| Leak at the waterline | 0.16 water/s | 0.01 | none |
 | Crew, broadside on | 1.0 | 0.5 | 0.6 |
 | Crew, raked from astern | 2.9 | 0.9 | 0.7 |
 | Gun dismounted (side hit) | 20% | 2% | none |
 | Rudder (raked from astern) | 59% | 10% | 1% |
-| Pumps (waterline midships) | 28% | 2% | none |
+| Pumps (waterline midships) | 10% | 2% | none |
 | Fire | 2% | 0.3% | 0.1% |
 | Through the rig: canvas | 5 | 13 | 1 |
 | Yard shot away | 5% | 13% | none |
@@ -363,11 +365,13 @@ What one hit does on average at 40 px (at 110 px everything is about a third les
 
 **Repairs at sea.** The carpenter can fish the rudder up to 60% and patch the pumps up to 70% (further with a carpenter's crew). Masts, hull and canvas wait for port, unless she carries spare spars or a sailmaker.
 
+Fights between ships of a size last a minute or two. Hull damage and leaking are scaled down from the shot table (`HULL_HARM` and `LEAK_HARM` in `src/damage.js`), so there is time to manoeuvre, cripple her rig with chain or break off and run, rather than the first holes flooding her in half a minute.
+
 Hull is shown as a share of her strength, so the same ball takes a bigger share of a sloop's hull than a frigate's, and floods her hold faster. Grape and splinters kill fewer of a small or thinned-out crew, because there are fewer people on deck to hit.
 
 The hit feed (top right) shows what your shots did in brown ink and what the enemy's did to you in red.
 
-**Forts** fire round shot, two balls every few seconds, at enemy ships within range, leading them as they sail.
+**Forts** fire round shot, two balls every few seconds, at enemy ships within range. The gunners lead a moving ship by eye and often misjudge it, each salvo falls short or over by up to a tenth of the range, and the balls scatter, so a ship under way at long range is missed far more often than one lying close in. Their guns are heavier than a ship's, though, and the balls that do strike hit almost twice as hard. Lying still and broadside on, a frigate silences a fort in under a minute and comes away with most of her hull, and a castle in about a minute and a half with a third of it.
 
 ## How it is put together
 

@@ -41,7 +41,7 @@ import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
-const SCALES = [1, 2, 3, 4, 6, 8, 10, 12];  // screen pixels per art pixel (1 only for the debug free camera)
+const ZOOM_MAX = 12;                     // screen pixels per art pixel at the closest; the farthest is 2 (1 for the debug free camera)
 const INTERP = 0.15;                     // seconds in the past other ships are drawn
 const params = new URLSearchParams(location.search);
 const VOYAGE = MAP_BY_ID[params.get('voyage')] || null;    // the voyage map this page sails, if any
@@ -68,7 +68,9 @@ const hud = {
 // go to the server with the next step's input.
 // ---------------------------------------------------------------------------
 const held = new Set();
-let zoomSteps = 0, zoomBase = 3;       // zoomBase: the SCALES step that suits the screen
+// The zoom glides: the wheel moves zoomTo, and zoom follows it smoothly. Both are powers of two
+// against the scale that suits the screen, so a notch zooms by the same share wherever you are.
+let zoom = 0, zoomTo = 0;
 let pixScale = 4;                       // the renderer's scale this frame
 // debug: a free camera, off the ship, to look over the land and sea. WASD / arrows
 // (Shift for faster) or a drag pan it, Q / E turn it, the wheel zooms further out than usual
@@ -119,7 +121,6 @@ function setFreeCam(on) {
   freeCam = on;
   panKeys.clear();
   if (on) { held.delete('left'); held.delete('right'); }
-  else zoomSteps = Math.max(zoomSteps, -2, 1 - zoomBase);
   const b = document.getElementById('freeCam');
   b.classList.toggle('on', on);
   b.textContent = on ? 'Debug: free camera ON' : 'Debug: free camera';
@@ -145,22 +146,19 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); panKeys.delete(e.code); inside?.keyUp(e); });
 window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); });
-// The wheel zooms a step at a time. A trackpad or a free-spinning wheel sends a stream of
-// small events, so they are added up: a step takes about one notch of a mouse wheel, and
-// steps come no faster than one every 180 ms, however hard it is spun.
-let wheelAcc = 0, wheelAt = 0, wheelLast = 0;
+// The wheel zooms smoothly: a notch of a mouse wheel is about a fifth closer or farther, a
+// trackpad's stream of small scrolls zooms as finely as the fingers move, and a pinch (which
+// the browser sends as a wheel with Ctrl held) zooms with the fingers too.
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
-  const now = performance.now();
-  if (now - wheelLast > 400 || Math.sign(px) !== Math.sign(wheelAcc)) wheelAcc = 0;   // a new gesture, or turned back
-  wheelLast = now;
-  wheelAcc += px;
-  if (Math.abs(wheelAcc) < 90 || now - wheelAt < 180) { if (Math.abs(wheelAcc) >= 90) wheelAcc = Math.sign(wheelAcc) * 90; return; }
-  zoomSteps = clamp(zoomSteps + (wheelAcc < 0 ? 1 : -1), freeCam ? -zoomBase : Math.max(-2, 1 - zoomBase), 4);
-  wheelAcc = 0;
-  wheelAt = now;
+  let px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
+  if (e.ctrlKey) px *= 4;                                  // a pinch sends small steps
+  zoomTo -= clamp(px, -300, 300) * 0.0025;
 }, { passive: false });
+/** The zoom's limits for this screen, as powers of two against the scale that suits it. */
+function zoomRange(want) {
+  return [Math.log2((freeCam ? 1 : Math.max(2, want * 0.5)) / want), Math.log2(ZOOM_MAX / want)];
+}
 
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
@@ -1355,12 +1353,16 @@ async function boot() {
     }
     t += dt;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // zoom levels where the ship's half-size pixels land on whole screen pixels (bar the smallest)
-    const want = canvas.clientHeight * dpr / 250;
-    let base = 0;
-    SCALES.forEach((k, i) => { if (Math.abs(k - want) < Math.abs(SCALES[base] - want)) base = i; });
-    zoomBase = base;
-    renderer.resize(SCALES[clamp(base + zoomSteps, freeCam ? 0 : 1, SCALES.length - 1)]);
+    // the scale that suits the screen: about 250 art px top to bottom, at one where the ships' half-size
+    // pixels land on whole screen pixels, so the view is crisp until you zoom; then the zoom glides
+    // towards where the wheel left it
+    const fit = canvas.clientHeight * dpr / 250;
+    const want = [2, 3, 4, 6, 8, 10, 12].reduce((a, k) => (Math.abs(k - fit) < Math.abs(a - fit) ? k : a));
+    const [lo, hi] = zoomRange(want);
+    zoomTo = clamp(zoomTo, lo, hi);
+    zoom = clamp(zoom + (zoomTo - zoom) * (1 - Math.exp(-dt * 12)), lo, hi);
+    if (Math.abs(zoomTo - zoom) < 0.002) zoom = zoomTo;
+    renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
     draw(renderer, t);

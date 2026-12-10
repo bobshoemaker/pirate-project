@@ -401,7 +401,12 @@ export class Renderer {
     return { tex, fbo, rb };
   }
 
-  /** Match the canvas to its CSS size and rebuild the art-pixel buffers. */
+  /**
+   * Match the canvas to its CSS size and size the art-pixel buffers for this
+   * scale (screen pixels per art pixel, any value: the zoom glides). The buffers
+   * are made big enough for the farthest zoom and drawn into from their corner,
+   * so zooming never makes new ones.
+   */
   resize(scale) {
     const gl = this.gl, c = this.canvas;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -418,12 +423,16 @@ export class Renderer {
       if (this.hi) drop(this.hi);
       this.hi = this._target(cw, ch, gl.NEAREST, true);
     }
-    if (this.targets && w === this.w && h === this.h) return;
-    if (this.targets) for (const t of Object.values(this.targets)) drop(t);
     this.w = w; this.h = h;
+    // big enough for the farthest the zoom goes (2 screen px to the art px; 1 only for the free camera)
+    const far = scale >= 2 ? 2 : 1;
+    const bw = Math.ceil(cw / far), bh = Math.ceil(ch / far);
+    if (this.targets && this.buf.w === bw && this.buf.h === bh) return;
+    if (this.targets) for (const t of Object.values(this.targets)) drop(t);
+    this.buf = { w: bw, h: bh };
     this.targets = {
-      mask: this._target(w, h, gl.LINEAR), mirror: this._target(w, h, gl.LINEAR, true),
-      land: this._target(w * 2 + 2, h * 2 + 2),     // the land at up to double density, for the full-resolution layer
+      mask: this._target(bw, bh, gl.LINEAR), mirror: this._target(bw, bh, gl.LINEAR, true),
+      land: this._target(bw * 2 + 2, bh * 2 + 2),     // the land at up to double density, for the full-resolution layer
     };
   }
 
@@ -717,6 +726,7 @@ export class Renderer {
     gl.bindVertexArray(this.quadVao);
     const u = this.water.u;
     gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uBuf, this.buf.w, this.buf.h);
     gl.uniform2f(u.uCanvas, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uScale, this.scale);
     gl.uniform2f(u.uShake, shake.x, shake.y);

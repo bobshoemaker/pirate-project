@@ -31,7 +31,7 @@ import { weight } from './inventory.js';
  */
 import { CLASSES } from '../ships.js';
 import { loseCrew, poisson } from '../damage.js';
-import { clamp, wrap, TAU } from './ship.js';
+import { clamp, wrap, TAU, SAIL_SPEED } from './ship.js';
 
 export const BOARD_HULL = 40;        // hull (of 100) at or below which she can be boarded
 export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
@@ -326,10 +326,111 @@ function prizeFire(world, s, L) {
   }
 }
 
+// how a prize handles: she is moved by the World, but within what a ship could do
+const FLEET_SETTLE = 1.5;             // seconds her station takes to settle where it moves to (3 in a fight)
+const FLEET_ACCEL = 12;               // px/s² she gathers or loses way at most
+const FLEET_BRAKE = 30;               // px/s² she can lose it, backing her sails to give way to a hull ahead
+const GIVE_WAY_LOOK = [0, 0.8, 1.6];  // seconds ahead she looks for a hull coming across her bows
+const FLEET_LEAD = 30;                // px/s past her captain's speed she makes, catching up
+const FLEET_WAY = 8;                  // px/s she keeps on while she still has to go round to her station
+const FLEET_NEAR = [15, 60];          // px from her station: nearer than the first she lies her captain's way, past the second she steers for it
+// when her captain is fighting, her prizes stand off out of it rather than follow her into it
+const THREAT_RANGE = 700;             // px about the captain an enemy counts
+const THREAT_HIT = 20;                // seconds a blow on the captain or a prize keeps its giver an enemy
+const THREAT_HOLD = 8;                // seconds after the last enemy goes before they fall in astern again
+const STANDOFF = [260, 340];          // px off the captain, on the side away from her enemies
+const STANDOFF_SPREAD = 0.55;         // radians between prizes standing off
+
+const toward = (v, to, step) => v + clamp(to - v, -step, step);
+
+/** The ships fighting a captain or her prizes, near her. */
+function enemiesOf(world, L, line) {
+  const ours = new Set([L.id, ...line.map((s) => s.id)]);
+  const recent = (h) => h && world.t - h.t < THREAT_HIT;
+  const out = [];
+  for (const o of world.shipsNear(L.x, L.y, THREAT_RANGE)) {
+    if (ours.has(o.id) || o.sinking || o.prizeOf || o.ai?.struck) continue;
+    const fighting = (o.ai?.hunting && ours.has(o.ai.target))
+      || (ours.has(o.aggro?.by) && recent(o.aggro))
+      || (recent(L.lastHit) && L.lastHit.by === o.id)
+      || line.some((s) => recent(s.lastHit) && s.lastHit.by === o.id);
+    if (fighting) out.push(o);
+  }
+  const b = world.boardings.get(L.id);
+  if (b && !out.includes(b.d)) out.push(b.d);
+  return out;
+}
+
+/** Where a prize stands off while her captain fights: away from the enemy, clear of the land. */
+function standoffPoint(world, L, foes, k, n, s) {
+  let cx = 0, cy = 0;
+  for (const o of foes) { cx += o.x; cy += o.y; }
+  cx /= foes.length; cy /= foes.length;
+  const away = Math.atan2(L.y - cy, L.x - cx);
+  const r = k.stand ??= STANDOFF[0] + Math.random() * (STANDOFF[1] - STANDOFF[0]);
+  const base = away + (k.slot - (n - 1) / 2) * STANDOFF_SPREAD;
+  for (const da of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+    const x = L.x + Math.cos(base + da) * r, y = L.y + Math.sin(base + da) * r;
+    if (world.chart.dist(x, y) >= KEEP_CLEAR) return [x, y];
+  }
+  return [s.x, s.y];          // nowhere clear: she lies where she is
+}
+
+/** The point her station is at in the line astern: back along her captain's wake and off to her side of it. */
+function wakePoint(world, L, w, back, off) {
+  // walk back along the wake; past its end, carry straight on astern the way it ran there
+  let px = L.x, py = L.y, ux = Math.cos(L.heading), uy = Math.sin(L.heading), left = back;
+  for (const [qx, qy] of w) {
+    const seg = Math.hypot(qx - px, qy - py);
+    if (seg < 1e-6) continue;
+    ux = (px - qx) / seg; uy = (py - qy) / seg;
+    if (seg >= left) { px -= ux * left; py -= uy * left; left = 0; break; }
+    left -= seg; px = qx; py = qy;
+  }
+  const tx = px - ux * left, ty = py - uy * left;
+  // off to her side of the wake; closer in where the land is near
+  for (const f of [1, 0.5]) {
+    const ox = tx - uy * off * f, oy = ty + ux * off * f;
+    if (world.chart.dist(ox, oy) >= KEEP_CLEAR) return [ox, oy];
+  }
+  return [tx, ty];
+}
+
+/**
+ * How fast and which way she must go to keep clear of the hulls about her, now
+ * and as they will lie in a moment if both hold on: [speed cap, turn away].
+ */
+function giveWay(world, s, k) {
+  let cap = Infinity, steer = 0;
+  const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+  for (const o of world.shipsNear(s.x, s.y, 220)) {
+    if (o === s || o.gone || (o.sinking && o.sunk > 10)) continue;
+    const ox = Math.cos(o.heading) * o.speed - fx * s.speed, oy = Math.sin(o.heading) * o.speed - fy * s.speed;
+    const len = s.half + o.half + 30, wide = s.info.beam + o.info.beam + 16;
+    const theirs = Math.max(0, o.speed * (Math.cos(o.heading) * fx + Math.sin(o.heading) * fy));
+    for (const t of GIVE_WAY_LOOK) {
+      const dx = o.x - s.x + ox * t, dy = o.y - s.y + oy * t;
+      const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+      if (al <= 0 || al > len + 50 || Math.abs(ac) > wide) continue;
+      // she comes up on her: no faster than the other ship makes the same way, slower the closer she is
+      cap = Math.min(cap, theirs + Math.max(0, al - len) * 0.6);
+      // turn away from her side of the other ship, holding to the side she chose while it is close to dead ahead
+      if (Math.abs(ac) > wide * 0.25 || !k.side) k.side = ac >= 0 ? -1 : 1;
+      steer += k.side * (1 - Math.abs(ac) / wide * 0.5) * (t ? 0.4 : 0.6);
+      break;
+    }
+  }
+  return [cap, clamp(steer, -0.8, 0.8)];
+}
+
 /**
  * Each step: every prize keeps her place in the line astern of her captain,
  * following the wake she has sailed (so a prize goes round a headland, not
- * over it) at whatever speed her captain makes, catching up when she falls back.
+ * over it), catching up when she falls back. When her captain is fighting
+ * they stand off on the far side of her from the enemy, and fall in astern
+ * again a while after it is over. She is moved here rather than by her own
+ * helm, but like a ship: her station moves smoothly, she gathers and loses way
+ * gradually, turns only as fast as her way lets her, and gives way to hulls ahead.
  */
 export function updateFleet(world, dt) {
   const lines = new Map();
@@ -354,53 +455,65 @@ export function updateFleet(world, dt) {
     if (Math.hypot(L.x - w[0][0], L.y - w[0][1]) > 400) w.length = 0, w.push([L.x, L.y]);    // a new ship, or put somewhere else
     if (Math.hypot(L.x - w[0][0], L.y - w[0][1]) >= WAKE_STEP) { w.unshift([L.x, L.y]); if (w.length > WAKE_MAX) w.length = WAKE_MAX; }
     line.sort((x, y) => x.id - y.id);
+    // is she fighting? The prizes stand off until a while after it ends
+    const foes = enemiesOf(world, L, line);
+    if (foes.length) p.fleetFight = world.t;
+    const fighting = p.fleetFight !== undefined && world.t - p.fleetFight < THREAT_HOLD;
+    if (!fighting && p.fleetFought) w.length = 1;     // the fight's wake is all loops: fall in straight astern of her
+    p.fleetFought = fighting;
     let back = L.half;
-    for (const s of line) {
+    line.forEach((s, slot) => {
       const k = s.keep ||= {
         back: KEEP_BACK[0] + Math.random() * (KEEP_BACK[1] - KEEP_BACK[0]),
         off: (Math.random() < 0.5 ? -1 : 1) * (KEEP_OFF[0] + Math.random() * (KEEP_OFF[1] - KEEP_OFF[0])),
         p1: Math.random() * TAU, p2: Math.random() * TAU, r1: 0.05 + Math.random() * 0.05, r2: 0.04 + Math.random() * 0.04,
       };
+      k.slot = slot;
       back += s.half + k.back + KEEP_SWING[0] * Math.sin(world.t * k.r1 + k.p1);
-      // the point that far back along her wake (past its end, straight on astern of the last point)
-      let tx, ty, run = 0, i = 0;
-      let px = L.x, py = L.y;
-      for (; i < w.length; i++) {
-        const seg = Math.hypot(w[i][0] - px, w[i][1] - py);
-        if (run + seg >= back || i === w.length - 1) {
-          const f = seg > 0 ? clamp((back - run) / seg, 0, 1) : 0;
-          tx = px + (w[i][0] - px) * f; ty = py + (w[i][1] - py) * f;
-          break;
-        }
-        run += seg; px = w[i][0]; py = w[i][1];
-      }
-      let ux = Math.cos(L.heading), uy = Math.sin(L.heading);     // the way the wake runs there
-      if (tx === undefined) { tx = L.x - ux * back; ty = L.y - uy * back; }
-      else {
-        const [qx, qy] = i > 0 ? w[i - 1] : [L.x, L.y], ql = Math.hypot(qx - tx, qy - ty);
-        if (ql > 1) { ux = (qx - tx) / ql; uy = (qy - ty) / ql; }
-      }
-      back += s.half;
-      // off to her side of the wake, swinging in and out; closer in where the land is near
       const off = k.off + KEEP_SWING[1] * Math.sin(world.t * k.r2 + k.p2);
-      for (const f of [1, 0.5, 0]) {
-        const ox = tx - uy * off * f, oy = ty + ux * off * f;
-        if (f === 0 || world.chart.dist(ox, oy) >= KEEP_CLEAR) { tx = ox; ty = oy; break; }
-      }
-      const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+      let [tx, ty] = fighting && foes.length ? standoffPoint(world, L, foes, k, line.length, s)
+        : fighting && k.sx !== undefined ? [k.sx, k.sy]          // the enemy gone: she waits where she stood
+        : wakePoint(world, L, w, back, off);
+      back += s.half;
+      // her station follows that point smoothly, so it never jumps when the wake folds back on itself
+      if (k.sx === undefined || Math.hypot(tx - k.sx, ty - k.sy) > 900) { k.sx = tx; k.sy = ty; }
+      const f = 1 - Math.exp(-dt / (fighting ? FLEET_SETTLE * 2 : FLEET_SETTLE));
+      k.sx += (tx - k.sx) * f; k.sy += (ty - k.sy) * f;
+      const dx = k.sx - s.x, dy = k.sy - s.y, d = Math.hypot(dx, dy);
       s.held = true;
-      // steer for her station; once on it, lie the way her captain does
-      const want = d > 30 ? Math.atan2(dy, dx) : L.heading;
-      const turn = clamp(wrap(want - s.heading), -1.4 * dt, 1.4 * dt);
-      s.heading = wrap(s.heading + turn);
-      s.rudder = clamp(turn / dt / 1.4, -1, 1);
-      // her captain's speed, and more while she is behind her station, less while she is ahead of it
+
+      // the way she wants to go: for her station, and on it her captain's way (or as she lies, in a fight)
+      const bearing = Math.atan2(dy, dx);
+      const settled = fighting ? s.heading : L.heading;
+      const behind = !fighting && d < 150 && Math.abs(wrap(bearing - L.heading)) > 1.6;     // she has run past it: let it come up to her
+      const near = clamp((d - FLEET_NEAR[0]) / (FLEET_NEAR[1] - FLEET_NEAR[0]), 0, 1);
+      const blend = behind ? 0 : near * near * (3 - 2 * near);
+      let want = wrap(settled + wrap(bearing - settled) * blend);
+      // the speed she wants: her captain's, more while she is behind her station, less while ahead of it
       const ahead = dx * Math.cos(s.heading) + dy * Math.sin(s.heading);
-      s.speed = clamp(L.speed + ahead * 0.45, 0, Math.max(L.speed, 10) + 45);
-      s.slip = 0;
-      s.sail = Math.max(1, L.sail);
+      const lead = fighting ? 0 : L.speed;
+      let target = behind ? Math.max(0, lead - d * 0.3)
+        : clamp(lead + ahead * 0.35, d > FLEET_NEAR[1] ? FLEET_WAY : 0, Math.max(L.speed, 12) + FLEET_LEAD);
+      if (fighting && d < FLEET_NEAR[1]) target = Math.min(target, d * 0.15);      // on her station she lies to
+      const [cap, bearAway] = giveWay(world, s, k);
+      const steer = k.steer = toward(k.steer ?? 0, bearAway, 1.2 * dt);
+      const giving = cap < target && cap < s.speed;
+      target = Math.min(target, cap);
+      want = wrap(want + steer);
+
+      // she turns as a ship does: faster with way on, never on the spot
+      const way = clamp(s.speed / SAIL_SPEED[2], 0, 1);
+      const rate = (0.2 + 0.6 * way) * Math.max(1.1, s.stats.turn);
+      const err = wrap(want - s.heading);
+      const helm = clamp(err * 1.5 / rate, -1, 1);
+      k.rud = toward(k.rud ?? 0, helm, 2.5 * dt);
+      s.heading = wrap(s.heading + k.rud * rate * dt);
+      s.rudder = k.rud;
+      // and gathers and loses way gradually, so a blow from another hull carries her on
+      s.speed = toward(s.speed, target, (giving ? FLEET_BRAKE : FLEET_ACCEL) * dt);
+      s.sail = s.speed > 30 ? 2 : s.speed > 4 ? 1 : 0;
       prizeFire(world, s, L);
-    }
+    });
   }
 }
 

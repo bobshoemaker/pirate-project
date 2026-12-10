@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { defaultLoadout } from '../src/ships.js';
 const setup=(profile={})=>{
- const w=new World({npcs:{trader:0,navy:0,raider:0}}),p=w.join(profile);
+ const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}),p=w.join(profile);
  const cmd=(action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:action==='ship'?'elias':ownerOf(item),...extra});
  return {w,p,cmd};
 };
@@ -29,14 +29,14 @@ test('fleet switches preserve distinct same-class gear cargo layouts and conditi
  cmd('selectShip',a);assert.equal(p.ship.hull,73);assert.equal(p.ship.water,2);assert.equal(p.ship.crew,8);assert.equal(p.ship.reload,1);assert.deepEqual(p.ship.loadout.upgrades,['stern']);assert.deepEqual(p.profile.inventory.cargo,{repair:1});assert.deepEqual(p.profile.inventory.layout.cargo,savedA.layout);
  cmd('selectShip',b);assert.equal(p.ship.hull,81);assert.deepEqual(p.profile.inventory.cargo,{boost:1});
  w.command(p.id,{c:'exit'});const gold=p.profile.gold;cmd('selectShip',a);cmd('ship','sloop');assert.equal(p.profile.fleet.activeId,b);assert.equal(p.profile.gold,gold);
- w.checkpoint(p);const profile=JSON.parse(JSON.stringify(p.profile));const world=w.save();const w2=new World({saved:world,npcs:{trader:0,navy:0,raider:0}});const q=w2.join(profile);assert.equal(q.profile.fleet.activeId,b);assert.equal(q.ship.hull,81);assert.deepEqual(q.profile.fleet.owned.find(v=>v.id===a),p.profile.fleet.owned.find(v=>v.id===a));
+ w.checkpoint(p);const profile=JSON.parse(JSON.stringify(p.profile));const world=w.save();const w2=new World({saved:world,freeRoam:true,npcs:{trader:0,navy:0,raider:0}});const q=w2.join(profile);assert.equal(q.profile.fleet.activeId,b);assert.equal(q.ship.hull,81);assert.deepEqual(q.profile.fleet.owned.find(v=>v.id===a),p.profile.fleet.owned.find(v=>v.id===a));
 });
 
 test('owned sinking and pending restart preserve damaged equipped cargo-loaded parked beginner',()=>{
  const {w,p,cmd}=setup();p.profile.gold=5000;cmd('load','repair');cmd('equip','upgrade_stern',{source:'stash',slot:'hull',index:0});p.ship.hull=65;p.ship.water=3;p.ship.repairCooldown=9;
  const id=buy(p,cmd);cmd('selectShip',id);const parked=structuredClone(p.profile.fleet.starter);const stash=structuredClone(p.profile.inventory.stash);
  w.command(p.id,{c:'exit'});p.ship.sinking=true;w.onSinking(p.ship);w.onSinking(p.ship);assert.equal(p.profile.fleet.owned.length,0);w.checkpoint(p);
- const w2=new World({saved:w.save(),npcs:{trader:0,navy:0,raider:0}}),q=w2.join(JSON.parse(JSON.stringify(p.profile)));
+ const w2=new World({saved:w.save(),freeRoam:true,npcs:{trader:0,navy:0,raider:0}}),q=w2.join(JSON.parse(JSON.stringify(p.profile)));
  finishLoss(w2);assert.equal(q.inside,true);assert.equal(q.profile.fleet.activeId,'starter');assert.equal(q.profile.fleet.owned.length,0);
  assert.equal(q.ship.hull,65);assert.equal(q.ship.water,3);assert.ok(q.ship.repairCooldown<=9 && q.ship.repairCooldown>8);
  assert.deepEqual(q.ship.loadout,parked.loadout);assert.deepEqual(q.profile.inventory.cargo,parked.cargo);assert.deepEqual(q.profile.inventory.stash,stash);

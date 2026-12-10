@@ -4,7 +4,7 @@ import { World } from '../src/sim/world.js';
 import { ITEMS } from '../src/sim/inventory.js';
 import { TRADERS, ownerOf, progress, offerInfo, sellPrice } from '../src/sim/traders.js';
 import { traderMenu } from '../src/client/traders.js';
-const setup=profile=>{const w=new World({npcs:{trader:0,navy:0,raider:0}}),p=w.join(profile||{});const cmd=(action,item,trader,extra={})=>w.command(p.id,{c:'inventory',action,item,trader,...extra});return {w,p,cmd};};
+const setup=profile=>{const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}),p=w.join(profile||{});const cmd=(action,item,trader,extra={})=>w.command(p.id,{c:'inventory',action,item,trader,...extra});return {w,p,cmd};};
 const state=p=>JSON.stringify({gold:p.profile.gold,stash:p.profile.inventory.stash,traders:p.profile.traders,fleet:p.profile.fleet});
 
 test('PC003 complete unique catalog, fixed prices, no purchased delivery goods or positive arbitrage',()=>{

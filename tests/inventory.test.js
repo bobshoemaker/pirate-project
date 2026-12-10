@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { ITEMS, weight } from '../src/sim/inventory.js';
 import { defaultLoadout } from '../src/ships.js';
-const w = new World({ npcs: { trader: 0, navy: 0, raider: 0 } });
+const w = new World({ freeRoam:true,npcs: { trader: 0, navy: 0, raider: 0 } });
 // Existing 12-cell scenarios exercise migrated sloop owners; fresh beginner is covered in fleet tests.
 const make = () => w.join({loadout:defaultLoadout('sloop')});
 const cmd = (p, action, item, qty = 1) => w.command(p.id, { c: 'inventory', action, item, qty, trader:action==='ship'?'elias':ownerOf(item) });

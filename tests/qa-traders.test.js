@@ -4,7 +4,7 @@ import {World} from '../src/sim/world.js';
 import {Host} from '../src/sim/host.js';
 import {ITEMS,footprint} from '../src/sim/inventory.js';
 import {TRADERS,ownerOf,progress,sellPrice,offerInfo} from '../src/sim/traders.js';
-const options={npcs:{trader:0,navy:0,raider:0}},chart=new World(options).chart;
+const options={freeRoam:true,npcs:{trader:0,navy:0,raider:0}},chart=new World(options).chart;
 const setup=(profile={},saved)=>{const w=new World({...options,chart,saved}),p=w.join(profile);return {w,p};};
 const cmd=(w,p,msg)=>w.command(p.id,{c:'inventory',...msg});
 const clone=v=>JSON.parse(JSON.stringify(v));

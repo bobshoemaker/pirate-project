@@ -11,7 +11,8 @@
  *
  * With ?voyage=<map id> (src/sim/maps.js) the same game sails one of the
  * voyage maps instead (src/sim/voyage.js): its own chart, forts and villages
- * ashore, ways out on the edge, and the clock running; V picks one from the open world.
+ * ashore, ways out on the edge, and the clock running. Captains pick one at their cove (V);
+ * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
 import { weight } from './sim/inventory.js';
 import { Inventory } from './client/inventory.js';
@@ -57,7 +58,7 @@ const params = new URLSearchParams(location.search);
 const VOYAGE = MAP_BY_ID[params.get('voyage')] || null;    // the voyage map this page sails, if any
 const DEBUG = params.has('debug');                          // a session launched with the debug panel (src/client/menu.js)
 // a bare address shows the home menu; anything naming a session goes straight to it
-const MENU = !VOYAGE && !['sea', 'name', 'at', 'region', 'voyage'].some((k) => params.has(k));
+const MENU = !VOYAGE && !['home', 'sea', 'name', 'at', 'region', 'voyage'].some((k) => params.has(k));
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -184,8 +185,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
   }
-  if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
+  if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
   if (e.code === 'Space') { if (!e.repeat) startAim(); e.preventDefault(); return; }
   if (e.code === 'Escape' && aiming) { stopAim(false); e.preventDefault(); return; }
@@ -1256,7 +1257,7 @@ function drawVoyagePanel() {
 }
 const btn = (label, cmd, cls = '', disabled = false) => `<button data-cmd='${JSON.stringify(cmd)}' class="${cls}"${disabled ? ' disabled' : ''}>${label}</button>`;
 
-/** The voyage picker: the maps, by size, with how many are out on each now. Opened with V on the open sea. */
+/** The voyage picker: the maps, by size, with how many are out on each now. Opened with V at your cove. */
 function toggleVoyages() {
   const el = document.getElementById('voyages');
   if (!el.hidden) { el.hidden = true; sound.ui('page', 0.8); return; }
@@ -1264,9 +1265,10 @@ function toggleVoyages() {
   held.clear();
   sound.ui('page', 0.8);
   el.hidden = false;
-  const ready = profile && (profile.atPort || (profile.base && profile.atBase === profile.base.id));
+  const ready = !!(profile?.inside && !profile.ship?.sinking);
   const draw = (live = {}) => {
-    let html = '<h2>Voyages</h2><p class="hint">Sail out to a far sea with an empty hold. Plunder its forts, villages and shipping, then get out by a way off the chart before time runs out. Sink, or stay too long, and the haul is lost. Other captains will be there too.</p>';
+    let html = '<h2>Voyages</h2><p class="hint">Sail out to a far sea. Plunder its forts, villages and shipping, then get out by a way off the chart before time runs out. Sink, or stay too long, and the ship is lost with everything aboard her. Other captains will be there too.</p>';
+    if (ready && me) html += `<p class="hint">You sail in your ${esc(CLASSES[me.cls]?.name.toLowerCase() || 'ship')}, with what is fitted and stowed in her hold now. Change ship or gear in the inventory (I) before you go.</p>`;
     if (profile?.voyages?.made) { const r = profile.voyages; html += `<p class="hint">Your record: ${r.made} made, ${r.escaped} got out, ${r.plunder.toLocaleString('en')} plundered, best ${r.best.toLocaleString('en')}.</p>`; }
     for (const size of Object.keys(SIZES)) {
       const z = SIZES[size];
@@ -1278,7 +1280,7 @@ function toggleVoyages() {
       }
       html += '</div>';
     }
-    html += ready ? '' : '<p class="hint">Voyages set out from a port, or from your own cove.</p>';
+    html += ready ? '' : '<p class="hint">Voyages set out from your cove.</p>';
     html += '<button data-close class="alt">Close (V)</button>';
     el.innerHTML = html;
   };
@@ -1295,12 +1297,15 @@ document.getElementById('voyages').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-voyage]');
   if (b && !b.disabled) sailTo(b.dataset.voyage);
 });
-/** Leave this sea for another: the page reloads on that map (or back on the open sea), keeping test flags. */
+/** Leave for a voyage map, or (with no id) home to the cove: the page reloads there, keeping test flags. */
 function sailTo(id) {
   sound.ui('bell', 0.8);
   const q = new URLSearchParams(location.search);
-  q.delete('voyage'); q.delete('name'); q.delete('at'); q.delete('region');
-  if (id) q.set('voyage', id);
+  // the ship that sails is the one fitted out at the cove, not one asked for in the address
+  for (const k of ['voyage', 'name', 'at', 'region', 'sea', 'home', 'ship']) q.delete(k);
+  if (id) q.set('voyage', id); else q.set('home', '');
+  // the same captain on the next page, straight in (not the opening chart), under the name they already sail by
+  q.set('name', profile?.name || params.get('name') || localStorage.getItem('pirate.name') || 'Captain');
   const s = q.toString();
   location.href = location.pathname + (s ? '?' + s.replace(/=(&|$)/g, '$1') : '');
 }
@@ -1312,8 +1317,8 @@ function toggleDebugPanel() {
   if (!DEBUG) { toast('Debug tools: launch from the menu with the debug panel ticked'); return; }
   if (!el.hidden) { el.hidden = true; sound.ui('page', 0.6); return; }
   if (shipyard?.open) shipyard.close();
-  const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'caribbean';
-  const mapName = (id) => (id === 'caribbean' ? 'The Caribbean' : MAP_BY_ID[id].name);
+  const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'home';
+  const mapName = (id) => (id === 'home' ? 'Your cove' : MAP_BY_ID[id].name);
   el.innerHTML = '<h2>Debug: ship and map</h2>'
     + '<p class="hint">Change ship on the spot: she is swapped in where she lies, sound, with her standard guns. Change map and the page reloads on it in the same ship.</p>'
     + `<h3>Ship · now ${esc(cur ? CLASSES[cur].name : '–')}</h3><div class="row">`
@@ -1340,7 +1345,7 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   } else if (t.dataset.dbgMap) {
     sound.ui('bell', 0.8);
     // the same ship, name and test flags on the new map
-    location.href = sessionURL({ map: t.dataset.dbgMap, ship: me?.cls || params.get('ship'), name: localStorage.getItem('pirate.name') || params.get('name') || 'Captain',
+    location.href = sessionURL({ map: t.dataset.dbgMap, ship: me?.cls || params.get('ship'), name: profile?.name || params.get('name') || localStorage.getItem('pirate.name') || 'Captain',
       debug: true, offline: params.has('offline') });
   } else if ('dbgMenu' in t.dataset) location.href = menuURL();
   else if ('dbgClose' in t.dataset) { el.hidden = true; sound.ui('page', 0.6); }
@@ -1355,18 +1360,17 @@ function voyageEnd(ev) {
   const el = document.getElementById('voyageEnd');
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
   const words = {
-    escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> gold, now in your purse.`,
-    sunk: 'She went to the bottom, and her haul with her. Your cove has her made good again.',
-    lost: 'The time ran out with you still on the chart. The haul is lost.',
-    abandoned: 'You left the voyage, and its haul behind.',
+    escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> gold, now in your purse. She takes home what is in her hold.`,
+    sunk: 'She went to the bottom with her gear and her hold. A boat waits for you at your cove.',
+    lost: 'The time ran out with you still on the chart: the ship and her hold are lost. A boat waits for you at your cove.',
+    abandoned: 'You left the voyage, and the ship and her hold with it. A boat waits for you at your cove.',
   }[ev.result] || '';
   const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
   const prizes = ev.prizes?.length ? `<p class="hint">Prizes brought out and sold: ${ev.prizes.map((q) => `the ${esc(q.name)} (${CLASSES[q.cls]?.name.toLowerCase() || q.cls}, ${q.value.toLocaleString('en')})`).join(', ')}.</p>` : '';
   el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
-    + '<div class="row"><button data-home class="crown">Back to the open sea</button><button data-again class="alt">Sail again</button></div>';
+    + '<div class="row"><button data-home class="crown">Home to your cove</button></div>';
   el.hidden = false;
   el.querySelector('[data-home]').onclick = () => sailTo(null);
-  el.querySelector('[data-again]').onclick = () => sailTo(VOYAGE.id);
   sound.ui(ev.result === 'escaped' ? 'bell' : 'page', 0.9);
 }
 
@@ -1521,6 +1525,7 @@ function toggleShipyard() {
 hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
+  if (e.target.closest('button[data-voyages]')) { toggleVoyages(); return; }
   if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) { net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) }); sound.ui('click'); }
@@ -1702,6 +1707,7 @@ async function boot() {
     apply: (loadout) => { net?.send({ t: 'cmd', c: 'yard', loadout }); sound.ui('hammer', 0.8); },
   });
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
+  inventory.onLaunch = () => toggleVoyages();
   seaCoves = new SeaCoves(chart, tex);
   inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
     net?.send({ t: 'cmd', ...cmd });
@@ -1765,7 +1771,7 @@ async function boot() {
   // a voyage is sailed by the captain the open sea already knows
   const { name, origin, voice, region, at } = VOYAGE ? { name: params.get('name') || localStorage.getItem('pirate.name') || 'Captain', origin: originOf(localStorage.getItem('pirate.origin')), voice: voiceOf(localStorage.getItem('pirate.voice')), region: null, at: null } : await askName();
   sound.mode = 'sea';
-  showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Putting to sea…');
+  showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your cove…');
   net = await connect({
     message: onMessage,
     close: (why) => showMsg(why + '. Reload to rejoin.'),

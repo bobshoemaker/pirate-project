@@ -97,7 +97,11 @@ export class World {
     this.chart = opts.chart || new Chart(polys);
     this.bases = new Map();
     this.baseGrid = new Map();
-    this.npcCounts = { ...NPC_COUNTS, ...(opts.npcs || {}) };
+    // The Caribbean is only home now: captains put to sea on the voyage maps (src/sim/voyage.js),
+    // picked from their cove. freeRoam: true lets them out of the cove onto this sea again, as
+    // the tests do to try ships at sea; without it nobody sails here, so no NPCs either.
+    this.freeRoam = opts.freeRoam === true;
+    this.npcCounts = { ...NPC_COUNTS, ...(this.freeRoam ? {} : { trader: 0, navy: 0, raider: 0 }), ...(opts.npcs || {}) };
     this.place(opts);
     this.startPort = this.portById.has(opts.startPort) ? opts.startPort : null;
     this.debug = opts.debug !== false;
@@ -369,7 +373,13 @@ export class World {
     if (fresh || !this.startPort) this.launchHome(p, fresh && this.startPort ? this.portById.get(this.startPort) : null);
     else this.launch(p, this.homePort(p));
     const savedRaid = p.profile.inventory.raid;
-    if (savedRaid?.ship && savedRaid.ship.cls === p.ship.cls) {
+    if (savedRaid?.ship && !this.freeRoam && !p.profile.fleet.pendingLoss) {
+      // at sea on the open Caribbean from before it was closed: she comes home with what she carries
+      if (savedRaid.ship.cls === p.ship.cls) { p.ship.setState(savedRaid.ship); add(p.profile.inventory.cargo, 'treasure', p.ship.cargo); p.ship.cargo = 0; }
+      p.profile.inventory.raid = null;
+      p.inside = true; p.atBase = base.id;
+      this.ships.delete(p.ship.id);
+    } else if (savedRaid?.ship && savedRaid.ship.cls === p.ship.cls) {
       p.inside = false;
       p.ship.setState(savedRaid.ship);
       this.t = Math.max(this.t, savedRaid.time || 0);
@@ -1044,6 +1054,7 @@ export class World {
       say('You take her in through the rocks to your hidden anchorage');
     } else if (msg.c === 'exit') {
       if (!p.inside) return;
+      if (!this.freeRoam) return say('Choose a voyage to put to sea (V)');
       p.inside = false;
       // Each departure starts a fresh private expedition population.
       for (const [id, other] of this.ships) if (!other.owner) this.ships.delete(id);
@@ -1666,7 +1677,7 @@ export class World {
     if (!p.voyage?.done) syncLayout(p.profile.inventory, s.holdMax);
     return {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
-      name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
+      name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', voyages: p.profile.voyages || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),

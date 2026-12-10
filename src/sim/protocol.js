@@ -81,9 +81,10 @@ export function encodeSnapshot(t, ships, crates) {
     v.setUint8(o, u8(s.cableOut * 4)); o += 1;
     v.setUint8(o, u8((s.taut || 0) * 255)); o += 1;
     for (let i = 0; i < 5; i++) { v.setUint8(o, u8((s.rigs[i]?.hp ?? 100) * 2.55)); o += 1; }
-    v.setUint8(o, u8(s.reload * 20)); o += 1;
+    v.setUint8(o, u8(s.reloadPort * 20)); o += 1;
     v.setUint16(o, Math.min(65535, Math.round(s.cargo))); o += 2;
-    o += 3;                               // spare
+    v.setUint8(o, u8(s.reloadStbd * 20)); o += 1;
+    o += 2;                               // spare
     if (s.anchorAt) {
       v.setFloat32(o, s.anchorAt.x); o += 4;
       v.setFloat32(o, s.anchorAt.y); o += 4;
@@ -131,9 +132,10 @@ export function decodeSnapshot(buf) {
     s.taut = v.getUint8(o) / 255; o += 1;
     s.rigHp = [];
     for (let i = 0; i < 5; i++) { s.rigHp.push(v.getUint8(o) / 2.55); o += 1; }
-    s.reload = v.getUint8(o) / 20; o += 1;
+    s.reloadPort = v.getUint8(o) / 20; o += 1;
     s.cargo = v.getUint16(o); o += 2;
-    o += 3;
+    s.reloadStbd = v.getUint8(o) / 20; o += 1;
+    o += 2;
     s.sinking = !!(flags & F_SINKING);
     s.felled = MASTS.map((m, i) => !!(flags & (2 << i)));
     s.lost = [!!(flags & F_LOST_S), !!(flags & F_LOST_P)];

@@ -93,7 +93,7 @@ export function engage(ship, target, env, world, ai) {
     h = b + ai.side * (Math.PI / 2 - bend);
   }
   steer(ship, avoid(ship, h, env, ai));
-  if (d < 165 && Math.abs(al) < ship.half && ship.reload <= 0) {
+  if (d < 165 && Math.abs(al) < ship.half && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
     ship.ammo = d < 75 ? 'grape' : (target.rigging > 0.6 && Math.random() < 0.3 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }
@@ -110,7 +110,7 @@ export function flee(ship, foe, env, world, ai) {
   const dx = foe.x - ship.x, dy = foe.y - ship.y, d = Math.hypot(dx, dy);
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
-  if (d < 150 && Math.abs(al) < ship.half - 3 && ship.reload <= 0) {
+  if (d < 150 && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
     ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }

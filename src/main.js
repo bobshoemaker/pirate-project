@@ -17,6 +17,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
+import { aimAt, launch } from './sim/guns.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
 import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
@@ -37,7 +38,7 @@ import { Inside } from './client/inside.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, WindVane, windFoul, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
@@ -56,8 +57,8 @@ const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
-  shipState: $('shipState'), shipPlan: $('shipPlan'), reloadBar: $('reloadBar'), advice: $('advice'),
-  compass: $('compass'), windFrom: $('windFrom'), sailing: $('sailing'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -114,8 +115,31 @@ const actions = {
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
-const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
+const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
   KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison' };
+
+// Laying the guns: hold Space and the broadside on the side the pointer is off is
+// trained on it, with the balls' path drawn; let go and that side fires. Without a
+// mouse (or the touch button) Space fires both sides square out, as it used to.
+let mouse = null;                       // where the mouse pointer last was, client px
+let aiming = false;
+let toWorld = null;                     // client px to the sea's surface in art px (set once the renderer exists)
+function startAim() {
+  if (!me || me.sinking) return;
+  if (mouse && toWorld) { aiming = true; canvas.style.cursor = 'crosshair'; } else actions.fire();
+}
+function stopAim(fire) {
+  if (!aiming) return;
+  aiming = false; canvas.style.cursor = '';
+  const aim = fire && currentAim();
+  if (aim) orders.push({ act: 'fire', aim });
+}
+/** The aim the guns would take on the pointer now, or null. */
+function currentAim() {
+  if (!me || !mouse || !toWorld) return null;
+  const [x, y] = toWorld(mouse.x, mouse.y);
+  return aimAt(me, AMMO[wantAmmo], x, y);
+}
 
 function setFreeCam(on) {
   if (inside?.active) on = false;         // ashore the camera is free already
@@ -138,6 +162,8 @@ window.addEventListener('keydown', (e) => {
   if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
+  if (e.code === 'Space') { if (!e.repeat) startAim(); e.preventDefault(); return; }
+  if (e.code === 'Escape' && aiming) { stopAim(false); e.preventDefault(); return; }
   if (freeCam) {                          // the pan keys move the camera, not the ship
     if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
     if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
@@ -145,8 +171,12 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { held.add(KEYMAP[e.code]); e.preventDefault(); }
   if (KEYACT[e.code]) { if (!e.repeat) actions[KEYACT[e.code]](); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]); panKeys.delete(e.code); inside?.keyUp(e); });
-window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); });
+window.addEventListener('keyup', (e) => {
+  if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]);
+  if (e.code === 'Space') stopAim(true);
+  panKeys.delete(e.code); inside?.keyUp(e);
+});
+window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); stopAim(false); });
 // The wheel zooms smoothly: a notch of a mouse wheel is about a fifth closer or farther, a
 // trackpad's stream of small scrolls zooms as finely as the fingers move, and a pinch (which
 // the browser sends as a wheel with Ctrl held) zooms with the fingers too.
@@ -170,6 +200,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (inside) inside.hover = { x: e.clientX, y: e.clientY };
+  if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -608,6 +639,94 @@ function draw(renderer, t) {
   });
 }
 
+/**
+ * The guns laid on the pointer, drawn as a ghost on a see-through layer over the
+ * sea: the curved plane the broadside's balls fly through, from the foremost gun's
+ * arc to the aftmost's, fading in towards the fall of shot; a ring where each
+ * gun's ball comes down and a mark on the middle one. White when that side is
+ * loaded, a dull red while it is not.
+ */
+const aimLayer = $('aimLayer'), aimCtx = aimLayer.getContext('2d');
+// seen from above a ball rises only a few pixels; the ghost is drawn this much taller so the
+// arc reads at a glance (it starts and lands where the balls do)
+const ARC_LIFT = 2;
+let aimDrawn = false;
+function drawAim(renderer) {
+  const aim = aiming && !inside?.active && meView && currentAim();
+  if (!aim) { if (aimDrawn) { aimCtx.clearRect(0, 0, aimLayer.width, aimLayer.height); aimDrawn = false; } return; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(aimLayer.clientWidth * dpr), H = Math.round(aimLayer.clientHeight * dpr);
+  if (aimLayer.width !== W || aimLayer.height !== H) { aimLayer.width = W; aimLayer.height = H; }
+  const c = aimCtx, k = renderer.scale;                   // art px to the layer's px
+  c.clearRect(0, 0, W, H);
+  aimDrawn = true;
+  const ammo = AMMO[wantAmmo], side = aim.side;
+  const ready = me.reloadOf(side) <= 0 && me.gunsReady(side) > 0;
+  const rgb = ready ? '255, 255, 255' : '235, 120, 105';
+  const ox = meView.x - me.x, oy = meView.y - me.y;       // drawn where the ship is drawn
+  const at = (x, y, z = 0) => { const [sx, sy] = renderer.project(cam, x + ox, y + oy, z); return [sx * k, sy * k]; };
+  const guns = me.guns.map((along, i) => ({ along, up: me.gunsUp[side][i] }));
+  const mid = guns.reduce((m, q) => (Math.abs(q.along) < Math.abs(m.along) ? q : m), guns[0]);
+  const fall = (L) => (L.vz + Math.sqrt(L.vz * L.vz + 2 * L.g * L.z)) / L.g;
+
+  // the curved plane the broadside's balls sweep through: from the foremost gun's arc to
+  // the aftmost's, brightening towards the fall of shot
+  const n = 40;
+  const arcOf = (along) => {
+    const L = launch(me, side, along, ammo, aim), T = fall(L), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = T * i / n;
+      pts.push(at(L.x + L.vx * t, L.y + L.vy * t, ARC_LIFT * Math.max(0, L.z + L.vz * t - 0.5 * L.g * t * t)));
+    }
+    return pts;
+  };
+  const alongs = guns.map((q) => q.along);
+  const fore = arcOf(Math.max(...alongs)), aft = arcOf(Math.min(...alongs)), mids = arcOf(mid.along);
+  const [x0, y0] = mids[0], [x1, y1] = mids[n];
+  const sheet = c.createLinearGradient(x0, y0, x1, y1);
+  sheet.addColorStop(0, `rgba(${rgb}, 0.04)`);
+  sheet.addColorStop(0.6, `rgba(${rgb}, 0.16)`);
+  sheet.addColorStop(1, `rgba(${rgb}, 0.36)`);
+  c.beginPath();
+  fore.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  for (let i = n; i >= 0; i--) c.lineTo(aft[i][0], aft[i][1]);
+  c.closePath();
+  c.fillStyle = sheet;
+  c.fill('nonzero');
+  // its edges: faint along the end guns' arcs, bright where it meets the water
+  const edge = c.createLinearGradient(x0, y0, x1, y1);
+  edge.addColorStop(0, `rgba(${rgb}, 0.1)`);
+  edge.addColorStop(1, `rgba(${rgb}, 0.6)`);
+  c.lineWidth = 1 * dpr; c.lineJoin = 'round';
+  for (const arc of [fore, aft]) {
+    c.beginPath();
+    arc.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.strokeStyle = edge; c.stroke();
+  }
+  c.save();
+  c.shadowColor = `rgba(${rgb}, 0.8)`; c.shadowBlur = 6 * dpr;
+  c.beginPath(); c.moveTo(fore[n][0], fore[n][1]); c.lineTo(aft[n][0], aft[n][1]);
+  c.strokeStyle = `rgba(${rgb}, 0.9)`; c.lineWidth = 1.5 * dpr; c.stroke();
+  c.restore();
+
+  // where each gun's ball comes down: a ring on the water (faint for a dismounted gun)
+  const ry = SQUASH;
+  for (const q of guns) {
+    const G = launch(me, side, q.along, ammo, aim), t = fall(G);
+    const [x, y] = at(G.x + G.vx * t, G.y + G.vy * t);
+    c.beginPath();
+    c.ellipse(x, y, 3.2 * k, 3.2 * k * ry, 0, 0, Math.PI * 2);
+    c.strokeStyle = `rgba(${rgb}, ${q.up ? 0.75 : 0.2})`; c.lineWidth = 1 * dpr;
+    c.stroke();
+  }
+  // and a mark on the middle one: a red diamond with a white rim
+  const s = 3.5 * dpr;
+  c.beginPath();
+  c.moveTo(x1, y1 - s); c.lineTo(x1 + s, y1); c.lineTo(x1, y1 + s); c.lineTo(x1 - s, y1); c.closePath();
+  c.fillStyle = ready ? '#d8342a' : 'rgba(150, 70, 60, 0.8)'; c.fill();
+  c.strokeStyle = 'rgba(255, 255, 255, 0.9)'; c.lineWidth = 1 * dpr; c.stroke();
+}
+
 // ---------------------------------------------------------------------------
 // HUD
 // ---------------------------------------------------------------------------
@@ -669,7 +788,7 @@ function drawDamage(t) {
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
   const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
     p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
-    p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reload * 4]
+    p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
   if (st === damageState) return;
@@ -688,7 +807,8 @@ function drawDamage(t) {
   hud.advice.textContent = r.advice;
   hud.advice.className = r.stateLvl === 'bad' ? '' : 'warn';
   hud.guns.textContent = `Port ${p.gunsReady(1)} · Stbd ${p.gunsReady(-1)}`;
-  bar(hud.reloadBar, p.reload > 0 ? 100 * (1 - p.reload / p.reloadTime) : 100);
+  bar(hud.reloadPort, p.reloadPort > 0 ? 100 * (1 - p.reloadPort / p.reloadTime) : 100);
+  bar(hud.reloadStbd, p.reloadStbd > 0 ? 100 * (1 - p.reloadStbd / p.reloadTime) : 100);
   hud.shipName.textContent = p.stats.name;
   hud.ammo.textContent = AMMO[wantAmmo].name;
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
@@ -712,13 +832,17 @@ let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
+const windVane = new WindVane(hud.windVane);
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
-  const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
-  const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
+  // on a voyage the compass marks the nearest way out instead of home
+  const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;
+  // here: the server is counting her out (she is in a ring, and has stood out from the one she came in by)
+  const exit = out ? { dx: out.x - p.x, dy: out.y - p.y, here: !!profile?.voyage?.exit } : null;
+  const home = p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
-  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort, exit }, frameDt);
   if (!p) return;
   const v = VOYAGE ? profile?.voyage : null;
   const late = !!v && !v.done && v.left < 120;
@@ -728,13 +852,16 @@ function drawHud() {
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
+  // the vane beside the compass: white with the wind abeam or behind, going red as she points into it
+  const noGo = p.stats.luff[1] + 0.2, foul = anchor ? 0 : windFoul(off, noGo);
+  windVane.draw({ cam, squash: SQUASH, wind: wind.angle, foul });
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
-  // beside the compass: where the wind is from and how she sails on it, and on a voyage the time left
-  const against = !anchor && off < p.stats.luff[1] + 0.2;   // head to wind: her sails shake and she barely moves
+  // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, against, timeText, late].join(':');
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late,
+    exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
@@ -743,12 +870,11 @@ function drawHud() {
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
   hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
-  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}`;
+  const exitText = exit ? ` · way out: ${out.name}, ${exit.here ? 'hold her here' : `${pointName(bearing(exit.dx, exit.dy))} ${miles(Math.hypot(exit.dx, exit.dy))}`}` : '';
+  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}${exitText}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
-  hud.windFrom.textContent = 'from ' + from;
-  hud.sailing.textContent = anchor || (against ? 'Against the wind!' : pos);
-  hud.sailing.classList.toggle('against', against);
-  hud.sailing.title = against ? 'Head to wind: the sails shake and she barely moves. Turn off the wind.' : '';
+  hud.windVane.title = `Wind from ${from} · ${anchor || pos}` + (foul === 1 ? ': the sails shake and she barely moves. Turn off the wind.' : '');
+  hud.windVane.setAttribute('aria-label', hud.windVane.title);
   hud.voyTime.hidden = !v;
   hud.voyTime.lastChild.textContent = timeText;
   hud.voyTime.classList.toggle('late', late);
@@ -771,7 +897,7 @@ function drawHud() {
 /** A pointer on a ring round the ship towards home, while the cove is out of sight. */
 function drawHomeMark(renderer) {
   const el = hud.homeMark, p = me;
-  const base = VOYAGE ? p && nearestWayOut(p.x, p.y) : profile?.base;   // on a voyage, the nearest way out
+  const base = VOYAGE ? null : profile?.base;   // on a voyage the compass marks the way out instead
   if (!base || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth, H = window.innerHeight;
@@ -784,7 +910,7 @@ function drawHomeMark(renderer) {
   el.hidden = false;
   el.style.transform = `translate(${Math.round(cx + Math.cos(a) * R)}px, ${Math.round(cy + Math.sin(a) * R)}px) translate(-50%, -50%)`;
   el.firstChild.style.transform = `rotate(${Math.round(a * 180 / Math.PI + 90)}deg)`;
-  const text = `${VOYAGE ? 'Way out' : 'Home'} · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
+  const text = `Home · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
   if (el._t !== text) { el._t = text; el.lastChild.textContent = text; }
 }
 
@@ -1278,6 +1404,11 @@ async function boot() {
     return showMenu(document.getElementById('menu'), { sound });
   }
   const renderer = new Renderer(canvas);
+  toWorld = (clientX, clientY) => {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const u = (clientX - r.left) * dpr / renderer.scale - renderer.w / 2, v = ((clientY - r.top) * dpr / renderer.scale - renderer.h / 2) / SQUASH;
+    return [cam.x + u * cam.cos - v * cam.sin, cam.y + u * cam.sin + v * cam.cos];
+  };
   const url = (f) => new URL(f, document.baseURI).href;
   tex = {};
   const load = async (n) => {
@@ -1363,6 +1494,7 @@ async function boot() {
     pixScale = renderer.scale;
     update(dt, t);
     draw(renderer, t);
+    drawAim(renderer);
     drawHud();
     drawDamage(t);
     drawHomeMark(renderer);

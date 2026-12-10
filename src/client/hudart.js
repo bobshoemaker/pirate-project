@@ -6,6 +6,8 @@
  *   - the ship's compass: a mahogany ring, a brass bezel with cable moulding
  *     and rivets, a parchment card with an inked rose under glass, and
  *     markers for her heading, the wind, home and the nearest friendly port, and no words;
+ *   - the wind vane beside it: a gust of wind and an arrow the way it blows,
+ *     going from white to red the harder she is pointing into it;
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
@@ -15,6 +17,7 @@ const WOOD = [[40, 22, 14], [66, 37, 21], [94, 55, 31], [124, 76, 42], [156, 101
 const BRASS = [[64, 42, 16], [108, 74, 26], [152, 110, 38], [194, 150, 56], [228, 192, 92], [250, 234, 168]];
 const PAPER = [C.paperLo, C.paper, C.paperHi];
 const SEAINK = [52, 92, 128];
+const EXIT_GREEN = [58, 128, 66], EXIT_LIGHT = [120, 186, 110];   // the way out, green as its rings on the chart
 const WASHES = { ok: [150, 176, 98], warn: [222, 178, 84], bad: [204, 104, 72] };
 const SEA = [116, 166, 186], SEAHI = [200, 230, 236];
 const FIRE = [[232, 96, 36], [255, 196, 90]];
@@ -178,9 +181,10 @@ export class Compass {
   /**
    * opts.cam: the camera ({ angle, cos, sin }); opts.squash: the camera's pitch;
    * heading and wind: world angles; home, port: world offsets { dx, dy } or null.
+   * exit: on a voyage, the nearest way out { dx, dy, here } (here: she is inside its ring), or null.
    * The card swings after the camera and settles, as a real one does.
    */
-  draw({ cam, squash, heading, wind, home, port }, dt) {
+  draw({ cam, squash, heading, wind, home, port, exit }, dt) {
     if (this.angle === null) this.angle = cam.angle;
     // a damped spring: the card lags a turn, overshoots a little and comes to rest
     let err = cam.angle - this.angle;
@@ -188,7 +192,8 @@ export class Compass {
     this.spin += (err * 40 - this.spin * 7) * dt;
     this.angle += this.spin * dt;
     if (Math.abs(err) < 0.0005 && Math.abs(this.spin) < 0.001) { this.angle = cam.angle; this.spin = 0; }
-    const key = [this.angle.toFixed(3), heading.toFixed(2), wind.toFixed(2), home ? Math.atan2(home.dy, home.dx).toFixed(2) : '', port ? Math.atan2(port.dy, port.dx).toFixed(2) : '', cam.angle.toFixed(3)].join(':');
+    const key = [this.angle.toFixed(3), heading.toFixed(2), wind.toFixed(2), home ? Math.atan2(home.dy, home.dx).toFixed(2) : '', port ? Math.atan2(port.dy, port.dx).toFixed(2) : '',
+      exit ? Math.atan2(exit.dy, exit.dx).toFixed(2) + (exit.here ? 'h' : '') : '', cam.angle.toFixed(3)].join(':');
     if (key === this.key) return;
     this.key = key;
 
@@ -286,6 +291,115 @@ export class Compass {
     // markers on the mahogany: the nearest friendly port, and home
     if (port) { const [x, y] = at(screen(port.dx, port.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(ANCHOR, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
     if (home) { const [x, y] = at(screen(home.dx, home.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(HOUSE, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
+    // the way out: a dotted green bearing across the card and a green arrowhead on the mahogany, pointing
+    // off the chart towards it; once she lies inside its ring, a green ring round the card instead
+    if (exit && !exit.here) {
+      const u = screen(exit.dx, exit.dy), px = -u[1], py = u[0];
+      const [lx0, ly0] = at(u, 4), [lx1, ly1] = at(u, R_CARD - 1);
+      line(lx0, ly0, lx1, ly1, EXIT_GREEN, 2);
+      for (let k = 0; k <= 13; k++) {
+        const r = R_WOOD - 2 + k * 0.5, w = 4.6 * (1 - k / 13);
+        for (let q = -w; q <= w; q += 0.35) plot(MID - 0.5 + u[0] * r + px * q, MID - 0.5 + u[1] * r + py * q, q < -0.5 ? EXIT_LIGHT : EXIT_GREEN);
+      }
+      const [tx, ty] = at(u, R_WOOD + 4.5), [bx, by] = at(u, R_WOOD - 2);
+      line(bx - px * 4.8, by - py * 4.8, tx, ty, C.ink); line(bx + px * 4.8, by + py * 4.8, tx, ty, C.ink);
+      line(bx - px * 4.8, by - py * 4.8, bx + px * 4.8, by + py * 4.8, C.ink);
+    }
+    if (exit?.here) {
+      for (let i = 0; i < 96; i++) {
+        const a = i / 96 * Math.PI * 2;
+        plot(MID - 0.5 + Math.cos(a) * (R_CARD - 1.5), MID - 0.5 + Math.sin(a) * (R_CARD - 1.5), i % 4 < 2 ? EXIT_GREEN : EXIT_LIGHT);
+      }
+    }
+    this.g.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The wind vane
+// ---------------------------------------------------------------------------
+
+const VW = 52, VH = 26;
+// a gust: three strokes of wind, the long two curling at their ends
+const GUST = [
+  '..........XXX.....',
+  '.........X...X....',
+  '.............X....',
+  'XXXXXXXXXXXXX.....',
+  '..................',
+  '..................',
+  'XXXXXXXXXXXXXXX...',
+  '...............X..',
+  '...........X...X..',
+  '............XXX...',
+  '..................',
+  '..................',
+  '.XXXXXXX..........',
+];
+// the arrow's colour, fair wind to foul, in six steps so it stays a pixel palette
+const FAIR = [250, 246, 234], FOUL = [196, 36, 24], STEPS = 5;
+
+/**
+ * How foul the wind is for her heading, 0..1 in sixths: 0 with it abeam or
+ * behind her, 1 head to wind. off: radians between her bow and the wind's
+ * eye; noGo: where her sails start to shake.
+ */
+export function windFoul(off, noGo) {
+  const t = off < noGo ? 1 : (1.75 - off) / (1.75 - noGo);
+  return Math.round(Math.max(0, Math.min(1, t)) * STEPS) / STEPS;
+}
+
+/** A gust of wind and, beside it, a bold arrow the way it blows on the screen, coloured by how foul it is. */
+export class WindVane {
+  constructor(canvas) {
+    this.canvas = canvas;
+    canvas.width = VW; canvas.height = VH;
+    this.g = canvas.getContext('2d');
+    this.img = new ImageData(VW, VH);
+    this.key = '';
+  }
+
+  /** cam, squash: as for the compass; wind: the world angle it blows to; foul: 0..1, from windFoul. */
+  draw({ cam, squash, wind, foul }) {
+    const key = cam.angle.toFixed(3) + ':' + wind.toFixed(2) + ':' + foul;
+    if (key === this.key) return;
+    this.key = key;
+    const d = this.img.data;
+    d.fill(0);
+    const put = (x, y, c, a = 1) => {
+      if (x < 0 || y < 0 || x >= VW || y >= VH) return;
+      const i = (y * VW + x) * 4, k = d[i + 3] ? a : 1;
+      d[i] += (c[0] - d[i]) * k; d[i + 1] += (c[1] - d[i + 1]) * k; d[i + 2] += (c[2] - d[i + 2]) * k; d[i + 3] = Math.max(d[i + 3], Math.round(255 * a));
+    };
+    // shapes as masks, so each gets an ink outline and a shadow down and to the right, as the compass has
+    const mask = new Uint8Array(VW * VH), fill = [];
+    const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < VW && y < VH) { mask[y * VW + x] = 1; fill.push([x, y, c]); } };
+
+    // the gust, two pixels thick, in the compass's ink and its faded ink
+    const gx = 1, gy = 6;
+    for (let j = 0; j < GUST.length; j++) for (let i = 0; i < GUST[j].length; i++) {
+      if (GUST[j][i] !== 'X') continue;
+      set(gx + i, gy + j, C.paperHi); set(gx + i + 1, gy + j, C.paperHi);
+      set(gx + i, gy + j + 1, C.faded); set(gx + i + 1, gy + j + 1, C.faded);
+    }
+    // the arrow, turning, about the middle of its square
+    const cx = VW - 13, cy = VH / 2;
+    const sx = Math.cos(wind) * cam.cos + Math.sin(wind) * cam.sin, sy = (-Math.cos(wind) * cam.sin + Math.sin(wind) * cam.cos) * squash;
+    const l = Math.hypot(sx, sy) || 1, ux = sx / l, uy = sy / l;
+    // a plain arrow, one colour: a shaft and a head
+    const col = mix(FAIR, FOUL, foul);
+    for (let y = 0; y < VH; y++) for (let x = VW - 26; x < VW; x++) {
+      const ox = x + 0.5 - cx, oy = y + 0.5 - cy;
+      const s = ox * ux + oy * uy, t = -ox * uy + oy * ux;
+      const head = s > 1.5 && s < 10.5 && Math.abs(t) <= (10.5 - s) * 0.62;
+      const shaft = s >= -9.5 && s <= 1.5 && Math.abs(t) <= 1.6;
+      if (head || shaft) set(x, y, col);
+    }
+    const on = (x, y) => x >= 0 && y >= 0 && x < VW && y < VH && mask[y * VW + x];
+    // shadow, outline, then the fills
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (!on(x, y) && on(x - 1, y - 2)) put(x, y, C.ink, 0.3);
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) put(x, y, C.ink);
+    for (const [x, y, c] of fill) put(x, y, c);
     this.g.putImageData(this.img, 0, 0);
   }
 }

@@ -207,7 +207,7 @@ export function applyRemote(ship, a, b, f) {
   ship.heading = lerpAngle(a.heading, b.heading, f);
   for (const k of ['speed', 'slip', 'spin', 'rudder', 'sunk', 'drop', 'cableOut', 'taut']) ship[k] = lerp(a[k], b[k], f);
   ship.set[0] = lerp(a.set[0], b.set[0], f); ship.set[1] = lerp(a.set[1], b.set[1], f);
-  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reload', 'exploded', 'outlaw', 'struck']) ship[k] = b[k];
+  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'struck']) ship[k] = b[k];
   ship.anchorAt = b.anchorAt;
   ship.club = b.club ? {} : null;
   ship.wreck = b.wreck;

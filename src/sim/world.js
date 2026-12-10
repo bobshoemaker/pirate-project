@@ -18,6 +18,7 @@ import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BA
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
+import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
@@ -584,7 +585,11 @@ export class World {
     s.helm = clamp(Number(inp.helm) || 0, -1, 1);
     s.sail = clamp(Math.round(Number(inp.sail) || 0), 0, 2);
     let msg = null;
-    if (inp.act === 'fire') msg = this.fireBroadsides(s);
+    if (inp.act === 'fire') {
+      // aimed: one side, laid where the captain pointed; unaimed (a touch screen): both, square out
+      const aim = cleanAim(inp.aim);
+      msg = aim ? this.fireBroadsides(s, [aim.side], aim) : this.fireBroadsides(s);
+    }
     else if (inp.act === 'chase') msg = this.fireChasers(s);
     else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
@@ -914,13 +919,21 @@ export class World {
   // -------------------------------------------------------------------------
   // Guns
   // -------------------------------------------------------------------------
-  fireBroadsides(ship, sides = [-1, 1]) {
-    if (ship.reload > 0 || ship.sinking) return null;
-    if (sides.every((s) => !ship.gunsReady(s))) return 'No guns left on that side';
-    ship.reload = ship.reloadTime / ship.hands;
-    for (const side of sides) {
+  /**
+   * Fire the broadsides on these sides (-1 starboard, +1 port) that are loaded.
+   * Each side is loaded on its own. aim: { range, trav } from guns.js, or null
+   * to fire square out at the usual elevation.
+   */
+  fireBroadsides(ship, sides = [-1, 1], aim = null) {
+    if (ship.sinking) return null;
+    const loaded = sides.filter((s) => ship.reloadOf(s) <= 0);
+    if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
+    const ready = loaded.filter((s) => ship.gunsReady(s));
+    if (!ready.length) return 'No guns left on that side';
+    for (const side of ready) {
+      ship.setReload(side, ship.reloadTime / ship.hands);
       ship.guns.forEach((along, i) => {
-        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, t: i * 0.055 + rand(0, 0.05) });
+        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, t: i * 0.055 + rand(0, 0.05) });
       });
     }
     return null;
@@ -939,23 +952,27 @@ export class World {
    * One gun goes off. side is -1/+1 for a broadside gun; end is +1/-1 for a
    * chase gun firing ahead or astern.
    */
-  shoot(ship, side, along, end = 0) {
-    const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), rx = -fy, ry = fx;
-    const dx = end ? fx * end : rx * side, dy = end ? fy * end : ry * side;   // the way the gun points
-    const px = -dy, py = dx;                                                   // and across it
-    const off = end ? 0 : ship.info.beam + 2.3;
-    const x = ship.x + fx * along + rx * side * off, y = ship.y + fy * along + ry * side * off;
+  shoot(ship, side, along, end = 0, aim = null) {
+    const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
     const ammo = AMMO[ship.ammo], st = ship.stats;
     const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, spread: st.spread };
+    // a broadside gun is laid by guns.js; a chase gun points straight ahead or astern
+    const L = end ? null : launch(ship, side, along, ammo, aim);
+    const dx = end ? fx * end : L.dx, dy = end ? fy * end : L.dy;             // the way the gun points
+    const px = -dy, py = dx;                                                   // and across it
+    const x = end ? ship.x + fx * along : L.x, y = end ? ship.y + fy * along : L.y;
     // a faster ball flies the same arc, only sooner (so the same shot lands in the same place)
     const g = GRAVITY * gun.speed * gun.speed;
+    // laid guns scatter a little in elevation; unlaid ones fire anywhere in the shot's usual band
+    const band = (ammo.vz[1] - ammo.vz[0]) / 2;
     const list = [];
     for (let k = 0; k < ammo.n; k++) {
       const spread = rand(-ammo.spread, ammo.spread) * gun.spread, out = ammo.speed * gun.speed * rand(0.94, 1.06);
+      const vz = end ? rand(ammo.vz[0], ammo.vz[1]) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed;
       const b = {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
-        vz: rand(ammo.vz[0], ammo.vz[1]) * gun.speed, g,
+        vz: Math.max(0, vz), g,
         from: ship, ammo, kind: ship.ammo, power: gun.power, falloff: gun.falloff,
       };
       this.balls.push(b);
@@ -1277,7 +1294,7 @@ export class World {
 
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const p = this.pending[i];
-      if ((p.t -= dt) <= 0) { if (!p.ship.sinking) this.shoot(p.ship, p.side, p.along, p.end); this.pending.splice(i, 1); }
+      if ((p.t -= dt) <= 0) { if (!p.ship.sinking) this.shoot(p.ship, p.side, p.along, p.end, p.aim); this.pending.splice(i, 1); }
     }
     this.updateBalls(dt);
     this.smallArms(dt);

@@ -36,8 +36,8 @@ import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
-import { shipReport, bearing, pointName, miles, clockWords } from './client/hud.js';
-import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { shipReport, bearing, pointName, miles } from './client/hud.js';
+import { Compass, WindDial, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
@@ -57,8 +57,8 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadBar: $('reloadBar'), advice: $('advice'),
-  compass: $('compass'), heading: $('heading'), windFrom: $('windFrom'), homeWay: $('homeWay'), portWay: $('portWay'), homeMark: $('homeMark'),
-  pos: $('pos'), latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
+  compass: $('compass'), windDial: $('windDial'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
@@ -709,21 +709,21 @@ function friendlyPort(x, y) {
   return best;
 }
 
-/** How long to cover a distance at full sail, roughly: as the crow flies, on a good point of sail. */
-const sailTime = (p, d) => d / (p.maxSpeed * 0.85);
 
 let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
+const windDial = new WindDial(hud.windDial);
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
   const out = VOYAGE && p ? nearestWayOut(p.x, p.y) : null;   // on a voyage the needle points the way out
   const home = out ? { dx: out.x - p.x, dy: out.y - p.y } : p && base ? { dx: base.x - p.x, dy: base.y - p.y } : null;
   const toPort = p && port ? { dx: port.x - p.x, dy: port.y - p.y } : null;
-  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, wind: wind.angle, home, port: toPort }, frameDt);
+  compass.draw({ cam, squash: SQUASH, heading: p ? p.heading : -Math.PI / 2, home, port: toPort }, frameDt);
   if (!p) return;
+  windDial.draw({ cam, squash: SQUASH, heading: p.heading, wind: wind.angle, noGo: p.stats.luff[1] + 0.2, best: p.stats.bestUpwind });
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
@@ -732,33 +732,29 @@ function drawHud() {
   const pos = pointOfSail(off, p.stats);
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
-  let homeText = 'No cove yet', portText = 'None will have you';
-  if (out) {
-    const d = Math.hypot(home.dx, home.dy), v = profile?.voyage;
-    homeText = d < out.r ? `${out.name}: hold her here` : `${out.name} · ${pointName(bearing(home.dx, home.dy))} ${miles(d)}`;
-    portText = !v ? '' : v.done ? 'The voyage is over' : `${clock(v.left)} left${v.left < 120 ? ': make for a way out!' : ''}`;
-  } else if (home) {
-    const d = Math.hypot(home.dx, home.dy);
-    homeText = profile.atBase === base.id || d < 250 ? 'You are home' : `${pointName(bearing(home.dx, home.dy))} · ${miles(d)} · ~${clockWords(sailTime(p, d))}`;
-  }
-  if (port) {
-    const d = Math.hypot(toPort.dx, toPort.dy);
-    portText = profile.atPort === port.id || d < 320 ? `In ${port.name}` : `${port.name} · ${pointName(bearing(toPort.dx, toPort.dy))} ${miles(d)}`;
-  }
+  // the nav panel is pictures: the compass and the wind dial. Words only for the screen reader and a hover,
+  // and on a voyage the time left, which a picture can't give
+  const v = VOYAGE ? profile?.voyage : null;
+  const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
+  const late = !!v && !v.done && v.left < 120;
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, homeText, portText].join(':');
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, timeText, late].join(':');
   if (state === hudState) return;
   hudState = state;
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < wantSail));
   hud.speed.textContent = knots + ' kn';
-  hud.pos.textContent = anchor ? '' : pos;
   hud.anchor.textContent = anchor;
   hud.latlon.textContent = ll;
-  hud.heading.textContent = `${pointName(hdg)} ${String(hdg).padStart(3, '0')}°`;
-  hud.windFrom.textContent = 'from ' + from;
-  hud.homeWay.textContent = homeText;
-  hud.portWay.textContent = portText;
+  hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
+  hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}°`;
+  hud.compass.setAttribute('aria-label', hud.compass.title);
+  hud.windDial.title = `Wind from ${from} · ${anchor || pos}`;
+  hud.windDial.setAttribute('aria-label', hud.windDial.title);
+  hud.voyTime.hidden = !v;
+  hud.voyTime.lastChild.textContent = timeText;
+  hud.voyTime.classList.toggle('late', late);
+  hud.voyTime.title = late ? 'Make for a way out!' : 'Time left on the voyage';
   if (profile) {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
     hud.who.textContent = profile.name;
@@ -1317,8 +1313,6 @@ async function boot() {
     voyage.sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, name: q.name, x: q.x, y: q.y, fx: q.fort.x, fy: q.fort.y, heading: q.heading,
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
-    document.querySelector('#nav .home span').textContent = '⇱ Out';
-    document.querySelector('#nav .port span').textContent = '⌛ Time';
   } else {
     chart = new Chart(polys);
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true });

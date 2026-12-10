@@ -5,7 +5,9 @@
  *   - the parchment every panel is drawn on, as a nine-slice border image;
  *   - the ship's compass: a mahogany ring, a brass bezel with cable moulding
  *     and rivets, a parchment card with an inked rose under glass, and
- *     markers for her heading, the wind, home and the nearest friendly port;
+ *     markers for her heading, home and the nearest friendly port, and no words;
+ *   - the wind dial beside it: the wind as a blue arrow, her hull as she lies,
+ *     and a red wedge where she cannot sail;
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
@@ -73,12 +75,6 @@ export function parchmentURL() {
 const SIZE = 64, MID = 32;
 const R_OUT = 31.5, R_WOOD = 26.5, R_CARD = 22.5;
 const TEX = 3, TR = Math.ceil(R_CARD * TEX), TS = TR * 2;   // the card is painted at three times the size, then sampled turned
-const GLYPHS = {
-  N: ['X..X', 'XX.X', 'X.XX', 'X..X', 'X..X'],
-  E: ['XXX', 'X..', 'XX.', 'X..', 'XXX'],
-  S: ['.XX', 'X..', '.X.', '..X', 'XX.'],
-  W: ['X...X', 'X...X', 'X.X.X', 'X.X.X', '.X.X.'],
-};
 const HOUSE = ['...k...', '..krk..', '.krrrk.', 'krrrrrk', '.kLLLk.', '.kLkLk.', '.kkkkk.'];
 const ANCHOR = ['..kkk..', '..kLk..', '..kkk..', 'kkkkkkk', '...k...', 'k..k..k', 'kk.k.kk', '.kkkkk.'];
 const SPRITE_COLS = { k: C.ink, r: C.red, L: C.paperHi };
@@ -183,10 +179,10 @@ export class Compass {
 
   /**
    * opts.cam: the camera ({ angle, cos, sin }); opts.squash: the camera's pitch;
-   * heading and wind: world angles; home, port: world offsets { dx, dy } or null.
+   * heading: a world angle; home, port: world offsets { dx, dy } or null.
    * The card swings after the camera and settles, as a real one does.
    */
-  draw({ cam, squash, heading, wind, home, port }, dt) {
+  draw({ cam, squash, heading, home, port }, dt) {
     if (this.angle === null) this.angle = cam.angle;
     // a damped spring: the card lags a turn, overshoots a little and comes to rest
     let err = cam.angle - this.angle;
@@ -194,7 +190,7 @@ export class Compass {
     this.spin += (err * 40 - this.spin * 7) * dt;
     this.angle += this.spin * dt;
     if (Math.abs(err) < 0.0005 && Math.abs(this.spin) < 0.001) { this.angle = cam.angle; this.spin = 0; }
-    const key = [this.angle.toFixed(3), heading.toFixed(2), wind.toFixed(2), home ? Math.atan2(home.dy, home.dx).toFixed(2) : '', port ? Math.atan2(port.dy, port.dx).toFixed(2) : '', cam.angle.toFixed(3)].join(':');
+    const key = [this.angle.toFixed(3), heading.toFixed(2), home ? Math.atan2(home.dy, home.dx).toFixed(2) : '', port ? Math.atan2(port.dy, port.dx).toFixed(2) : '', cam.angle.toFixed(3)].join(':');
     if (key === this.key) return;
     this.key = key;
 
@@ -258,27 +254,6 @@ export class Compass {
       if (halo) for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) plot(x0 + i, y0 + j, halo);
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (on(i, j)) plot(x0 + i, y0 + j, cols[rows[j][i]] || cols.X);
     };
-    const onCard = (dx, dy) => {
-      // where a world direction lies on the swinging card (it may lag the camera)
-      const sx = dx * ca + dy * sa, sy = (-dx * sa + dy * ca) * squash, l = Math.hypot(sx, sy) || 1;
-      return [sx / l, sy / l];
-    };
-
-    // the wind: a dotted blue rhumb line across the card, an arrowhead where it blows to
-    {
-      const u = screen(Math.cos(wind), Math.sin(wind)), [x0, y0] = at(u, -R_CARD + 3), [x1, y1] = at(u, R_CARD - 5);
-      line(x0, y0, x1, y1, SEAINK, 2);
-      const px = -u[1], py = u[0];
-      for (let k = 0; k < 4; k++) { plot(x1 + u[0] * k - px * (3 - k), y1 + u[1] * k - py * (3 - k), SEAINK); plot(x1 + u[0] * k + px * (3 - k), y1 + u[1] * k + py * (3 - k), SEAINK); }
-      plot(x1 + u[0] * 4, y1 + u[1] * 4, SEAINK);
-      // fletching at the tail
-      for (let k = 0; k < 3; k++) { plot(x0 + u[0] * k - px * 2, y0 + u[1] * k - py * 2, SEAINK); plot(x0 + u[0] * k + px * 2, y0 + u[1] * k + py * 2, SEAINK); }
-    }
-    // the letters, upright, where the cardinal points lie on the card
-    for (const [k, dx, dy] of [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]) {
-      const [x, y] = at(onCard(dx, dy), R_CARD * 0.74);
-      sprite(GLYPHS[k], x + 0.5, y + 0.5, { X: k === 'N' ? C.red : C.ink }, C.paperHi);
-    }
     // glass: a curved glare to the upper left, dithered, and a glint
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
       const ox = x + 0.5 - MID, oy = y + 0.5 - MID, r = Math.hypot(ox, oy);
@@ -303,6 +278,128 @@ export class Compass {
     // markers on the mahogany: the nearest friendly port, and home
     if (port) { const [x, y] = at(screen(port.dx, port.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(ANCHOR, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
     if (home) { const [x, y] = at(screen(home.dx, home.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(HOUSE, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
+    this.g.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The wind dial
+// ---------------------------------------------------------------------------
+
+const WS = 48, WM = 24, W_OUT = 23.5, W_FACE = 19.5;
+const NOGO = [[204, 104, 72], [228, 130, 96]], NOGO_HOT = [[214, 70, 44], [240, 112, 72]];
+const HULL = [[94, 55, 31], [124, 76, 42], [156, 101, 56], [196, 150, 96]];
+
+/**
+ * A small brass-rimmed dial beside the compass, laid flat the way the camera
+ * sees the sea, so it turns with the view as the sea does:
+ *   - the wind as a bold blue arrow, blowing the way it blows on the screen;
+ *   - her hull at the middle, bow the way she is heading;
+ *   - a red wedge into the wind where she cannot sail (bright when her bow is
+ *     in it), and two gold pips at the best she can point to windward.
+ */
+export class WindDial {
+  constructor(canvas) {
+    this.canvas = canvas;
+    canvas.width = canvas.height = WS;
+    this.g = canvas.getContext('2d');
+    this.img = new ImageData(WS, WS);
+    this.key = '';
+  }
+
+  /** cam, squash: as for the compass; heading, wind: world angles (wind: the way it blows to); noGo, best: radians off the wind. */
+  draw({ cam, squash, heading, wind, noGo, best }) {
+    const key = [cam.angle.toFixed(3), heading.toFixed(2), wind.toFixed(2), noGo.toFixed(2), best.toFixed(2)].join(':');
+    if (key === this.key) return;
+    this.key = key;
+    const d = this.img.data;
+    d.fill(0);
+    const plot = (x, y, c, a = 1) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || y < 0 || x >= WS || y >= WS) return;
+      const i = (y * WS + x) * 4, k = d[i + 3] ? a : 1;
+      d[i] += (c[0] - d[i]) * k; d[i + 1] += (c[1] - d[i + 1]) * k; d[i + 2] += (c[2] - d[i + 2]) * k; d[i + 3] = 255;
+    };
+    // a screen offset from the middle as a world direction, and back
+    const toWorld = (ox, oy) => {
+      const v = oy / squash;
+      return [ox * cam.cos - v * cam.sin, ox * cam.sin + v * cam.cos];
+    };
+    const toScreen = (dx, dy) => {
+      const sx = dx * cam.cos + dy * cam.sin, sy = (-dx * cam.sin + dy * cam.cos) * squash, l = Math.hypot(sx, sy) || 1;
+      return [sx / l, sy / l];
+    };
+    const upwind = wind + Math.PI;
+    const off = Math.abs(Math.atan2(Math.sin(heading - upwind), Math.cos(heading - upwind)));
+    const irons = off < noGo, wedge = irons ? NOGO_HOT : NOGO;
+
+    for (let y = 0; y < WS; y++) for (let x = 0; x < WS; x++) {
+      const ox = x + 0.5 - WM, oy = y + 0.5 - WM, r = Math.hypot(ox, oy);
+      const ux = ox / (r || 1), uy = oy / (r || 1), facing = ux * LIGHT[0] + uy * LIGHT[1];
+      const bay = BAYER[(y & 3) * 4 + (x & 3)];
+      let c = null, a = 1;
+      if (r > W_OUT) { if (Math.hypot(ox - 1, oy - 2) < W_OUT) { c = C.ink; a = 0.3; } }
+      else if (r > W_OUT - 1) c = C.ink;
+      else if (r > W_FACE + 1) {
+        // a rolled brass rim, lit from the top left
+        const t = (r - W_FACE - 1) / (W_OUT - 2 - W_FACE);
+        c = dither(BRASS, 0.55 - 0.6 * Math.cos(Math.PI * t) * facing, x, y);
+      } else if (r > W_FACE) c = BRASS[0];
+      else {
+        c = dither(PAPER, 0.55 + (hash(x, y, 9) - 0.5) * 0.4, x, y);
+        // the wedge: where the bow can't point, washed red from the rim in
+        const [wx, wy] = toWorld(ox, oy);
+        const da = Math.abs(Math.atan2(Math.sin(Math.atan2(wy, wx) - upwind), Math.cos(Math.atan2(wy, wx) - upwind)));
+        if (r > W_FACE * 0.42 && da < noGo) c = wedge[bay < 0.5 ? 0 : 1];
+        // the bezel's shadow on the face
+        if (r > W_FACE - 3 && facing > 0 && facing * (r - (W_FACE - 3)) / 3 > bay) c = mix(c, C.ink, 0.3);
+      }
+      if (c) plot(x, y, c, a);
+    }
+    // the wedge's edges inked, and a gold pip where she points highest
+    for (const s of [-1, 1]) {
+      const e = toScreen(Math.cos(upwind + s * noGo), Math.sin(upwind + s * noGo));
+      for (let k = W_FACE * 0.42; k <= W_FACE - 0.5; k += 0.5) plot(WM - 0.5 + e[0] * k, WM - 0.5 + e[1] * k, C.ink);
+      const b = toScreen(Math.cos(upwind + s * best), Math.sin(upwind + s * best));
+      const px = WM - 0.5 + b[0] * (W_FACE - 2), py = WM - 0.5 + b[1] * (W_FACE - 2);
+      for (const [i, j, col] of [[0, 0, BRASS[5]], [1, 0, BRASS[3]], [0, 1, BRASS[3]], [1, 1, BRASS[1]], [-1, 0, C.ink], [2, 0, C.ink], [0, -1, C.ink], [1, -1, C.ink], [0, 2, C.ink], [1, 2, C.ink], [-1, 1, C.ink], [2, 1, C.ink]]) plot(px + i - 0.5, py + j - 0.5, col);
+    }
+
+    // the wind: a bold arrow across the face, fletched at the tail
+    const u = toScreen(Math.cos(wind), Math.sin(wind)), n = [-u[1], u[0]];
+    const at = (along, side) => [WM - 0.5 + u[0] * along + n[0] * side, WM - 0.5 + u[1] * along + n[1] * side];
+    const halo = [], body = [];
+    for (let k = -W_FACE + 3; k <= W_FACE - 6; k += 0.4) for (const sd of [-0.5, 0.5]) body.push(at(k, sd));
+    for (let k = 0; k <= 6; k += 0.4) { const w = (6 - k) * 0.75; for (let sd = -w; sd <= w; sd += 0.4) body.push(at(W_FACE - 7 + k, sd)); }
+    for (let k = 0; k <= 4; k += 0.4) for (const sd of [-1, 1]) for (let q = 1; q <= 3; q += 0.5) body.push(at(-W_FACE + 3 + k + q * 0.8, sd * q));
+    const on = new Set(body.map(([x, y]) => Math.round(x) + ',' + Math.round(y)));
+    for (const key2 of on) {
+      const [x, y] = key2.split(',').map(Number);
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!on.has((x + i) + ',' + (y + j))) halo.push([x + i, y + j]);
+    }
+    for (const [x, y] of halo) if (Math.hypot(x + 0.5 - WM, y + 0.5 - WM) < W_FACE) plot(x, y, C.paperHi);
+    for (const key2 of on) { const [x, y] = key2.split(',').map(Number); plot(x, y, SEAINK); }
+
+    // her hull at the middle, as she lies on the sea
+    const hc = Math.cos(heading), hs = Math.sin(heading), L = 9.5, B = 3.6;
+    const inHull = (x, y) => {
+      const [wx, wy] = toWorld(x + 0.5 - WM, y + 0.5 - WM);
+      const s = wx * hc + wy * hs, t = -wx * hs + wy * hc;
+      if (s < -L || s > L) return 0;
+      // a sharp bow, full in the middle, a square stern
+      const w = s > 0 ? B * Math.pow(1 - s / L, 0.75) : s > -L * 0.85 ? B : B * 0.8;
+      if (Math.abs(t) > w) return 0;
+      return Math.abs(t) < w - 1.3 && s > -L + 1.3 && s < L - 3 ? 3 : t < 0 ? 2 : 1;   // 3: the deck
+    };
+    const R0 = 12;
+    for (let y = WM - R0; y < WM + R0; y++) for (let x = WM - R0; x < WM + R0; x++) {
+      const h = inHull(x, y);
+      if (h) plot(x, y, HULL[h]);
+      else if (inHull(x + 1, y) || inHull(x - 1, y) || inHull(x, y + 1) || inHull(x, y - 1)) plot(x, y, C.ink);
+    }
+    // her mast
+    const m = toScreen(hc, hs);
+    plot(WM - 0.5 + m[0], WM - 0.5 + m[1], C.ink);
     this.g.putImageData(this.img, 0, 0);
   }
 }

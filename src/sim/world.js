@@ -16,7 +16,7 @@ import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } f
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
-import { FOOT, coveFor } from './hideout.js';
+import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
@@ -380,6 +380,7 @@ export class World {
     return {
       id: b.id, x: r1(b.sx), y: r1(b.sy), sx: r1(b.sx), sy: r1(b.sy), jx: r1(b.jx), jy: r1(b.jy), bx: r1(b.x), by: r1(b.y), heading: Math.round(b.heading * 1000) / 1000, name: b.name, faction: b.faction, region: b.region,
       lv: packLevels(b.lv), building: b.build?.id || null,     // what stands ashore can be seen from the water
+      layout: b.layout,                                         // and where (checked by each browser against its cove)
     };
   }
 
@@ -756,6 +757,7 @@ export class World {
       const why = this.coveOf(b).canPlace(layout, msg.b, pos);
       if (why) return say(why);
       b.layout[msg.b] = pos;
+      this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     } else if (msg.c === 'enter') {
       if (p.inside) return;
       if (s.sinking) return say('She’s going down');
@@ -799,7 +801,9 @@ export class World {
       }
       if ((b.battery -= dt) <= 0) {
         b.battery = b.stats.every;
-        const [gx, gy] = plotAt(b, 'battery');
+        // from the battery where it stands at the cove as everyone at sea sees it
+        const at = markOf(this.coveOf(b), b, this.chart, this.layoutOf(b)).placed.find((q) => q.id === 'battery');
+        const [gx, gy] = at ? markToWorld(b, at.x, at.y) : plotAt(b, 'battery');
         for (let g = 0; g < b.stats.guns; g++) this.fortFire({ fort: { x: gx, y: gy }, name: `${b.name}’s cove`, id: 'base:' + b.id }, s);
       }
       if ((p.raid.t += dt) < b.stats.raidTime) continue;

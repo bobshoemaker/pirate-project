@@ -25,8 +25,10 @@ import { MapView } from './client/map.js';
 import { Opening } from './client/opening.js';
 import { CLASSES } from './ships.js';
 import { Shipyard } from './shipyard.js';
-import { BUILDINGS, plotAt, unpackLevels, nextLevel, effect } from './sim/bases.js';
+import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Inside } from './client/inside.js';
+import { SeaCoves } from './client/coves.js';
+import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles, clockWords } from './client/hud.js';
 import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
 
@@ -68,6 +70,7 @@ const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
 let inside = null;                      // ashore at your own cove (src/client/inside.js)
+let seaCoves = null;                    // the coves seen from the sea (src/client/coves.js)
 
 const actions = {
   sailUp: () => { wantSail = Math.min(2, wantSail + 1); },
@@ -386,6 +389,7 @@ function interpolate(renderT) {
 let frameDt = 0;
 function update(dt, t) {
   frameDt = dt;
+  seaCoves?.tick();
   if (inside?.active) {
     // ashore: nothing to steer; the camera is the captain's to move
     inside.update(dt, cam);
@@ -432,44 +436,36 @@ function nearbyCays(t) {
     tex: tex[c.kind], x: c.x, y: c.y, heading: c.heading, ao: c.kind.startsWith('island') ? 0 : 3,
     shallows: c.kind.startsWith('island'), foamRing: c.kind.startsWith('island') ? 0 : 0.42,
   });
-  // captains' coves: a yard on the shore with each building at the level its captain has built it to
+  // captains' coves: a sketch of each one's inside on the shore, its buildings round its lagoon
   for (const b of bases.values()) {
     if (Math.abs(b.x - cam.x) > 1400 || Math.abs(b.y - cam.y) > 1400) continue;
-    decor.push(...(b.stacks ||= coveStacks(b)));
+    decor.push(...seaCoves.stacks(b));
   }
   return decor;
 }
 
-/** A cove as sprite stacks: the yard, the jetty, every building there is, and scaffolding where work is in hand. */
-function coveStacks(b) {
-  const lv = unpackLevels(b.lv), out = [];
-  const add = (name, plot) => {
-    const t = tex[name];
-    if (!t) return;
-    const [x, y] = plotAt(b, plot);
-    out.push({ tex: t, x, y, heading: b.heading, ao: 2, shallows: false, foamRing: 0 });
-  };
-  add('cove_ground', 'ground');
-  add('cove_jetty', 'jetty');
-  for (const { id } of BUILDINGS) add(`cove_${id}_${lv[id]}`, id);
-  if (b.building) add('cove_scaffold', SCAFFOLD_AT[b.building] || b.building);
-  return out;
-}
-// where the scaffolding goes up while something is built: on its plot, or for the walls, at the gate
-const SCAFFOLD_AT = { palisade: 'gate' };
-
-/** Ground the land levels off for each cove's yard nearby, so the buildings stand on it: [x, y, radius]. */
-let flatsKey = '', flatsList = [];
+/**
+ * The coves nearby, nearest first, for the land shader (their shore point and
+ * the way they face, and whether their mark is worked out yet) and their fields.
+ * Their marks are started on here, well before they come in sight.
+ */
+let flatsKey = '', flatsList = [], fieldsList = [];
 function coveFlats() {
   const near = [...bases.values()].filter((b) => Math.abs(b.x - cam.x) < 2600 && Math.abs(b.y - cam.y) < 2600)
-    .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 8);
-  const key = near.map((b) => b.id).join();
-  if (key !== flatsKey) {
+    .sort((a, b) => Math.hypot(a.x - cam.x, a.y - cam.y) - Math.hypot(b.x - cam.x, b.y - cam.y)).slice(0, 8);
+  seaCoves.want(near);
+  near.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const key = near.map((b) => b.id + (seaCoves.get(b) ? '+' : '')).join();
+  if (key !== flatsKey || seaCoves.changed) {
+    seaCoves.changed = false;
+    decorAt = -1;
     flatsKey = key;
-    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), Math.round(b.jx), Math.round(b.jy)]; });
+    flatsList = near.map((b) => [b.jx, b.jy, Math.cos(b.heading), Math.sin(b.heading), seaCoves.get(b) ? 1 : 0]);
+    fieldsList = near.map((b) => seaCoves.get(b)?.field || null);
   }
   return flatsList;
 }
+const COVE_BOX = [MARK.x0, MARK.y0, MARK.w, MARK.h];
 
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
@@ -506,7 +502,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
-    cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(),
+    cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -991,6 +987,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
   });
+  seaCoves = new SeaCoves(chart, tex);
   inside = new Inside({ renderer, tex, canvas, chart, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');

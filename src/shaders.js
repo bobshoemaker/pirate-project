@@ -598,8 +598,11 @@ uniform vec2 uChartSize;   // cells
 uniform float uCell;       // art px per cell
 uniform vec2 uOrigin;      // where the chart's corner lies in the world
 uniform float uRough;      // how much to roughen the coast (1 for the Caribbean)
-uniform vec4 uFlats[8];    // the coves nearby: their yard's middle (xy) and the shore under their jetty (zw)
+uniform vec4 uFlats[8];    // the coves nearby: their shore point (xy), and the cos and sin of the way they face (zw)
 uniform int uFlatCount;
+uniform int uMiniOn;       // bit i: cove i's mark is worked out, and its coast is in uMiniMap
+uniform sampler2D uMiniMap;  // the marks, one under another: R their coast (the lagoon let in), 128 at the shore, two px a step; G how cleared the ground is
+uniform vec4 uMiniBox;     // the box a cove's mark keeps within, across and seaward from its shore point: corner, size
 
 // Integer hashes (PCG): exact at any coordinate. The sea is tens of thousands of
 // art px across, where the usual fract(sin(...)) hashes run out of float
@@ -628,22 +631,54 @@ float rawDist(vec2 w) {
   vec2 uv = ((w - uOrigin) / uCell + 0.5) / uChartSize;
   return (texture(uChart, uv).r * 255.0 - 128.0) * 2.0;
 }
-// How far a point is from the nearest cove: from the line between its yard and its shore.
-float coveDist(vec2 w) {
-  float d = 1e9;
+// A point in cove i's own frame: across, and out to sea, from its shore point, less the box's corner.
+vec2 coveLocal(int i, vec2 w) {
+  vec2 d = w - uFlats[i].xy, cs = uFlats[i].zw;
+  return vec2(cs.y * d.x - cs.x * d.y, cs.x * d.x + cs.y * d.y) - uMiniBox.xy;
+}
+// Where a point lies against the nearest cove's clearing: an oval round its lagoon and buildings, 1 at its edge.
+float coveRound(vec2 w) {
+  float r = 1e9;
   for (int i = 0; i < 8; i++) {
     if (i >= uFlatCount) break;
-    vec2 a = uFlats[i].xy, b = uFlats[i].zw, ab = b - a;
-    float t = clamp(dot(w - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
-    d = min(d, length(w - a - ab * t));
+    r = min(r, length((coveLocal(i, w) + uMiniBox.xy - vec2(0.0, -30.0)) / vec2(85.0, 70.0)));
+  }
+  return r;
+}
+// How far a point is from the nearest cove's clearing, in art px (0 inside it).
+float coveDist(vec2 w) { return max(0.0, coveRound(w) - 1.0) * 70.0; }
+// Where a point of cove i's box is in uMiniMap.
+vec2 coveUV(int i, vec2 l) {
+  return vec2(l.x / uMiniBox.z, (clamp(l.y, 0.5, uMiniBox.w - 0.5) + float(i) * uMiniBox.w) / (8.0 * uMiniBox.w));
+}
+// the shore, roughened so it isn't the smooth curve of the distance field.
+// Not at a cove: there it is the coast of its mark, with its lagoon let in,
+// blended into the chart's across the rim of its box.
+float coast(vec2 w) {
+  float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
+  float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uFlatCount) break;
+    if ((uMiniOn & (1 << i)) == 0) continue;
+    vec2 l = coveLocal(i, w);
+    float rim = min(min(l.x, uMiniBox.z - l.x), min(l.y, uMiniBox.w - l.y));
+    if (rim <= 0.0) continue;
+    float md = (texture(uMiniMap, coveUV(i, l)).r * 255.0 - 128.0) * 2.0;
+    d = mix(d, md, smoothstep(0.0, 24.0, rim));
   }
   return d;
 }
-// the shore, roughened so it isn't the smooth curve of the distance field.
-// Not at a cove: there it is the shore the ships know, so the jetty meets the water.
-float coast(vec2 w) {
-  float r = uRough * smoothstep(70.0, 170.0, coveDist(w));
-  return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
+// How cleared the ground is round a cove's buildings: 1 flat and bare under them, fading to 0 round about.
+float coveClear(vec2 w) {
+  float c = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uFlatCount) break;
+    if ((uMiniOn & (1 << i)) == 0) continue;
+    vec2 l = coveLocal(i, w);
+    if (min(min(l.x, uMiniBox.z - l.x), min(l.y, uMiniBox.w - l.y)) <= 0.0) continue;
+    c = max(c, texture(uMiniMap, coveUV(i, l)).g);
+  }
+  return c;
 }
 `;
 
@@ -669,8 +704,9 @@ void main() {
   // a cove stands in a clearing that runs from its yard down to its jetty, with no cliff,
   // river or wood in it, and the ground rising gently away all round
   float cd = coveDist(w);
-  float fl = smoothstep(52.0, 125.0, cd);
-  float near = smoothstep(90.0, 260.0, cd);
+  float clr = coveClear(w);
+  float fl = 1.0 - clr;
+  float near = smoothstep(0.0, 160.0, cd);
 
   // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland.
   // How cliffy the coast is comes and goes gradually: dunes and low banks behind a wide beach,
@@ -732,16 +768,16 @@ void main() {
   else if (m < 0.49) mat = dth > 0.5 ? 4 : 5;                                // meadow going over to lush grass
   else mat = 4;
   if (e < bw + 18.0 && (mat == 4 || mat == 5) && dth > 0.55) mat = 6;      // scrub behind the beach
-  if (fl < 0.999 && mat != 1 && mat != 2 && mat != 3) {
-    // the cove's clearing: short grass, trodden bare in patches and along the track to the jetty
-    mat = (vnoise(w * 0.13) > 0.78 + fl * 0.2 || dth > 0.95 - (1.0 - fl) * 0.06) ? 7 : 5;
-    if (cd < 2.5 && fl < 0.01) mat = 7;
+  if (clr > 0.05 && mat != 1 && mat != 2 && mat != 3 && mat != 9) {
+    // round the cove's buildings: short grass, trodden bare in patches nearest them
+    float k = clr + (vnoise(w * 0.07) - 0.5) * 0.5;
+    if (k > 0.35) mat = (vnoise(w * 0.13) > 1.05 - k * 0.45 || dth > 1.0 - k * 0.05) ? 7 : 5;
   }
 
   // ---- what grows on it: a span of canopy above the ground, the tallest wins
   float top = 0.0, bot = 0.0, tv = 0.0;
   int kind = 0;
-  bool grows = cd > 120.0 && ((mat >= 4 && mat <= 7) || mat >= 11);
+  bool grows = clr < 0.6 && ((mat >= 4 && mat <= 7) || mat >= 11);
   if (grows) {
     // broadleaf trees where it's wet enough, bushes dotted everywhere else
     vec2 c0 = floor(w / 9.0);
@@ -749,7 +785,7 @@ void main() {
       vec2 cell = c0 + vec2(i, j);
       float h1 = hash(cell + 0.37), h2 = hash(cell * 1.7 + 7.1), h3 = hash(cell * 2.3 + 3.3);
       vec2 ctr = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.7) * 9.0;
-      if (rawDist(ctr) > -34.0 || coveDist(ctr) < 146.0) continue;
+      if (rawDist(ctr) > -34.0 || coveClear(ctr) > 0.05 + 0.3 * h1) continue;
       float dens = smoothstep(0.40, 0.58, moisture(ctr)) * (mat == 12 ? 0.25 : 1.0);
       if (h3 > dens * 0.92 + 0.05) continue;
       bool big = dens > 0.55 && h3 < dens * 0.8;
@@ -761,7 +797,7 @@ void main() {
       if (t > top) { top = t; bot = h + trunk * 0.6; kind = big ? (h2 > 0.5 ? 1 : 6) : 2; tv = h1; }
     }
   }
-  if (cd > 120.0 && !water && mat != 8 && mat != 10 && tall < 0.5) {
+  if (clr < 0.6 && !water && mat != 8 && mat != 10 && tall < 0.5) {
     // palms along the back of the beach, leaning every which way
     vec2 c0 = floor(w / 13.0);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -770,7 +806,7 @@ void main() {
       if (h3 > 0.55) continue;
       vec2 foot = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.5) * 13.0;
       float rb = rawDist(foot);
-      if (rb > -16.0 || rb < -80.0 || coveDist(foot) < 150.0) continue;
+      if (rb > -16.0 || rb < -80.0 || coveClear(foot) > 0.05 + 0.2 * h2) continue;
       float ang = h1 * 6.2832;
       vec2 L = vec2(cos(ang), sin(ang)) * (2.5 + h2 * 3.0);
       float th = 8.0 + h3 * 10.0;

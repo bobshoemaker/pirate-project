@@ -63,7 +63,91 @@ function bfs(from, through) {
 }
 
 /** The anchor: where the cove's shore point lies on the grid. */
-const AX = GW / 2, AY = Math.round(GH * 0.6);
+export const AX = GW / 2, AY = Math.round(GH * 0.6);
+
+/**
+ * The cove as it is marked at sea: not a copy of its inside, but a sketch of
+ * it on the real shore. A lagoon the shape of its bay is let into the coast,
+ * with the arms of land either side of its mouth, its sea stacks stand off it
+ * as rocks, and its buildings stand round the lagoon at their own size, each
+ * on the side of the bay its captain put it on inside. Local frame: x across
+ * and y seaward from the shore point, world px; MARK.a world px to a cell of
+ * the inside for the bay and the stacks; the box it all keeps within: x0, y0, w, h.
+ */
+export const MARK = { a: 2.4, x0: -150, y0: -140, w: 300, h: 260 };
+
+/** A point of the local frame in the world. b: { jx, jy, heading }. */
+export function markToWorld(b, x, y) { return coveToWorld(b.jx, b.jy, b.heading, x, y); }
+
+/**
+ * The sketch: { lagoon: { x, y, rx, ry }, arms: [{ x, y, rx, ry }], islets: [{ x, y, r }],
+ * placed: [{ id, x, y, heading, r }], dist(x, y) } in the local frame, dist being
+ * the coast with the lagoon let in (as chart.dist: negative on land).
+ * layout: where the buildings stand inside (cleaned against this cove).
+ */
+export function markOf(cove, b, chart, layout) {
+  const a = MARK.a, S = cove.seed % 997, bay = cove.bay;
+  const RX = bay.rx * a, RY = bay.ry * a;
+  const lagoon = { x: (bay.x + 0.5 - AX) * a * 0.5, y: -RY * 0.72, rx: RX, ry: RY };
+  const arms = [-1, 1].map((side) => ({ x: lagoon.x + side * RX * 0.8, y: lagoon.y + RY * 0.85, rx: RX * 0.55, ry: RY * 0.75 }));
+  const mouth = Math.max(RX * 0.3, 8);
+  const ell = (e, x, y) => (Math.hypot((x - e.x) / e.rx, (y - e.y) / e.ry) - 1) * Math.min(e.rx, e.ry);
+  const wob = (x, y, k) => (vnoise(x * 0.09, y * 0.09, S + k) - 0.5) * 5;
+  const islets = [], pads = [];
+  // on a cay with little land round the bay, a horseshoe of ground round the lagoon (as inside)
+  let ring = 0;
+  for (let k = 0; k < 24; k++) {
+    const t = Math.PI * (1 + k / 23);
+    ring += chart.dist(...markToWorld(b, lagoon.x + Math.cos(t) * (RX + 22), lagoon.y + Math.sin(t) * (RY + 22))) < 0 ? 1 : 0;
+  }
+  const grow = ring < 18 ? { x: lagoon.x, y: lagoon.y - RY * 0.35, rx: RX + 44, ry: RY + 36 } : null;
+  const mouthTo = grow ? grow.y + grow.ry + 8 : 14;
+  const dist = (x, y) => {
+    // the land added to the chart's: its shallows reach only a little way, so they're gone well inside the box
+    let add = grow ? ell(grow, x, y) + wob(x, y, 31) * 2 : 1e9;
+    for (const e of arms) add = Math.min(add, ell(e, x, y) + wob(x, y, 21));
+    for (const p of pads) add = Math.min(add, Math.hypot(x - p.x, y - p.y) - p.r + wob(x, y, 29));
+    if (add > 20) add = 20 + (add - 20) * 2.5;
+    let d = Math.min(chart.dist(...markToWorld(b, x, y)), add);
+    d = Math.max(d, -(ell(lagoon, x, y) + wob(x, y, 25)));
+    if (y > lagoon.y && y < mouthTo) d = Math.max(d, mouth - Math.abs(x - lagoon.x) + wob(x, y, 27) * 0.5);   // its way out to sea
+    return d;
+  };
+  // the sea stacks, where they lie from the bay inside, if that's out in the water here
+  for (const s of cove.stacks || []) {
+    const x = lagoon.x + (s.x - bay.x) * a * 0.6, y = lagoon.y + (s.y - bay.y) * a * 0.6, r = Math.max(4, s.r * a * 0.8);
+    if (x - r < MARK.x0 + 12 || x + r > MARK.x0 + MARK.w - 12 || y + r > MARK.y0 + MARK.h - 12) continue;
+    if (dist(x, y) > r + 3 && Math.abs(x - lagoon.x) > mouth + r + 2) islets.push({ x, y, r });
+  }
+  // the buildings, round the lagoon on the side of the bay they stand on inside
+  const placed = [];
+  const order = Object.entries(layout || {}).sort(([p], [q]) => (p === 'slipway') - (q === 'slipway'));
+  for (const [id, pos] of order) {
+    const at = cove.placedAt(id, pos), [fw, fd] = FOOT[id];
+    const r = Math.max(fw, fd) * HCELL * 0.45;
+    const theta = Math.atan2((at.y / HCELL - bay.y) / bay.ry, (at.x / HCELL - bay.x) / bay.rx);
+    const fits = (x, y) => (id === 'slipway' ? dist(x, y) > -2 && dist(x, y) < 6 : dist(x, y) < -r * 0.7 && dist(x + r * 0.7, y) < 0 && dist(x - r * 0.7, y) < 0 && dist(x, y + r * 0.7) < 0 && dist(x, y - r * 0.7) < 0)
+      && x - r > MARK.x0 && x + r < MARK.x0 + MARK.w && y - r > MARK.y0
+      && placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + r + 2);
+    const clear = (x, y) => x - r > MARK.x0 && x + r < MARK.x0 + MARK.w && y - r > MARK.y0 && y + r < 0
+      && ell(lagoon, x, y) > r + 2 && placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + r + 2);
+    let spot = null;
+    // round from where it stands inside, either way in turn, then a ring further out;
+    // on a cay with no room, on ground made for it (as the inside has more land than the chart)
+    for (const ok of [fits, clear]) {
+      for (let k = 0; k < 120 && !spot; k++) {
+        const turn = (k % 30 + 1) >> 1, t = theta + (k % 2 ? turn : -turn) * 0.13;
+        const out = id === 'slipway' ? 0 : 5 + r + Math.floor(k / 30) * 10;
+        const x = lagoon.x + Math.cos(t) * (RX + out), y = lagoon.y + Math.sin(t) * (RY + out);
+        if (id === 'slipway' ? ok === fits && fits(x, y) || ok === clear && k === 0 : ok(x, y)) spot = { x, y };
+      }
+      if (spot && ok === clear && id !== 'slipway') pads.push({ x: spot.x, y: spot.y, r: r + 6 });
+      if (spot) break;
+    }
+    if (spot) placed.push({ id, x: spot.x, y: spot.y, heading: at.heading, r });
+  }
+  return { lagoon, arms, islets, placed, dist };
+}
 
 /**
  * Make a cove's inside from the chart. b: { id, jx, jy, heading } (the shore
@@ -317,7 +401,7 @@ function makeCove(chart, b) {
 
   // the land off the edges of the grid, for the coast the browser draws round it
   const beyond = (x, y) => chartLand(scale, x, y) === 1;
-  return new Cove({ id: b.id, seed, levels: lv, flat, reserved, bridges, fall, scale, bay: { x: bx, y: by, rx, ry }, slip, beyond });
+  return new Cove({ id: b.id, seed, levels: lv, flat, reserved, bridges, fall, scale, stacks, bay: { x: bx, y: by, rx, ry }, slip, beyond });
 }
 
 /** Footprint turned to rotation r (0-3, quarter turns): [across, deep] on the grid. */

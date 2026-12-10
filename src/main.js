@@ -213,7 +213,7 @@ function onMe(m) {
   const wasSinking = profile?.ship.sinking;
   profile = m;
   if (inside && !!m.inside !== inside.active) {
-    if (m.inside) inside.enter(cam); else { inside.leave(cam); wantSail = 0; }
+    if (m.inside) inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); else { inside.leave(cam); wantSail = 0; }
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = ''; worksOpen = false;
   }
@@ -788,7 +788,10 @@ async function askName() {
   const saved = params.get('name') || localStorage.getItem('pirate.name');
   const fresh = !localStorage.getItem('pirate.token');
   const anyRegion = () => REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
-  if (params.has('name')) return { name: saved, region: params.get('region') || anyRegion(), at: null };
+  if (params.has('name')) {
+    const at = params.get('at')?.split(',').map(Number);   // ?at=x,y: a cove near that spot, for testing
+    return { name: saved, region: params.get('region') || anyRegion(), at: at?.length === 2 ? { x: at[0], y: at[1] } : null };
+  }
   const opening = window.__op = new Opening(   // window.__op: handy in the console
    document.getElementById('opening'), { chart, ports, cays });
   const info = document.getElementById('pickInfo');
@@ -863,7 +866,7 @@ async function boot() {
     guns: (cls) => manifest[CLASSES[cls].art].hull.guns.length,
     apply: (loadout) => net?.send({ t: 'cmd', c: 'yard', loadout }),
   });
-  inside = new Inside({ renderer, tex, canvas, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
+  inside = new Inside({ renderer, tex, canvas, chart, makeView: (l) => makeView(l, -1), send: (cmd) => net?.send({ t: 'cmd', ...cmd }), toast });
   // until we're aboard, the camera looks over Port Royal
   const start = ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;

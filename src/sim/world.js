@@ -15,7 +15,7 @@ import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } f
 import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
-import { FOOT, canPlace, cleanLayout } from './hideout.js';
+import { FOOT, coveFor } from './hideout.js';
 import { Nav } from './nav.js';
 import { think } from './ai.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
@@ -283,12 +283,22 @@ export class World {
     if (b.build && !BUILDING[b.build.id]) b.build = null;
     b.build ||= null;
     b.stats = coveStats(b.lv);
-    b.layout = cleanLayout(b.layout, b.lv, b.build?.id);
+    b.layout ||= {};
+    b.laid = false;                 // checked against its cove's ground the first time it's wanted (layoutOf)
     this.bases.set(b.id, b);
     const k = Math.floor(b.x / BG) * 100000 + Math.floor(b.y / BG);
     if (!this.baseGrid.has(k)) this.baseGrid.set(k, []);
     this.baseGrid.get(k).push(b);
     return b;
+  }
+
+  /** A cove's inside (src/sim/hideout.js), made from the chart round it. */
+  coveOf(b) { return coveFor(this.chart, b); }
+
+  /** Where a cove's buildings stand inside it, made valid against its ground the first time. */
+  layoutOf(b) {
+    if (!b.laid) { b.layout = this.coveOf(b).cleanLayout(b.layout, b.lv, b.build?.id); b.laid = true; }
+    return b.layout;
   }
 
   removeBase(b) {
@@ -668,25 +678,27 @@ export class World {
       if (!next) return say(BUILDING[msg.b] ? 'That is built as far as it goes' : 'Build what?');
       if (prof.gold < next.cost) return say(`That wants ${next.cost} pieces of eight`);
       // something new needs a place inside the cove: where the captain chose, or the first that fits
-      if (FOOT[msg.b] && !b.layout[msg.b]) {
+      const cove = this.coveOf(b), layout = this.layoutOf(b);
+      if (FOOT[msg.b] && !layout[msg.b]) {
         const pos = msg.x !== undefined ? { x: msg.x, y: msg.y, r: msg.r } : null;
         if (pos) {
-          const why = canPlace(b.layout, msg.b, pos);
+          const why = cove.canPlace(layout, msg.b, pos);
           if (why) return say(why);
           b.layout[msg.b] = pos;
         }
       }
       prof.gold -= next.cost;
       b.build = { id: msg.b, to: next.n, start: Date.now(), done: Date.now() + next.mins * 60000 * this.buildScale };
-      b.layout = cleanLayout(b.layout, b.lv, b.build.id);
+      b.layout = cove.cleanLayout(b.layout, b.lv, b.build.id);
       say(`Work begins on the ${next.name.toLowerCase()}`);
       this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     } else if (msg.c === 'move') {
       if (!p.inside) return say('Go ashore to lay out your cove');
-      if (!b.layout[msg.b]) return say('That isn’t built yet');
+      const layout = this.layoutOf(b);
+      if (!layout[msg.b]) return say('That isn’t built yet');
       if (b.build?.id === msg.b) return say('Not while your people are at work on it');
       const pos = { x: msg.x, y: msg.y, r: msg.r };
-      const why = canPlace(b.layout, msg.b, pos);
+      const why = this.coveOf(b).canPlace(layout, msg.b, pos);
       if (why) return say(why);
       b.layout[msg.b] = pos;
     } else if (msg.c === 'enter') {
@@ -1157,7 +1169,7 @@ export class World {
     const own = this.bases.get(p.profile.base);
     const out = own ? {
       id: own.id, x: r1(own.x), y: r1(own.y), warehouse: own.warehouse, max: own.stats.warehouse, region: own.region, log: own.log.slice(0, 3),
-      lv: own.lv, patch: own.stats.patch, layout: own.layout,
+      lv: own.lv, patch: own.stats.patch, layout: this.layoutOf(own), jx: r1(own.jx), jy: r1(own.jy), heading: Math.round(own.heading * 1000) / 1000,
       build: own.build && { id: own.build.id, left: Math.max(0, Math.ceil((own.build.done - Date.now()) / 1000)), total: Math.round((own.build.done - (own.build.start || Date.now())) / 1000) },
     } : null;
     if (p.atBase && p.atBase !== own?.id) {

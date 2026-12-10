@@ -71,6 +71,7 @@ python3 -m http.server 8000
 | M | The chart: the same old chart the game opens on, with a flag over each port in the colours of whoever holds it now (red for the Crown, black for the Brethren, ochre for a free port), the captains' coves, your own cove ringed, and your ship as a red pointer in a blinking ring |
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
 | X | Fire the bow and stern chase guns, if fitted |
+| J | Dump cargo over the side to run faster; J again to stop and keep the rest |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
 | H | Go ashore at your own cove, and back to sea. On a voyage: put a landing party ashore at the fort or village you lie off (H again calls it back) |
 | V | Voyages: pick a far sea to sail out to (from a port, or your own cove) |
@@ -304,6 +305,8 @@ Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded 
 - Hold: an extra hold (half as much cargo again) and a strongbox (when she sinks, a fifth of her cargo is saved and turns up in your cove's warehouse).
 
 A hold unit is 24 gold's worth of cargo: a war canoe carries 96, a sloop 240, a xebec 288, a schooner 336, a brigantine 432, a brig 600, a frigate 720, a dhow 1,080, a junk 1,200, a galleon 1,680, a fluyt 1,920.
+
+**Cargo weighs her down.** A full hold makes her 15% slower and slower to gather way; half full, half that. To get away from a fight, press J (or Dump on a touch screen): her people heave the cargo over the stern, a full hold in about 8 seconds, and the hold figure on the HUD flashes red while they do. Press J again to stop and keep what is left. What goes over floats astern as crates. You can't haul your own back aboard for 45 seconds, but anyone chasing you can stop to scoop them up, so a trail of cargo can buy you time as well as speed.
 
 **Tonnage.** Guns and upgrades together must fit her tonnage, and the more of it is used the slower she sails and turns and the deeper she sits. A frigate with heavy guns and a full set of upgrades is about 5% slower than a bare one.
 

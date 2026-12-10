@@ -13,7 +13,7 @@ import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
-import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD } from './ship.js';
+import { Ship, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
@@ -28,6 +28,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
 const VAULT_MAX = 400;                   // a captain's vault without a cove (the strongroom sets it; see bases.js)
@@ -585,6 +586,7 @@ export class World {
     else if (inp.act === 'chase') msg = this.fireChasers(s);
     else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
+    else if (inp.act === 'jettison') msg = this.toggleJettison(s);
     if (AMMO[inp.ammo]) s.ammo = inp.ammo;
     if (msg) this.emit({ t: 'toast', to: p.id, text: msg });
   }
@@ -1153,12 +1155,48 @@ export class World {
     }
   }
 
+  /** Start or stop heaving the cargo over the side, to lighten her and run. Returns what the crew says. */
+  toggleJettison(s) {
+    if (s.jettison) { s.jettison = false; this.dropDumped(s); return `Belay that: ${Math.round(s.cargo)} left in the hold`; }
+    if (s.cargo < 1) return 'The hold is empty';
+    s.jettison = true; s.dumpClock = 0.6;
+    return 'All hands: heave the cargo over the side!';
+  }
+
+  /** What has gone over the side since the last crate, set floating in her wake. */
+  dropDumped(s) {
+    const value = Math.round(s.dumped);
+    s.dumped = 0; s.dumpClock = 1.2;
+    if (value < 1) return;
+    const back = s.half + 6, side = (Math.random() - 0.5) * 10;
+    const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+    const c = { id: this.nextCrate++, x: s.x - fx * back - fy * side, y: s.y - fy * back + fx * side, value, t0: this.t, by: s.id, lock: this.t + DUMP_LOCK };
+    this.crates.set(c.id, c);
+  }
+
+  /** Ships heaving cargo over the side: a full hold goes in JETTISON_TIME, a crate bobbing astern every second or so. */
+  updateJettison(dt) {
+    for (const s of this.ships.values()) {
+      if (!s.jettison) continue;
+      if (s.sinking) { s.jettison = false; s.dumped = 0; continue; }
+      const n = Math.min(s.cargo, s.holdMax / JETTISON_TIME * dt);
+      s.cargo -= n; s.dumped += n;
+      s.dumpClock -= dt;
+      if (s.cargo < 0.5) {
+        s.dumped += s.cargo; s.cargo = 0; s.jettison = false;
+        this.dropDumped(s);
+        if (s.owner) this.emit({ t: 'toast', to: s.owner, text: 'The hold is empty: she sails light' });
+      } else if (s.dumpClock <= 0) this.dropDumped(s);
+    }
+  }
+
   updateCrates(dt) {
     for (const c of this.crates.values()) {
       c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
       if (this.t - c.t0 > CRATE_LIFE || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
       for (const s of this.shipsNear(c.x, c.y, 30)) {
-        if (s.sinking || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
+        if (s.sinking || s.jettison || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
+        if (c.by === s.id && this.t < c.lock) continue;   // what she just threw over drifts clear first
         const take = Math.min(c.value, s.holdMax - s.cargo);
         s.cargo += take; c.value -= take;
         if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} gold's worth of cargo` });
@@ -1201,6 +1239,7 @@ export class World {
     }
     this.updateBalls(dt);
     this.smallArms(dt);
+    this.updateJettison(dt);
     this.updateCrates(dt);
     this.updateForts(dt);
 

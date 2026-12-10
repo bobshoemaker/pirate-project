@@ -98,6 +98,7 @@ const actions = {
   ammo3: () => { wantAmmo = 'grape'; },
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase' }),
+  jettison: () => orders.push({ act: 'jettison' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   freeCam: () => setFreeCam(!freeCam),                            // debug
@@ -112,7 +113,7 @@ const actions = {
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', Space: 'fire', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison' };
 
 function setFreeCam(on) {
   if (inside?.active) on = false;         // ashore the camera is free already
@@ -744,7 +745,7 @@ function drawHud() {
     const d = Math.hypot(toPort.dx, toPort.dy);
     portText = profile.atPort === port.id || d < 320 ? `In ${port.name}` : `${port.name} · ${pointName(bearing(toPort.dx, toPort.dy))} ${miles(d)}`;
   }
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, homeText, portText].join(':');
   if (state === hudState) return;
   hudState = state;
@@ -765,6 +766,8 @@ function drawHud() {
     hud.fac.style.background = f.color;
     hud.gold.textContent = profile.gold;
     hud.cargo.textContent = `${Math.round(profile.ship.cargo)}/${profile.ship.holdMax}`;
+    hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
+    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : '';
     hud.stores.textContent = profile.base ? `${profile.base.warehouse} + ${profile.vault} safe` : '–';
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }

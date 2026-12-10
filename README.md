@@ -43,7 +43,13 @@ python3 -m http.server 8000
 | K | Debug: spawn an enemy ship nearby, already coming for you (also the red button under the ship panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | G | Debug: free camera (also the blue button under the ship panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
 
-On a touch screen the same actions are on-screen buttons. The panel at the top right gives your latitude and longitude.
+On a touch screen the same actions are on-screen buttons.
+
+**The HUD** is drawn on the same parchment as the opening chart, in its inks, two screen pixels to the art pixel.
+
+- **The compass** (top right) is a ship's compass painted pixel by pixel: a mahogany ring, a brass bezel with a cable moulding and rivets, and a parchment card with an inked rose under glass. The card turns with the camera, so its north points the way north lies on the screen, and it swings and settles when the camera turns. The red pointer on the bezel is her heading; the dotted blue line is the wind, arrowhead downwind. The little house on the ring is home and the anchor is the nearest port that will have you. Beside it: her heading in degrees, where the wind blows from and her point of sail, which way home is with its distance in nautical miles and roughly how long it takes at full sail, the nearest friendly port, and your latitude and longitude.
+- **The way home.** While your cove is out of sight, a red arrow on a ring round your ship points to it, with the distance.
+- **The ship's panel** (top left) has a shipwright's plan of her, bow up. The hull is washed green, ochre or red by its strength, water rises in the hold, the masts are coloured by their canvas (a red cross for one gone over the side), and the pumps, the rudder and every gun are shown, a gun in red when it is off its carriage. Beside it each part has a bar and says in words what it is doing to her: the sails give her speed, the water says whether the pumps are keeping up or how long before she sinks, the rudder how well she turns, the pumps how fast they bail, the fire whether it is spreading or being put out, the crew whether she is short-handed. A line at the bottom says the one thing most worth knowing, such as "Taking water faster than the pumps clear it", and the chip by her name sums her up: seaworthy, damaged, on fire or sinking.
 
 ## The Caribbean
 
@@ -115,7 +121,7 @@ A player is identified by a random token kept in the browser's local storage. Th
 
 ## Wind
 
-The wind blows from one quarter and wanders slowly round it over a few minutes. The arrow at the top right shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 45 degrees of it the sails shake and flap and you make only a quarter of your speed, but you always keep moving, so you can still get home upwind. Faster, though, is to tack: sail a zig-zag about 55 degrees off the wind (the HUD shows a star on that point of sail). That makes about 27% more progress towards the wind than pointing straight at it, enough to beat it even after the time lost turning. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
+The wind blows from one quarter and wanders slowly round it over a few minutes. The dotted blue line on the compass shows which way it is blowing, with your point of sail beside it. How fast you go depends on that: best on a reach, a little slower running dead downwind, and slowest heading into the wind. Within about 45 degrees of it the sails shake and flap and you make only a quarter of your speed, but you always keep moving, so you can still get home upwind. Faster, though, is to tack: sail a zig-zag about 55 degrees off the wind (the HUD shows a star on that point of sail). That makes about 27% more progress towards the wind than pointing straight at it, enough to beat it even after the time lost turning. The yards swing round to catch the wind, each mast at its own pace, and swing over to the other side when you tack. The spanker's boom lies out to leeward and swings across when the wind gets behind you (a gybe). The pennant on the mainmast streams downwind.
 
 ## Anchor
 
@@ -211,7 +217,7 @@ What one hit does on average at 40 px (at 110 px everything is about a third les
 
 Hull is shown as a share of her strength, so the same ball takes a bigger share of a sloop's hull than a frigate's, and floods her hold faster. Grape and splinters kill fewer of a small or thinned-out crew, because there are fewer people on deck to hit.
 
-The hit feed (top right) shows what your shots did in gold and what the enemy's did to you in red.
+The hit feed (top right) shows what your shots did in brown ink and what the enemy's did to you in red.
 
 **Forts** fire round shot, two balls every few seconds, at enemy ships within range, leading them as they sail.
 
@@ -234,7 +240,7 @@ The hit feed (top right) shows what your shots did in gold and what the enemy's 
 - `src/ships.js`: ship classes, gun batteries and upgrades, and `computeStats()`, which turns a loadout into the numbers the game uses.
 - `src/shipyard.js`: the shipyard screen.
 - `src/main.js`: the browser side: input, prediction and interpolation, events, HUD, harbour panel, labels.
-- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline and the panel).
+- `src/client/`: `net.js` (the WebSocket, or the offline world), `view.js` (how a ship looks: heel, sails, yards, wake, cable), `fx.js` (foam, smoke, spray, cannonballs), `map.js` (the chart), `hud.js` (the ship's condition in words, bearings and distances), `hudart.js` (the HUD's pictures: the parchment, the compass and the ship's plan), `pix.js` (the hand-painted pixel style the opening chart and the HUD share), `hideout.js` (sculpts the inside of a cove as voxels, cuts it into tiles and makes its coast chart), `inside.js` (ashore: the camera, picking the ground, the placing outline and the panel).
 - `src/renderer.js`: the WebGL2 renderer. It draws into a small art-pixel buffer in three passes (water masks, land and sprite stacks, ocean and composite) and scales that up with nearest filtering.
 - `src/shaders.js`: the sprite-stack shader, the terrain painter (`TERRAIN_FS`: heights, beaches, cliffs, rivers, biomes, trees), the land shader that raymarches it and the two ocean shaders. The 3D water is not sprite based: it is a wave height field shaded per screen pixel at full resolution (reflection, sun glitter, foam, see-through shallows), with the sprite stacks composited on top.
 - `server/server.js`: the Node server: static files, WebSockets at `/ws`, saving. `/healthz` reports players and ships; `/regions` lists the regions and how many captains live in each; `/opening` gives the opening chart the captains' coves (positions and sides, no names) and who holds each port.

@@ -12,41 +12,66 @@
   body { font-family: "Silkscreen", ui-monospace, "Courier New", monospace; color: #f3e9cf; -webkit-user-select: none; user-select: none; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; cursor: grab; }
   #game:active { cursor: grabbing; }
-  .panel { position: fixed; background: rgba(11, 26, 48, 0.78); border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; padding: 8px 10px; font-size: 11px; line-height: 1.7; letter-spacing: 0.02em; pointer-events: none; }
+  /* the chart-maker's palette (src/client/pix.js); --parch is the painted parchment, set by src/client/hudart.js */
+  :root { --ink: #382616; --faded: #80603e; --red: #a6301e; --val: #7a3c14; --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
+    --ochre: #deb254; --ok: #96b062; --okInk: #3f6a26; --bad: #cc6848; --sea: #74a6ba; --seaInk: #345c80; }
+  .panel { position: fixed; color: var(--ink); background: var(--paper); background-clip: padding-box; border: 16px solid transparent; border-image: var(--parch) 8 fill repeat; image-rendering: pixelated; filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); padding: 0 4px; font-size: 11px; line-height: 1.7; letter-spacing: 0.02em; pointer-events: none; }
+  .panel h2, .panel h1 { color: var(--red); letter-spacing: 0.12em; }
+  .panel h1 { letter-spacing: 0.04em; }
+  .panel button { box-shadow: inset 0 0 0 2px var(--ink); }
   #status { top: 12px; left: 12px; display: flex; gap: 14px; align-items: center; }
   #pips { display: flex; gap: 3px; }
-  #pips i { width: 6px; height: 12px; border: 2px solid #e8b84a; box-sizing: border-box; }
-  #pips i.on { background: #e8b84a; }
-  #speed { color: #e8b84a; min-width: 4.5em; text-align: right; }
-  #water { font: inherit; color: #121320; background: #e8b84a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
-  #spawnEnemy { font: inherit; color: #f3e9cf; background: #a8352a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #pips i { width: 6px; height: 12px; border: 2px solid var(--val); box-sizing: border-box; }
+  #pips i.on { background: var(--ochre); }
+  #speed { color: var(--val); min-width: 4.5em; text-align: right; }
+  #water { font: inherit; color: var(--ink); background: var(--ochre); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #spawnEnemy { font: inherit; color: var(--paperHi); background: var(--red); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
   #debug { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; line-height: 1.5; }
-  #freeCam { font: inherit; color: #f3e9cf; background: #3b5a7a; border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
-  #freeCam.on { background: #2f8a5a; }
-  #wind { top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
-  #windArrow { width: 22px; height: 22px; display: block; }
-  #pos { color: #e8b84a; }
+  #freeCam { font: inherit; color: var(--paperHi); background: var(--seaInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: pointer; }
+  #freeCam.on { background: var(--okInk); }
+  #nav { top: 12px; right: 12px; display: flex; gap: 10px; align-items: center; padding: 0 4px 0 0; }
+  #compass { width: 128px; height: 128px; display: block; image-rendering: pixelated; }
+  .navrows { display: grid; gap: 1px; line-height: 1.6; min-width: 196px; }
+  .navrows span { display: inline-block; min-width: 5.6em; opacity: 0.75; }
+  .navrows b { color: var(--val); font-weight: 400; }
+  .navrows .home b { color: var(--seaInk); }
+  .navrows em { font-style: normal; margin-left: 6px; font-size: 9px; opacity: 0.85; }
   #pos:empty { display: none; }
-  #latlon { opacity: 0.8; }
-  #anchor { color: #f3e9cf; background: #9c3427; padding: 0 6px; }
+  .navrows .ll { font-size: 9px; opacity: 0.6; }
+  #homeMark { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: var(--ink); white-space: nowrap; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
+  #homeMark span { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 1px 6px; }
+  #homeMark[hidden] { display: none; }
+  #homeMark svg { width: 22px; height: 22px; display: block; }
+  #anchor { color: var(--ink); background: var(--red); padding: 0 6px; }
   #anchor:empty { display: none; }
-  #damage { top: 58px; left: 12px; display: grid; grid-template-columns: auto 90px; column-gap: 8px; align-items: center; line-height: 1.9; }
-  .bar { height: 7px; border: 2px solid #f3e9cf; box-sizing: border-box; background: rgba(0, 0, 0, 0.35); }
-  .bar i { display: block; height: 100%; width: 100%; background: #e8b84a; }
-  #hullBar { background: #c9854a; }
-  #rigBar { background: #f3e9cf; }
-  #waterBar { background: #4fb3d9; }
-  #damage .hw { opacity: 0.45; }
-  #damage.warn .hw { opacity: 1; }
-  #damage.warn span.hw { color: #6fd0f0; }
-  #damage b { color: #e8b84a; font-weight: 400; }
-  #damage .fw { display: none; }
-  #damage.burning .fw { display: block; }
-  #damage.burning span.fw { color: #f06a2a; }
-  #feed { top: 58px; right: 12px; text-align: right; line-height: 1.6; }
+  #damage { top: 70px; left: 12px; width: 268px; line-height: 1.5; }
+  .dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .dhead b { color: var(--red); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; }
+  .chip { padding: 0 6px; color: var(--ink); font-size: 10px; box-shadow: inset 0 0 0 1px var(--ink); }
+  .chip.ok { background: var(--ok); } .chip.warn { background: var(--ochre); } .chip.bad { background: var(--bad); color: var(--paperHi); }
+  .dbody { display: grid; grid-template-columns: 52px 1fr; gap: 8px; }
+  #shipPlan { width: 52px; height: 150px; display: block; align-self: start; margin-top: 2px; image-rendering: pixelated; }
+  .rows { display: grid; gap: 3px; }
+  .row { display: grid; grid-template-columns: 1fr 62px; column-gap: 6px; align-items: center; }
+  .row[hidden] { display: none; }
+  .row small { grid-column: 1 / -1; font-size: 8px; line-height: 1.4; opacity: 0.8; }
+  .row.warn small { color: var(--val); opacity: 1; } .row.bad small { color: var(--red); opacity: 1; }
+  .row.bad > span { color: var(--red); }
+  .bar { height: 9px; border: 2px solid var(--ink); box-sizing: border-box; background: rgba(56, 38, 22, 0.12); }
+  .bar i { display: block; height: 100%; width: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px); }
+  .row.ok .bar i { background-color: var(--ok); } .row.warn .bar i { background-color: var(--ochre); } .row.bad .bar i { background-color: var(--bad); }
+  .row[data-row="water"] .bar i { background-color: var(--sea); }
+  .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
+  .facts b { color: var(--val); font-weight: 400; }
+  .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
+  .bar.reload i { background-color: var(--faded); }
+  #advice { margin: 6px 0 0; font-size: 9px; line-height: 1.5; color: var(--red); background: rgba(166, 48, 30, 0.1); border-left: 3px solid var(--red); padding: 3px 6px; }
+  #advice.warn { color: var(--val); background: rgba(122, 60, 20, 0.08); border-color: var(--val); }
+  #advice[hidden] { display: none; }
+  #feed { top: 184px; right: 12px; text-align: right; line-height: 1.6; }
   #feed[hidden] { display: none; }
-  #feed .foe { color: #e8b84a; }
-  #feed .us { color: #f08a6a; }
+  #feed .foe { color: var(--val); }
+  #feed .us { color: var(--red); }
   #feed .big { font-weight: 700; }
   #toast { bottom: 64px; left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; }
   .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320, 1px 0 0 #121320, -1px 0 0 #121320, 0 -1px 0 #121320; display: grid; gap: 2px; width: 120px; text-align: center; white-space: nowrap; }
@@ -55,39 +80,39 @@
   .label.port { font-size: 11px; color: #e8b84a; }
   .label small { font-size: 8px; opacity: 0.85; }
   #purse { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; white-space: nowrap; }
-  #purse b { color: #e8b84a; font-weight: 400; }
-  #purse .fac { padding: 0 6px; color: #121320; }
-  #purse .outlaw { background: #9c3427; color: #f3e9cf; padding: 0 6px; }
+  #purse b { color: var(--val); font-weight: 400; }
+  #purse .fac { padding: 0 6px; color: var(--ink); }
+  #purse .outlaw { background: var(--red); color: var(--ink); padding: 0 6px; }
   #purse .outlaw:empty { display: none; }
   #net { bottom: 12px; right: 12px; font-size: 9px; opacity: 0.8; }
-  #news { top: 46px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 10px; line-height: 1.7; }
+  #news { top: 70px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 10px; line-height: 1.7; }
   #news[hidden] { display: none; }
-  #harbour { right: 12px; bottom: 44px; pointer-events: auto; width: 250px; line-height: 1.6; }
+  #harbour { right: 12px; bottom: 64px; pointer-events: auto; width: 250px; line-height: 1.6; }
   #harbour[hidden] { display: none; }
-  #harbour h2 { font-size: 13px; margin: 0 0 2px; font-weight: 700; color: #e8b84a; }
+  #harbour h2 { font-size: 13px; margin: 0 0 2px; font-weight: 700; color: var(--val); }
   #harbour p { margin: 2px 0 6px; }
-  #harbour .ctl { height: 7px; border: 2px solid #f3e9cf; position: relative; margin: 4px 0 8px; background: linear-gradient(90deg, #f3e9cf 0 50%, #e05a4a 50% 100%); }
-  #harbour .ctl i { position: absolute; top: -4px; width: 3px; height: 11px; background: #121320; border: 1px solid #e8b84a; }
-  #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: #121320; background: #e8b84a; border: 0; padding: 4px 7px; cursor: pointer; }
-  #harbour button.alt { background: #f3e9cf; }
-  #harbour button.crown { background: #e05a4a; color: #f3e9cf; }
+  #harbour .ctl { height: 7px; border: 2px solid var(--ink); position: relative; margin: 4px 0 8px; background: linear-gradient(90deg, var(--paperHi) 0 50%, var(--red) 50% 100%); }
+  #harbour .ctl i { position: absolute; top: -4px; width: 3px; height: 11px; background: var(--ink); border: 1px solid var(--val); }
+  #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: pointer; }
+  #harbour button.alt { background: var(--paperHi); }
+  #harbour button.crown { background: var(--red); color: var(--ink); }
   #harbour button:disabled { opacity: 0.45; cursor: default; }
   #harbour .hint { opacity: 0.75; font-size: 9px; }
   #harbour .store { display: flex; justify-content: space-between; margin: 1px 0; }
-  #harbour .fill { height: 5px; background: #233552; margin: 1px 0 5px; }
-  #harbour .fill i { display: block; height: 100%; background: #e8b84a; }
-  #harbour .fill.vault i { background: #6fd0f0; }
-  #harbour .raid { height: 7px; border: 2px solid #e05a4a; margin: 4px 0; }
-  #harbour .raid i { display: block; height: 100%; background: #e05a4a; }
+  #harbour .fill { height: 5px; background: rgba(56, 38, 22, 0.15); margin: 1px 0 5px; }
+  #harbour .fill i { display: block; height: 100%; background: var(--ochre); }
+  #harbour .fill.vault i { background: var(--sea); }
+  #harbour .raid { height: 7px; border: 2px solid var(--red); margin: 4px 0; }
+  #harbour .raid i { display: block; height: 100%; background: var(--red); }
   #harbour .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
   #harbour { max-height: calc(100vh - 120px); overflow-y: auto; }
-  #harbour .work { border-top: 1px solid rgba(243, 233, 207, 0.2); padding-top: 3px; margin-top: 3px; }
+  #harbour .work { border-top: 1px solid rgba(56, 38, 22, 0.2); padding-top: 3px; margin-top: 3px; }
   #harbour .work .hint { margin: 0 0 2px; }
   #harbour .work button { margin: 2px 0 4px; }
-  #harbour .work.sel { background: rgba(232, 184, 74, 0.12); box-shadow: -6px 0 0 rgba(232, 184, 74, 0.12), 6px 0 0 rgba(232, 184, 74, 0.12); }
-  #harbour button.ghost { background: transparent; color: #f3e9cf; border: 1px solid rgba(243, 233, 207, 0.5); padding: 2px 7px; }
+  #harbour .work.sel { background: rgba(166, 48, 30, 0.07); box-shadow: -6px 0 0 rgba(166, 48, 30, 0.07), 6px 0 0 rgba(166, 48, 30, 0.07); }
+  #harbour button.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(56, 38, 22, 0.5); padding: 2px 7px; }
   /* ashore at your own cove: no helm, no guns */
-  body.inside #status, body.inside #damage, body.inside #wind, body.inside #keys, body.inside #touch { display: none; }
+  body.inside #status, body.inside #damage, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: crosshair; }
   #map { position: fixed; z-index: 10; inset: 0; margin: auto; max-width: 94vw; max-height: 88vh; border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; background: #0b1a30; image-rendering: pixelated; pointer-events: none; }
   #map[hidden] { display: none; }
@@ -97,62 +122,67 @@
   #opening canvas { display: block; image-rendering: pixelated; }
   #opening canvas.pins { position: absolute; left: 0; top: 0; }
   #card { position: absolute; top: 4%; right: 2.2%; width: 23%; min-width: 230px; max-width: 330px; pointer-events: auto; font-size: 11px; z-index: 1; }
-  #card h1 { font-size: 15px; margin: 0 0 6px; color: #e8b84a; }
+  #card h1 { font-size: 15px; margin: 0 0 6px; color: var(--val); }
   #card p { margin: 0 0 8px; }
-  #card input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 6px 0; background: #f3e9cf; color: #121320; border: 0; }
+  #card input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 6px 0; background: var(--paperHi); color: var(--ink); border: 0; }
   #card button { text-align: center; }
   #card button:disabled { opacity: 0.55; cursor: default; }
-  #card #phoneNote { background: #e8b84a; color: #121320; padding: 5px 7px; margin: 0 0 8px; font-size: 10px; line-height: 1.6; }
+  #card #phoneNote { background: var(--ochre); color: var(--ink); padding: 5px 7px; margin: 0 0 8px; font-size: 10px; line-height: 1.6; }
   #card #phoneNote[hidden] { display: none; }
   #pickInfo { font-size: 9px; line-height: 1.6; margin: 4px 0; min-height: 4.8em; }
-  #pickInfo h2 { font-size: 12px; margin: 0; color: #e8b84a; font-weight: 700; }
+  #pickInfo h2 { font-size: 12px; margin: 0; color: var(--val); font-weight: 700; }
   #pickInfo .dim { opacity: 0.75; }
   @media (max-aspect-ratio: 4/3) {
     #opening { flex-direction: column; justify-content: flex-start; overflow-y: auto; }
     #card { position: static; width: auto; max-width: none; margin: 8px; }
   }
   #keys { bottom: 12px; left: 12px; }
-  #keys b { display: inline-block; min-width: 5.4em; color: #e8b84a; font-weight: 400; }
+  #keys b { display: inline-block; min-width: 5.4em; color: var(--val); font-weight: 400; }
+  /* on a shorter screen the keys go into two columns, below the ship's panel */
+  @media (max-height: 960px) { #keys { display: grid; grid-template-columns: auto auto; column-gap: 18px; font-size: 9px; line-height: 1.65; } }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
   #touch { position: fixed; inset: auto 0 0 0; padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: none; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
   #touch .group { display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; pointer-events: auto; }
-  #touch button { font: inherit; font-size: 18px; height: 52px; color: #f3e9cf; background: rgba(11, 26, 48, 0.78); border: 2px solid #f3e9cf; box-shadow: 0 0 0 2px #121320; border-radius: 0; padding: 0; touch-action: none; }
-  #touch button:active { background: #e8b84a; color: #121320; }
+  #touch button { font: inherit; font-size: 18px; height: 52px; color: var(--ink); background: var(--paperHi); border: 2px solid var(--ink); box-shadow: 2px 3px 0 rgba(20, 12, 6, 0.45); border-radius: 0; padding: 0; touch-action: none; }
+  #touch button:active { background: var(--ochre); color: var(--ink); }
   #touch button.wide { grid-column: span 2; font-size: 12px; }
-  #yard { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; pointer-events: auto; padding: 0; background: rgba(11, 26, 48, 0.94); }
+  #yard { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; pointer-events: auto; padding: 0; background: var(--paper); }
   #yard[hidden] { display: none; }
-  #yard h2 { margin: 0; font-size: 14px; color: #e8b84a; font-weight: 700; }
-  #yard h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 700; color: #e8b84a; }
-  #yard h3 em { font-style: normal; color: #f3e9cf; font-weight: 400; }
-  #yard h3 em.bad, #yard .problems { color: #f08a6a; }
-  #yard button { font: inherit; font-size: 11px; color: #f3e9cf; background: transparent; border: 2px solid #f3e9cf; padding: 2px 7px; cursor: pointer; border-radius: 0; }
-  #yard button:hover:not(:disabled) { background: rgba(243, 233, 207, 0.12); }
-  #yard button.on { background: #e8b84a; color: #121320; border-color: #e8b84a; }
+  #yard h2 { margin: 0; font-size: 14px; color: var(--val); font-weight: 700; }
+  #yard h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
+  #yard h3 em { font-style: normal; color: var(--ink); font-weight: 400; }
+  #yard h3 em.bad, #yard .problems { color: var(--red); }
+  #yard button { font: inherit; font-size: 11px; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 2px 7px; cursor: pointer; border-radius: 0; }
+  #yard button:hover:not(:disabled) { background: rgba(56, 38, 22, 0.12); }
+  #yard button.on { background: var(--ochre); color: var(--ink); border-color: var(--val); }
   #yard button:disabled { opacity: 0.35; cursor: default; }
-  #yard button:focus-visible { outline: 2px solid #e8b84a; outline-offset: 2px; }
+  #yard button:focus-visible { outline: 2px solid var(--val); outline-offset: 2px; }
   .yard-head, .yard-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; }
-  .yard-head { border-bottom: 2px solid rgba(243, 233, 207, 0.25); }
-  .yard-foot { border-top: 2px solid rgba(243, 233, 207, 0.25); }
+  .yard-head { border-bottom: 2px solid rgba(56, 38, 22, 0.25); }
+  .yard-foot { border-top: 2px solid rgba(56, 38, 22, 0.25); }
   .yard-foot .hint { opacity: 0.6; font-size: 10px; text-align: center; }
-  #yard button.go { border-color: #e8b84a; color: #e8b84a; padding: 3px 14px; }
-  #yard button.go:not(:disabled):hover { background: #e8b84a; color: #121320; }
+  #yard button.go { border-color: var(--val); color: var(--val); padding: 3px 14px; }
+  #yard button.go:not(:disabled):hover { background: var(--ochre); color: var(--ink); }
   .yard-body { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 0 0 0 12px; min-height: 0; overflow: hidden; }
   .yard-left, .yard-right { overflow-y: auto; padding: 4px 12px 10px 0; min-height: 0; }
   .pick { display: flex; flex-wrap: wrap; gap: 4px; }
   .yard-left .desc { min-height: 4.6em; margin: 8px 0 0; font-size: 10px; line-height: 1.55; opacity: 0.9; }
-  .yard-left .desc b { color: #e8b84a; font-weight: 400; display: block; }
+  .yard-left .desc b { color: var(--val); font-weight: 400; display: block; }
   .stats { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; line-height: 1.75; }
   .stats b { font-weight: 400; text-align: right; }
-  .stats b.up { color: #8fdc7a; }
-  .stats b.down { color: #f08a6a; }
+  .stats b.up { color: var(--okInk); }
+  .stats b.down { color: var(--red); }
   .ton { margin-top: 6px; }
   .ton .bar { margin: 3px 0; }
-  .ton .bar i.bad { background: #f06a2a; }
+  .ton .bar i.bad { background: var(--bad); }
   .ton small { font-size: 9px; opacity: 0.6; }
   .slot { margin-bottom: 4px; }
   #yard button.up { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 3px; text-align: left; }
   #yard button.up i { font-style: normal; opacity: 0.7; }
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow-y: auto; } .yard-left, .yard-right { overflow: visible; } }
+  /* small screens: the compass without its words, and the ship's panel without the plan and the explanations */
+  @media (max-width: 900px) { .navrows { display: none; } #nav { padding: 4px; } #feed { top: 108px; } }
+  @media (max-height: 640px) { #shipPlan, .row small, #advice, #debug { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 50px; } #compass { width: 64px; height: 64px; } .panel { border-width: 8px; } #news { top: 50px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }
     #keys { display: none; }
@@ -165,17 +195,26 @@
 <div id="status" class="panel"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span><span id="speed">0 kn</span><span id="anchor"></span><button id="water" data-tap="water" aria-label="Switch between 3D and pixel water">Water: 3D</button></div>
 
 <div id="damage" class="panel" aria-label="Ship's condition">
-  <span>Ship</span><b id="shipName">Frigate</b>
-  <span>Hull</span><div class="bar"><i id="hullBar"></i></div>
-  <span>Rigging</span><div class="bar"><i id="rigBar"></i></div>
-  <span class="hw">Water</span><div class="bar hw"><i id="waterBar" style="width:0"></i></div>
-  <span>Rudder</span><div class="bar"><i id="rudderBar" style="background:#c9854a"></i></div>
-  <span>Pumps</span><div class="bar"><i id="pumpBar" style="background:#4fb3d9"></i></div>
-  <span class="fw">Fire</span><div class="bar fw"><i id="fireBar" style="width:0;background:#f06a2a"></i></div>
-  <span>Crew</span><b id="crew">60</b>
-  <span>Guns</span><b id="guns" title="Guns on their carriages, port and starboard">P5 · S5</b>
-  <span>Shot</span><b id="ammo">Round shot</b>
-  <span>Anchors</span><b id="anchors">⚓⚓</b>
+  <div class="dhead"><b id="shipName">Frigate</b><span id="shipState" class="chip ok">Seaworthy</span></div>
+  <div class="dbody">
+    <canvas id="shipPlan" aria-hidden="true"></canvas>
+    <div class="rows">
+      <div class="row" data-row="hull"><span>Hull</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="sails"><span>Sails</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="water"><span>Water in hold</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="rudder"><span>Rudder · steering</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="pumps"><span>Pumps · bailing</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="fire" hidden><span>Fire</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="crew"><span>Crew</span><div class="bar"><i></i></div><small></small></div>
+    </div>
+  </div>
+  <div class="facts">
+    <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
+    <span>Reload</span><div class="bar reload"><i id="reloadBar"></i></div>
+    <span>Shot <em>C</em></span><b id="ammo">Round shot</b>
+    <span>Anchors</span><b id="anchors">⚓⚓</b>
+  </div>
+  <p id="advice" hidden></p>
   <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button></div>
 </div>
 
@@ -211,7 +250,17 @@
 
 <div id="toast" class="panel" hidden></div>
 
-<div id="wind" class="panel" aria-label="Wind direction and point of sail"><span>Wind</span><svg id="windArrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M-9 0H7M2-5l6 5-6 5" fill="none" stroke="#f3e9cf" stroke-width="3" stroke-linecap="square"/></svg><span id="pos">Beam reach</span><span id="latlon"></span></div>
+<div id="nav" class="panel" aria-label="Compass, wind and the way home">
+  <canvas id="compass" aria-hidden="true"></canvas>
+  <div class="navrows">
+    <div><span>Heading</span><b id="heading">N 000°</b></div>
+    <div><span>Wind</span><b id="windFrom">from E</b><em id="pos">Beam reach</em></div>
+    <div class="home"><span>⌂ Home</span><b id="homeWay">–</b></div>
+    <div class="port"><span>⚓ Port</span><b id="portWay">–</b></div>
+    <div class="ll"><span id="latlon"></span></div>
+  </div>
+</div>
+<div id="homeMark" hidden><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8L7 6L0 2L-7 6Z" fill="#a6301e" stroke="#382616" stroke-width="2" stroke-linejoin="round"/></svg><span>Home</span></div>
 
 <div id="keys" class="panel">
   <div><b>A / D</b>steer</div>

@@ -15,7 +15,7 @@
  */
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
-import { Renderer, DiscBatch, SQUASH } from './renderer.js';
+import { Renderer, DiscBatch, BoxBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
@@ -428,7 +428,7 @@ function playEvent(ev) {
     const x = ev.x + dx, y = ev.y + dy;
     sound.event(ev, x, y, ev.ship === shipId);
     if (ev.k === 'hull') {
-      fx.burst(x, y, ev.z, fx.HULL_BITS, 9, 40, wind);
+      fx.hullHit(x, y, ev.z, wind);
       if (v) { v.flash = 0.5; v.kick += (Math.random() < 0.5 ? -1 : 1) * 0.05; }
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
     else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
@@ -460,12 +460,14 @@ function playEvent(ev) {
     const fx0 = Math.cos(v.heading), fy0 = Math.sin(v.heading), side = ev.side;
     const al = v.rigs.find((r) => r.part === ev.mast)?.along ?? 0;
     for (let i = 0; i < 3; i++) fx.splash(v.x + fx0 * (al + fx.rand(-6, 6)) - fy0 * side * fx.rand(14, 26), v.y + fy0 * (al + fx.rand(-6, 6)) + fx0 * side * fx.rand(14, 26));
-    fx.burst(v.x + fx0 * al, v.y + fy0 * al, 14, [[0.45, 0.3, 0.2], [0.96, 0.93, 0.84], [0.3, 0.2, 0.13]], 22, 30, wind);
+    fx.burst(v.x + fx0 * al, v.y + fy0 * al, 14, fx.RIG_BITS.slice(0, 2), 12, 30, wind);   // torn canvas
+    fx.mastFall(v.x + fx0 * al, v.y + fy0 * al, 14, -fy0 * side, fx0 * side);         // and pieces of the spars
     v.kick += side * 0.12;
     sound.event(ev, v.x, v.y, ev.ship === shipId);
   } else if (ev.t === 'boom') {
     const x = v ? v.x : ev.x, y = v ? v.y : ev.y;
-    fx.burst(x, y, 8, [[1, 0.8, 0.3], [1, 0.5, 0.15], [0.3, 0.2, 0.13], [0.44, 0.28, 0.17]], 60, 90, wind);
+    fx.burst(x, y, 8, [[1, 0.8, 0.3], [1, 0.5, 0.15], [1, 0.65, 0.2]], 40, 90, wind);   // fire
+    fx.blowUp(x, y);                                                                // and her timbers, every way
     for (let i = 0; i < 4; i++) fx.splash(x + fx.rand(-25, 25), y + fx.rand(-10, 10));
     if (meView && Math.hypot(x - meView.x, y - meView.y) < 300) shake = 0.6;
     sound.event(ev, x, y, ev.ship === shipId);
@@ -569,7 +571,7 @@ function update(dt, t) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
-const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch() };
+const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1;
 
@@ -746,7 +748,7 @@ function draw(renderer, t) {
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
     cam, time: t, sun: SUN, wind, stacks, waterDetail, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
-    foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
+    foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
 }

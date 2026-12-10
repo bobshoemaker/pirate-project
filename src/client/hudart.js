@@ -5,7 +5,8 @@
  *   - the parchment every panel is drawn on, as a nine-slice border image;
  *   - the ship's compass: a mahogany ring, a brass bezel with cable moulding
  *     and rivets, a parchment card with an inked rose under glass, and
- *     markers for her heading, the wind, home and the nearest friendly port;
+ *     markers for her heading, the wind, home and the nearest friendly port, and no words;
+ *   - on a voyage, an hourglass beside it whose sand runs out with the time;
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
@@ -73,12 +74,6 @@ export function parchmentURL() {
 const SIZE = 64, MID = 32;
 const R_OUT = 31.5, R_WOOD = 26.5, R_CARD = 22.5;
 const TEX = 3, TR = Math.ceil(R_CARD * TEX), TS = TR * 2;   // the card is painted at three times the size, then sampled turned
-const GLYPHS = {
-  N: ['X..X', 'XX.X', 'X.XX', 'X..X', 'X..X'],
-  E: ['XXX', 'X..', 'XX.', 'X..', 'XXX'],
-  S: ['.XX', 'X..', '.X.', '..X', 'XX.'],
-  W: ['X...X', 'X...X', 'X.X.X', 'X.X.X', '.X.X.'],
-};
 const HOUSE = ['...k...', '..krk..', '.krrrk.', 'krrrrrk', '.kLLLk.', '.kLkLk.', '.kkkkk.'];
 const ANCHOR = ['..kkk..', '..kLk..', '..kkk..', 'kkkkkkk', '...k...', 'k..k..k', 'kk.k.kk', '.kkkkk.'];
 const SPRITE_COLS = { k: C.ink, r: C.red, L: C.paperHi };
@@ -258,12 +253,6 @@ export class Compass {
       if (halo) for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) plot(x0 + i, y0 + j, halo);
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (on(i, j)) plot(x0 + i, y0 + j, cols[rows[j][i]] || cols.X);
     };
-    const onCard = (dx, dy) => {
-      // where a world direction lies on the swinging card (it may lag the camera)
-      const sx = dx * ca + dy * sa, sy = (-dx * sa + dy * ca) * squash, l = Math.hypot(sx, sy) || 1;
-      return [sx / l, sy / l];
-    };
-
     // the wind: a dotted blue rhumb line across the card, an arrowhead where it blows to
     {
       const u = screen(Math.cos(wind), Math.sin(wind)), [x0, y0] = at(u, -R_CARD + 3), [x1, y1] = at(u, R_CARD - 5);
@@ -273,11 +262,6 @@ export class Compass {
       plot(x1 + u[0] * 4, y1 + u[1] * 4, SEAINK);
       // fletching at the tail
       for (let k = 0; k < 3; k++) { plot(x0 + u[0] * k - px * 2, y0 + u[1] * k - py * 2, SEAINK); plot(x0 + u[0] * k + px * 2, y0 + u[1] * k + py * 2, SEAINK); }
-    }
-    // the letters, upright, where the cardinal points lie on the card
-    for (const [k, dx, dy] of [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]) {
-      const [x, y] = at(onCard(dx, dy), R_CARD * 0.74);
-      sprite(GLYPHS[k], x + 0.5, y + 0.5, { X: k === 'N' ? C.red : C.ink }, C.paperHi);
     }
     // glass: a curved glare to the upper left, dithered, and a glint
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
@@ -303,6 +287,99 @@ export class Compass {
     // markers on the mahogany: the nearest friendly port, and home
     if (port) { const [x, y] = at(screen(port.dx, port.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(ANCHOR, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
     if (home) { const [x, y] = at(screen(home.dx, home.dy), (R_WOOD + R_OUT) / 2 - 0.5); sprite(HOUSE, x + 0.5, y + 0.5, SPRITE_COLS, C.paperHi); }
+    this.g.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The hourglass
+// ---------------------------------------------------------------------------
+
+const HW = 20, HH = 44, NECK = 22;
+const SAND = [[150, 104, 40], [206, 160, 72], [238, 204, 120]];
+const SAND_LATE = [[140, 50, 30], [204, 84, 56], [236, 136, 100]];
+const GLASS = [226, 236, 230];
+/** Half the glass's inside width on a row: round bulbs pinched to a neck. */
+const bulb = (y) => {
+  const f = Math.min(1, Math.abs(y + 0.5 - NECK) / (NECK - 5));
+  return 0.7 + 5.3 * (f < 0.78 ? Math.pow(Math.sin(f / 0.78 * Math.PI / 2), 0.85) : 1 - ((f - 0.78) / 0.22) ** 2 * 0.45);
+};
+
+/**
+ * The voyage's time as a sandglass in a turned wooden frame: the sand in the
+ * top bulb is the time left, running through the neck in a thin stream. In the
+ * last two minutes the sand runs red.
+ */
+export class Hourglass {
+  constructor(canvas) {
+    this.canvas = canvas;
+    canvas.width = HW; canvas.height = HH;
+    this.g = canvas.getContext('2d');
+    this.img = new ImageData(HW, HH);
+    this.key = '';
+  }
+
+  /** left: the share of the time left, 0..1; late: the last minutes; t: seconds, for the stream. */
+  draw(left, late, t) {
+    left = Math.max(0, Math.min(1, left));
+    const running = left > 0 && left < 1;
+    const key = [Math.round(left * 400), late, running ? Math.floor(t * 8) % 4 : 0].join(':');
+    if (key === this.key) return;
+    this.key = key;
+    const d = this.img.data, sand = late ? SAND_LATE : SAND;
+    d.fill(0);
+    const put = (x, y, c, a = 1) => {
+      if (x < 0 || y < 0 || x >= HW || y >= HH) return;
+      const i = (y * HW + x) * 4, k = d[i + 3] ? a : 1;
+      d[i] += (c[0] - d[i]) * k; d[i + 1] += (c[1] - d[i + 1]) * k; d[i + 2] += (c[2] - d[i + 2]) * k; d[i + 3] = 255;
+    };
+    const cx = HW / 2;
+    // how much sand each row of each bulb holds, and where the sand's surface lies
+    const rows = [];
+    for (let y = 5; y < HH - 5; y++) rows[y] = Math.round(bulb(y) * 2);
+    let total = 0;
+    for (let y = 5; y < NECK; y++) total += rows[y];
+    const fill = (from, step, amount) => {
+      const out = new Map();
+      for (let y = from; amount > 0 && y >= 5 && y < HH - 5; y += step) { const w = Math.min(rows[y], amount); out.set(y, w); amount -= w; }
+      return out;
+    };
+    const top = fill(NECK - 1, -1, Math.round(total * left));
+    const bottom = fill(HH - 6, -1, Math.round(total * (1 - left)));
+    // the glass
+    for (let y = 4; y < HH - 4; y++) {
+      const hw = y < 5 || y >= HH - 5 ? 0 : bulb(y);
+      const l = Math.round(cx - hw - 1), r = Math.round(cx + hw);
+      if (y >= 5 && y < HH - 5) {
+        for (let x = l + 1; x < r; x++) put(x, y, GLASS, 0.85);
+        put(l, y, C.ink); put(r, y, C.ink);
+        if (hw > 2.5 && y % 11 > 1) put(l + 2, y, [255, 255, 250]);            // a glint down the left of each bulb
+        // sand: a row of the top bulb fills from the middle out, the bottom heaps in a mound
+        const ws = top.get(y) ?? bottom.get(y) ?? 0;
+        const inside = r - l - 1;
+        const w = Math.min(inside, ws);
+        const sx = Math.round(cx - w / 2);
+        for (let k = 0; k < w; k++) put(sx + k, y, sand[k === 0 ? 0 : k === w - 1 ? 0 : (hash(sx + k, y, 4) > 0.75 ? 2 : 1)]);
+      }
+    }
+    // the stream through the neck, flickering
+    if (running) {
+      let floor = HH - 6;
+      while (floor > NECK && bottom.has(floor)) floor--;
+      for (let y = NECK; y <= floor; y++) if ((y + Math.floor(t * 8)) % 3 !== 0 || y === NECK) put(Math.floor(cx), y, sand[2]);
+    }
+    // the turned wooden ends and the three posts
+    const cap = (y0) => {
+      for (let y = y0; y < y0 + 4; y++) for (let x = 0; x < HW; x++) {
+        const edge = y === y0 || y === y0 + 3 || x === 0 || x === HW - 1;
+        const v = 0.5 + (y === y0 + 1 ? 0.35 : y === y0 + 2 ? -0.05 : 0) - (x / HW - 0.3) * 0.5;
+        put(x, y, edge ? C.ink : dither(WOOD, v, x, y));
+      }
+    };
+    for (let y = 4; y < HH - 4; y++) for (const x0 of [1, HW - 4]) {
+      put(x0, y, C.ink); put(x0 + 1, y, dither(WOOD, 0.75 - (y % 6 === 0 ? 0.35 : 0), x0 + 1, y)); put(x0 + 2, y, C.ink);
+    }
+    cap(0); cap(HH - 4);
     this.g.putImageData(this.img, 0, 0);
   }
 }

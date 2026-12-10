@@ -352,7 +352,7 @@ export class Voyage extends World {
     if (!s.sinking) this.ships.delete(s.id);
     p.inputs.length = 0;
     this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
-    const words = { escaped: `got out with ${haul} pieces of eight`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage' };
+    const words = { escaped: `got out with ${haul} gold`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage' };
     this.news(`${prof.name} ${words[result]}`);
     this.results.push({ name: prof.name, result, haul });
   }
@@ -508,7 +508,7 @@ export class Voyage extends World {
     v.taken.push(q.id);
     const who = q.kind === 'village' ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
-    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} pieces of eight${join ? ` and ${who}` : ''}.${left}` });
+    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
     this.siteChanged(q);
   }

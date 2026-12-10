@@ -49,7 +49,7 @@ export const CLIMATES = {
 /**
  * The kinds of site. hp: how much round shot its walls take before its guns
  * fall silent (a village has none); guns: how many it mounts; range: how far
- * they reach, in art px; loot: pieces of eight in its stores, [least, most];
+ * they reach, in art px; loot: gold in its stores, [least, most];
  * people: prisoners in its cells (forts) or men who'll sign on (villages),
  * [least, most]; storm: seconds a landing party needs ashore to take it.
  */

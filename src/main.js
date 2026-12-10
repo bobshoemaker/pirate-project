@@ -990,7 +990,7 @@ function voyageEnd(ev) {
   const el = document.getElementById('voyageEnd');
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
   const words = {
-    escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> pieces of eight, now in your purse.`,
+    escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> gold, now in your purse.`,
     sunk: 'She went to the bottom, and her haul with her. Your cove has her made good again.',
     lost: 'The time ran out with you still on the chart. The haul is lost.',
     abandoned: 'You left the voyage, and its haul behind.',

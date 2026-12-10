@@ -742,12 +742,12 @@ export class World {
     e.faction = FACTION_OF[role];
     if (this.map && role === 'navy') e.faction = 'garrison';
     e.name = pick(NAMES[role]);
-    // somewhere to be going, or a merchantman counts as arrived and a warship has nothing to patrol
-    e.ai = { role, debug: p.id, route: [[x + Math.cos(s.heading) * 6000, y + Math.sin(s.heading) * 6000]], patrol: this.map ? { x, y } : undefined };
+    // she lies hove to, waiting to be boarded (src/sim/ai.js)
+    e.ai = { role, debug: p.id, hove: true };
     e.cargo = Math.round(rand(150, 400));
     e.refit(x, y, s.heading);
     e.hull = 35; e.crew = Math.round(e.crewMax * 0.6);
-    e.sail = s.sail; e.set = s.set.slice(); e.speed = s.speed;
+    e.sail = 0; e.set = [0, 0]; e.speed = s.speed;
     this.ships.set(e.id, e);
     this.index();
     say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);

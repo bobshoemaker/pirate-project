@@ -140,6 +140,7 @@ function attacker(ship, world) {
 export function think(ship, world, env) {
   const ai = ship.ai;
   if (ship.sinking || ai.role === 'prize') { ship.helm = 0; return; }   // a prize follows her captain (src/sim/boarding.js)
+  if (ai.hove) { ship.sail = 0; ship.helm = 0; return; }                // a debug target, lying hove to to be boarded
   ai.look = (ai.look || 0) - 1;
   const foe = attacker(ship, world);
 

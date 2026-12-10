@@ -7,7 +7,7 @@
  * They sail the same ships by the same rules as the players: they have to
  * tack to get upwind, keep off the rocks, and bring a broadside to bear.
  */
-import { BEST_UPWIND, clamp, wrap } from './ship.js';
+import { BEST_UPWIND, DT, clamp, wrap } from './ship.js';
 import { hostile } from './factions.js';
 import { portOwner } from './factions.js';
 
@@ -118,13 +118,16 @@ export function flee(ship, foe, env, world, ai) {
 
 /**
  * A merchant crew is paid to carry cargo, not to die for it: a hit or two, or
- * the ship that fired on her closing to within hail, and she strikes her colours. One that has
+ * the ship that fired on her closing to within hail (or hanging within gunshot for
+ * a few seconds), and she strikes her colours. One that has
  * been stripped once runs for it next time rather than strike again.
  */
 export function beaten(ship, foe) {
   if (ship.ai.spared) return ship.hull < 25;
   const d = Math.hypot(foe.x - ship.x, foe.y - ship.y);
-  return ship.hull < 85 || ship.crew < ship.crewMax * 0.8 || ship.rigging < 0.75 || d < 130;
+  // an armed pursuer she can't shake off, hanging on her quarter within gunshot, wears her down too
+  ship.ai.pressed = d < 170 ? (ship.ai.pressed || 0) + DT : Math.max(0, (ship.ai.pressed || 0) - DT * 0.5);
+  return ship.hull < 85 || ship.crew < ship.crewMax * 0.8 || ship.rigging < 0.75 || d < 130 || ship.ai.pressed > 8;
 }
 
 /**

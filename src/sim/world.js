@@ -30,6 +30,8 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
+const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
+export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
@@ -242,6 +244,7 @@ export class World {
       const to = pick(far.length ? far : ok.filter((p) => p !== from));
       ship.ai.dest = to.id;
       ship.cargo = Math.round(rand(150, 500));
+      ship.maxSpeed *= MERCHANT_SPEED;
       const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
       ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
     } else if (role === 'navy') {
@@ -1117,13 +1120,21 @@ export class World {
         if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
         else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
       }
-      if (!hit && b.z <= 0) hit = { k: 'water' };
+      if (!hit && b.z <= 0) { hit = { k: 'water' }; if (b.from) this.acrossBows(b); }
       // a ball that flew off the edge of anything that matters is forgotten
       if (!hit && Math.hypot(b.x - b.x0, b.y - b.y0) > 900) { this.balls.splice(i, 1); continue; }
       if (hit) {
         this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(b.z), ...hit });
         this.balls.splice(i, 1);
       }
+    }
+  }
+
+  /** A ball splashing close to a merchantman is a shot across her bows: she knows who means her harm, hit or not. */
+  acrossBows(b) {
+    for (const s of this.shipsNear(b.x, b.y, WARNING_SHOT)) {
+      if (s === b.from || s.ai?.role !== 'trader' || s.sinking || Math.hypot(s.x - b.x, s.y - b.y) > WARNING_SHOT) continue;
+      if (!s.aggro || s.aggro.by !== b.from.id) s.aggro = { by: b.from.id, t: this.t };
     }
   }
 

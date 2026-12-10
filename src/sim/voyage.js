@@ -16,7 +16,7 @@
  * world's ports or coves, so the ships, guns, damage and AI all work the same.
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
-import { World, NAMES, pick, rand } from './world.js';
+import { World, NAMES, pick, rand, MERCHANT_SPEED } from './world.js';
 import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
@@ -217,6 +217,7 @@ export class Voyage extends World {
       const route = lane.route.map((p) => p.slice());
       ship.ai.dest = lane.to;
       ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
+      ship.maxSpeed *= MERCHANT_SPEED;
       let k = 1;
       if (anywhere && route.length > 2) k = 1 + Math.floor(rand(0, route.length - 2));
       const [ax, ay] = route[k - 1], [bx, by] = route[k];

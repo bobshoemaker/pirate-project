@@ -3,8 +3,9 @@
  *
  * A ship shot down to BOARD_HULL or less can be boarded: run alongside her,
  * near enough and slow enough, and send the boarders over (the 'board'
- * order). The two ships are lashed together and the crews fight it out for a
- * few seconds. Who wins turns on how many men each side has, what kind of
+ * order). She is brought to, the boarder pulls in alongside her, the two are
+ * lashed together and gangplanks run across, and the crews fight it out for a
+ * few seconds (the browser draws the planks and the men crossing them). Who wins turns on how many men each side has, what kind of
  * men they are (merchant seamen, a navy's drilled crews, pirates, marines),
  * and above all on the state of the two ships: the one with the sounder hull
  * has a big advantage.
@@ -31,7 +32,10 @@ import { clamp, wrap, TAU } from './ship.js';
 export const BOARD_HULL = 40;        // hull (of 100) at or below which she can be boarded
 export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
 const ROUND = 1;                     // seconds a round of the fight takes
+const APPROACH = 2.2;                // seconds to come alongside, lash on and run the gangplanks out before the fighting starts
+const MIN_ROUNDS = 3;                 // a fight decided sooner still runs this long on deck before it is called, so it can be seen
 const MAX_ROUNDS = 12;
+export const BOARD_GAP = 9;          // px of water between the two hulls lashed alongside: the gangplanks span it
 const RATE = 0.08;                   // men a fighting man puts down a round, before quality and the ships' state
 export const STORES = 0.12;          // her stores and fittings, as a share of what she is worth, on top of her hold
 export const PRIZE_SALE = 0.2;       // what a prize fetches, as a share of what she is worth new
@@ -97,14 +101,14 @@ export function startBoarding(world, p, say) {
   if (!t) return say(`Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
   if (t.block) return say(t.block);
   const d = t.ship;
-  world.boardings.set(a.id, { a, d, p, t: 0, clock: 0.6, round: 0, startA: a.crew, startD: d.crew, side: sideOf(a, d) });
+  world.boardings.set(a.id, { a, d, p, t: 0, clock: APPROACH, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
   a.held = d.held = true;
   world.struck(d, { from: a });                    // an attack: she remembers, and her escort comes; a Crown captain is a pirate for it
   world.feed(d, a, `Boarders away! Grapnels over the ${d.name}`, true);
   world.emit({ t: 'board', ship: a.id, at: d.id, x: a.x, y: a.y });
 }
 
-/** Which side of `a` she lies on: +1 port, -1 starboard. */
+/** Which side of `a` the other ship `d` lies on: +1 port, -1 starboard. */
 function sideOf(a, d) {
   const dx = d.x - a.x, dy = d.y - a.y;
   return -dx * Math.sin(a.heading) + dy * Math.cos(a.heading) > 0 ? 1 : -1;
@@ -112,6 +116,7 @@ function sideOf(a, d) {
 
 function endBoarding(world, b) {
   world.boardings.delete(b.a.id);
+  world.emit({ t: 'boardEnd', ship: b.a.id, at: b.d.id, x: Math.round(b.a.x), y: Math.round(b.a.y) });
   b.a.held = false;
   if (!b.d.prizeOf) b.d.held = false;
 }
@@ -121,18 +126,22 @@ export function updateBoarding(world, dt) {
   for (const b of [...world.boardings.values()]) {
     const { a, d } = b;
     if (a.sinking || d.sinking || a.gone || d.gone || !world.ships.has(a.id) || !world.ships.has(d.id) || b.p.ship !== a) { endBoarding(world, b); continue; }
-    // lashed together: way comes off them both, and she is hauled in alongside
-    a.speed *= Math.exp(-dt * 1.5); d.speed = a.speed;
+    // she is brought to and loses her way; the boarder runs in alongside her, matching her, and they lie lashed together
+    d.speed *= Math.exp(-dt * 1.2);
     a.slip = 0; d.slip = 0;
-    const gap = a.info.beam + d.info.beam + 3;
-    const tx = a.x - Math.sin(a.heading) * gap * b.side, ty = a.y + Math.cos(a.heading) * gap * b.side;
-    const k = 1 - Math.exp(-dt * 2);
-    d.x += (tx - d.x) * k; d.y += (ty - d.y) * k;
-    d.heading = wrap(d.heading + wrap(a.heading - d.heading) * k);
+    const gap = a.info.beam + d.info.beam + BOARD_GAP;
+    const tx = d.x - Math.sin(d.heading) * gap * b.side, ty = d.y + Math.cos(d.heading) * gap * b.side;
+    const k = 1 - Math.exp(-dt * 1.6);
+    a.x += (tx - a.x) * k; a.y += (ty - a.y) * k;
+    a.heading = wrap(a.heading + wrap(d.heading - a.heading) * k);
+    // she keeps the other's way, so the step carries them on together while the pull above closes the gap
+    a.speed = d.speed;
     b.t += dt;
     if ((b.clock -= dt) > 0) continue;
     b.clock = ROUND;
     b.round++;
+    // decided already: the struggle on deck plays out a little longer before the colours come down
+    if (b.decided) { if (b.round >= MIN_ROUNDS) b.decided(); continue; }
     const edge = hullEdge(a, d);
     const fa = strength(a, edge), fd = strength(d, 1 / edge);
     // swivels loaded with musket balls sweep the deck as the boarders go over
@@ -148,9 +157,12 @@ export function updateBoarding(world, dt) {
     const fa2 = strength(a, edge), fd2 = strength(d, 1 / edge);
     const broke = d.crew <= 0 || d.crew < b.startD * 0.5 || (fd2 < fa2 * 0.5 && Math.random() < 0.35);
     const repelled = a.crew < b.startA * 0.55 || (fa2 < fd2 * 0.5 && Math.random() < 0.35);
-    if (broke && !repelled) win(world, b, d.crew > 0 && (d.crew >= b.startD * 0.3 || Math.random() < 0.5));
-    else if (repelled) repel(world, b);
-    else if (b.round >= MAX_ROUNDS) (fa2 >= fd2 ? win(world, b, Math.random() < 0.4) : repel(world, b));
+    let end = null;
+    if (broke && !repelled) { const struck = d.crew > 0 && (d.crew >= b.startD * 0.3 || Math.random() < 0.5); end = () => win(world, b, struck); }
+    else if (repelled) end = () => repel(world, b);
+    else if (b.round >= MAX_ROUNDS) { const struck = Math.random() < 0.4; end = fa2 >= fd2 ? () => win(world, b, struck) : () => repel(world, b); }
+    if (end && b.round >= MIN_ROUNDS) end();
+    else if (end) b.decided = end;
   }
 }
 

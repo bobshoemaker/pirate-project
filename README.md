@@ -372,7 +372,7 @@ The hit feed (top right) shows what your shots did in brown ink and what the ene
 
 Shoot an NPC ship down to **40% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
 
-The ships are lashed together and drift to a stop, and the crews fight it out on her deck in rounds of a second, with musket smoke across the rails. The panel shows both crews falling. Each round, each side cuts down men in proportion to its fighting strength:
+She is brought to and loses her way, and your ship runs in alongside her, a few yards of water between the hulls, and lies lashed to her (a couple of seconds). Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
 - **Men.** How many are left of each crew, after the broadsides.
 - **What kind of men.** Merchant seamen fight at 0.6, a navy's crews at 1.1, pirates at 1.25, a captain's own men at 1. Marines add 35% and swivels 15%, and both sweep the deck with an opening volley as the boarders go over.
 - **The ships.** The sounder hull gives a big advantage, up to three to one: the battered ship's people are fighting on a wreck.

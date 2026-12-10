@@ -34,9 +34,9 @@ function halfBeam(y, z) {
   return top * (0.5 + 0.5 * Math.min(1, z / 4));
 }
 
-// seats: [x of the man's middle (left of the pair of columns), y of the thwart]; port then starboard, fore thwart then aft
+// seats: [the man's first column of three, y of the thwart]; port then starboard, fore thwart then aft
 const THWARTS = [19, 9];
-const SEATS = [[CX + 2, THWARTS[0]], [CX - 3, THWARTS[0]], [CX + 2, THWARTS[1]], [CX - 3, THWARTS[1]]];
+const SEATS = [[CX + 1, THWARTS[0]], [CX - 3, THWARTS[0]], [CX + 1, THWARTS[1]], [CX - 3, THWARTS[1]]];
 
 /**
  * Build one: men[i] is the man on seat i ({ shirt, skin, scarf } as CSS colours)
@@ -93,13 +93,14 @@ export function buildRowboat(men, frame, chests = 0) {
     if (!m) return;
     const shirt = hex(m.shirt), skin = hex(m.skin), scarf = hex(m.scarf);
     // seated on the thwart, facing aft: thighs forward of him along it, his back to the bow
-    for (const x of [sx, sx + 1]) {
-      set(x, ty - 1, 3, LEGS); set(x, ty - 2, 3, LEGS); set(x, ty - 3, 2, LEGS);
-      for (let z = 4; z <= 7; z++) for (const y of [ty, ty + 1]) set(x, y, z, shade(shirt, z === 7 ? 1.08 : z === 4 ? 0.9 : 1));
+    for (const x of [sx, sx + 1, sx + 2]) {
+      const mid = x === sx + 1;
+      if (!mid) { set(x, ty - 1, 3, LEGS); set(x, ty - 2, 3, LEGS); set(x, ty - 3, 2, LEGS); }
+      for (let z = 4; z <= 7; z++) for (const y of [ty, ty + 1]) set(x, y, z, shade(shirt, z === 7 ? 1.08 : z === 4 ? 0.88 : 1));
       for (let z = 8; z <= 9; z++) for (const y of [ty, ty + 1]) set(x, y, z, shade(skin, z === 9 ? 1.05 : 1));
       for (const y of [ty, ty + 1]) set(x, y, 10, scarf);
     }
-    set(sx + (out > 0 ? 0 : 1), ty + 2, 9, shade(scarf, 0.85));   // the scarf's tail behind him
+    set(sx + 1, ty + 2, 9, shade(scarf, 0.85));                  // the scarf's tail behind him
 
     if (frame < 0) return;
     // the stroke: the blade swings from forward (the catch) to aft through the water, and back clear of it
@@ -109,16 +110,17 @@ export function buildRowboat(men, frame, chests = 0) {
     const R = [lockX, lockY, 4], B = [bx, by, bz];
     const hand = [R[0] - (B[0] - R[0]) * 0.33, R[1] - (B[1] - R[1]) * 0.33, Math.min(7, 4 + (4 - bz) * 0.33)];
     // his arms out to the loom
-    const sh = [sx + (out > 0 ? 1 : 0), ty - 0.5, 6];
+    const sh = [out > 0 ? sx + 2 : sx, ty - 0.5, 6];
     line(set, sh, hand, shirt);
-    line(set, hand, B, OAR);
-    // the blade: its last few voxels, a voxel broader fore and aft
+    // the loom and shaft, two voxels thick so they read as a pixel at the least
+    line(set, hand, B, OAR, 1);
+    // the blade: its last few voxels, broader fore and aft
     for (let k = 0; k <= 3; k++) {
       const f = 1 - k * 0.09;
       const q = [R[0] + (B[0] - R[0]) * f, R[1] + (B[1] - R[1]) * f, R[2] + (B[2] - R[2]) * f];
-      set(q[0], q[1], q[2], BLADE); set(q[0], q[1] + 1, q[2], shade(BLADE, 0.9));
+      for (let dy = -1; dy <= 1; dy++) set(q[0], q[1] + dy, q[2], shade(BLADE, dy ? 0.92 : 1));
     }
-    set(hand[0], hand[1], hand[2], skin);
+    set(hand[0], hand[1], hand[2], skin); set(hand[0], hand[1] + 1, hand[2], skin);
   });
 
   // with nobody at them the oars lie fore and aft along the thwarts
@@ -129,12 +131,13 @@ export function buildRowboat(men, frame, chests = 0) {
   return pack(a);
 }
 
-/** Voxels along p0..p1, ends included. */
-function line(set, p0, p1, c) {
+/** Voxels along p0..p1, ends included; thick: one more alongside, towards +y. */
+function line(set, p0, p1, c, thick = 0) {
   const n = Math.ceil(Math.max(Math.abs(p1[0] - p0[0]), Math.abs(p1[1] - p0[1]), Math.abs(p1[2] - p0[2])) * 2) + 1;
   for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    set(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t, c);
+    const t = i / n, x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t, z = p0[2] + (p1[2] - p0[2]) * t;
+    set(x, y, z, c);
+    if (thick) set(x, y + 1, z, c);
   }
 }
 

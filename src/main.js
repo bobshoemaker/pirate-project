@@ -31,6 +31,7 @@ import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
+import { drawnCoast } from './client/coast.js';
 import { Opening } from './client/opening.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES } from './ships.js';
@@ -1638,6 +1639,7 @@ async function boot() {
     raids = new Raids({
       chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; },
       texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
+      coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),
     });
   } else {
     chart = new Chart(polys);

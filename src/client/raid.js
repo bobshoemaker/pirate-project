@@ -30,10 +30,12 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export class Raids {
   /**
    * o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y]] where a site's houses stand,
-   *      texture(image, meta, normals) and dropTexture(tex): the renderer's, for the boats }
+   *      texture(image, meta, normals) and dropTexture(tex): the renderer's, for the boats,
+   *      coast(x, y) -> the coast as drawn, negative ashore (src/client/coast.js) }
    */
   constructor(o) {
     this.chart = o.chart; this.audio = o.audio; this.homes = o.homes;
+    this.coast = o.coast || ((x, y) => o.chart.dist(x, y));
     this.texture = o.texture; this.dropTexture = o.dropTexture;
     this.list = new Map();       // site id -> the fight there
     this.sparks = [];
@@ -73,18 +75,11 @@ export class Raids {
 
   // -------------------------------------------------------------------------
   start(q, views) {
-    const chart = this.chart;
-    // the beach: from the houses (or the fort) out towards the anchorage, the last of the land
-    const dx = q.x - q.fx, dy = q.y - q.fy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-    let bx = q.fx, by = q.fy, wx = q.x, wy = q.y;
-    for (let s = 0; s < d; s += 2) {
-      const x = q.fx + ux * s, y = q.fy + uy * s, h = chart.dist(x, y);
-      if (h < -3) { bx = x; by = y; }
-      if (h > 4) { wx = x; wy = y; break; }
-    }
-    const px = -uy, py = ux;                                        // along the shore
+    const coast = this.coast;
     const ship = views.get(q.raider);
     const sx = ship ? ship.x : q.x, sy = ship ? ship.y : q.y;
+    const { bx, by, wx, wy, ux, uy } = this.landing(q, sx, sy);
+    const px = -uy, py = ux;                                        // along the shore
     const r = {
       q, ship: q.raider, phase: 'row', t: 0, fightT: 0, total: q.storm || 30, over: false, how: null,
       beach: [bx, by], inland: [-ux, -uy], shore: [px, py], pirates: [], defenders: [], fleeing: [], boats: [],
@@ -92,14 +87,17 @@ export class Raids {
     };
     // two boats of four, from her side towards the beach
     for (const side of [-1, 1]) {
-      // each boat runs in to her own spot, just afloat off the beach
-      let to = [wx + px * side * 8, wy + py * side * 8];
-      for (let s = -12; s < 60; s += 1.5) {
-        const x = bx + px * side * 8 + ux * s, y = by + py * side * 8 + uy * s;
-        if (chart.dist(x, y) > 4) { to = [x, y]; break; }
+      // each boat runs in to her own spot, still just afloat, her bow on the sand
+      let to = [wx + px * side * 13, wy + py * side * 13];
+      let ashore = false;
+      for (let s = -30; s < 80; s += 1) {
+        const x = bx + px * side * 13 + ux * s, y = by + py * side * 13 + uy * s, h = coast(x, y);
+        if (h < 0) ashore = true;
+        else if (h > 2 && ashore) { to = [x, y]; break; }
       }
-      const from = [sx + px * side * 6 + ux * -4, sy + py * side * 6 + uy * -4];
-      const boat = { x: from[0], y: from[1], from, to, heading: Math.atan2(to[1] - from[1], to[0] - from[0]), state: 'out', oar: Math.random() * 6, men: [] };
+      const off = [px * side * 12 - ux * 4, py * side * 12 - uy * 4];   // where she lies off the ship's side
+      const from = [sx + off[0], sy + off[1]];
+      const boat = { x: from[0], y: from[1], from, to, off, heading: Math.atan2(to[1] - from[1], to[0] - from[0]), state: 'out', oar: Math.random() * 6, men: [] };
       for (let i = 0; i < 4; i++) {
         const m = this.man('pirate');
         m.state = 'boat'; m.boat = boat; m.seat = i;
@@ -131,6 +129,42 @@ export class Raids {
     }
     this.audio.play('oars', { x: sx, y: sy, range: 220, vol: 0.8, voices: 2 });
     return r;
+  }
+
+  /**
+   * Where to land: a beach near the houses (or the fort) that faces the camera,
+   * so it is drawn in front of the land behind it and not hidden by its cliffs,
+   * and that the boats can reach from the ship (at sx, sy) over open water.
+   * Returns the last of the sand (bx, by), the water off it (wx, wy) and the
+   * way out to sea (ux, uy).
+   */
+  landing(q, sx, sy) {
+    const coast = this.coast, far = q.radius * 2.5 + 90;
+    let best = null;
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2, cx = Math.cos(a), cy = Math.sin(a);
+      let bx = null, by = null, wx = null, wy = null;
+      for (let s = 0; s < far; s += 2) {
+        const x = q.fx + cx * s, y = q.fy + cy * s, h = coast(x, y);
+        if (h < -3) { bx = x; by = y; }
+        else if (h > 4 && bx !== null) { wx = x; wy = y; break; }
+      }
+      if (wx === null) continue;
+      // the way out to sea, square to the coast there
+      let ux = coast(wx + 2, wy) - coast(wx - 2, wy), uy = coast(wx, wy + 2) - coast(wx, wy - 2);
+      const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+      // the boats row straight in: land in the way rules it out
+      const d = Math.hypot(wx - sx, wy - sy);
+      let blocked = 0;
+      for (let s = 6; s < d - 6; s += 4) if (coast(sx + (wx - sx) * s / d, sy + (wy - sy) * s / d) < 0) blocked++;
+      // the camera looks north (screen-down is +y), so a shore with the sea to its south is the one in view
+      const score = d + 0.6 * Math.hypot(bx - q.fx, by - q.fy) - uy * 80 + (uy < 0.2 ? 400 : 0) + blocked * 300;
+      if (!best || score < best.score) best = { score, bx, by, wx, wy, ux, uy };
+    }
+    if (best) return best;
+    // nothing found (a site out of the way of any coast): straight from the houses to the anchorage
+    const dx = q.x - q.fx, dy = q.y - q.fy, d = Math.hypot(dx, dy) || 1;
+    return { bx: q.fx, by: q.fy, wx: q.x, wy: q.y, ux: dx / d, uy: dy / d };
   }
 
   man(kind, unarmed = false) {
@@ -193,14 +227,14 @@ export class Raids {
         let to = b.to;
         if (b.state === 'home') {
           const v = views.get(r.ship);
-          to = v ? [v.x, v.y] : b.from;
+          to = v ? [v.x + b.off[0], v.y + b.off[1]] : b.from;      // back to her own place alongside
         }
         const dx = to[0] - b.x, dy = to[1] - b.y, d = Math.hypot(dx, dy);
         b.heading = Math.atan2(dy, dx);
         const was = this.oarFrame(b);
         b.oar += dt * 7;
         if (this.oarFrame(b) === 0 && was !== 0) this.splash(b);
-        if (d < (b.state === 'home' ? 10 : 1.5)) {
+        if (d < (b.state === 'home' ? 3 : 1.5)) {
           if (b.state === 'out') this.beached(r, b);
           else b.state = 'aboard';
           continue;

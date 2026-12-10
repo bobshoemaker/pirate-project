@@ -14,7 +14,8 @@ import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
 import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
-import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS } from './places.js';
+import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
+import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
@@ -139,6 +140,7 @@ export class World {
     for (const [id, c] of Object.entries(opts.saved?.ports || {})) if (this.portById.has(id)) this.portById.get(id).control = c;
     this.cays = placeCays(this.chart, this.ports);
     this.nav = new Nav(this.chart);
+    this.lanes = TRADE_ROUTES.map((r) => placeRoute(r, this.chart, this.nav, (id) => this.portById.get(id), project));
     this.sites = placeSites(this.chart, this.ports, this.cays);
     // a saved cove goes back to the free berth nearest where it stood, so coves
     // survive the chart being redrawn (the most recently seen captains first)
@@ -227,10 +229,16 @@ export class World {
     return best;
   }
 
+  /** A merchantman's way on to port after a fight drove her off her route: back to her lane, or straight there. */
   routeTo(ship, portId) {
+    const back = rejoin(ship, this.nav, ship.ai?.route);
+    if (back) return back;
     const p = this.portById.get(portId);
     return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
   }
+
+  /** The trade routes, as the chart marks them. */
+  routeList() { return routeList(this.lanes); }
 
   // -------------------------------------------------------------------------
   // NPCs
@@ -242,16 +250,25 @@ export class World {
     ship.ai = { role };
     let from;
     if (role === 'trader') {
-      // between two ports that will trade with her (not pirate havens), well apart
-      const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
-      from = pick(ok);
-      const far = ok.filter((p) => p !== from && Math.hypot(p.x - from.x, p.y - from.y) > 12000);
-      const to = pick(far.length ? far : ok.filter((p) => p !== from));
-      ship.ai.dest = to.id;
+      // along one of the trade routes, either way, between two ports that will trade with her (not pirate havens)
+      const trades = (id) => portOwner(this.portById.get(id).control) !== 'pirate';
+      const open = this.lanes.filter((l) => trades(l.from) && trades(l.to));
       ship.cargo = Math.round(rand(150, 500));
       ship.maxSpeed *= MERCHANT_SPEED;
-      const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
-      ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
+      if (open.length) {
+        const lane = pick(open), reverse = Math.random() < 0.5;
+        from = this.portById.get(reverse ? lane.to : lane.from);
+        ship.ai.dest = reverse ? lane.from : lane.to;
+        ship.ai.route = sailRoute(lane.route, this.chart, { reverse, off: rand(60, 380), wander: 160 }).slice(1);
+      } else {
+        // every route ends at a pirate haven: any two ports that will have her
+        const ok = this.ports.filter((p) => portOwner(p.control) !== 'pirate');
+        from = pick(ok);
+        const to = pick(ok.filter((p) => p !== from));
+        ship.ai.dest = to.id;
+        const route = this.nav.route(from.x, from.y, to.x, to.y, from.id + '>' + to.id);
+        ship.ai.route = route ? route.map((p) => p.slice()) : [[to.x, to.y]];
+      }
     } else if (role === 'navy') {
       from = pick(this.ports.filter((p) => portOwner(p.control) === 'crown'));
       ship.ai.home = from.id;

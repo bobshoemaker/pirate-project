@@ -17,7 +17,8 @@
  *   islands    islets too small for the 1:10m coastline, drawn in: { lon, lat, rx, ry (km), a (degrees) }
  *   edges      the ways in and out, on the chart's edge: captains start at one and must reach one to get out
  *   sites      what's ashore: castles, forts and outposts to silence and storm, villages to land a party at
- *   lanes      the routes merchantmen sail, as points, from one edge to another (or to a harbour)
+ *   lanes      the trade routes merchantmen sail, both ways: { name, via }, via a list of ways out and
+ *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
  *   traffic    how many merchantmen, warships on patrol and pirates the map keeps at sea
  *
  * The names are the places' own (in the forms English charts of the time
@@ -83,9 +84,9 @@ export const MAPS = [
       { id: 'benzu', kind: 'village', name: 'Benzú', lon: -5.37, lat: 35.915 },
     ],
     lanes: [
-      ['atlantic', [-5.7, 35.96], [-5.4, 35.99], 'med'],
-      ['med', [-5.4, 36.0], [-5.75, 35.95], 'atlantic'],
-      ['cadiz', [-5.9, 36.05], [-5.5, 35.98], 'med'],
+      { name: 'The Strait', via: ['atlantic', [-5.72, 35.955], [-5.4, 35.99], 'med'] },
+      { name: 'The Cádiz Road', via: ['cadiz', [-5.9, 36.05], [-5.5, 35.98], 'med'] },
+      { name: 'Into the Bay', via: ['med', [-5.36, 36.04], 'algeciras'] },
     ],
     traffic: { traders: 5, escorts: 0.3, patrols: 2, raiders: 2 },
   },
@@ -112,8 +113,8 @@ export const MAPS = [
       { id: 'barseback', kind: 'village', name: 'Barsebäck', lon: 12.9, lat: 55.757 },
     ],
     lanes: [
-      ['kattegat', [12.66, 56.04], [12.72, 55.85], [12.8, 55.62], 'baltic'],
-      ['baltic', [12.78, 55.62], [12.7, 55.85], [12.655, 56.04], 'kattegat'],
+      { name: 'The Sound', via: ['kattegat', [12.658, 56.04], [12.71, 55.85], [12.79, 55.62], 'baltic'] },
+      { name: 'The Landskrona Road', via: ['kattegat', [12.66, 56.0], [12.76, 55.88], 'landskrona'] },
     ],
     traffic: { traders: 5, escorts: 0.35, patrols: 2, raiders: 1 },
   },
@@ -142,10 +143,10 @@ export const MAPS = [
       { id: 'taipa', kind: 'village', name: 'Taipa', lon: 113.56, lat: 22.155 },
     ],
     lanes: [
-      ['scs', [113.7, 22.05], [113.78, 22.35], [113.72, 22.6], 'canton'],
-      ['canton', [113.75, 22.6], [113.8, 22.3], [113.6, 22.0], 'scs'],
-      ['lema', [114.2, 22.12], [113.9, 22.2], [113.76, 22.45], 'canton'],
-      ['west', [113.3, 21.95], [113.62, 22.1], [113.75, 22.4], 'canton'],
+      { name: 'The Canton River', via: ['scs', [113.65, 22.03], [113.79, 22.33], [113.74, 22.6], 'canton'] },
+      { name: 'The Lema Channel', via: ['lema', [114.2, 22.12], [113.9, 22.2], [113.76, 22.45], 'canton'] },
+      { name: 'The Western Passage', via: ['west', [113.3, 21.95], [113.62, 22.1], [113.75, 22.4], 'canton'] },
+      { name: 'The Macao Road', via: ['scs', [113.6, 22.0], 'macao'] },
     ],
     traffic: { traders: 8, escorts: 0.35, patrols: 3, raiders: 3 },
   },
@@ -173,10 +174,9 @@ export const MAPS = [
       { id: 'manambolo', kind: 'village', name: 'Manambolo', lon: 49.8, lat: -15.75 },
     ],
     lanes: [
-      ['south', [50.1, -17.3], [50.25, -16.5], 'east'],
-      ['east', [50.2, -16.6], [50.1, -17.3], 'south'],
-      ['south', [49.65, -17.45], [49.72, -16.9], [49.75, -16.3], [49.8, -15.6], 'louisbourg'],
-      ['north', [50.0, -15.85], [49.82, -16.2], [49.7, -16.9], [49.6, -17.5], 'foulpointe'],
+      { name: 'The Mascarene Run', via: ['south', [50.1, -17.3], [50.22, -16.55], 'east'] },
+      { name: 'The Inner Channel', via: ['south', [49.65, -17.45], [49.72, -16.9], [49.75, -16.3], [49.8, -15.6], 'louisbourg'] },
+      { name: 'The Masoala Road', via: ['north', [50.0, -15.85], [49.82, -16.2], [49.7, -16.9], [49.6, -17.5], 'foulpointe'] },
     ],
     traffic: { traders: 7, escorts: 0.3, patrols: 2, raiders: 3 },
   },
@@ -207,11 +207,10 @@ export const MAPS = [
       { id: 'syros', kind: 'village', name: 'Syros', lon: 24.94, lat: 37.44 },
     ],
     lanes: [
-      ['morea', [24.9, 37.25], [25.5, 37.0], [25.9, 36.85], 'rhodes'],
-      ['rhodes', [25.7, 36.75], [25.1, 36.9], [24.6, 37.2], 'morea'],
-      ['smyrna', [25.5, 37.35], [25.2, 36.9], [25.15, 36.5], 'candia'],
-      ['candia', [25.25, 36.6], [25.3, 37.0], [25.55, 37.4], 'smyrna'],
-      ['morea', [24.8, 37.35], [25.25, 37.4], 'smyrna'],
+      { name: 'The Rhodes Road', via: ['morea', [24.8, 37.22], [25.3, 36.95], [25.8, 36.8], 'rhodes'] },
+      { name: 'The Candia Road', via: ['smyrna', [25.52, 37.38], [25.25, 36.95], [25.2, 36.55], 'candia'] },
+      { name: 'The Tinos Channel', via: ['morea', [24.8, 37.35], [25.25, 37.4], 'smyrna'] },
+      { name: 'The Naxos Run', via: ['rhodes', [25.7, 36.95], 'naxos'] },
     ],
     traffic: { traders: 10, escorts: 0.3, patrols: 4, raiders: 3 },
   },
@@ -240,10 +239,9 @@ export const MAPS = [
       { id: 'klang', kind: 'village', name: 'Klang', lon: 101.35, lat: 3.0 },
     ],
     lanes: [
-      ['andaman', [101.2, 2.9], [101.9, 2.35], [102.6, 1.95], [103.5, 1.2], 'china'],
-      ['china', [103.5, 1.18], [102.6, 1.9], [101.9, 2.3], [101.2, 2.85], 'andaman'],
-      ['riau', [103.9, 1.0], [103.4, 1.2], [102.6, 1.92], 'famosa'],
-      ['andaman', [101.3, 2.85], [102.0, 2.2], 'famosa'],
+      { name: 'The Strait', via: ['andaman', [101.2, 2.88], [101.9, 2.33], [102.6, 1.93], [103.5, 1.19], 'china'] },
+      { name: 'The Riau Road', via: ['riau', [103.9, 1.0], [103.4, 1.2], [102.6, 1.92], 'famosa'] },
+      { name: 'The Malacca Road', via: ['andaman', [101.3, 2.85], [102.0, 2.2], 'famosa'] },
     ],
     traffic: { traders: 11, escorts: 0.3, patrols: 4, raiders: 3 },
   },

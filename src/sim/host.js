@@ -55,7 +55,7 @@ export class Host {
       this.store.save(token, session.player.profile);
       session.send(JSON.stringify({
         t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT,
-        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null,
+        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null, routes: w.routeList(),
       }));
       return;
     }

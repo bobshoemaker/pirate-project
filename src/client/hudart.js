@@ -6,6 +6,8 @@
  *   - the ship's compass: a mahogany ring, a brass bezel with cable moulding
  *     and rivets, a parchment card with an inked rose under glass, and
  *     markers for her heading, the wind, home and the nearest friendly port, and no words;
+ *   - the wind vane beside it: a gust of wind and an arrow the way it blows,
+ *     shading from blue to red the harder she is pointing into it;
  *   - the shipwright's plan of the ship, washed in colour by her condition.
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
@@ -309,6 +311,105 @@ export class Compass {
         plot(MID - 0.5 + Math.cos(a) * (R_CARD - 1.5), MID - 0.5 + Math.sin(a) * (R_CARD - 1.5), i % 4 < 2 ? EXIT_GREEN : EXIT_LIGHT);
       }
     }
+    this.g.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The wind vane
+// ---------------------------------------------------------------------------
+
+const VW = 52, VH = 26;
+// a gust: three strokes of wind, the long two curling at their ends
+const GUST = [
+  '..........XXX.....',
+  '.........X...X....',
+  '.............X....',
+  'XXXXXXXXXXXXX.....',
+  '..................',
+  '..................',
+  'XXXXXXXXXXXXXXX...',
+  '...............X..',
+  '...........X...X..',
+  '............XXX...',
+  '..................',
+  '..................',
+  '.XXXXXXX..........',
+];
+// the arrow's inks, fair wind to foul: [shadow side, body, lit side]
+const VANE = [
+  [[32, 60, 88], [52, 92, 128], [110, 154, 186]],
+  [[120, 84, 24], [196, 146, 52], [232, 194, 108]],
+  [[132, 58, 22], [214, 108, 48], [240, 160, 104]],
+  [[110, 24, 16], [182, 42, 28], [228, 92, 66]],
+];
+
+/**
+ * How foul the wind is for her heading, as an index into VANE: 0 with it
+ * abeam or behind her, up to 3 head to wind. off: radians between her bow
+ * and the wind's eye; noGo: where her sails start to shake.
+ */
+export function windFoul(off, noGo) {
+  if (off < noGo) return 3;
+  const t = (1.75 - off) / (1.75 - noGo);
+  return t <= 0 ? 0 : t < 0.45 ? 1 : 2;
+}
+
+/** A gust of wind and, beside it, a bold arrow the way it blows on the screen, coloured by how foul it is. */
+export class WindVane {
+  constructor(canvas) {
+    this.canvas = canvas;
+    canvas.width = VW; canvas.height = VH;
+    this.g = canvas.getContext('2d');
+    this.img = new ImageData(VW, VH);
+    this.key = '';
+  }
+
+  /** cam, squash: as for the compass; wind: the world angle it blows to; foul: 0..3, from windFoul. */
+  draw({ cam, squash, wind, foul }) {
+    const key = cam.angle.toFixed(3) + ':' + wind.toFixed(2) + ':' + foul;
+    if (key === this.key) return;
+    this.key = key;
+    const d = this.img.data;
+    d.fill(0);
+    const put = (x, y, c, a = 1) => {
+      if (x < 0 || y < 0 || x >= VW || y >= VH) return;
+      const i = (y * VW + x) * 4, k = d[i + 3] ? a : 1;
+      d[i] += (c[0] - d[i]) * k; d[i + 1] += (c[1] - d[i + 1]) * k; d[i + 2] += (c[2] - d[i + 2]) * k; d[i + 3] = Math.max(d[i + 3], Math.round(255 * a));
+    };
+    // shapes as masks, so each gets an ink outline and a shadow down and to the right, as the compass has
+    const mask = new Uint8Array(VW * VH), fill = [];
+    const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < VW && y < VH) { mask[y * VW + x] = 1; fill.push([x, y, c]); } };
+
+    // the gust, two pixels thick, in the compass's ink and its faded ink
+    const gx = 1, gy = 6;
+    for (let j = 0; j < GUST.length; j++) for (let i = 0; i < GUST[j].length; i++) {
+      if (GUST[j][i] !== 'X') continue;
+      set(gx + i, gy + j, C.paperHi); set(gx + i + 1, gy + j, C.paperHi);
+      set(gx + i, gy + j + 1, C.faded); set(gx + i + 1, gy + j + 1, C.faded);
+    }
+    // the arrow, turning, about the middle of its square
+    const cx = VW - 13, cy = VH / 2;
+    const sx = Math.cos(wind) * cam.cos + Math.sin(wind) * cam.sin, sy = (-Math.cos(wind) * cam.sin + Math.sin(wind) * cam.cos) * squash;
+    const l = Math.hypot(sx, sy) || 1, ux = sx / l, uy = sy / l;
+    const ramp = VANE[foul] || VANE[0];
+    for (let y = 0; y < VH; y++) for (let x = VW - 26; x < VW; x++) {
+      const ox = x + 0.5 - cx, oy = y + 0.5 - cy;
+      const s = ox * ux + oy * uy, t = -ox * uy + oy * ux;
+      const head = s > 1.5 && s < 10.5 && Math.abs(t) <= (10.5 - s) * 0.62;
+      const shaft = s >= -9.5 && s <= 1.5 && Math.abs(t) <= 1.6;
+      const tail = s >= -10 && s < -5 && Math.abs(t) <= 1.6 + (-5 - s) * 0.55 && Math.abs(t) > 1.6;   // the fletching flares out
+      if (!head && !shaft && !tail) continue;
+      // lit from the top left: the side of the arrow facing the light is the bright one
+      const nx = -uy * Math.sign(t || 1), ny = ux * Math.sign(t || 1);
+      const lit = nx * LIGHT[0] + ny * LIGHT[1];
+      set(x, y, Math.abs(t) < 0.7 ? ramp[1] : lit > 0.2 ? ramp[2] : lit < -0.2 ? ramp[0] : ramp[1]);
+    }
+    const on = (x, y) => x >= 0 && y >= 0 && x < VW && y < VH && mask[y * VW + x];
+    // shadow, outline, then the fills
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (!on(x, y) && on(x - 1, y - 2)) put(x, y, C.ink, 0.3);
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) put(x, y, C.ink);
+    for (const [x, y, c] of fill) put(x, y, c);
     this.g.putImageData(this.img, 0, 0);
   }
 }

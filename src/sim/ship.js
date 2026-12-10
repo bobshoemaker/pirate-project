@@ -1,5 +1,5 @@
 /**
- * A ship as the simulation sees it: how she sails, anchors, takes damage and
+ * A ship as the simulation sees it: how she sails, turns on an anchor, takes damage and
  * mends it. No drawing here: this runs on the server for every ship in the
  * world, and in the browser to predict the player's own ship between updates.
  *
@@ -20,14 +20,9 @@ export const DT = 1 / 30;                // the simulation's fixed step, on the 
 export const SAIL_SPEED = [0, 24, 50];   // art px per second at each sail setting
 export const GRAVITY = 70;
 export const ANCHOR_FALL = 0.35;         // seconds for the anchor to drop from its cathead to the water
-export const ANCHOR_CAT = 1.2;           // seconds to cat it back up once it breaks out
-export const SCOPE = 34;                 // art px of cable veered out once the anchor is down
-const VEER = 9;                          // art px a second the crew pays it out at, even with no strain on it
-const HEAVE = 8;                         // art px a second the capstan brings it in at
-const BRAKE = 4;                         // the drag of the cable running out round the bitts
-const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
-const SHIP_INERTIA = 280;                // the frigate's resistance to being swung round, against a mass of 1
+const ANCHOR_CAT = 1.2;                  // seconds for the drop to be undone once the cable is cut
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
+export const TURN_READY = 25;            // seconds after an anchor turn before she can make another (a new anchor is bent on)
 export const SAIL_TIME = 2.2;            // seconds to set or take in a group of sails, every mast included
 export const CARGO_PER_HOLD = 24;        // pieces of eight of cargo per unit of a class's hold (ships.js)
 
@@ -109,12 +104,12 @@ export class Ship {
     this.refit(x, y, heading);
   }
 
-  /** Put her back as new: sound hull, full crew, both anchors, at (x, y). */
+  /** Put her back as new: sound hull, full crew, anchors on their catheads, at (x, y). */
   refit(x, y, heading) {
     Object.assign(this, {
       x, y, heading, speed: 0, slip: 0, spin: 0, rudder: 0, helm: 0, sail: 1,
       set: [1, 0], off: Math.PI / 2,
-      anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
+      anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0, turnWait: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
       reload: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
     });
@@ -178,35 +173,18 @@ export class Ship {
     return [this.x + fx * al + fy * ac, this.y + fy * al - fx * ac, up + lift];
   }
 
-  /** The anchor to use: the starboard bower if she still has it. */
-  freeAnchor(prefer = 'starboard') {
-    const other = prefer === 'starboard' ? 'port' : 'starboard';
-    return !this.anchors[prefer].lost ? prefer : (!this.anchors[other].lost ? other : null);
-  }
-
-  /** Let go, or weigh. Returns a message for the captain if it can't be done. */
-  toggleAnchor() {
-    if (this.club || this.sinking) return null;
-    if (this.anchored) { this.anchored = false; return null; }   // weigh
-    if (!this.bower) {
-      this.bower = this.freeAnchor();
-      if (!this.bower) return 'No anchors left';
-    }
-    this.anchored = true;
-    return null;
-  }
-
   /**
    * Anchor turn: let go an anchor under way on a short cable. It bites at once,
    * holds the bow, and her way swings the stern round it, the harder the faster
-   * she was going. Then the cable is cut and that anchor is left on the bottom.
-   * The side of the anchor is the way she turns.
+   * she was going. Then the cable is cut and that anchor is left on the bottom,
+   * and it is TURN_READY seconds before a new one is bent on and she can do it
+   * again. The side of the anchor is the way she turns.
    */
   anchorTurn(dir) {
     if (this.anchored || this.bower || this.club || this.sinking) return null;
+    if (this.turnWait > 0) return `Anchor turn ready in ${Math.ceil(this.turnWait)} s`;
     if (this.speed < 6) return 'Need way on for an anchor turn';
-    const name = this.freeAnchor(dir < 0 ? 'port' : 'starboard');
-    if (!name) return 'No anchors left';
+    const name = dir < 0 ? 'port' : 'starboard';
     const power = clamp(this.speed / 40, 0.25, 1);
     this.bower = name;
     this.anchored = true;
@@ -214,45 +192,13 @@ export class Ship {
     return null;
   }
 
-  /**
-   * The cable pulls on the bow like a damped spring whenever it is taut, so a
-   * ship that lets go under way runs on until the cable fetches up, is snubbed
-   * round by it, and swings and surges a while before settling to lie head to
-   * wind. The wind pushes her back on the cable meanwhile.
-   */
-  rideToAnchor(dt, wind) {
-    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
-    let ax = wind.x * 1.2, ay = wind.y * 1.2;
-    const [hx, hy] = this.catheadPoint();
-    const dx = hx - this.anchorAt.x, dy = hy - this.anchorAt.y, d = Math.hypot(dx, dy);
-    // while there is cable still to veer, the ship's way runs it out against the brake
-    const running = this.anchored && this.cableOut < SCOPE && d > this.cableOut;
-    if (running) this.cableOut = Math.min(SCOPE, d);
-    const len = this.cableOut;
-    this.taut = clamp((d - len * 0.75) / (len * 0.25 + 1), 0, 1);
-    if (d >= len && d > 0.001) {
-      const nx = dx / d, ny = dy / d;
-      const ox = hx - this.x, oy = hy - this.y;           // the cathead, from the ship's centre
-      const vx = fx * this.speed + rx * this.slip - this.spin * oy;
-      const vy = fy * this.speed + ry * this.slip + this.spin * ox;
-      const out = vx * nx + vy * ny;                       // how fast the cathead moves away from the anchor
-      const tension = running ? (out > 0 ? BRAKE : 0) : Math.max(0, CABLE_K * (d - len) + CABLE_DAMP * out);
-      const Fx = -nx * tension, Fy = -ny * tension;
-      ax += Fx; ay += Fy;
-      this.spin += (ox * Fy - oy * Fx) / (SHIP_INERTIA * this.stats.inertia) * dt;
-    }
-    this.speed += (ax * fx + ay * fy) * dt;
-    this.slip += (ax * rx + ay * ry) * dt;
-    // the wind on the mizzen and spanker pushes the stern away, turning her head to wind
-    this.spin -= Math.sin(wrap(wind.angle - this.heading)) * 0.08 * dt;
-  }
-
-  /** The end of an anchor turn: cut the cable and leave the anchor on the bottom. */
+  /** The end of an anchor turn: cut the cable and leave the anchor on the bottom (hidden from her cathead until a new one is bent on). */
   cutCable(env) {
     const [hx, hy] = this.catheadPoint();
     env.emit?.({ t: 'splash', x: hx, y: hy });
     env.tell?.(this, 'toast', `${this.bower === 'starboard' ? 'Starboard' : 'Port'} anchor cut away`);
     this.anchors[this.bower].lost = true;
+    this.turnWait = TURN_READY;
     this.spin *= 0.25;                                   // let go of the bow, the swing dies away
     this.anchorAt = null; this.anchored = false; this.bower = null; this.club = null;
     this.drop = 0; this.cableOut = 0;
@@ -360,42 +306,35 @@ export class Ship {
       const step = dt / (SAIL_TIME * this.stats.sailTime) * this.hands * this.stats.handling;
       this.set[i] = want[i] > this.set[i] ? Math.min(want[i], this.set[i] + step) : Math.max(want[i], this.set[i] - step);
     }
-    // the anchor falls, its cable is veered out, and weighing heaves it in
-    if (this.anchored) {
-      if (!this.anchorAt) {
-        this.drop = Math.min(1, this.drop + dt / (this.club ? ANCHOR_FALL * 0.5 : ANCHOR_FALL));
-        if (this.drop >= 1) {
-          const [hx, hy] = this.catheadPoint();
-          this.anchorAt = { x: hx, y: hy };                 // it hits the water here and goes to the bottom
-          this.cableOut = this.club ? CLUB_SCOPE : 2;
-          env.emit?.({ t: 'splash', x: hx, y: hy });
-        }
-      } else if (!this.club) {
-        this.cableOut = Math.min(SCOPE, this.cableOut + VEER * dt);
-      }
-    } else if (this.anchorAt) {
-      this.cableOut -= HEAVE * this.hands * this.stats.handling * dt;
-      if (this.cableOut <= 2) {
-        this.anchorAt = null;                                // broken out: up it comes
-        this.cableOut = 0;
+    // an anchor turn: the anchor falls and bites on a short cable
+    if (this.anchored && !this.anchorAt) {
+      this.drop = Math.min(1, this.drop + dt / (ANCHOR_FALL * 0.5));
+      if (this.drop >= 1) {
         const [hx, hy] = this.catheadPoint();
+        this.anchorAt = { x: hx, y: hy };                   // it hits the water here and goes to the bottom
+        this.cableOut = CLUB_SCOPE;
         env.emit?.({ t: 'splash', x: hx, y: hy });
       }
-    } else {
+    } else if (!this.anchored) {
       this.drop = Math.max(0, this.drop - dt / ANCHOR_CAT);
-      if (this.drop <= 0) this.bower = null;               // catted and fished: stowed
+      if (this.drop <= 0) this.bower = null;
+    }
+    // a new anchor bent on in place of the one cut away
+    if (this.turnWait > 0 && (this.turnWait -= dt) <= 0) {
+      this.turnWait = 0;
+      this.anchors.starboard.lost = this.anchors.port.lost = false;
     }
     const moored = !!this.anchorAt;
     const club = this.club && this.anchorAt ? this.club : null;
 
     this.off = Math.PI - Math.abs(wrap(wind.angle - this.heading));
     // the wind only drives the canvas that is set, and only as well as the point of sail allows;
-    // at anchor the crew lets the sheets fly and she carries on with what way she has
+    // swinging on an anchor she carries on with what way she has;
     // shot-away canvas drives less, and water in the hold makes her sluggish
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.canvasDrive * this.waterDrag * (this.sinking ? 0 : 1);
-    if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
+    if (moored) this.speed *= Math.exp(-dt * 1.4);
     else {
       const target = drive * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one
@@ -425,10 +364,7 @@ export class Ship {
       const [ax2, ay2] = this.catheadPoint();
       this.x += (bx - ax2) * 0.85; this.y += (by - ay2) * 0.85;
       if (club.turned >= club.target || club.t > 3.5) this.cutCable(env);
-    } else {
-      if (moored) this.rideToAnchor(dt, wind);
-      this.heading += this.spin * dt;
-    }
+    } else this.heading += this.spin * dt;
     this.heading = wrap(this.heading);
     const fx0 = Math.cos(this.heading), fy0 = Math.sin(this.heading);
     this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
@@ -446,7 +382,7 @@ export class Ship {
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
       club: this.club && { ...this.club }, taut: this.taut,
-      lost: [this.anchors.starboard.lost, this.anchors.port.lost],
+      lost: [this.anchors.starboard.lost, this.anchors.port.lost], turnWait: this.turnWait,
       hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: this.water, leak: this.leak, sinking: this.sinking, sunk: this.sunk,
       fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reload: this.reload, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
@@ -457,7 +393,7 @@ export class Ship {
   }
 
   setState(s) {
-    for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+    for (const k of ['x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut', 'turnWait',
       'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reload', 'ammo', 'cargo', 'holdMax', 'faction',
       'reloadChase', 'wounded', 'spares']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();

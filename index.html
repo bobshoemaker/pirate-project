@@ -264,7 +264,7 @@
     <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
     <span>Reload</span><div class="bar reload"><i id="reloadBar"></i></div>
     <span>Shot <em>C</em></span><b id="ammo">Round shot</b>
-    <span>Anchors</span><b id="anchors">⚓⚓</b>
+    <span>Anchor turn <em>R</em></span><b id="turnReady" title="Hold A or D and press R under way to swing her round on an anchor. A new anchor is bent on 25 seconds after each">Ready</b>
   </div>
   <p id="advice" hidden></p>
   <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
@@ -324,7 +324,6 @@
   <div><b>W / S</b>raise or lower sails (they trim to the wind)</div>
   <div><b>Q / E</b>swing the camera (or drag)</div>
   <div><b>Space</b>fire the cannons</div>
-  <div><b>F</b>drop or weigh anchor</div>
   <div><b>R</b>anchor turn (hold A or D for the side)</div>
   <div><b>C / 1-3</b>round, chain or grape shot</div>
   <div><b>X</b>chase guns, if fitted</div>
@@ -348,7 +347,6 @@
     <button data-tap="sailDown" aria-label="Lower sails">▼</button>
     <button data-tap="sailUp" aria-label="Raise sails">▲</button>
     <button data-tap="fire">Fire</button>
-    <button data-tap="anchor" aria-label="Drop or weigh anchor">⚓</button>
     <button data-tap="anchorTurn" aria-label="Anchor turn">⚓↻</button>
     <button data-tap="ammo" aria-label="Change shot">Shot</button>
     <button data-tap="chase" aria-label="Fire the chase guns">Chase</button>

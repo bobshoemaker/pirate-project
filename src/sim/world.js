@@ -554,7 +554,6 @@ export class World {
     let msg = null;
     if (inp.act === 'fire') msg = this.fireBroadsides(s);
     else if (inp.act === 'chase') msg = this.fireChasers(s);
-    else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
     if (AMMO[inp.ammo]) s.ammo = inp.ammo;
     if (msg) this.emit({ t: 'toast', to: p.id, text: msg });
@@ -586,7 +585,7 @@ export class World {
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     const port = p.atPort && this.portById.get(p.atPort);
-    if (!port) return say('You must be at anchor in a port');
+    if (!port) return say('You must be lying in a port');
     const owner = portOwner(port.control);
     if (msg.c === 'sell') {
       if (s.cargo <= 0) return say('Your hold is empty');

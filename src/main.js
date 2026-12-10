@@ -424,7 +424,7 @@ function coveFlats() {
   const key = near.map((b) => b.id).join();
   if (key !== flatsKey) {
     flatsKey = key;
-    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), 64]; });
+    flatsList = near.map((b) => { const [x, y] = plotAt(b, 'ground'); return [Math.round(x), Math.round(y), Math.round(b.jx), Math.round(b.jy)]; });
   }
   return flatsList;
 }

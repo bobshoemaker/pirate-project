@@ -208,12 +208,17 @@ export class Renderer {
     gl.uniform2f(u.uOrigin, c.origin[0], c.origin[1]);
     gl.uniform1f(u.uRough, c.rough);
     gl.uniform2f(u.uMapOrigin, m.origin[0], m.origin[1]);
-    const f = new Float32Array(24);
-    flats.forEach((p, i) => f.set(p, i * 3));
-    gl.uniform3fv(u['uFlats[0]'], f);
-    gl.uniform1i(u.uFlatCount, flats.length);
+    this._setFlats(u, flats);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** The coves near the camera, as the land shaders want them: yard x, y, shore x, y. */
+  _setFlats(u, flats) {
+    const f = new Float32Array(32);
+    flats.forEach((p, i) => f.set(p.slice(0, 4), i * 4));
+    this.gl.uniform4fv(u['uFlats[0]'], f);
+    this.gl.uniform1i(u.uFlatCount, flats.length);
   }
 
   _blitLand() {
@@ -242,6 +247,7 @@ export class Renderer {
     gl.uniform1f(u.uCell, this.chart.cell);
     gl.uniform2f(u.uOrigin, this.chart.origin[0], this.chart.origin[1]);
     gl.uniform1f(u.uRough, this.chart.rough);
+    this._setFlats(u, this.chart.terrain ? (scene.flats || []).slice(0, 8) : []);
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);

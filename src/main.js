@@ -38,7 +38,7 @@ import { Inside } from './client/inside.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, WindVane, windFoul, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
@@ -58,7 +58,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windFrom: $('windFrom'), sailing: $('sailing'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -832,6 +832,7 @@ let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
+const windVane = new WindVane(hud.windVane);
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
@@ -851,13 +852,15 @@ function drawHud() {
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));
   const pos = pointOfSail(off, p.stats);
+  // the vane beside the compass: blue with the wind abeam or behind, through amber to red head to wind
+  const noGo = p.stats.luff[1] + 0.2, foul = anchor ? 0 : windFoul(off, noGo);
+  windVane.draw({ cam, squash: SQUASH, wind: wind.angle, foul });
   const hdg = Math.round(bearing(Math.cos(p.heading), Math.sin(p.heading)));
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
-  // beside the compass: where the wind is from and how she sails on it, and on a voyage the time left
-  const against = !anchor && off < p.stats.luff[1] + 0.2;   // head to wind: her sails shake and she barely moves
+  // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, against, timeText, late,
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
   if (state === hudState) return;
   hudState = state;
@@ -870,10 +873,8 @@ function drawHud() {
   const exitText = exit ? ` · way out: ${out.name}, ${exit.here ? 'hold her here' : `${pointName(bearing(exit.dx, exit.dy))} ${miles(Math.hypot(exit.dx, exit.dy))}`}` : '';
   hud.compass.title = `Heading ${pointName(hdg)} ${String(hdg).padStart(3, '0')}° · wind from ${from} · ${anchor || pos}${exitText}`;
   hud.compass.setAttribute('aria-label', hud.compass.title);
-  hud.windFrom.textContent = 'from ' + from;
-  hud.sailing.textContent = anchor || (against ? 'Against the wind!' : pos);
-  hud.sailing.classList.toggle('against', against);
-  hud.sailing.title = against ? 'Head to wind: the sails shake and she barely moves. Turn off the wind.' : '';
+  hud.windVane.title = `Wind from ${from} · ${anchor || pos}` + (foul === 3 ? ': the sails shake and she barely moves. Turn off the wind.' : '');
+  hud.windVane.setAttribute('aria-label', hud.windVane.title);
   hud.voyTime.hidden = !v;
   hud.voyTime.lastChild.textContent = timeText;
   hud.voyTime.classList.toggle('late', late);

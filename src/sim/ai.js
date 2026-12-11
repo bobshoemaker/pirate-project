@@ -291,7 +291,13 @@ function escort(ship, world, env, ai, foe) {
     engage(ship, target, env, world, ai);
     return;
   }
-  if (ward?.ai?.arrived) { ai.arrived = true; return; }      // she goes off with her charge
+  // she goes off with her charge: over the horizon after her if she sailed off the chart, else there and then
+  if (ward?.ai?.arrived && !ai.leaving) { if (ward.ai.exit) ai.leaving = ward.ai.exit; else { ai.arrived = true; return; } }
+  if (ai.leaving) {
+    ship.sail = 2;
+    steer(ship, avoid(ship, headingFor(ship, ai.leaving[0], ai.leaving[1], env.wind, ai), env, ai));
+    return;
+  }
   if (!ward || ward.gone || ward.sinking) {
     // her charge lost: she stays to patrol where it happened (not counted among the regular patrols)
     ai.role = 'navy'; ai.patrol = { x: ship.x, y: ship.y }; ai.route = null; ai.extra = true;

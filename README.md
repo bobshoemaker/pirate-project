@@ -203,7 +203,7 @@ Your cove on the Caribbean is home; a **voyage** is the only way to sea. It is a
 
   Inland, the country is dotted with farmsteads, hamlets and the ruins of old watchtowers. They are only scenery, out of reach from the sea: a seeded scatter (`placeHamlets` in `src/client/poi.js`), the same for everyone on the same map. Each stands on the ground as the land shader raises it (`groundHeight` in `src/client/coast.js` works out the same heights), in a clearing of its own, with no wood or river through it.
 
-  Merchantmen run the map's trade routes between the ways in and out (and in to a harbour or two), some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you.
+  Merchantmen run the map's trade routes between the ways in and out (and in to a harbour or two), some of them under escort. Patrols beat round the forts, and raiders hunt the trade, and you. The ships nobody sails come and go over the horizon: one coming in by a way in is first sighted well past the chart's edge and sails in, and one bound out sails on past the way out and off the chart, with her escort after her. She is let go only once she is further off it than any captain can see (`OFF_CHART` in `src/sim/voyage.js`), so nothing pops into sight or out of it at the edge. Captains still can't sail off the chart except by finishing their count at a way out.
 - **Local shipping.** Each map draws its ships from the classes that belong in its waters (`waters` in `src/sim/maps.js`, `classesIn` in `src/ships.js`):
   - carriers trade: traders, fluyts, galleons, junks and dhows. A galleon carries twice a trader's cargo and a fluyt 1.6 times.
   - the handy and fast raid: sloops, schooners, xebecs, brigantines, brigs, dhows and junks.

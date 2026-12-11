@@ -42,7 +42,7 @@ export const CLASSES = {
   piragua: {
     name: 'War canoe', art: 'piragua', rig: 'foreaft', origin: 'Carib and Miskito, taken up by the buccaneers',
     waters: ['caribbean'],
-    blurb: 'The boarder. A long dugout crammed with paddlers and muskets, swivels on her gunwales: she paddles straight into the wind, turns on the spot and can lay any ship aboard, sound or not, if she gets alongside. Her men fight like devils, but a few good hits sink her and she holds almost nothing.',
+    blurb: 'The boarder. A long dugout crammed with paddlers and muskets, swivels on her gunwales: she paddles straight into the wind, turns on the spot and can board a ship at half hull or below if she gets alongside. Her men fight like devils, but a few good hits sink her and she holds almost nothing.',
     hull: 35, crew: 26, speed: 0.95, turn: 1.9, inertia: 0.3, reload: 2.0,
     hold: 4, tonnage: 6, value: 600, oars: 0.5,
     traits: { marines: 1, swivels: 1, boarder: 1 },
@@ -108,10 +108,10 @@ export const CLASSES = {
   junk: {
     name: 'Junk', art: 'junk', rig: 'foreaft', origin: 'Chinese, from Fujian and Canton',
     waters: ['southchina', 'indian'],
-    blurb: 'The fortress of the China seas. Battened sails that point well and hold together when shot through, and a hull divided by bulkheads so holes let in far less water. Stout and roomy, but no flyer.',
+    blurb: 'The fortress of the China seas. Battened sails that point well and hold together when shot through, and a hull divided by bulkheads that reduce hull damage. Stout and roomy, but no flyer.',
     hull: 90, crew: 45, speed: 0.9, turn: 1.0, inertia: 0.9, reload: 3.0,
     hold: 50, tonnage: 20, value: 5500,
-    traits: { leak: 0.6, rigDamage: 0.75 },
+    traits: { armor: 0.9, rigDamage: 0.75 },
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 2 },
   },
   frigate: {
@@ -171,15 +171,15 @@ export const BATTERY = {
 export const UPGRADES = {
   // hull
   oak: { slot: 'hull', name: 'Doubled oak planking', weight: 5, value: 900,
-    desc: 'Brawler armor: +30% hull, 20% lower penetration chance and 10% less direct hull damage. -6% speed, -12% turn rate, slower acceleration; heavy.', mods: { hull: 1.3, pen: 0.8, armor: 0.9, speed: 0.94, turn: 0.88, inertia: 1.15 } },
+    desc: 'Brawler armor: +30% hull, 25% hull damage reduction before ammo penetration. -6% speed, -12% turn rate, slower acceleration; heavy.', mods: { hull: 1.3, armor: 0.75, speed: 0.94, turn: 0.88, inertia: 1.15 } },
   copper: { slot: 'hull', name: 'Copper sheathing', weight: 1, value: 1200,
     desc: '+8% speed for pursuit and escape, but -4% turn rate. No armor benefit.', mods: { speed: 1.08, turn: 0.96 } },
   stern: { slot: 'hull', name: 'Reinforced stern', weight: 2, value: 600,
     desc: '+8% hull and halves extra raking harm from stern shots. -4% turn rate; favors retreating under fire.', mods: { rakeResist: 0.5, hull: 1.08, turn: 0.96 } },
-  bulkheads: { slot: 'hull', name: 'Watertight bulkheads', weight: 2, value: 700,
-    desc: '+10% hull and 40% less flooding from shot holes. -2% speed and -3% turn rate. Buys time to escape or repair.', mods: { leak: 0.6, hull: 1.1, speed: 0.98, turn: 0.97 } },
-  pumps: { slot: 'hull', name: 'Chain pumps', weight: 1, value: 500,
-    desc: 'Pump 60% faster; pumps resist critical damage. -1% speed. Needs surviving crew to work effectively.', mods: { pump: 1.6, pumpCrit: 0.5, speed: 0.99 } },
+  bulkheads: { slot: 'hull', name: 'Reinforced bulkheads', weight: 2, value: 700,
+    desc: '+10% hull and 15% hull damage reduction before penetration. -2% speed and -3% turn rate. Buys time to escape or repair.', mods: { armor: 0.85, hull: 1.1, speed: 0.98, turn: 0.97 } },
+  pumps: { slot: 'hull', name: 'Internal bracing', weight: 1, value: 500,
+    desc: '+15% hull with -1% speed. Lightweight reinforcement; no damage reduction.', mods: { hull: 1.15, speed: 0.99 } },
   magazine: { slot: 'hull', name: 'Lined magazine', weight: 1, value: 500,
     desc: 'Fires start half as often and spread 40% slower. -2% turn rate. Fire protection, not general armor.', mods: { fireStart: 0.5, fireRate: 0.6, turn: 0.98 } },
   // rig
@@ -206,11 +206,11 @@ export const UPGRADES = {
   gunners: { slot: 'crew', name: 'Master gunner', weight: 0, value: 700,
     desc: 'Reloads 18% faster.', mods: { reload: 0.82 } },
   carpenter: { slot: 'crew', name: 'Carpenter’s crew', weight: 0, value: 600,
-    desc: 'Repairs 70% faster, and further: rudder to 85%, pumps to 90%.', mods: { repair: 1.7, plug: 1.6, rudderCap: 25, pumpsCap: 20 } },
+    desc: 'Remounts damaged guns and restores fitted sail repairs 70% faster.', mods: { repair: 1.7 } },
   sailmaker: { slot: 'crew', name: 'Sailmaker', weight: 0, value: 600,
     desc: 'Patches shot-through canvas at sea, up to 70%.', mods: { sailmaker: 1 } },
   surgeon: { slot: 'crew', name: 'Surgeon', weight: 0, value: 700,
-    desc: 'Two in five casualties are only wounded, and return to duty.', mods: { surgeon: 0.4 } },
+    desc: 'Two in five casualties are wounded; one returns every 45 seconds. Does not replace dead crew.', mods: { surgeon: 0.4 } },
   marines: { slot: 'crew', name: 'Marines', weight: 1, value: 800,
     desc: 'Musket fire into an enemy’s crew at close range.', mods: { marines: 1 } },
   bosun: { slot: 'crew', name: 'Bosun', weight: 0, value: 500,
@@ -223,7 +223,7 @@ export const UPGRADES = {
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Crew', hold: 'Hold' };
-const ADDITIVE = new Set(['upwind', 'rudderCap', 'pumpsCap', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
+const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -280,9 +280,9 @@ export function computeStats(loadout, guns) {
     reload: C.reload * B.reload, power: B.power, ballSpeed: B.speed, spread: B.spread, falloff: B.falloff,
     upwind: 0, downwind: 1, sailTime: 1, handling: 1, helmResponse: 1, armor: 1,
     range: B.range, volleyGap: B.volleyGap, volleyJitter: B.volleyJitter, flash: B.flash, smoke: B.smoke, recoil: B.recoil,
-    pump: 1, pumpCrit: 1, leak: 1, pen: 1, rakeResist: 1, fireRate: 1, fireStart: 1,
+    rakeResist: 1, fireRate: 1, fireStart: 1,
     rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0, boarder: 0,
-    surgeon: 0, sailmaker: 0, repair: 1, plug: 1, rudderCap: 60, pumpsCap: 70,
+    surgeon: 0, sailmaker: 0, repair: 1,
     hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
     weight: B.weight * guns, value: C.value + B.value * guns,
   };
@@ -311,8 +311,9 @@ export function computeStats(loadout, guns) {
   st.draft = 0.8 * lf;
   st.hullMax = Math.round(st.hull);
   st.crewMax = Math.round(st.crew);
-  st.rudderCap = Math.min(100, st.rudderCap);
-  st.pumpsCap = Math.min(100, st.pumpsCap);
+  st.armor = Math.max(0.4, st.armor);
+  st.cargoWeightMax = st.cargoSlots * 20;
+  st.acceleration = 0.55 * Math.pow(st.inertia, -0.35);
   st.used = used;
   st.problems = problems;
   st.ok = problems.length === 0;

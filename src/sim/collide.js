@@ -22,9 +22,9 @@ const SPIN_MAX = 0.9;       // rad/s the blow can set her turning at most
 const BLOW_GAP = 0.6;      // s: one blow per pair, then they grind
 const SCRAPE_GAP = 0.35;   // s between scrape events while hulls grind along each other
 
-/** How heavy she is: her class's inertia, a full hold, and water in her. */
+/** How heavy she is: her class's inertia and a full hold. */
 export function mass(s) {
-  const m = (s.stats?.inertia ?? 1) * (1 + 0.5 * (s.laden ?? 0) + 0.4 * (s.water ?? 0) / 100);
+  const m = (s.stats?.inertia ?? 1) * (1 + 0.5 * (s.laden ?? 0));
   return s.anchorAt ? m * 2.5 : m;     // her cable holds her against the blow
 }
 
@@ -164,15 +164,13 @@ export function collide(ships, near, now, contacts, emit, hit, touch, apart = ()
   for (const [key, c] of contacts) if (!seen.has(key) && now - Math.max(c.blow, c.scrape) > 1.5) contacts.delete(key);
 }
 
-/** What a blow does to her beyond the hull points: a hole near the waterline, men thrown down, the rudder sprung. */
+/** What a blow does to her beyond the hull points: men thrown down. */
 export function blowHarm(s, pts, part, rng = Math.random) {
   s.hull = Math.max(0, s.hull - pts);
   const out = { killed: 0, text: null };
   if (pts > 2.5) {
-    s.leak += 0.03 * pts * (part === 'bow' ? 0.5 : 1) * (0.6 + 0.8 * rng());
     out.killed = loseCrew(s, poisson(0.12 * pts * crowd(s), rng), rng);
   }
-  if (part === 'stern' && pts > 3) s.rudderHp = Math.max(0, s.rudderHp - pts * 3);
   out.text = pts > 12 ? 'Stove in! Her timbers crack' : pts > 5 ? 'Rammed: planking stove in' : pts > 2.5 ? 'A hard knock against her side' : null;
   return out;
 }

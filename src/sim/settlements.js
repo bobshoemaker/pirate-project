@@ -86,7 +86,7 @@ export function stow(p, items) {
   for (const [id, n0] of Object.entries(items)) {
     const unit = weight({ [id]: 1 });
     let n = Math.min(n0, Math.floor(room / unit));
-    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo)) n--;
+    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo, s.holdMax)) n--;
     if (n > 0) { add(bag, id, n); add(items, id, -n); room -= n * unit; taken += n; }
   }
   if (taken) syncLayout(p.profile.inventory, s.holdMax);
@@ -99,8 +99,9 @@ export function stow(p, items) {
  */
 export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.floor(Math.random() * a.length)]) {
   const town = q.kind === 'town';
-  if (roll < 0.32) {
-    const id = town ? pick(['sailcloth', 'medicine', 'powder', 'repair_large', 'rum', 'pearls']) : pick(['fruit', 'fruit', 'oakum', 'buckets', 'repair', 'rum']);
+  if (roll < 0.32 && ITEMS.pearls) {
+    // only what the game has: the item list changes, and a find must never name something that isn't
+    const id = pick((town ? ['pearls', 'jewels', 'repair_large', 'repair', 'boost'] : ['fruit', 'fruit', 'pearls', 'repair', 'boost']).filter((k) => ITEMS[k]));
     return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought cheap in the market' : 'given in return for news of the world'}` };
   }
   if (roll < 0.55) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };

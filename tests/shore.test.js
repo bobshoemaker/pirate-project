@@ -95,3 +95,17 @@ test('shore: salvage a wreck, pick up castaways', () => {
   assert.ok(s.crew > 4);
   assert.ok(!w.castaways.has(c.id));
 });
+
+test('shore: every find an exploring party can bring back is a real item', async () => {
+  const { exploreFind } = await import('../src/sim/settlements.js');
+  const { ITEMS } = await import('../src/sim/inventory.js');
+  const ship = { crew: 5, crewMax: 10, wounded: 1 };
+  for (const kind of ['village', 'town']) {
+    const q = { kind, name: 'Here' };
+    for (let r = 0; r < 1; r += 0.01) for (let i = 0; i < 6; i++) {
+      const f = exploreFind(q, ship, r, (a) => a[i % a.length]);
+      assert.ok(f.text);
+      for (const id of Object.keys(f.items || {})) assert.ok(ITEMS[id], `${kind}: ${id}`);
+    }
+  }
+});

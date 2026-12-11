@@ -267,7 +267,6 @@ export class Soundscape {
       want.amb_creak = (0.22 + 0.2 * Math.min(1, way) + Math.min(0.3, Math.abs(v.roll) * 3)) * near;
       want.amb_luff = 0.8 * v.flap * set * near;
       want.amb_lap = 0.5 * smooth(0.25, 0, way) * near;
-      if (me.water > 0.5) want.amb_pumps = (0.35 + 0.4 * Math.min(1, me.water / 40)) * near;
     }
     if (s.raid) want.amb_raid = 0.45 * s.raid;   // a raid on a cove (1), or a landing party's fight ashore, by how near it is
     // fires: ours, and the loudest of anyone else's in earshot
@@ -289,7 +288,6 @@ export class Soundscape {
       if (me.anchored && !p.anchored) { if (!me.club) this.say('vo_anchor_drop', { chance: 0.8, cool: 8 }); a.play('anchor_drop', { ...at, range: 300, voices: 2, delay: me.club ? 0 : 0.6 }); }
       else if (!me.anchored && p.anchored && !p.club && lost === p.lost) { a.play('anchor_weigh', { ...at, range: 300, vol: 0.9, voices: 1 }); this.say('vo_anchor_weigh', { chance: 0.8, cool: 10 }); }
       if (me.fire > 0 && !(p.fire > 0)) { a.play('fire_start', { ...at, range: 300, voices: 2 }); this.say('vo_fire_aboard', { prio: 2, cool: 15, delay: 0.5 }); }
-      if (me.water > 1 && !(p.water > 1)) this.say('vo_pumps', { prio: 2, cool: 30 });
       if (me.cargo > p.cargo + 0.5 && !s.profile?.atPort && !s.profile?.atBase) a.play('crates', { ...at, range: 300, voices: 2 });
       // cargo going over the side: a splash astern every second or so while they heave
       T.dump -= dt;

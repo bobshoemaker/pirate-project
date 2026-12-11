@@ -65,7 +65,6 @@
   .bar { height: 9px; border: 2px solid var(--ink); box-sizing: border-box; background: rgba(56, 38, 22, 0.12); }
   .bar i { display: block; height: 100%; width: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px); }
   .row.ok .bar i { background-color: var(--ok); } .row.warn .bar i { background-color: var(--ochre); } .row.bad .bar i { background-color: var(--bad); }
-  .row[data-row="water"] .bar i { background-color: var(--sea); }
   .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
   .facts b { color: var(--val); font-weight: 400; }
   .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
@@ -392,9 +391,6 @@
     <div class="rows">
       <div class="row" data-row="hull"><span>Hull</span><div class="bar"><i></i></div><small></small></div>
       <div class="row" data-row="sails"><span>Sails</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="water"><span>Water in hold</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="rudder"><span>Rudder · steering</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="pumps"><span>Pumps · bailing</span><div class="bar"><i></i></div><small></small></div>
       <div class="row" data-row="fire" hidden><span>Fire</span><div class="bar"><i></i></div><small></small></div>
       <div class="row" data-row="crew"><span>Crew</span><div class="bar"><i></i></div><small></small></div>
     </div>

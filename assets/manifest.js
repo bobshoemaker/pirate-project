@@ -8,6 +8,7 @@
 // Rigs (parent set) turn about their mast: along is the mast's distance forward of
 // the hull's centre in art px, zBase the slice they start at, sails each square
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
+// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.
 export default {
   "frigate": {
     "file": "assets/frigate.png",
@@ -70,7 +71,11 @@ export default {
       "stern": -31.0,
       "masthead": 56
     },
-    "tags": "assets/frigate_t.png"
+    "tags": "assets/frigate_t.png",
+    "bare": {
+      "file": "assets/frigate_bare.png",
+      "normals": "assets/frigate_bare_n.png"
+    }
   },
   "frigate_fore": {
     "file": "assets/frigate_fore.png",
@@ -259,7 +264,11 @@ export default {
       "stern": -26.0,
       "masthead": 50
     },
-    "tags": "assets/brig_t.png"
+    "tags": "assets/brig_t.png",
+    "bare": {
+      "file": "assets/brig_bare.png",
+      "normals": "assets/brig_bare_n.png"
+    }
   },
   "brig_fore": {
     "file": "assets/brig_fore.png",
@@ -408,7 +417,11 @@ export default {
       "stern": -20.0,
       "masthead": 44
     },
-    "tags": "assets/sloop_t.png"
+    "tags": "assets/sloop_t.png",
+    "bare": {
+      "file": "assets/sloop_bare.png",
+      "normals": "assets/sloop_bare_n.png"
+    }
   },
   "sloop_main": {
     "file": "assets/sloop_main.png",
@@ -542,7 +555,11 @@ export default {
       "stern": -31.0,
       "masthead": 56
     },
-    "tags": "assets/trader_t.png"
+    "tags": "assets/trader_t.png",
+    "bare": {
+      "file": "assets/trader_bare.png",
+      "normals": "assets/trader_bare_n.png"
+    }
   },
   "trader_fore": {
     "file": "assets/trader_fore.png",
@@ -721,7 +738,11 @@ export default {
       "stern": -25.0,
       "masthead": 53
     },
-    "tags": "assets/schooner_t.png"
+    "tags": "assets/schooner_t.png",
+    "bare": {
+      "file": "assets/schooner_bare.png",
+      "normals": "assets/schooner_bare_n.png"
+    }
   },
   "schooner_fore": {
     "file": "assets/schooner_fore.png",
@@ -887,7 +908,12 @@ export default {
       "stern": -28.0,
       "masthead": 49
     },
-    "tags": "assets/fluyt_t.png"
+    "tags": "assets/fluyt_t.png",
+    "bare": {
+      "file": "assets/fluyt_bare.png",
+      "normals": "assets/fluyt_bare_n.png",
+      "tags": "assets/fluyt_bare_t.png"
+    }
   },
   "fluyt_fore": {
     "file": "assets/fluyt_fore.png",
@@ -1056,7 +1082,12 @@ export default {
       "stern": -33.0,
       "masthead": 60
     },
-    "tags": "assets/galleon_t.png"
+    "tags": "assets/galleon_t.png",
+    "bare": {
+      "file": "assets/galleon_bare.png",
+      "normals": "assets/galleon_bare_n.png",
+      "tags": "assets/galleon_bare_t.png"
+    }
   },
   "galleon_fore": {
     "file": "assets/galleon_fore.png",
@@ -1218,7 +1249,11 @@ export default {
       "stern": -27.0,
       "masthead": 48
     },
-    "tags": "assets/xebec_t.png"
+    "tags": "assets/xebec_t.png",
+    "bare": {
+      "file": "assets/xebec_bare.png",
+      "normals": "assets/xebec_bare_n.png"
+    }
   },
   "xebec_foresail": {
     "file": "assets/xebec_foresail.png",
@@ -1380,7 +1415,11 @@ export default {
       "stern": -25.0,
       "masthead": 50
     },
-    "tags": "assets/dhow_t.png"
+    "tags": "assets/dhow_t.png",
+    "bare": {
+      "file": "assets/dhow_bare.png",
+      "normals": "assets/dhow_bare_n.png"
+    }
   },
   "dhow_mizzensail": {
     "file": "assets/dhow_mizzensail.png",
@@ -1523,7 +1562,11 @@ export default {
       "stern": -28.0,
       "masthead": 55
     },
-    "tags": "assets/junk_t.png"
+    "tags": "assets/junk_t.png",
+    "bare": {
+      "file": "assets/junk_bare.png",
+      "normals": "assets/junk_bare_n.png"
+    }
   },
   "junk_foresail": {
     "file": "assets/junk_foresail.png",
@@ -1678,7 +1721,11 @@ export default {
       "stern": -17.0,
       "masthead": 26
     },
-    "tags": "assets/piragua_t.png"
+    "tags": "assets/piragua_t.png",
+    "bare": {
+      "file": "assets/piragua_bare.png",
+      "normals": "assets/piragua_bare_n.png"
+    }
   },
   "piragua_mainsail": {
     "file": "assets/piragua_mainsail.png",
@@ -1778,7 +1825,11 @@ export default {
       "stern": -24.0,
       "masthead": 50
     },
-    "tags": "assets/brigantine_t.png"
+    "tags": "assets/brigantine_t.png",
+    "bare": {
+      "file": "assets/brigantine_bare.png",
+      "normals": "assets/brigantine_bare_n.png"
+    }
   },
   "brigantine_fore": {
     "file": "assets/brigantine_fore.png",

@@ -1,35 +1,40 @@
 /**
  * The ship's real model, for the inventory: the same slice strips the game
- * stacks at sea (assets/<class>.png and its rigs), drawn big.
+ * stacks at sea (assets/<class>.png and its rigs), drawn big, on water, and
+ * free to turn.
  *
- * At sea the stack shader (src/shaders.js) draws a voxel to about a screen
- * pixel. Here every voxel is several pixels across, so each slice is drawn as a
- * turned, squashed quad and repeated up through its own thickness, which gives
- * the slices sides. The lighting is the shader's, worked out once per texel from
- * the normal strip: the same five flat steps, cool in shadow and warm in light,
- * the darkening at the waterline, lantern yellow left lit.
+ * It is a small WebGL renderer of its own. At sea the stack shader
+ * (src/shaders.js) draws a voxel to about a screen pixel; here a voxel is
+ * many pixels across, so every slice is drawn as a turned, squashed quad and
+ * repeated up through its own thickness, which gives the slices sides. A depth
+ * buffer keyed on height keeps the game's rule that the higher voxel is in
+ * front. The lighting is the stack shader's, from the normal strip: the same
+ * five flat steps, cool in shadow and warm in light, the darkening at the
+ * waterline, lantern yellow left lit. The light stays where it is on the
+ * screen while she turns.
  *
- * The hold is cut out of the real voxels. Everything that would hide the hold's
- * floor from this camera is taken away: the deck over it, the near side of the
- * hull, whatever of the stern or bow stands in the way. What the cut lays bare
- * is planked as the inside of a hull. Masts, shrouds, sails and the rigs go on a
- * layer of their own, drawn over the cargo, which the stage fades out when the
- * camera goes down into the hold; a mast that stood on the deck that was cut
- * away is carried on down to the hold's floor, where a mast is stepped.
+ * Her sails dissolve between set and furled through an ordered dither.
+ *
+ * The water behind her is the game's sea in small: its swell and ripples
+ * (WATER_NOISE in src/shaders.js), sky in the reflection, the sun's glitter,
+ * her shadow and a lace of foam round her waterline.
  *
  * Coordinates: a slice is w by h voxels, u across and v along, nose at +v; z is
- * the slice, counted up from the water. On the screen a voxel at (u, v, z),
- * measured from the hull's centre, lies at
+ * the slice, counted up from the water. Everything here is measured in units
+ * of half an art px from the hull's centre, which is one voxel of the game's
+ * ships (res 2). On the screen
+ * a point (u, v, z) lies at
  *   x = u cos(yaw) - v sin(yaw),  y = (u sin(yaw) + v cos(yaw)) * SQUASH - z * LIFT
  * which is how the game's camera sees a ship (SQUASH and SPACING in src/renderer.js).
  */
 import manifest from '../../assets/manifest.js';
+import { WATER_NOISE } from '../shaders.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
-export const LIFT = 1;           // screen voxels of lift per slice, as at sea (SPACING / res)
-export const FLOOR_Z = 3;        // the slice the hold's floor is: the grid lies on top of it
-const AO = 10;                   // slices above the water that are darkened (a ship's ao of 5, at res 2)
-const MAX_SIDE = 2200;           // px: the longest side a layer's canvas may have
+export const LIFT = 1;           // screen units of lift per unit of height, as at sea
+export const SUN = [-0.78, -0.62];   // towards the light, on the screen: up and to the left
+const UNIT = 2;                  // units per art px
+const AO = 10;                   // units above the water that are darkened (a ship's ao of 5 art px)
 
 const loadImage = (src) => new Promise((resolve, reject) => {
   const img = new Image();
@@ -44,239 +49,356 @@ function pixels(img) {
   g.drawImage(img, 0, 0);
   return g.getImageData(0, 0, img.width, img.height).data;
 }
-async function loadStack(name) {
-  const m = manifest[name];
-  const [a, n, t] = await Promise.all([m.file, m.normals, m.tags].map((f) => (f ? loadImage(f) : null)));
-  return { name, m, w: m.w, h: m.h, count: m.count, cols: m.cols, aw: a.width, ah: a.height, rgba: pixels(a), nrm: pixels(n), tags: t ? pixels(t) : null };
+/** Where a slice's texel is in its atlas's pixel data. */
+const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
+
+/** One stack: its images, and for every slice the box of what is set in it and where that box is in the atlas. */
+async function loadStack(name, m) {
+  const [img, nrm, tag] = await Promise.all([m.file, m.normals, m.tags].map((f) => (f ? loadImage(f) : null)));
+  const s = { name, m, w: m.w, h: m.h, count: m.count, cols: m.cols, aw: img.width, ah: img.height, img, nrm, tag, vs: UNIT / (m.res || 1) };
+  if (m.rects) s.rects = m.rects;      // a packed atlas says where its slices are: [ax, ay, x, y, w, h] each, or null
+  else {
+    const rgba = pixels(img);
+    s.rects = [];
+    for (let z = 0; z < s.count; z++) {
+      let x0 = s.w, y0 = s.h, x1 = -1, y1 = -1;
+      for (let v = 0; v < s.h; v++) for (let u = 0; u < s.w; u++) if (rgba[at(s, z, u, v) + 3] > 127) { if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+      s.rects.push(x1 < 0 ? null : [(z % s.cols) * s.w + x0, Math.floor(z / s.cols) * s.h + y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1]);
+    }
+  }
+  return s;
 }
 const ships = new Map();
-/** A class's hull and rigs, as loaded pixels: { hull, rigs }. Loaded once. */
+/** A class's hull and rigs, as the game sails them but with nobody on deck (the manifest's bare hull): { art, hull, rigs }. */
 export function loadShip(art) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-    ships.set(art, Promise.all([art, ...rigs].map(loadStack)).then(([hull, ...r]) => ({ art, hull, rigs: r })));
+    ships.set(art, Promise.all([loadStack(art, { ...manifest[art], ...manifest[art].bare }), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
   }
   return ships.get(art);
 }
 
-/** Where a slice's texel is in its atlas's pixel data. */
-const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
+// ---- shaders -------------------------------------------------------------------------------
 
-/**
- * Fit a hold of cols by rows cells into the hull: square cells of c voxels, as big as
- * will go inside the hull at the floor's level, centred on the keel in the waist. The
- * grid's columns run across the beam and its rows along the keel, or the other way
- * about if that lets the cells be bigger.
- * Returns { c, u0, v0, nu, nv, keelRows }: the rectangle in voxels and its cells each way.
- */
-export function fitHold(hull, cols, rows) {
-  const { w, h, m } = hull, res = m.res || 1;
-  const solid = (u, v) => u >= 0 && v >= 0 && u < w && v < h && hull.rgba[at(hull, FLOOR_Z, u, v) + 3] > 127 && hull.rgba[at(hull, FLOOR_Z + 1, u, v) + 3] > 127;
-  // the waist: where the rail is lowest
-  const rail = m.hull?.rail || [[0, 0, 0]], low = rail.reduce((a, b) => (b[2] < a[2] ? b : a));
-  const waist = h / 2 + (low[0] + low[1]) / 2 * res;
-  let best = null;
-  for (const keelRows of rows === cols ? [true] : [true, false]) {
-    const nu = keelRows ? cols : rows, nv = keelRows ? rows : cols;
-    for (let c = 8; c >= 2; c--) {
-      const U = nu * c, V = nv * c, u0 = Math.round(w / 2 - U / 2);
-      const fits = (v0) => {
-        for (let v = v0 - 2; v <= v0 + V + 1; v++) if (!solid(u0 - 2, v) || !solid(u0 + U + 1, v)) return false;
-        return true;
-      };
-      let v0 = null;
-      for (let d = 0; d < h && v0 == null; d++) for (const t of [Math.round(waist - V / 2) + d, Math.round(waist - V / 2) - d]) if (fits(t)) { v0 = t; break; }
-      if (v0 == null) continue;
-      if (!best || c > best.c) best = { c, u0, v0, nu, nv, keelRows };
-      break;
-    }
-  }
-  return best || { c: 2, u0: Math.round(w / 2 - cols), v0: Math.round(h / 2 - rows), nu: cols, nv: rows, keelRows: true };
-}
+const STACK_VS = `#version 300 es
+layout(location = 0) in vec2 aCorner;     // a corner of the slice's box: 0..1
+layout(location = 1) in vec4 aBox;        // the box in units from the hull's centre: corner, size
+layout(location = 2) in vec3 aSrc;        // where the box is in the atlas (texels), and the slice's height (units)
+uniform vec2 uView;       // the canvas, px
+uniform vec3 uCam;        // where the hull's centre is on it (px), and px to the unit
+uniform vec2 uRot;        // cos and sin of her yaw
+uniform float uSub;       // how far up through the slice's thickness this copy is: 0..1
+uniform float uVs;        // units to the voxel
+uniform float uTop;       // the height of the tallest thing, units
+out vec2 vTex;
+out vec3 vPos;
+void main() {
+  vec2 p = aBox.xy + aCorner * aBox.zw;
+  float z = aSrc.z + uSub * uVs;
+  vec2 s = vec2(p.x * uRot.x - p.y * uRot.y, (p.x * uRot.y + p.y * uRot.x) * ${SQUASH} - z * ${LIFT.toFixed(1)});
+  vec2 px = uCam.xy + s * uCam.z;
+  gl_Position = vec4(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0, 0.98 - 1.96 * z / uTop, 1.0);   // the higher, the nearer
+  vTex = aSrc.xy + aCorner * aBox.zw / uVs;
+  vPos = vec3(p, aSrc.z);
+}`;
 
-/** The shader's lighting: the dot of the normal with the light, in five flat steps. */
-function shade(out, o, r, g, b, nx, ny, nz, L, V, zw, ao) {
-  const len = Math.hypot(nx, ny, nz) || 1;
-  nx /= len; ny /= len; nz /= len;
-  const away = nx * V[0] + ny * V[1];           // what we can see is facing us
-  if (away < 0) { nx -= 2 * away * V[0]; ny -= 2 * away * V[1]; }
-  const d = (nx * L[0] + ny * L[1]) * 0.66 + nz * 0.75;
-  let k, tr = 1, tg = 1, tb = 1;
-  if (d > 0.86) { k = 1.14; tr = 1.04; tg = 1.02; tb = 0.95; }
+const STACK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 vTex;
+in vec3 vPos;
+uniform sampler2D uCol, uNrm, uTag;
+uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
+uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
+uniform float uDither;        // px to a cell of the dither
+out vec4 o;
+
+const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+
+// the stack shader's light: five flat steps, warm where it is brightest and cool in shadow
+vec3 light(vec3 c, vec3 n, float ao) {
+  float d = dot(n, vec3(uLight * 0.66, 0.75));
+  float k; vec3 tint = vec3(1.0);
+  if (d > 0.86) { k = 1.14; tint = vec3(1.04, 1.02, 0.95); }
   else if (d > 0.50) k = 1.05;
   else if (d > 0.12) k = 0.95;
-  else if (d > -0.25) { k = 0.85; tr = 0.95; tg = 0.96; tb = 1.04; }
-  else { k = 0.75; tr = 0.91; tg = 0.93; tb = 1.07; }
-  if (ao > 0) k *= 0.74 + 0.26 * Math.min(1, Math.max(0, zw / ao));
-  const glow = r > 237 && g > 204 && b < 191;   // lantern and window yellow stays lit
-  out[o] = glow ? r * 1.08 : r * k * tr; out[o + 1] = glow ? g * 1.08 : g * k * tg; out[o + 2] = glow ? b * 1.08 : b * k * tb; out[o + 3] = 255;
+  else if (d > -0.25) { k = 0.85; tint = vec3(0.95, 0.96, 1.04); }
+  else { k = 0.75; tint = vec3(0.91, 0.93, 1.07); }
+  return c * k * ao * tint;
 }
 
-/** The inside of the hull, where the cut lays it bare. */
-const FLOOR = [[112, 74, 42], [94, 61, 33]], WALL = [[92, 60, 34], [76, 48, 27]], RIB = [44, 27, 15];
+void main() {
+  ivec2 t = ivec2(floor(vTex));
+  vec4 c = texelFetch(uCol, t, 0);
+  if (c.a < 0.5) discard;
+  int kind = int(texelFetch(uTag, t, 0).r * 255.0 + 0.5);
+  ivec2 dc = ivec2(mod(floor(gl_FragCoord.xy / uDither), 4.0));
+  float dth = (float(BAYER[dc.y * 4 + dc.x]) + 0.5) / 16.0;
+  if (uSet > dth ? (kind == 3 || kind == 4) : (kind == 1 || kind == 2)) discard;
 
-/**
- * Light a stack's texels and sort them into the two layers.
- * Returns { under, over }: atlases of the stack's own layout (null if empty), and
- * for each the box of what is set in every slice.
- */
-function prepare(s, { L, V, set, zBase = 0, ao = 0, hold = null, yaw = 0, mastFeet = [], aloftZ = Infinity }) {
-  const { w, h, count } = s, n = s.aw * s.ah * 4;
-  const hull = !!hold;
-  const under = hull ? new Uint8ClampedArray(n) : null, over = new Uint8ClampedArray(n);
-  const sn = Math.sin(yaw), cs = Math.cos(yaw);
-  // a voxel hides the floor point this far up the screen from it, for each slice it stands above the floor
-  const du = -sn * LIFT / SQUASH, dv = -cs * LIFT / SQUASH;
-  const R = hold && { u0: hold.u0 - 1, v0: hold.v0 - 1, u1: hold.u0 + hold.nu * hold.c + 1, v1: hold.v0 + hold.nv * hold.c + 1 };
-  const cut = hull ? new Uint8Array(w * h * count) : null;     // 1: taken away to show the hold
-  const kindOf = (i) => (s.tags ? s.tags[i] : 0);
-  const isCut = (u, v, z) => {
-    if (z <= FLOOR_Z) return false;
-    const k = (z - FLOOR_Z - 1), qu = u + 0.5 + du * k, qv = v + 0.5 + dv * k;
-    return qu >= R.u0 && qu < R.u1 && qv >= R.v0 && qv < R.v1;
-  };
-  if (hull) for (let z = FLOOR_Z + 1; z < count; z++) for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
-    const j = (z * h + v) * w + u;
-    if (isCut(u, v, z)) cut[j] = 1;
-    // and over the hold itself, whatever stood on something that was taken away goes with it
-    else if (z > FLOOR_Z + 1 && u >= R.u0 && u < R.u1 && v >= R.v0 && v < R.v1 && cut[j - w * h] && s.rgba[at(s, z - 1, u, v) + 3] > 127 && kindOf(at(s, z - 1, u, v)) !== 6) cut[j] = 1;
+  vec3 rgb = c.rgb;
+  vec3 n = normalize(texelFetch(uNrm, t, 0).rgb * 2.0 - 1.0);
+  float ao = mix(0.74, 1.0, clamp(vPos.z / ${AO.toFixed(1)}, 0.0, 1.0));
+  float away = dot(n.xy, uEye);                         // what we can see is facing us
+  if (away < 0.0) n.xy -= 2.0 * away * uEye;
+  float glow = step(0.93, rgb.r) * step(0.8, rgb.g) * (1.0 - step(0.75, rgb.b));   // lantern and window yellow stays lit
+  if (glow > 0.5) { o = vec4(rgb * 1.08, 1.0); return; }
+  o = vec4(light(rgb, n, ao), 1.0);
+}`;
+
+const FULL_VS = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0), 0.0, 1.0); }`;
+
+// The sea she lies on, and the ship laid over it. The water is the game's (waterFS in src/shaders.js),
+// without the land: the swell, the ripples on it, the sky mirrored, the sun's sheen and sparkle.
+const SEA_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uView;
+uniform vec3 uCam;
+uniform vec2 uRot;
+uniform float uTime;
+uniform vec2 uSwell;
+uniform vec2 uSun;
+uniform vec2 uDrift;         // how far the water has slid past her, art px
+uniform float uLively;       // 0 a harbour's calm .. 1 the open sea
+uniform sampler2D uShip;     // the ship as drawn
+uniform sampler2D uCol;      // the hull's strip, for her waterline
+uniform vec4 uHull;          // a slice's size in voxels, and (w) units to the voxel
+uniform vec4 uWater[3];      // three of her slices (at the water, a unit up, three up): where each one's box is in the strip (xy) and in the slice (zw)
+uniform vec4 uWaterSize[3];  // ...and its size
+out vec4 o;
+${WATER_NOISE}
+// how much hull stands over a point of the water, at one of three heights
+float hullAt(vec2 g, int i) {
+  vec2 p = vec2(g.x * uRot.x + g.y * uRot.y, -g.x * uRot.y + g.y * uRot.x) / uHull.w + uHull.xy * 0.5;
+  vec2 q = floor(p) - uWater[i].zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x >= uWaterSize[i].x || q.y >= uWaterSize[i].y) return 0.0;
+  return texelFetch(uCol, ivec2(uWater[i].xy + q), 0).a;
+}
+void main() {
+  vec4 sp = texelFetch(uShip, ivec2(gl_FragCoord.xy), 0);
+  if (sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
+  vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y);
+  vec2 g = (px - uCam.xy) / uCam.z;  g.y /= ${SQUASH};          // the point of the water, units from her centre
+  vec2 w = g * 0.5 + uDrift;                                     // art px, as the game's sea is measured
+  vec2 vh = vec2(0.0, 1.0);                                      // towards the camera
+  float t = uTime, calm = mix(0.34, 0.95, uLively);
+  vec2 q = w;
+  for (int i = 0; i < 2; i++) q = w + vh * LEAN * WAVE_HEIGHT * calm * (waves(q * WAVE_SCALE, 5) - 0.42);
+  const float E = 0.6;
+  float h = waves(q * WAVE_SCALE, 9);
+  float hx = waves((q + vec2(E, 0.0)) * WAVE_SCALE, 9), hy = waves((q + vec2(0.0, E)) * WAVE_SCALE, 9);
+  vec2 slope = vec2(hx - h, hy - h) / E * WAVE_HEIGHT * 1.6 * calm;
+  vec2 rs = rippleSlope(q, t, 1.0) * 0.40 * (0.55 + 0.5 * calm);
+  vec3 Nb = normalize(vec3(-slope, 1.0)), N = normalize(vec3(-(slope + rs), 1.0));
+  vec2 sc = (px / uView - 0.5) * 2.0;
+  vec3 V = normalize(vec3(vh * 0.661 - vec2(1.0, 0.0) * sc.x * 0.30 - vh * sc.y * 0.22, 0.75 + sc.y * 0.08));
+  vec3 L = normalize(vec3(uSun * 0.77, 0.64));
+  vec3 R = reflect(-V, N);
+
+  // her shadow, and how near her side is
+  vec2 away = -uSun * 1.6;
+  float shadow = max(max(hullAt(g - away * 1.0, 0), hullAt(g - away * 4.0, 1)), hullAt(g - away * 9.0, 2));
+  shadow = max(shadow, 0.6 * max(hullAt(g - away * 2.5, 0), hullAt(g - away * 6.5, 1)));
+  float near = 0.0, wide = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    vec2 d = vec2(cos(a), sin(a) );
+    near += hullAt(g + d * 1.6 + N.xy * 1.5, 0);
+    wide += hullAt(g + d * 4.2 + N.xy * 3.0, 0);
   }
-  const wasCut = (u, v, z) => u >= 0 && v >= 0 && u < w && v < h && z < count && cut[(z * h + v) * w + u] === 1;
-  for (let z = 0; z < count; z++) {
-    for (let v = 0; v < h; v++) {
-      for (let u = 0; u < w; u++) {
-        const i = at(s, z, u, v);
-        if (s.rgba[i + 3] < 128) continue;
-        const kind = kindOf(i);
-        if ((kind === 1 || kind === 2) && !set) continue;         // sails: set, or furled on their yards
-        if ((kind === 3 || kind === 4) && set) continue;
-        // masts, shrouds and sails, and whoever stands in the tops, go on the layer aloft
-        const aloft = !hull || kind === 6 || (kind >= 1 && kind <= 4) || z > aloftZ;
-        if (!aloft && cut[(z * h + v) * w + u]) continue;
-        const out = aloft ? over : under;
-        let r = s.rgba[i], g = s.rgba[i + 1], b = s.rgba[i + 2];
-        let nx = s.nrm[i] / 127.5 - 1, ny = s.nrm[i + 1] / 127.5 - 1, nz = s.nrm[i + 2] / 127.5 - 1;
-        if (hull && !aloft) {
-          // laid bare by the cut: the floor of the hold, or the inside of her planking
-          const inside = u >= hold.u0 - 1 && u <= hold.u0 + hold.nu * hold.c && v >= hold.v0 - 1 && v <= hold.v0 + hold.nv * hold.c;
-          const wx = (wasCut(u + 1, v, z) ? 1 : 0) - (wasCut(u - 1, v, z) ? 1 : 0), wy = (wasCut(u, v + 1, z) ? 1 : 0) - (wasCut(u, v - 1, z) ? 1 : 0);
-          const side = wasCut(u + 1, v, z) || wasCut(u - 1, v, z) || wasCut(u, v + 1, z) || wasCut(u, v - 1, z);
-          if (z === FLOOR_Z && inside) {
-            [r, g, b] = FLOOR[(u % 3 === 0) ? 1 : 0]; nx = ny = 0; nz = 1;
-          } else if (side) {
-            const along = Math.abs(wx) >= Math.abs(wy) ? v : u;
-            [r, g, b] = along % 7 === 3 ? RIB : WALL[z % 2];
-            nx = wx; ny = wy; nz = wx || wy ? 0 : 1;
-          } else if (wasCut(u, v, z + 1)) {
-            [r, g, b] = WALL[0]; nx = ny = 0; nz = 1;
-          }
-        }
-        shade(out, i, r, g, b, nx, ny, nz, L, V, z + zBase, ao);
-      }
-    }
+  float side = near / 8.0 * 0.65 + wide / 8.0 * 0.5;
+
+  vec2 bed = w + N.xy * 6.0;
+  float depth = fbm(bed * 0.0035 + 3.0);
+  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth));
+  vec3 scatter = vec3(0.180, 0.800, 0.690);
+  vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.18 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.22);
+  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.30;
+  float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0));
+  body *= 1.0 - cloud * 0.20;
+  body *= 1.0 - shadow * 0.42;
+
+  float ndv = max(dot(N, V), 0.0);
+  float fres = clamp(0.035 + 1.1 * pow(1.0 - ndv, 3.6), 0.0, 0.85);
+  vec3 col = mix(body, skyColor(R, q), fres * (1.0 - shadow * 0.5));
+
+  float rl = max(dot(R, L), 0.0);
+  float sheen = pow(rl, 90.0) * 0.50 + pow(rl, 16.0) * 0.09;
+  vec2 gc = q * 1.3, gi = floor(gc), gf = fract(gc) - 0.5, rnd = hash2(gi);
+  float ph = t * 0.9 + rnd.x * 20.0;
+  vec2 tilt = vec2(cos(ph + rnd.y * 6.283), sin(ph * 1.13 + rnd.x * 6.283)) * 0.30 * (0.35 + 0.65 * abs(rnd.y));
+  float glint = pow(max(dot(reflect(-V, normalize(vec3(N.xy + tilt, N.z))), L), 0.0), 380.0) * smoothstep(0.40, 0.12, length(gf - rnd * 0.18));
+  col += vec3(1.0, 0.96, 0.86) * min(sheen + glint * 6.0, 1.6) * (1.0 - shadow) * (1.0 - cloud * 0.6);
+
+  // foam: a lace of it where the water works against her side, and whitecaps on the tallest crests at sea
+  col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, side) * 0.36 * (1.0 - shadow * 0.4));
+  if (side > 0.0 || h > 0.69) {
+    float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
+    float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
+    float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
+    float swash = 0.5 + 0.5 * sin(t * 1.1 + w.x * 0.21 + w.y * 0.17);
+    float wake = smoothstep(0.0, 0.34, side * (1.25 + 0.5 * swash) - grain * 0.66 - fizz * 0.20 - lace * 0.10);
+    float cap = smoothstep(0.80, 0.93, h + (grain - 0.5) * 0.22) * smoothstep(0.40, 0.62, vnoise(q * 0.05 + t * 0.03)) * uLively;
+    float foam = clamp(max(wake, cap * 0.85), 0.0, 1.0);
+    vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
+    col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
   }
-  // a mast whose deck was cut from under it goes on down to the floor
-  for (const [mu, mv, base] of mastFeet) {
-    if (!wasCut(Math.floor(mu), Math.floor(mv), base) && !wasCut(Math.floor(mu), Math.floor(mv), base - 1)) continue;
-    for (let dvv = -3; dvv <= 3; dvv++) for (let duu = -3; duu <= 3; duu++) {
-      const u = Math.floor(mu) + duu, v = Math.floor(mv) + dvv;
-      if (u < 0 || v < 0 || u >= w || v >= h) continue;
-      const src = at(s, base + 2, u, v);
-      if (over[src + 3] === 0 || kindOf(src) !== 6) continue;
-      for (let z = FLOOR_Z + 1; z <= base + 1; z++) { const dst = at(s, z, u, v); if (over[dst + 3] === 0) over.set(over.subarray(src, src + 4), dst); }
-    }
+  vec2 vq = px / uView - 0.5;
+  col *= 1.0 - dot(vq, vq) * 0.38;
+  o = vec4(col, 1.0);
+}`;
+
+// ---- the renderer --------------------------------------------------------------------------
+
+function program(gl, vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Ship shader: ' + gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
   }
-  const boxes = (data) => {
-    const out = [];
-    for (let z = 0; z < count; z++) {
-      let x0 = w, y0 = h, x1 = -1, y1 = -1;
-      for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) if (data[at(s, z, u, v) + 3]) { if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
-      out.push(x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1]);
-    }
-    return out;
-  };
-  const canvasOf = (data) => {
-    const c = document.createElement('canvas');
-    c.width = s.aw; c.height = s.ah;
-    c.getContext('2d').putImageData(new ImageData(data, s.aw, s.ah), 0, 0);
-    return c;
-  };
-  return {
-    under: under && { img: canvasOf(under), boxes: boxes(under) },
-    over: { img: canvasOf(over), boxes: boxes(over) },
-  };
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Ship shader: ' + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
 }
 
 /**
- * Draw a ship: { under, over } canvases (the hull with her hold cut open; the
- * masts, sails and rigs), `scale` canvas px to the voxel, and where the canvases
- * lie: `x0`, `y0` their top left corner in screen voxels from the hull's centre,
- * `wv`, `hv` their size in voxels. opts: yaw (radians), set (sails set or furled),
- * hold (from fitHold).
+ * Draws a ship on a canvas. setShip(model) takes what loadShip gives; draw(state) paints a frame:
+ *   state: { cam: [x, y, scale] in canvas px, yaw, set (how far her sails are set, 0..1), px (canvas px to the CSS px),
+ *            time (seconds), drift ([x, y] art px the water has slid), lively (0..1) }
+ * The ship is drawn again only when something about her has changed; the water moves every frame.
  */
-export function drawShip(ship, { yaw, set, hold }) {
-  const { hull, rigs } = ship, res = hull.m.res || 1;
-  const cs = Math.cos(yaw), sn = Math.sin(yaw);
-  // light from the upper left of the screen, the camera from screen-down: both turned into slice space
-  const sun = [-0.78, -0.62];
-  const L = [sun[0] * cs + sun[1] * sn, -sun[0] * sn + sun[1] * cs], V = [sn, cs];
-  const mastFeet = rigs.filter((r) => r.m.mast && hull.m.mastBase?.[r.m.mast] != null)
-    .map((r) => [hull.w / 2, hull.h / 2 + r.m.along * res, hull.m.mastBase[r.m.mast]]);
-  const aloftZ = Math.max(...(hull.m.hull?.rail || [[0, 0, 8]]).map((r) => r[2])) * res + 16;
-  const parts = [{ s: hull, off: 0, zBase: 0, ...prepare(hull, { L, V, set, ao: AO, hold, yaw, mastFeet, aloftZ }) }];
-  for (const r of rigs) parts.push({ s: r, off: r.m.along * res, zBase: r.m.zBase || 0, ...prepare(r, { L, V, set, zBase: r.m.zBase || 0 }) });
-  // every slice of every stack, lowest first: at one screen pixel the higher voxel is in front
-  const list = { under: [], over: [] };
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of parts) for (const layer of ['under', 'over']) {
-    const a = p[layer];
-    if (!a) continue;
-    a.boxes.forEach((b, z) => {
-      if (!b) return;
-      const lx = b[0] - p.s.w / 2, ly = b[1] - p.s.h / 2 + p.off, zz = z + p.zBase;
-      list[layer].push({ img: a.img, sx: (z % p.s.cols) * p.s.w + b[0], sy: Math.floor(z / p.s.cols) * p.s.h + b[1], w: b[2], h: b[3], lx, ly, z: zz });
-      for (const [x, y] of [[lx, ly], [lx + b[2], ly], [lx, ly + b[3]], [lx + b[2], ly + b[3]]]) {
-        const X = x * cs - y * sn, Y = (x * sn + y * cs) * SQUASH;
-        x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y - (zz + 1) * LIFT); y1 = Math.max(y1, Y - zz * LIFT);
+export class ShipGL {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' });
+    if (!gl) throw new Error('WebGL2 is not available');
+    this.stack = program(gl, STACK_VS, STACK_FS);
+    this.sea = program(gl, FULL_VS, SEA_FS);
+    this.corners = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    this.blank = this.texture(null);
+    this.fbo = gl.createFramebuffer(); this.shipTex = gl.createTexture(); this.depth = gl.createRenderbuffer();
+    this.size = [0, 0]; this.key = ''; this.parts = [];
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+  }
+
+  texture(img) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  /** Take a ship's stacks onto the card: a texture for each strip, and a box for every slice. */
+  setShip(model) {
+    const gl = this.gl;
+    for (const p of this.parts) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
+    const drawn = model;
+    this.top = 8;
+    this.parts = [drawn.hull, ...drawn.rigs].map((s, i) => {
+      const off = i ? s.m.along * UNIT : 0, zBase = (i ? s.m.zBase || 0 : 0) * s.vs, data = [];
+      // highest first, so that what is hidden is thrown out before it is shaded
+      for (let z = s.count - 1; z >= 0; z--) {
+        const r = s.rects[z];
+        if (r) data.push((r[2] - s.w / 2) * s.vs, (r[3] - s.h / 2) * s.vs + off, r[4] * s.vs, r[5] * s.vs, r[0], r[1], z * s.vs + zBase);
       }
+      this.top = Math.max(this.top, s.count * s.vs + zBase + 2);
+      const vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(2, 1);
+      gl.bindVertexArray(null);
+      return { s, vao, buf, n: data.length / 7, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
     });
+    // the slices the water reads her waterline and her shadow from: at the water, and two higher
+    const h = drawn.hull;
+    this.water = [0, 2, 6].map((u) => h.rects[Math.min(h.count - 1, Math.round(u / h.vs))] || [0, 0, 0, 0, 0, 0]);
+    this.key = '';
   }
-  x0 = Math.floor(x0) - 2; y0 = Math.floor(y0) - 2; x1 = Math.ceil(x1) + 2; y1 = Math.ceil(y1) + 4;
-  const wv = x1 - x0, hv = y1 - y0;
-  const scale = Math.max(2, Math.min(8, Math.floor(MAX_SIDE / Math.max(wv, hv))));
-  const canvas = () => {
-    const c = document.createElement('canvas');
-    c.width = wv * scale; c.height = hv * scale;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    return [c, g];
-  };
-  const byHeight = (a, b) => a.z - b.z;
-  const ox = -x0 * scale, oy = -y0 * scale, a = scale * cs, b = scale * SQUASH * sn, cc = -scale * sn, d = scale * SQUASH * cs;
-  const steps = Math.ceil(scale * LIFT);
-  const stack = (g, items) => {
-    for (const it of items) {
-      // on the layer aloft, the hull rubs out whatever of the rigging stands behind it
-      g.globalCompositeOperation = it.rub ? 'destination-out' : 'source-over';
-      for (let k = 0; k < steps; k++) {
-        g.setTransform(a, b, cc, d, ox, oy - it.z * scale * LIFT - k);
-        g.drawImage(it.img, it.sx, it.sy, it.w, it.h, it.lx, it.ly, it.w, it.h);
+
+  resize(w, h) {
+    const gl = this.gl;
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    if (this.size[0] === w && this.size[1] === h) return;
+    this.size = [w, h]; this.key = '';
+    gl.bindTexture(gl.TEXTURE_2D, this.shipTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.shipTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** The ship alone, into her own layer. */
+  drawShip(st) {
+    const gl = this.gl, { p, u } = this.stack, [w, h] = this.size, cs = Math.cos(st.yaw), sn = Math.sin(st.yaw);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(p);
+    gl.uniform2f(u.uView, w, h); gl.uniform3f(u.uCam, ...st.cam); gl.uniform2f(u.uRot, cs, sn);
+    gl.uniform1f(u.uTop, this.top);
+    // the light is fixed on the screen and the camera looks from below it: both turned into the slice's axes
+    gl.uniform2f(u.uLight, SUN[0] * cs + SUN[1] * sn, -SUN[0] * sn + SUN[1] * cs);
+    gl.uniform2f(u.uEye, sn, cs);
+    gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
+    gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
+    for (const part of this.parts) {
+      [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+      gl.uniform1f(u.uVs, part.s.vs);
+      gl.bindVertexArray(part.vao);
+      // a copy of every slice for each px it is thick, the top one first
+      const steps = Math.max(1, Math.min(48, Math.ceil(st.cam[2] * part.s.vs * LIFT)));
+      for (let k = steps - 1; k >= 0; k--) {
+        gl.uniform1f(u.uSub, k / steps);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, part.n);
       }
     }
-  };
-  list.under.sort(byHeight);
-  const [under, gu] = canvas();
-  if (list.under.length) {
-    // her shadow on the water: the waterline slice, dark and soft, a little down the screen
-    const it = list.under[0];
-    gu.save();
-    gu.shadowColor = 'rgba(12, 34, 48, 0.55)'; gu.shadowBlur = 3 * scale; gu.shadowOffsetX = 1.5 * scale; gu.shadowOffsetY = 2.5 * scale;
-    gu.setTransform(a, b, cc, d, ox, oy);
-    gu.drawImage(it.img, it.sx, it.sy, it.w, it.h, it.lx, it.ly, it.w, it.h);
-    gu.restore();
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST);
   }
-  stack(gu, list.under);
-  const [over, go] = canvas();
-  stack(go, list.over.concat(list.under.map((it) => ({ ...it, rub: true }))).sort(byHeight));
-  return { under, over, scale, x0, y0, wv, hv };
+
+  draw(st) {
+    const gl = this.gl;
+    if (this.lost || !this.parts.length || !this.size[0]) return;
+    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set.toFixed(3)].join();
+    if (key !== this.key) { this.key = key; this.drawShip(st); }
+    const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(p);
+    gl.uniform2f(u.uView, w, h); gl.uniform3f(u.uCam, ...st.cam); gl.uniform2f(u.uRot, Math.cos(st.yaw), Math.sin(st.yaw));
+    gl.uniform1f(u.uTime, st.time); gl.uniform2f(u.uSwell, 0.83, 0.56); gl.uniform2f(u.uSun, SUN[0], SUN[1]);
+    gl.uniform2f(u.uDrift, st.drift[0], st.drift[1]); gl.uniform1f(u.uLively, st.lively);
+    gl.uniform4f(u.uHull, hull.s.w, hull.s.h, hull.s.cols, hull.s.vs);
+    gl.uniform4fv(u.uWater, this.water.flatMap((r) => [r[0], r[1], r[2], r[3]]));
+    gl.uniform4fv(u.uWaterSize, this.water.flatMap((r) => [r[4], r[5], 0, 0]));
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shipTex); gl.uniform1i(u.uShip, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hull.col); gl.uniform1i(u.uCol, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
 }

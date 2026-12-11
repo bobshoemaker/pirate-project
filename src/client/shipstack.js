@@ -15,12 +15,6 @@
  *
  * Her sails dissolve between set and furled through an ordered dither.
  *
- * Her company stands on her decks: where the game's ship has a sailor of a few
- * voxels, the fine model leaves the place empty and says who stands there, and
- * a carved figure (assets/hd/crew.js, made by tools/build_crew.mjs) is drawn in
- * it, turned the way it faces. The figures come at four grains; the one nearest
- * a voxel to the pixel is drawn.
- *
  * The water behind her is the game's sea in small: its swell and ripples
  * (WATER_NOISE in src/shaders.js), sky in the reflection, the sun's glitter,
  * her shadow and a lace of foam round her waterline.
@@ -74,20 +68,11 @@ async function loadStack(name, m) {
   }
   return s;
 }
-let company = null;
-/** The carved figures, at each grain: [{ vs, figs, img, nrm }], finest first, or null if there are none. */
-function loadCrew() {
-  company ||= import('../../assets/hd/crew.js')
-    .then(({ default: c }) => Promise.all(c.lods.map(async (l) => ({ ...l, img: await loadImage(l.file), nrm: await loadImage(l.normals) }))))
-    .catch(() => null);
-  return company;
-}
 const ships = new Map();
 /**
- * A class's hull and rigs: { art, hull, rigs, fine, crew }. `hull` and `rigs` are the game's own
+ * A class's hull and rigs: { art, hull, rigs, fine }. `hull` and `rigs` are the game's own
  * model, which says where things are aboard her; `fine`, where the class has one (assets/hd, made by
  * tools/build_assets.py), is the same ship at twice the grain, { hull, rigs }, and is what gets drawn.
- * `crew` is the figures that stand on a fine model's decks (its hull.m.crew says where).
  */
 export function loadShip(art) {
   if (!ships.has(art)) {
@@ -97,7 +82,7 @@ export function loadShip(art) {
     const fine = import(`../../assets/hd/${art}.js`)
       .then(({ default: f }) => Promise.all([loadStack(art, f.hull), ...f.rigs.map((r, i) => loadStack(art + ':' + i, r))]))
       .catch(() => null);
-    ships.set(art, Promise.all([base, fine, loadCrew()]).then(([[hull, ...rigs], f, crew]) => ({ art, hull, rigs, fine: f && { hull: f[0], rigs: f.slice(1) }, crew: f && crew })));
+    ships.set(art, Promise.all([base, fine]).then(([[hull, ...rigs], f]) => ({ art, hull, rigs, fine: f && { hull: f[0], rigs: f.slice(1) } })));
   }
   return ships.get(art);
 }
@@ -108,7 +93,6 @@ const STACK_VS = `#version 300 es
 layout(location = 0) in vec2 aCorner;     // a corner of the slice's box: 0..1
 layout(location = 1) in vec4 aBox;        // the box in units from the hull's centre: corner, size
 layout(location = 2) in vec3 aSrc;        // where the box is in the atlas (texels), and the slice's height (units)
-layout(location = 3) in vec4 aTurn;       // a figure on her deck: where it stands (units), and the cos and sin of the way it faces
 uniform vec2 uView;       // the canvas, px
 uniform vec3 uCam;        // where the hull's centre is on it (px), and px to the unit
 uniform vec2 uRot;        // cos and sin of her yaw
@@ -117,17 +101,14 @@ uniform float uVs;        // units to the voxel
 uniform float uTop;       // the height of the tallest thing, units
 out vec2 vTex;
 out vec3 vPos;
-flat out vec2 vTurn;
 void main() {
-  vec2 q = aBox.xy + aCorner * aBox.zw;
-  vec2 p = aTurn.xy + vec2(q.x * aTurn.z - q.y * aTurn.w, q.x * aTurn.w + q.y * aTurn.z);
+  vec2 p = aBox.xy + aCorner * aBox.zw;
   float z = aSrc.z + uSub * uVs;
   vec2 s = vec2(p.x * uRot.x - p.y * uRot.y, (p.x * uRot.y + p.y * uRot.x) * ${SQUASH} - z * ${LIFT.toFixed(1)});
   vec2 px = uCam.xy + s * uCam.z;
   gl_Position = vec4(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0, 0.98 - 1.96 * z / uTop, 1.0);   // the higher, the nearer
   vTex = aSrc.xy + aCorner * aBox.zw / uVs;
   vPos = vec3(p, aSrc.z);
-  vTurn = aTurn.zw;
 }`;
 
 const STACK_FS = `#version 300 es
@@ -135,7 +116,6 @@ precision highp float;
 precision highp int;
 in vec2 vTex;
 in vec3 vPos;
-flat in vec2 vTurn;
 uniform sampler2D uCol, uNrm, uTag;
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
 uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
@@ -167,7 +147,6 @@ void main() {
 
   vec3 rgb = c.rgb;
   vec3 n = normalize(texelFetch(uNrm, t, 0).rgb * 2.0 - 1.0);
-  n.xy = vec2(n.x * vTurn.x - n.y * vTurn.y, n.x * vTurn.y + n.y * vTurn.x);      // a figure's, turned as it is
   float ao = mix(0.74, 1.0, clamp(vPos.z / ${AO.toFixed(1)}, 0.0, 1.0));
   float away = dot(n.xy, uEye);                         // what we can see is facing us
   if (away < 0.0) n.xy -= 2.0 * away * uEye;
@@ -318,7 +297,7 @@ export class ShipGL {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.blank = this.texture(null);
     this.fbo = gl.createFramebuffer(); this.shipTex = gl.createTexture(); this.depth = gl.createRenderbuffer();
-    this.size = [0, 0]; this.key = ''; this.parts = []; this.crew = [];
+    this.size = [0, 0]; this.key = ''; this.parts = [];
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
   }
 
@@ -334,25 +313,10 @@ export class ShipGL {
     return t;
   }
 
-  /** A stack's slices on the card: its strips as textures, and `data`, seven numbers a slice (and four more for a figure's). */
-  part(s, data, turned = false) {
-    const gl = this.gl, stride = turned ? 44 : 28, vao = gl.createVertexArray(), buf = gl.createBuffer();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 0); gl.vertexAttribDivisor(1, 1);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 16); gl.vertexAttribDivisor(2, 1);
-    if (turned) { gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 28); gl.vertexAttribDivisor(3, 1); }
-    gl.bindVertexArray(null);
-    return { s, vao, buf, n: data.length * 4 / stride, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
-  }
-
   /** Take a ship's stacks onto the card: a texture for each strip, and a box for every slice. */
   setShip(model) {
     const gl = this.gl;
-    for (const p of [...this.parts, ...this.crew]) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
+    for (const p of this.parts) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
     const drawn = model.fine || model;
     this.top = 8;
     this.parts = [drawn.hull, ...drawn.rigs].map((s, i) => {
@@ -363,22 +327,16 @@ export class ShipGL {
         if (r) data.push((r[2] - s.w / 2) * s.vs, (r[3] - s.h / 2) * s.vs + off, r[4] * s.vs, r[5] * s.vs, r[0], r[1], z * s.vs + zBase);
       }
       this.top = Math.max(this.top, s.count * s.vs + zBase + 2);
-      return this.part(s, data);
-    });
-    // her company, once at each grain: every slice of every figure, with where the figure stands and how it is turned
-    const hands = (model.crew && drawn.hull.m.crew) || [];
-    this.crew = !hands.length ? [] : model.crew.map((lod) => {
-      const data = [];
-      for (const [u, v, z0, face, name] of hands) {
-        const f = lod.figs[name], a = face * Math.PI / 180;
-        if (!f) continue;
-        for (let z = f.rects.length - 1; z >= 0; z--) {
-          const r = f.rects[z];
-          if (r) data.push((r[2] - f.o[0]) * lod.vs, (r[3] - f.o[1]) * lod.vs, r[4] * lod.vs, r[5] * lod.vs, r[0], r[1], z0 + z * lod.vs, u, v, Math.cos(a), Math.sin(a));
-        }
-        this.top = Math.max(this.top, z0 + f.rects.length * lod.vs + 2);
-      }
-      return this.part(lod, data, true);
+      const vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(2, 1);
+      gl.bindVertexArray(null);
+      return { s, vao, buf, n: data.length / 7, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
     });
     // the slices the water reads her waterline and her shadow from: at the water, and two higher
     const h = drawn.hull;
@@ -418,10 +376,7 @@ export class ShipGL {
     gl.uniform2f(u.uEye, sn, cs);
     gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
-    gl.vertexAttrib4f(3, 0, 0, 1, 0);      // the ship herself is not turned on her own decks
-    // of her company, the finest grain that still gives a voxel most of a pixel
-    const hands = this.crew.find((c) => st.cam[2] * c.s.vs >= 0.7) || this.crew[this.crew.length - 1];
-    for (const part of hands ? [...this.parts, hands] : this.parts) {
+    for (const part of this.parts) {
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       gl.uniform1f(u.uVs, part.s.vs);
       gl.bindVertexArray(part.vao);

@@ -16,10 +16,8 @@ const TAU = 2 * Math.PI, rad = (d) => d * Math.PI / 180;
 // the camera sees her quarter, one whole side and the stern.
 const YAW = rad(120);
 // The parts of her the camera can go in on, and how she is turned to show each: her broadside for
-// the guns, her bow for the chasers; for her crew she lies nearly beam on with her bow a little towards the
-// camera, so that the captain aft is seen from the front quarter, clear of her shrouds.
-const TURNED = { battery: rad(118), guns: rad(-28), crew: rad(75), hull: rad(96), rig: rad(128) };
-const CREW_CLOSE = 1.7;                   // how much nearer the camera goes for her crew than for her other parts: they are small
+// the guns, her stern for the crew's quarters, her bow for the chasers.
+const TURNED = { battery: rad(118), guns: rad(-28), crew: rad(158), hull: rad(96), rig: rad(128) };
 const GLIDE = 620;                        // ms the camera takes between views
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -36,11 +34,9 @@ function sceneFor(model) {
   const rail = H.rail?.length ? H.rail : [[0, 0, 6]], top = (i) => rail[i][2] * k, mid = rail.length >> 1;
   const mast = model.rigs.filter((r) => r.m.kind !== 'flag').sort((a, b) => b.m.along - a.m.along)[0];
   const guns = H.guns?.length ? H.guns : [0];
-  // her captain is the first of her company (tools/build_assets.py); without the fine model, her quarters aft
-  const captain = model.crew && model.fine?.hull.m.crew?.[0];
   const anchors = {
     hull: [beam * 0.72, bow * 0.45, 5],
-    crew: captain ? [captain[0], captain[1], captain[2] + 4] : [0, stern * 0.72, top(0) - 2],
+    crew: [0, stern * 0.72, top(0) - 2],
     guns: [0, bow * 0.80, top(rail.length - 1)],
     rig: mast ? [0, mast.m.along * k, ((mast.m.zBase || 0) + mast.count * 0.45) * mast.vs] : [0, 0, 40],
     battery: [beam - 3, guns[guns.length >> 1] * k, top(mid) - 1],
@@ -57,7 +53,7 @@ function sceneFor(model) {
       tall = Math.max(tall, (z + 1) * s.vs + zBase);
     });
   }
-  return { anchors, reach, tall, crewed: !!captain };
+  return { anchors, reach, tall };
 }
 
 export class ShipView {
@@ -150,9 +146,9 @@ export class ShipView {
    * stage that point sits (`at`, px), px to the unit, her yaw, and how far her sails are set.
    */
   shot() {
-    const { anchors, reach, tall, crewed } = this.scene, [W, H] = this.size, v = this.view;
+    const { anchors, reach, tall } = this.scene, [W, H] = this.size, v = this.view;
     if (v !== 'ship') {
-      const s = Math.max(4.5, Math.min(9, W / 62, H / 44)) * (v === 'crew' && crewed ? CREW_CLOSE : 1);
+      const s = Math.max(4.5, Math.min(9, W / 62, H / 44));
       return { look: anchors[v], at: [W / 2, H * (v === 'rig' ? 0.5 : 0.56)], s, yaw: TURNED[v], set: 0 };      // her sails come in, to show what is under them
     }
     // the whole of her, with room to turn: her masts stand over her middle, so she is as tall as they are and half her length below

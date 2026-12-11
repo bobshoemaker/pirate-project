@@ -100,7 +100,7 @@ export function stow(p, items) {
 export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.floor(Math.random() * a.length)]) {
   const town = q.kind === 'town';
   if (roll < 0.32) {
-    const id = town ? pick(['pearls', 'jewels', 'repair_large', 'upgrade_canvas', 'boost']) : pick(['fruit', 'fruit', 'pearls', 'repair', 'boost']);
+    const id = town ? pick(['sailcloth', 'medicine', 'powder', 'repair_large', 'rum', 'pearls']) : pick(['fruit', 'fruit', 'oakum', 'buckets', 'repair', 'rum']);
     return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought cheap in the market' : 'given in return for news of the world'}` };
   }
   if (roll < 0.55) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };

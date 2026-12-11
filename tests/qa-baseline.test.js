@@ -18,7 +18,7 @@ function validGrid(p) {
     const seen=new Set(), counts={};
     inv.layout[name].forEach((id,i)=>{
       if(!id)return;
-      const cells=cellsFor(id,i,name,name==='cargo'?p.ship.holdMax:Infinity);
+      const cells=cellsFor(id,i,name,name==='cargo'?p.ship.holdMax:Infinity,name==='cargo'?p.ship:Infinity);
       assert.ok(cells,`${id} at ${name}:${i} must fit`);
       for(const c of cells){assert.ok(!seen.has(c),'no overlap');seen.add(c);}
       counts[id]=(counts[id]||0)+1;

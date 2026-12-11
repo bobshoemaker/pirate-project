@@ -308,7 +308,7 @@ export class Voyage extends World {
     const condition = vessel(p.profile)?.condition;
     if (condition) p.ship.setState({ ...condition, x, y, heading: edge.inward, speed: 0, sail: 0, set: [0, 0], anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0 });
     p.profile.inventory.raid = { id: `${p.profile.uid}-${Date.now()}`, map: this.map.id };
-    syncLayout(p.profile.inventory, p.ship.holdMax);
+    syncLayout(p.profile.inventory, p.ship);
     p.voyage = { from: edge.id, landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
     this.news(`${p.profile.name} comes in from ${edge.name}`);
     this.emit({ t: 'toast', to: p.id, text: `${this.map.name}: ${Math.round((this.endsAt - this.t) / 60)} minutes to plunder what you can and get out` });

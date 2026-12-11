@@ -2,7 +2,7 @@ import { AMMO, HULL_HARM } from '../damage.js';
 import { performance } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
 import { ownerOf, TRADERS } from '../sim/traders.js';
-import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
+import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
@@ -143,7 +143,7 @@ export class Inventory {
     const grid = this.root.querySelector('.hold-pane .item-grid');
     grid?.querySelector('.drop-ghost')?.remove();
     if (entry == null || !grid) return;
-    const cols = columns('cargo', this.profile.ship.holdMax), [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
+    const cols = holdPlan(this.profile.ship.cls, this.profile.ship.holdMax).cols, [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
     grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
   }
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
@@ -167,7 +167,7 @@ export class Inventory {
     const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(cell.dataset.index), entry = this.dragEntry();
     if (src.source === 'cargo') layout[src.index] = null;
     else if (layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from
-    this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax));
+    this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax, p.ship));
   }
   endDrag() {
     this.ghost?.remove(); this.ghost = null; this.lastPointer = null;
@@ -243,17 +243,20 @@ export class Inventory {
     if (this.open && !this.frame) this.frame = frameElement(this.root);
     if (this.open) { this.update(this.profile); this.root.querySelector('button')?.focus(); } else this.button.focus();
   }
-  cell(entry, source, index, extra = '') {
+  cell(entry, source, index, extra = '', no = index + 1) {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${index + 1}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(index + 1).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${no}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
-    const size = bag === 'cargo' ? count : Infinity, cols = columns(bag, size);      // a hold's grid is as wide as its size makes it
+    // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
+    const ship = this.profile.ship, plan = bag === 'cargo' ? holdPlan(ship.cls, ship.holdMax) : null, cols = plan ? plan.cols : columns(bag);
     const position = (index,w=1,h=1) => `style="grid-column:${index%cols+1} / span ${w};grid-row:${Math.floor(index/cols)+1} / span ${h}"`;
-    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag,Infinity,size) || [] : []));
-    const empty = Array.from({length:count},(_,i)=>occupied.has(start+i) ? '' : this.cell(null,bag,start+i,position(i))).join('');
+    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag,Infinity,plan || Infinity) || [] : []));
+    const open = plan ? plan.open : Array.from({length:count},(_,i)=>start+i);
+    const boards = plan ? ['edge', 'plank'].map((k) => plan.open.map((c) => `<i class="hold-board ${k}" ${position(c)}></i>`).join('')).join('') : '';
+    const empty = boards + open.map((c,n)=>occupied.has(c) ? '' : this.cell(null,bag,c,position(c-start),plan ? n+1 : c+1)).join('');
     const items = slots.slice(start,start+count).map((id,i)=> {
       if (!id) return '';
       const [w,h] = footprint(id);
@@ -343,9 +346,9 @@ export class Inventory {
     P.layout.classList.toggle('at-sea', !home);
     P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}`;
     // the hold's grid is never scrolled: its cells are sized so that all of them fit the pane (inventory.css), from how many across and down she has
-    const cols = columns('cargo', s.holdMax);
-    P.hold.style.setProperty('--cols', cols); P.hold.style.setProperty('--rows', Math.ceil(s.holdMax / cols));
-    P.hold.classList.toggle('dense', cols > 4);
+    const plan = holdPlan(s.cls, s.holdMax);
+    P.hold.style.setProperty('--cols', plan.cols); P.hold.style.setProperty('--rows', plan.rows);
+    P.hold.classList.toggle('dense', plan.cols > 5);
     P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
     let condition = this.vessel.el.querySelector('.vessel-condition');
     if (!condition) { condition = document.createElement('div'); condition.className = 'vessel-condition'; this.vessel.el.append(condition); }

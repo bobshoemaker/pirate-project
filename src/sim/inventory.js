@@ -36,28 +36,53 @@ export function turnEntry(entry, turned) {
 }
 export const occupiedSlots = (bag) => Object.entries(bag).reduce((n, [id, count]) => { const [w,h] = footprint(id); return n + count*w*h; }, 0);
 /**
- * How many cells across a grid is. The stash is five. A hold is four until that would be more than seven
- * rows (28 cells); a bigger one is as near square as it comes, so the whole of it is seen at once however
- * big it is. `size` is the hold's full size in cells (her holdMax).
+ * How many cells across a plain grid is. The stash is five. A hold with no plan of its own is four until that would be
+ * more than seven rows (28 cells); a bigger one is as near square as it comes. `size` is the hold's size in cells.
  */
 export const columns = (bag, size = 0) => bag !== 'cargo' ? 5 : Number.isFinite(size) && size > 28 ? Math.ceil(Math.sqrt(size)) : 4;
-/** The cells an item takes with its corner at index, or null if it does not lie in the grid. limit is how many cells may be used; size is the grid's own, where that differs. */
-export function cellsFor(id, index, bag, limit = Infinity, size = limit) {
-  const [w,h] = footprint(id), cols = columns(bag, size);
+/**
+ * The plan of a ship's hold: which cells of a grid are hers. Each class draws its own, one for every size its hold can
+ * be (CLASSES[cls].holds: rows from the bow aft, '#' a cell), so a sloop's hold and a fluyt's are different shapes and
+ * take different things. A hold of a size nobody has drawn is a plain grid, by the rule in columns().
+ *   { cols, rows, size, end (cols x rows), open: the grid indices of her cells in order, ord: index -> which of them it is }
+ */
+const plans = new Map();
+export function holdPlan(cls, size) {
+  const key = cls + ':' + size;
+  if (!plans.has(key)) {
+    const drawn = CLASSES[cls]?.holds?.[size], cols = drawn ? drawn[0].length : columns('cargo', size), open = [];
+    if (drawn) drawn.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') open.push(y * cols + x); }));
+    else for (let i = 0; i < (Number.isFinite(size) ? size : 0); i++) open.push(i);
+    const rows = open.length ? Math.floor(open.at(-1) / cols) + 1 : 0;
+    plans.set(key, { cols, rows, size: open.length, end: cols * rows, open, ord: new Map(open.map((c, i) => [c, i])) });
+  }
+  return plans.get(key);
+}
+/** A hold given as its ship ({ cls, holdMax }) or as a plan is that plan; a bare number of cells is a plain grid (null). */
+const planOf = (hold) => (hold && typeof hold === 'object' ? (hold.open ? hold : holdPlan(hold.cls, hold.holdMax)) : null);
+/**
+ * The cells an item takes with its corner at index, or null if it does not lie in the grid. limit is how many cells may
+ * be used (the first that many of a hold's own). hold says what grid a cargo is in: the ship or her plan, or the
+ * number of cells of a plain one.
+ */
+export function cellsFor(id, index, bag, limit = Infinity, hold = limit) {
+  const plan = bag === 'cargo' ? planOf(hold) : null;
+  const [w,h] = footprint(id), cols = plan ? plan.cols : columns(bag, hold);
   if (index < 0 || index % cols + w > cols) return null;
   const cells = Array.from({length:h}, (_,y) => Array.from({length:w}, (_,x) => index+y*cols+x)).flat();
+  if (plan) return cells.every(c => plan.ord.get(c) < limit) ? cells : null;      // a cell that is not hers has no place in the order
   if (cells.at(-1) >= limit || (bag === 'stash' && Math.floor(index/30) !== Math.floor(cells.at(-1)/30))) return null;
   return cells;
 }
-export function fits(layout, id, index, bag, limit = Infinity, size = limit) {
-  const cells = cellsFor(id,index,bag,limit,size); if (!cells) return false;
-  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag,Infinity,size) || [] : []));
+export function fits(layout, id, index, bag, limit = Infinity, hold = limit) {
+  const cells = cellsFor(id,index,bag,limit,hold); if (!cells) return false;
+  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag,Infinity,hold) || [] : []));
   return cells.every(i => !used.has(i));
 }
-export function pack(bag, name, limit = Infinity, previous = [], size = limit) {
-  const remaining = {...bag}, result = [], used = new Set();
+export function pack(bag, name, limit = Infinity, previous = [], hold = limit) {
+  const remaining = {...bag}, result = [], used = new Set(), plan = name === 'cargo' ? planOf(hold) : null;
   const place = (id,i) => {
-    const cells = cellsFor(id,i,name,limit,size);
+    const cells = cellsFor(id,i,name,limit,hold);
     if (!cells || cells.some(c=>used.has(c))) return false;
     cells.forEach(c=>used.add(c)); result[i]=id; return true;
   };
@@ -66,7 +91,7 @@ export function pack(bag, name, limit = Infinity, previous = [], size = limit) {
   for (const id of ids) {
     let i=0;
     for (let n=0;n<remaining[id];n++) {
-      const end = Number.isFinite(limit) ? limit : result.length+30;
+      const end = plan ? plan.end : Number.isFinite(limit) ? limit : result.length+30;
       while (i<end && !place(id,i)) i++;
       if (i===end) return null;
       i++;
@@ -74,8 +99,8 @@ export function pack(bag, name, limit = Infinity, previous = [], size = limit) {
   }
   return Array.from(result, id => id || null);
 }
-/** Whether a hold of `size` cells, `capacity` of them free for items, takes the bag. */
-export const canPack = (bag, capacity, size = capacity) => !!pack(bag, 'cargo', capacity, [], size);
+/** Whether a hold with `capacity` of its cells free for items takes the bag. hold: the ship or her plan, or the size of a plain grid. */
+export const canPack = (bag, capacity, hold = capacity) => !!pack(bag, 'cargo', capacity, [], hold);
 
 export const cargoWeight = bag => Object.entries(bag || {}).reduce((total, [id, n]) => total + n * (item(id)?.weight ?? (footprint(id)[0] * footprint(id)[1] * 10)), 0);
 export const weight = occupiedSlots; // Compatibility for existing HUD consumers.
@@ -148,13 +173,14 @@ function performCommand(world, p, msg, say) {
     if (![source,destination].every(b => ['cargo','stash'].includes(b)) || (!p.inside && (source !== 'cargo' || destination !== 'cargo'))) return say('Return home to access storage');
     const a = [...inv.layout[source]], b = source === destination ? a : [...inv.layout[destination]];
     const limit = name => name === 'cargo' ? ship.holdMax : Math.max(30,inv.layout[name].length+30);
-    if (!Number.isInteger(from) || !Number.isInteger(to) || !a[from] || from<0 || to<0 || to>=limit(destination)) return say('Invalid item slot');
+    const end = name => name === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : limit(name);      // a hold's grid has cells that are not hers
+    if (!Number.isInteger(from) || !Number.isInteger(to) || !a[from] || from<0 || to<0 || to>=end(destination)) return say('Invalid item slot');
     const moving=typeof msg.turned === 'boolean' ? turnEntry(a[from], msg.turned) : a[from], displaced=b[to] || null;
     if (source === destination && from === to && moving === a[from]) return;
     a[from]=null; b[to]=null;
-    if (!fits(b,moving,to,destination,limit(destination))) return say('Item needs a clear rectangle of cargo slots');
+    if (!fits(b,moving,to,destination,limit(destination),ship)) return say('Item needs a clear rectangle of cargo slots');
     b[to]=moving;
-    if (displaced && !fits(a,displaced,from,source,limit(source))) return say('The swapped item does not fit');
+    if (displaced && !fits(a,displaced,from,source,limit(source),ship)) return say('The swapped item does not fit');
     if (displaced) a[from]=displaced;
     if (source !== destination) {
       add(inv[source],entryId(moving),-1); add(inv[destination],entryId(moving),1);
@@ -172,7 +198,7 @@ function performCommand(world, p, msg, say) {
     const turned = turnEntry(cells[at], !isTurned(cells[at]));
     if (turned === cells[at]) return;
     cells[at] = null;
-    if (!fits(cells, turned, at, name, limit)) return say('No room to turn it there');
+    if (!fits(cells, turned, at, name, limit, ship)) return say('No room to turn it there');
     cells[at] = turned; inv.layout[name] = cells;
     return say('Item turned');
   }
@@ -199,7 +225,7 @@ function performCommand(world, p, msg, say) {
     if (!def || def.kind !== 'equipment' || !ship.loadout.upgrades.includes(msg.item.slice(8)) || !['stash', 'cargo'].includes(msg.destination)) return say('That item cannot be removed');
     if (msg.destination === 'cargo' && occupiedSlots(inv.cargo) + occupiedSlots({[msg.item]:1}) > ship.holdMax) return say('Cargo slots are full');
     const slots = inv.layout[msg.destination];
-    if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? ship.holdMax : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity))) return say('Choose an empty item slot');
+    if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity,ship))) return say('Choose an empty item slot');
     const oldStash = { ...inv.stash }, oldCargo = { ...inv.cargo };
     // Reserve the destination cell before checking a smaller hold after removal.
     if (msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
@@ -207,10 +233,12 @@ function performCommand(world, p, msg, say) {
     if (!world.shipyard(p, next, say)) { inv.stash = oldStash; inv.cargo = oldCargo; }
     else {
       if (msg.destination === 'cargo') add(inv.stash, msg.item, -1);
-      syncLayout(inv, ship.holdMax);
-      if (msg.to !== undefined && msg.to < (msg.destination === 'cargo' ? ship.holdMax : Infinity)) {
-        const cells = inv.layout[msg.destination], from = cells.lastIndexOf(msg.item);
-        if (from >= 0 && !cells[msg.to]) { cells[from] = null; while (cells.length <= msg.to) cells.push(null); cells[msg.to] = msg.item; }
+      syncLayout(inv, p.ship);
+      if (msg.to !== undefined) {
+        // put it where it was dropped, if it still lies there in the hold she has now (taking a hold fitting out changes its plan)
+        const cells = inv.layout[msg.destination], from = cells.lastIndexOf(msg.item), rest = [...cells];
+        if (from >= 0) rest[from] = null;
+        if (from >= 0 && fits(rest, msg.item, msg.to, msg.destination, msg.destination === 'cargo' ? p.ship.holdMax : Infinity, p.ship)) { cells[from] = null; while (cells.length <= msg.to) cells.push(null); cells[msg.to] = msg.item; }
       }
     }
     return;
@@ -223,24 +251,36 @@ function performCommand(world, p, msg, say) {
   if (msg.action === 'load' || msg.action === 'unload') {
     const [from, to] = msg.action === 'load' ? [inv.stash, inv.cargo] : [inv.cargo, inv.stash];
     if ((from[msg.item] || 0) < qty) return say('Not enough items');
-    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo, ship.holdMax))) return say('Not enough cargo space');
+    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo, ship))) return say('Not enough cargo space');
     add(from, msg.item, -qty); add(to, msg.item, qty);
   } else return say('Unknown inventory action');
   say('Inventory updated');
 }
 
-/** Retain grid positions while reconciling quantities changed by looting or equipment. */
-export function syncLayout(inv, capacity = Infinity) {
+/** A bag that does not fit its grid at all is laid out past the grid's end rather than lost: in rows after a hold's own. */
+function overflow(bag, name, hold) {
+  const plan = name === 'cargo' ? planOf(hold) : null;
+  if (!plan) return pack(bag, name);
+  const open = [...plan.open];
+  for (let i = plan.end; i < plan.end + plan.cols * (occupiedSlots(bag) + 2); i++) open.push(i);
+  return pack(bag, name, Infinity, [], { cols: plan.cols, rows: Math.floor(open.at(-1) / plan.cols) + 1, size: open.length, end: open.at(-1) + 1, open, ord: new Map(open.map((c, i) => [c, i])) });
+}
+/**
+ * Retain grid positions while reconciling quantities changed by looting or equipment. hold is the ship whose hold the
+ * cargo is in ({ cls, holdMax }: its plan is used), or the number of cells of a plain one.
+ */
+export function syncLayout(inv, hold = Infinity) {
   inv.layout ||= {cargo:[],stash:[]};
+  const capacity = hold && typeof hold === 'object' ? hold.holdMax : hold;
   for (const name of ['cargo','stash']) {
-    const limit = name === 'cargo' ? capacity : Infinity;
-    inv.layout[name] = pack(inv[name],name,limit,inv.layout[name]) || pack(inv[name],name,limit) || pack(inv[name],name);
+    const limit = name === 'cargo' ? capacity : Infinity, grid = name === 'cargo' ? hold : Infinity;
+    inv.layout[name] = pack(inv[name],name,limit,inv.layout[name],grid) || pack(inv[name],name,limit,[],grid) || overflow(inv[name],name,grid);
   }
 }
 export function inventoryCommand(world, p, msg, say) {
-  syncLayout(p.profile.inventory, p.ship.holdMax);
+  syncLayout(p.profile.inventory, p.ship);
   const result = performCommand(world, p, msg, say);
-  syncLayout(p.profile.inventory, p.ship.holdMax);
+  syncLayout(p.profile.inventory, p.ship);
   p.ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
   return result;
 }

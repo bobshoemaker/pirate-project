@@ -216,10 +216,11 @@
 .inventory-pop dt { color: var(--faded); }
 .inventory-pop dd { margin: 0; text-align: right; }
 #inventory .item-cell.selected { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--red); }
-#inventory .compatible { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
-#inventory .item-cell.compatible.empty { background: rgba(150, 176, 98, 0.22); }
+/* a fitting or other slot that would take what is carried is ringed in green; the cells of the grids are not, since
+   the mark under the pointer (.drop-ghost) already shows where it would land and whether it fits */
+#inventory .compatible:not(.item-cell) { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
-#inventory.dragging .compatible:hover { background: rgba(150, 176, 98, 0.5); }
+#inventory.dragging .compatible:not(.item-cell):hover { background: rgba(150, 176, 98, 0.5); }
 /* the item carried is see-through, so the cells under it and the mark of where it would land show */
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.6; background: rgba(238, 224, 182, 0.3); box-shadow: inset 0 0 0 2px var(--ink); image-rendering: pixelated; }
 .inventory-drag-ghost img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }

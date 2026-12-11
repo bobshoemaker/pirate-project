@@ -349,12 +349,16 @@ export class Inventory {
     document.body.append(pop);
     this.placePop();
   }
-  /** The card's top left corner just below and right of the pointer; turned back from the window's right or bottom edge. */
+  /**
+   * The card's top left corner below and right of the pointer, clear of the cutlass (32 px from its point down and to
+   * the right, src/client/saber.js); turned back from the window's right or bottom edge, where it can sit closer, the
+   * blade not reaching up or left of its point.
+   */
   placePop() {
     const pop = this.pop; if (!pop?.isConnected || !this.popAt) return;
-    const [px, py] = this.popAt, pw = pop.offsetWidth, ph = pop.offsetHeight, off = 14;
-    const x = px + off + pw > innerWidth - 4 ? Math.max(4, px - off - pw) : px + off;
-    const y = py + off + ph > innerHeight - 4 ? Math.max(4, py - off - ph) : py + off;
+    const [px, py] = this.popAt, pw = pop.offsetWidth, ph = pop.offsetHeight, clear = 34, near = 8;
+    const x = px + clear + pw > innerWidth - 4 ? Math.max(4, px - near - pw) : px + clear;
+    const y = py + clear + ph > innerHeight - 4 ? Math.max(4, py - near - ph) : py + clear;
     pop.style.left = x + 'px'; pop.style.top = y + 'px';
   }
   hidePop() { clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove(); }

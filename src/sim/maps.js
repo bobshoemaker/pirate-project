@@ -99,7 +99,7 @@ export const MAPS = [
   // -------------------------------------------------------------------------
   {
     id: 'sound', name: 'The Sound', size: 'small', region: 'Denmark and Sweden',
-    blurb: 'The narrow door to the Baltic. Kronborg makes every ship strike her topsails and pay the Sound Dues, and grey water hides the shoals.',
+    blurb: 'The narrow door to the Baltic. Kronborg makes every ship strike her topsails and pay the Sound Dues, and gray water hides the shoals.',
     bounds: { west: 12.3, east: 13.1, south: 55.5, north: 56.2 },
     climate: 'northern', waters: ['atlantic'], walls: 'stone', houses: 'timber',
     islands: [{ lon: 12.69, lat: 55.907, rx: 2.4, ry: 1.3, a: 35 }, { lon: 12.73, lat: 55.62, rx: 1.2, ry: 0.7, a: 10 }],
@@ -199,7 +199,7 @@ export const MAPS = [
   // -------------------------------------------------------------------------
   {
     id: 'cyclades', name: 'The Cyclades', size: 'large', region: 'The Aegean Sea',
-    blurb: 'A scatter of white islands in the Aegean: Venetian castles on the heights, galleys on patrol between them, and caïques running from harbour to harbour.',
+    blurb: 'A scatter of white islands in the Aegean: Venetian castles on the heights, galleys on patrol between them, and caïques running from harbor to harbor.',
     bounds: { west: 24.3, east: 26.1, south: 36.3, north: 37.65 },
     climate: 'mediterranean', waters: ['mediterranean'], walls: 'sand', houses: 'white',
     edges: [

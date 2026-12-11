@@ -20,7 +20,7 @@ export const ORIGINS = {
   },
   westcountry: {
     name: 'West Country', home: 'Bideford, Devon', flag: 'red',
-    blurb: 'From the same Devon harbours as Drake and Raleigh. Salt in the blood and a roar to match.',
+    blurb: 'From the same Devon harbors as Drake and Raleigh. Salt in the blood and a roar to match.',
   },
   colonial: {
     name: 'The colonies', home: 'Boston', flag: 'colonial',

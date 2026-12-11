@@ -440,7 +440,7 @@ export class Inventory {
     const rel = (v) => (v >= 0.995 && v <= 1.005 ? '' : v > 1 ? '+' : '−') + (Math.abs(Math.round((v - 1) * 100)) || 'standard') + (Math.abs(Math.round((v - 1) * 100)) ? '%' : '');
     const usable = allowedAmmo(s.loadout.battery), loaded = AMMO[s.ammo] ? s.ammo : 'round';
     const aims = { round: 'hull', chain: 'sails', grape: 'crew' };
-    const armour = 1 - st.armor;
+    const armor = 1 - st.armor;
     const fitLoad = st.weight / st.tonnage;
     // what is costing her, now
     const cs = conditionCurve(sail), cc = conditionCurve(crew);
@@ -466,7 +466,7 @@ export class Inventory {
       </section>
       <section>${head('hull', 'Protection')}
         ${gauge('Hull', String(st.hullMax), st.hullMax / stock.hullMax, 'Hull points, against her standard fit', { tick: true })}
-        ${gauge('Armour', armour > 0.005 ? '−' + pct(armour) + ' dmg' : 'none', armour / 0.6, 'Hull damage she shrugs off (at most 60%). Round shot pierces 10 points of it, chain 2, grape none', { tick: false })}
+        ${gauge('Armor', armor > 0.005 ? "−" + pct(armor) + ' dmg' : 'none', armor / 0.6, 'Hull damage she shrugs off (at most 60%). Round shot pierces 10 points of it, chain 2, grape none', { tick: false })}
       </section>
       <section>${head('weight', 'Load', 'heavier is slower')}
         ${gauge('Fittings', `${st.weight.toFixed(1)} / ${st.tonnage}t`, fitLoad, `Guns and fittings against her tonnage. A full load costs her about 12% speed and 15% turning; she cannot be fitted past it`, { tick: false, warn: fitLoad > 1 ? 'down' : '' })}

@@ -271,15 +271,8 @@ function win(world, b, struck) {
     d.lastHit = { by: a.id, t: world.t };
     d.founder(world.env);
   }
-  // what the hold won't take floats alongside, to be hauled aboard if there's room
-  if (rest > 0) {
-    const n = Math.max(1, Math.min(4, Math.round(rest / 90)));
-    for (let i = 0; i < n; i++) {
-      const ang = Math.random() * TAU, r = 20 + Math.random() * 25;
-      const c = { id: world.nextCrate++, x: d.x + Math.cos(ang) * r, y: d.y + Math.sin(ang) * r, value: Math.round(rest / n), t0: world.t };
-      world.crates.set(c.id, c);
-    }
-  }
+  // what the hold won't take is left in her wreck, to be searched and hauled aboard once there's room
+  if (rest > 0) world.wreckAt(d.x, d.y, {}, rest, 'Wreck');
   if (p.voyage) p.voyage.boarded = (p.voyage.boarded || 0) + 1;
 }
 

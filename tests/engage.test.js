@@ -57,12 +57,13 @@ test('engage: quitting mid-fight leaves the ship adrift, to be sunk for what she
   assert.deepEqual(a.profile.inventory.cargo, {}, 'and her goods with it');
   assert.ok(w.ships.get(s.id) === s && s.adrift && !s.owner, 'but the ship is still on the sea');
   assert.ok(news(w).some((l) => /quit the fight/.test(l)));
-  // Bart sinks her: her goods float in crates for him, and the kill is his
+  // Bart sinks her: her goods and her plunder lie in her wreck for him to search, and the kill is his
   s.lastHit = { by: b.ship.id, t: w.t };
   s.founder(w.env);
-  const floating = [...w.crates.values()];
-  assert.ok(floating.some((c) => c.items?.silk === 2), 'her silk floats');
-  assert.ok(floating.reduce((n, c) => n + (c.items ? 0 : c.value), 0) > 0, 'and her plunder');
+  const wrecks = [...w.crates.values()];
+  assert.equal(wrecks.length, 1, 'one wreck');
+  assert.equal(wrecks[0].items.silk, 2, 'her silk is in it');
+  assert.ok(wrecks[0].value > 0, 'and her plunder');
   assert.equal(b.voyage.sunk, 1);
   run(w, 31);
   assert.ok(!w.ships.has(s.id), 'and she goes down');

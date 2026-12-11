@@ -2,7 +2,7 @@ import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
-import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
+import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
@@ -178,6 +178,12 @@ export class Inventory {
     paintArt(this.button);
     // it sits on the purse along the top, beside the gold and the hold it opens; on its own if there's no purse
     (document.getElementById('purse') || document.body).append(this.button); this.button.onclick = () => this.toggle();
+    // the split slider says on its button how many it would split off
+    this.root.addEventListener('input', (e) => {
+      if (!e.target.classList?.contains('split-range')) return;
+      const b = e.target.parentElement.querySelector('[data-action="split"]');
+      if (b) { b.dataset.n = e.target.value; b.textContent = `Split off ${e.target.value}`; }
+    });
     this.root.addEventListener('click', (e) => {
       if (this.suppressClick) { this.suppressClick = false; return; }
       this.click(e);
@@ -337,6 +343,7 @@ export class Inventory {
   dropAt(x, y) {
     const hit = this.targetAt(x, y), grid = hit?.parentElement;
     if (!hit || !this.dragSource || hit.dataset.index === undefined || !grid?.classList.contains('item-grid')) return hit ? { ...hit.dataset } : null;
+    if (this.mergeTarget(this.dragSource, hit.dataset)) return { ...hit.dataset };      // over a lot it can be put into
     if (grid !== this.ghostGrid) this.sizeGhost(grid);
     // the grid's first cell, found from the one under the pointer
     const [w, h] = footprint(this.dragEntry()), g = gridPitch(grid), r = hit.getBoundingClientRect(), at = Number(hit.dataset.index);
@@ -388,6 +395,8 @@ export class Inventory {
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
     const t = under && this.dropAt(at[0], at[1]);
+    // over a lot of its line with room for more: that lot is marked, as what it would go into
+    if (t?.target === 'cargo' && this.mergeTarget(src, t)) return this.mark(t.turned === '1' ? t.item + '~' : t.item, Number(t.index), true);
     // over the hold or the loot box: where it would go among the rest, green if it fits
     const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
     this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
@@ -441,7 +450,14 @@ export class Inventory {
     }
     return false;
   }
+  /** A lot dropped on another of its line, in the same hold or stash, that has room for more: it is put into it. */
+  mergeTarget(source, t) {
+    if (!source || !t || !['cargo', 'stash'].includes(source.source) || t.target !== source.source || !t.item || Number(t.index) === source.index) return false;
+    const cells = this.profile?.inventory?.layout?.[source.source];
+    return canMerge(cells?.[source.index], cells?.[Number(t.index)]);
+  }
   drop(source, target) {
+    if (this.mergeTarget(source, target)) { this.command({ action: 'merge', bag: source.source, from: source.index, to: Number(target.index) }); return; }
     if (!this.accepts(source, target)) { this.notice = 'That item does not fit here.'; this.key = ''; return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
@@ -491,6 +507,7 @@ export class Inventory {
         if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: 'stash' });
         else if (d.action === 'take') this.command({ action: 'take', crate: this.crate, item: s.item, from: s.index, turned: !!s.turned });     // into the first clear space
         else if (d.action === 'leave') this.command({ action: 'leave', crate: this.crate, from: s.index });
+        else if (d.action === 'split') this.command({ action: 'split', bag: s.source, index: s.index, n: Number(d.n) });
         else if (d.action === 'transfer') this.command({ action: s.source === 'cargo' ? 'unload' : 'load', item: s.item, index: s.index });     // that lot, with what is left in it
         else this.command({ action: d.action, item: s.item });
         this.selected = null;
@@ -570,8 +587,18 @@ export class Inventory {
     if (home) out.push(button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer'));
     if (d.kind === 'consumable' && s.source === 'cargo') { const why = useBlocked(s.item, p.ship, home); out.push(button('Use', 'use', `title="${esc(why || 'Use it now')}"`, !!why)); }
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
+    // a lot of more than one can have some split off into a lot of its own: how many, on a slider
+    const left = entryLeft(this.entryOf(s)), half = Math.floor(left / 2);
+    if (d.count && left > 1 && (s.source === 'cargo' || home)) {
+      out.push(`<span class="split-control"><input type="range" class="split-range" min="1" max="${left - 1}" value="${half}" aria-label="How many to split off">${button(`Split off ${half}`, 'split', `data-n="${half}"`)}</span>`);
+    }
     if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
     return out;
+  }
+  /** The entry (with what is left in it) of a thing picked where it lies. */
+  entryOf(s) {
+    const inv = this.profile?.inventory, cells = s?.source === 'loot' ? this.openLoot()?.box?.layout : inv?.layout?.[s?.source];
+    return cells?.[s.index] ?? s?.item;
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
@@ -588,12 +615,14 @@ export class Inventory {
     if (!list.some((q) => q.id === this.crate)) this.crate = list[0]?.id ?? null;
     const c = list.find((q) => q.id === this.crate), what = c && esc(c.source.toLowerCase());
     const head = `<div class="pane-title"><div><small>II · ADRIFT NEARBY</small><h3>Loot</h3></div><span>${list.length ? list.length + ' WITHIN REACH' : 'NONE IN REACH'}</span></div>`;
-    if (!c) return head + `<div class="loot-note"><p>Nothing adrift within reach.</p><p class="pane-hint">A ship you sink leaves what she carried floating where she went down. Sail up to it, heave to, and search it here; then drag what you want into your hold.</p></div>`;
+    if (!c) return head + `<div class="loot-note"><p>Nothing adrift within reach.</p><p class="pane-hint">A ship you sink leaves her wreck where she went down, with her goods and plunder in it. Sail up to it, heave to, and search it here; then drag what you want into your hold.</p></div>`;
     const tabs = list.length > 1 ? `<nav class="inventory-tabs loot-tabs">${list.map((q) => button(esc(q.source) + (q.searched ? ' ✓' : ''), 'crate', `data-crate="${q.id}" class="${q.id === c.id ? 'active' : ''}"`)).join('')}</nav>` : '';
     if (c.searched) {
       // the box is the size it was when first searched: taking things out leaves gaps, and nothing else moves
       const box = c.box || { layout: pack(c.items, 'loot') || [], size: 10 }, size = Math.max(box.size, Math.ceil(box.layout.length / 5) * 5);
-      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p><div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
+      // plunder the hold had no room for when it was searched lies in it still, to be hauled aboard once there is room
+      const plunder = c.plunder >= 1 ? `<p class="loot-plunder"><span>${c.plunder} gold's worth of plunder left in it</span>${button('Haul aboard', 'search', `data-id="${c.id}"`)}</p>` : '';
+      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p>${plunder}<div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
         + '<p class="pane-hint">Drag what you want into a clear space in your hold, or about the box to make room; R turns it as you carry it. Drag something from the hold back into the box to leave it.</p>';
     }
     if (c.left != null) {

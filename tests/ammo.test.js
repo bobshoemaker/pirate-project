@@ -107,3 +107,33 @@ test('a new captain sails with shot aboard; one from before shot was counted is 
   initInventory(old); assert.equal(old.inventory.stash.round_shot_2, 2);
   initInventory(old); assert.equal(old.inventory.stash.round_shot_2, 2, 'only once');
 });
+
+test('some can be split off a lot into the smallest lot that holds them, and lots of a line put together again', () => {
+  const p = atSea(), inv = p.profile.inventory;
+  const cmd = (m) => w.command(p.id, { c: 'inventory', ...m });
+  stow(p, [null, 'round_shot_2']);
+  cmd({ action: 'split', bag: 'cargo', index: 1, n: 20 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_2@40', 'forty left in the tray');
+  assert.ok(inv.layout.cargo.includes('round_shot_1@20'), 'twenty in a small lot of their own');
+  assert.equal(inv.cargo.round_shot_1, 1); assert.equal(ammoLeft(inv, 'round'), 60, 'none gained or lost');
+  cmd({ action: 'split', bag: 'cargo', index: 1, n: 30 });
+  assert.ok(inv.layout.cargo.includes('round_shot_2@30'), 'thirty want a tray');
+  cmd({ action: 'split', bag: 'cargo', index: 1, n: 10 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_2@10', 'and ten can be split off it too');
+  const before = JSON.stringify(inv.layout.cargo);
+  cmd({ action: 'split', bag: 'cargo', index: 1, n: 10 }); cmd({ action: 'split', bag: 'cargo', index: 1, n: 0 });
+  assert.equal(JSON.stringify(inv.layout.cargo), before, 'not all of it, nor none');
+  // put together: the small lot into the tray, as much as it has room for
+  const small = inv.layout.cargo.findIndex((e) => e && e.startsWith('round_shot_1'));
+  cmd({ action: 'merge', bag: 'cargo', from: small, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_2@30'); assert.equal(inv.layout.cargo[small], null, 'the small lot emptied is gone');
+  assert.equal(ammoLeft(inv, 'round'), 60);
+  // not across lines
+  stow(p, [null, 'round_shot_2@30', null, null, null, null, null, null, 'chain_shot_1']);
+  cmd({ action: 'merge', bag: 'cargo', from: 8, to: 1 });
+  assert.equal(inv.layout.cargo[8], 'chain_shot_1'); assert.equal(inv.layout.cargo[1], 'round_shot_2@30');
+  // no room to split into: nothing changes
+  stow(p, [null, 'round_shot_2@30']); p.ship.cargo = p.ship.holdMax;     // the rest of her hold full of plunder
+  cmd({ action: 'split', bag: 'cargo', index: 1, n: 5 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_2@30'); p.ship.cargo = 0;
+});

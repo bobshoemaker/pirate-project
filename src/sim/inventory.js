@@ -66,6 +66,16 @@ export function turnEntry(entry, turned) {
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
 export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1', 'round_shot_2', 'round_shot_3'], chain: ['chain_shot_1', 'chain_shot_2', 'chain_shot_3'], grape: ['grapeshot_1', 'grapeshot_2', 'grapeshot_3'] });
+/** Supplies that come in sizes of lot: some can be split off one into a smaller lot, and lots of a line put together. */
+export const SUPPLY_LINES = Object.freeze({ ...AMMO_SUPPLIES, planks: ['planks_1', 'planks_2', 'planks_3'] });
+const lineOf = (id) => Object.values(SUPPLY_LINES).find((l) => l.includes(id)) || null;
+/** Whether a lot (entry a) can be put into another (entry b): the same line of supplies, and b not full. */
+export const canMerge = (a, b) => !!a && !!b && !!lineOf(entryId(a)) && lineOf(entryId(a)) === lineOf(entryId(b)) && entryLeft(b) < (item(entryId(b))?.count ?? 1);
+/** The lot n split off from a lot becomes: the smallest of its line that holds n, with n in it. */
+export function splitLot(entry, n) {
+  const id = entryId(entry), into = (lineOf(id) || [id]).find((k) => (item(k)?.count ?? 1) >= n) || id;
+  return withLeft(into, n);
+}
 const ammoKindOf = (id) => Object.keys(AMMO_SUPPLIES).find((k) => AMMO_SUPPLIES[k].includes(id));
 /** How much shot of a kind is in the hold: what is left in every lot of it. */
 export function ammoLeft(inv, kind) {
@@ -314,7 +324,7 @@ function performCommand(world, p, msg, say) {
       // it leaves its own cells of the box empty, and nothing else in the box moves
       if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
-      if (!Object.keys(c.items).length) world.crates.delete(c.id);
+      if (!Object.keys(c.items).length && !(c.wreck && c.value >= 1)) world.crates.delete(c.id);      // the last thing taken, and no plunder left in a wreck: it is gone
       return say(`${def.name} taken aboard`);
     }
     // something from the hold left in the loot, to make room for better
@@ -365,6 +375,27 @@ function performCommand(world, p, msg, say) {
     if (!fits(cells, turned, at, name, limit, ship)) return say('No room to turn it there');
     cells[at] = turned; inv.layout[name] = cells;
     return say('Item turned');
+  }
+  if (msg.action === 'split' || msg.action === 'merge') {
+    // split some off a lot into a smaller one, in the first clear space; or put one lot into another of its line
+    const name = msg.bag;
+    if (!['cargo', 'stash'].includes(name) || (!p.inside && name !== 'cargo')) return say('Return home to access storage');
+    const cells = inv.layout[name], limit = name === 'cargo' ? ship.holdMax - ship.cargo : Infinity, hold = name === 'cargo' ? ship : Infinity;
+    if (msg.action === 'split') {
+      const at = msg.index, e = Number.isInteger(at) && at >= 0 ? cells[at] : null, left = e ? entryLeft(e) : 0;
+      if (!e || !item(entryId(e))?.count) return say('That cannot be split');
+      if (!Number.isInteger(msg.n) || msg.n < 1 || msg.n >= left) return say(`Split off between 1 and ${left - 1}`);
+      cells[at] = withLeft(e, left - msg.n);
+      if (!putLot(inv, name, splitLot(e, msg.n), limit, hold)) { cells[at] = e; return say('No room to split it off'); }
+      return say(`${msg.n} split off`);
+    }
+    const { from, to } = msg, a = Number.isInteger(from) && from >= 0 ? cells[from] : null, b = Number.isInteger(to) && to >= 0 ? cells[to] : null;
+    if (!a || !b || from === to || !canMerge(a, b)) return say('Those do not go together');
+    const room = item(entryId(b)).count - entryLeft(b), n = Math.min(room, entryLeft(a));
+    cells[to] = withLeft(b, entryLeft(b) + n);
+    if (n < entryLeft(a)) cells[from] = withLeft(a, entryLeft(a) - n);
+    else { cells[from] = null; add(inv[name], entryId(a), -1); }
+    return say(`${n} put in`);
   }
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
   if (msg.action === 'equip') {

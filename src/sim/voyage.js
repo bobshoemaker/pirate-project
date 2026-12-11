@@ -375,17 +375,9 @@ export class Voyage extends World {
     return s;
   }
 
-  /** Cargo over the side: goods in crates to be searched, and the rest of the plunder loose, to be sailed over and hauled in. */
+  /** A ship given up: her goods and plunder left in one wreck where she lies, to be searched (World.wreckAt). */
   spill(s, goods, value, source) {
-    const ids = Object.keys(goods).filter((k) => goods[k] > 0);
-    const drop = (extra) => {
-      const a = rand(0, Math.PI * 2), r = rand(10, 45);
-      const c = { id: this.nextCrate++, x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, value: 0, t0: this.t, ...extra };
-      this.crates.set(c.id, c);
-    };
-    for (let i = 0; i < ids.length; i += 3) drop({ source, items: Object.fromEntries(ids.slice(i, i + 3).map((k) => [k, goods[k]])) });
-    const n = Math.min(4, Math.ceil(value / 90));
-    for (let i = 0; i < n; i++) drop({ value: Math.round(value / n) });
+    this.wreckAt(s.x, s.y, Object.fromEntries(Object.entries(goods).filter(([, n]) => n > 0)), value, source);
   }
 
   /** Sunk on a voyage: the haul is lost, and the voyage is over (World calls this some seconds after she goes down). */
@@ -728,11 +720,12 @@ export class Voyage extends World {
 
   /** Sinking someone on a voyage counts on her record, then World's usual reckoning. */
   onSinking(ship) {
-    if (ship.adrift) { this.spill(ship, ship.adrift.goods, 0, 'Abandoned ship'); ship.adrift.goods = {}; }   // her goods float; World floats her plunder
+    // a ship her captain quit: World leaves her goods (ship.adrift.goods) in her wreck with her plunder
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     const kp = killer?.owner && this.players.get(killer.owner);
     if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
     super.onSinking(ship);
+    if (ship.adrift) ship.adrift.goods = {};
     survivors(this, ship);
   }
 

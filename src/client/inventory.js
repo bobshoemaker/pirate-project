@@ -343,10 +343,44 @@ export class Inventory {
     const left = r.left - (at % g.cols) * g.col, top = r.top - Math.floor(at / g.cols) * g.row;
     const col = Math.max(0, Math.min(g.cols - w, Math.floor((x - (w * g.col - g.gap) / 2 + (g.col - g.gap) / 2 - left) / g.col + 0.5 * g.gap / g.col)));
     const row = Math.max(0, Math.floor((y - (h * g.row - g.gap) / 2 + (g.row - g.gap) / 2 - top) / g.row + 0.5 * g.gap / g.row));
-    const index = row * g.cols + col, el = grid.querySelector(`:scope > [data-index="${index}"]`);
-    if (el) return { ...el.dataset };
-    const { item, turned, ...rest } = hit.dataset;
-    return { ...rest, index: String(index) };
+    const place = (c, r) => {
+      const index = r * g.cols + c, el = grid.querySelector(`:scope > [data-index="${index}"]`);
+      if (el) return { ...el.dataset };
+      const { item, turned, ...rest } = hit.dataset;
+      return { ...rest, index: String(index) };
+    };
+    // where it is seen it does not go in (a cell over the edge or off her plan, or taken): the nearest place that it
+    // does, moved no more than its own width and height, so that it still lies under where it is seen
+    const seen = place(col, row);
+    if (this.fitsDrop(seen) !== false) return seen;
+    const tries = [];
+    for (let dy = 1 - h; dy < h; dy++) for (let dx = 1 - w; dx < w; dx++) {
+      if ((dx || dy) && col + dx >= 0 && col + dx <= g.cols - w && row + dy >= 0) tries.push([Math.abs(dx) + Math.abs(dy), dx, dy]);
+    }
+    tries.sort((a, b) => a[0] - b[0]);
+    for (const [, dx, dy] of tries) { const t = place(col + dx, row + dy); if (this.fitsDrop(t)) return t; }
+    return seen;
+  }
+  /** Whether the dragged thing would go in at a drop target in the hold or the loot box; null where that isn't worked out here. */
+  fitsDrop(t) {
+    const src = this.dragSource;
+    if (!src || t?.index === undefined || !['loot', 'cargo'].includes(t.target)) return null;
+    if (!this.accepts(src, t)) return false;
+    const index = Number(t.index), entry = this.dragEntry();
+    if (t.target === 'loot') {
+      const box = this.openLoot()?.box, slots = [...(box?.layout || [])];
+      if (!box) return false;
+      if (src.source !== 'loot') return fits(slots, entry, index, 'loot', box.size);
+      const there = slots[index];
+      slots[src.index] = null; slots[index] = null;
+      let ok = fits(slots, entry, index, 'loot', box.size);
+      if (ok && there && index !== src.index) { slots[index] = entry; ok = fits(slots, there, src.index, 'loot', box.size); }
+      return ok;
+    }
+    const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])];
+    if (src.source === 'cargo') layout[src.index] = null;
+    else if (src.source !== 'loot' && layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from (loot is never swapped)
+    return fits(layout, entry, index, 'cargo', p.ship.holdMax - (src.source === 'loot' ? p.ship.cargo : 0), p.ship);
   }
   /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold or the loot box the cells the item would take are marked. */
   previewDrop() {
@@ -354,21 +388,9 @@ export class Inventory {
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
     const t = under && this.dropAt(at[0], at[1]);
-    // over the loot box: where it would go among the rest, moved about in it or left in it from the hold
-    if (t?.target === 'loot' && t.index !== undefined && this.accepts(src, t)) {
-      const box = this.openLoot()?.box, slots = [...(box?.layout || [])], index = Number(t.index), entry = this.dragEntry();
-      if (src.source !== 'loot') return this.mark(entry, index, !!box && fits(slots, entry, index, 'loot', box.size), true);
-      const there = slots[index];
-      slots[src.index] = null; slots[index] = null;
-      let ok = !!box && fits(slots, entry, index, 'loot', box.size);
-      if (ok && there && index !== src.index) { slots[index] = entry; ok = fits(slots, there, src.index, 'loot', box.size); }
-      return this.mark(entry, index, ok, true);
-    }
-    if (t?.target !== 'cargo' || t.index === undefined || !this.accepts(src, t)) return this.mark(null);
-    const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(t.index), entry = this.dragEntry();
-    if (src.source === 'cargo') layout[src.index] = null;
-    else if (src.source !== 'loot' && layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from (loot is never swapped)
-    this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax - (src.source === 'loot' ? p.ship.cargo : 0), p.ship));
+    // over the hold or the loot box: where it would go among the rest, green if it fits
+    const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
+    this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
   }
   /** The card about the thing under the pointer: what it is, how many, its room and weight, what it would sell for. */
   popItem(el) {
@@ -466,6 +488,8 @@ export class Inventory {
       else if (this.selected) {
         const s = this.selected;
         if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: 'stash' });
+        else if (d.action === 'take') this.command({ action: 'take', crate: this.crate, item: s.item, from: s.index, turned: !!s.turned });     // into the first clear space
+        else if (d.action === 'leave') this.command({ action: 'leave', crate: this.crate, from: s.index });
         else if (d.action === 'transfer') this.command({ action: s.source === 'cargo' ? 'unload' : 'load', item: s.item });
         else this.command({ action: d.action, item: s.item });
         this.selected = null;
@@ -476,7 +500,11 @@ export class Inventory {
       if (this.selected.source !== d.source || this.selected.index !== Number(d.index)) { this.drop(this.selected, d); return; }
     }
     const again = this.selected && d.item === this.selected.item && d.source === this.selected.source && (d.source === 'equipped' || Number(d.index) === this.selected.index);
-    this.selected = d.item && !again ? this.source(d) : null; this.notice = ''; this.key = ''; this.update(this.profile);
+    // a click picks a thing to act on (its card of actions); one with nothing to do is only picked by a touch, to be
+    // tapped where it should go next
+    const pick = d.item && !again ? this.source(d) : null;
+    this.selected = pick && (e.pointerType === 'touch' || this.actions(pick).length) ? pick : null;
+    this.notice = ''; this.key = ''; this.update(this.profile);
   }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
@@ -528,11 +556,26 @@ export class Inventory {
       return `<div class="slot-row ${n > 4 ? 'many' : ''}" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
     }).join('');
   }
+  /**
+   * What can be done with a thing where it lies, as buttons: taken aboard from loot, left in the loot from the hold,
+   * used, stored or loaded, unequipped, sold. Only what can be done here and now is offered (Use shows greyed, with
+   * its reason, when it can't be used yet), so a thing with none has no card: hovering it tells what it is.
+   */
+  actions(s, p = this.profile) {
+    const d = s && ITEMS[s.item], home = p?.inside, out = [];
+    if (!d) return out;
+    if (s.source === 'loot') { if (!home && this.openLoot()) out.push(button('Take aboard', 'take')); return out; }
+    if (s.source === 'equipped') { if (home && d.kind !== 'battery') out.push(button('Unequip', 'unequip')); return out; }
+    if (home) out.push(button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer'));
+    if (d.kind === 'consumable' && s.source === 'cargo') { const why = useBlocked(s.item, p.ship, home); out.push(button('Use', 'use', `title="${esc(why || 'Use it now')}"`, !!why)); }
+    if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
+    if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
+    return out;
+  }
   details(p) {
-    const s = this.selected, d = s && ITEMS[s.item];
-    if (!d) return '';
-    const home = p.inside, sale = d.kind === 'loot' ? d.price : Math.floor(d.price / 2);
-    return `<div class="item-inspector">${image(s.item)}<div><small>${d.kind.toUpperCase()} · ${footprint(s.item).join(" × ")} SLOTS</small><strong>${esc(d.name)}</strong><p>${esc(d.description)}</p><div class="inspector-actions">${s.source === 'loot' ? '<span class="pane-hint">Drag it into a clear space in your hold.</span>' : s.source === 'equipped' ? button('Unequip', 'unequip', '', !home || d.kind === 'battery') : `${button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer', '', !home)}${d.kind === 'consumable' && s.source === 'cargo' ? button('Use', 'use', `title="${esc(useBlocked(s.item, p.ship, home) || 'Use it now')}"`, !!useBlocked(s.item, p.ship, home)) : ''}${s.source === 'stash' ? button('Visit ' + TRADERS[ownerOf(s.item)]?.name + ' to sell', 'visitSeller', '', !home) : ''}`}</div></div>${button('×', 'clear', 'class="card-close" aria-label="Close this card"')}</div>`;
+    const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
+    if (!d || !acts.length) return '';
+    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot adrift within reach (the server's nearbyLoot, nearest first). One is shown at a time, chosen by its
@@ -629,7 +672,9 @@ export class Inventory {
   update(p) {
     this.profile = p; if (!p?.inventory || !this.open || this.dragSource || this.pointerItem) return;
     const { inventory: inv, ship: s } = p, home = p.inside;
-    if (this.selected && this.selected.source !== 'equipped' && entryId(inv.layout?.[this.selected.source]?.[this.selected.index]) !== this.selected.item) this.selected = null;
+    // what was picked is let go once it is no longer where it was picked from (the loot's box, or the hold or stash)
+    const picked = this.selected, from = picked?.source === 'loot' ? this.openLoot()?.box?.layout : inv.layout?.[picked?.source];
+    if (picked && picked.source !== 'equipped' && entryId(from?.[picked.index]) !== picked.item) this.selected = null;
     const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone

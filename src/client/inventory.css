@@ -37,7 +37,9 @@
 #inventory button:hover:enabled { background: var(--paperHi); }
 #inventory button:active:enabled { transform: translateY(1px); }
 #inventory button:disabled { opacity: 0.45; cursor: var(--saber, default); }
-#inventory button:focus-visible { outline: 2px dashed var(--red); outline-offset: 2px; }
+/* the button with the focus (it keeps it as the ledger is redrawn after a click): a faint beige line, inside a cell */
+#inventory button:focus-visible { outline: 2px solid rgba(238, 224, 182, 0.55); outline-offset: 2px; }
+#inventory .item-cell:focus-visible, #inventory .fitting:focus-visible { outline-offset: -2px; }
 #inventory button.primary { color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(20, 12, 6, 0.35); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 8px 18px; }
 #inventory button.primary:hover:enabled { background: var(--val); }
 

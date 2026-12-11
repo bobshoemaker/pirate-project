@@ -22,7 +22,7 @@ import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
-import { launch, cleanAim } from './guns.js';
+import { launch, cleanAim, chaseLaunch, chaseAlong, CHASER, CHASE_RELOAD, SWIVEL_RANGE } from './guns.js';
 import { think } from './ai.js';
 import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
@@ -72,9 +72,7 @@ const LOADOUT_OF = {
     { cls: 'brigantine', battery: 'light', upgrades: ['swivels'] }],
 };
 const npcLoadout = (role) => pick(LOADOUT_OF[role]);
-const CHASE_RELOAD = 6;                  // seconds for a full crew to reload the chase guns
-const CHASER = { power: 0.9, falloff: 0.6, speed: 1.2, spread: 0.6 };   // they are long guns
-const SWIVEL_RANGE = 60, MUSKET_RANGE = 75;
+const MUSKET_RANGE = 75;
 const DEBUG_MAX = 6;                     // spawned enemies a captain may have afloat at once
 const FIGHT_MEMORY = 60;                 // seconds a ship counts as in a fight after shots were exchanged
 
@@ -706,10 +704,11 @@ export class World {
     let msg = null;
     if (inp.act === 'fire') {
       // aimed: one side, laid where the captain pointed; unaimed (a touch screen): both, square out
+      // aimed ahead or astern (within the chase guns' narrow arc): that chase gun, laid where the captain pointed
       const aim = cleanAim(inp.aim);
-      msg = aim ? this.fireBroadsides(s, [aim.side], aim) : this.fireBroadsides(s);
+      msg = aim?.end ? this.fireChasers(s, aim) : aim ? this.fireBroadsides(s, [aim.side], aim) : this.fireBroadsides(s);
     }
-    else if (inp.act === 'chase') msg = this.fireChasers(s);
+    else if (inp.act === 'chase') msg = this.fireChasers(s, null, inp.end === 1 || inp.end === -1 ? inp.end : 0);
     else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
     else if (inp.act === 'jettison') msg = this.toggleJettison(s);
@@ -1238,16 +1237,21 @@ export class World {
   }
   outOf(kind) { return `No ${AMMO[kind].name.toLowerCase()} left in the hold`; }
 
-  /** The bow and stern chasers (an upgrade): one long gun firing ahead and one astern. */
-  fireChasers(ship) {
+  /**
+   * The bow and stern chasers (an upgrade): a long gun firing ahead and one astern. Laid (aim, from guns.js chaseAim),
+   * only the gun at that end fires, where the captain pointed; unaimed, the gun at `end`, straight along her keel, or
+   * with no end given both of them.
+   */
+  fireChasers(ship, aim = null, end = 0) {
     if (!ship.stats.chasers) return 'No chase guns fitted (the shipyard can fit them)';
     if (ship.reloadChase > 0 || ship.sinking) return null;
     const ammoKind = allowedAmmo('long').includes(ship.ammo) ? ship.ammo : 'round';
+    const ends = aim ? [aim.end] : end ? [end] : [1, -1];
     // the same shot as the broadside guns, from the same hold: the bow gun first if there is only one left
-    const n = this.takeShot(ship, ammoKind, 2);
+    const n = this.takeShot(ship, ammoKind, ends.length);
     if (!n) return this.outOf(ammoKind);
     ship.reloadChase = CHASE_RELOAD;
-    this.pending.push(...[{ ship, ammoKind, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, ammoKind, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 }].slice(0, n));
+    this.pending.push(...ends.slice(0, n).map((e, i) => ({ ship, ammoKind, side: 0, end: e, along: chaseAlong(ship, e), aim, t: i * 0.15 })));
     return null;
   }
 
@@ -1261,11 +1265,11 @@ export class World {
     if (!legalAmmo.includes(ammoKind)) ammoKind = 'round';
     const ammo = AMMO[ammoKind], st = ship.stats;
     const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, range: st.range, spread: st.spread };
-    // a broadside gun is laid by guns.js; a chase gun points straight ahead or astern
-    const L = end ? null : launch(ship, side, along, ammo, aim);
-    const dx = end ? fx * end : L.dx, dy = end ? fy * end : L.dy;             // the way the gun points
+    // both kinds of gun are laid by guns.js: a broadside gun out to her side, a chase gun ahead or astern
+    const L = end ? chaseLaunch(ship, end, ammo, aim) : launch(ship, side, along, ammo, aim);
+    const dx = L.dx, dy = L.dy;                                                // the way the gun points
     const px = -dy, py = dx;                                                   // and across it
-    const x = end ? ship.x + fx * along : L.x, y = end ? ship.y + fy * along : L.y;
+    const x = L.x, y = L.y;
     // a faster ball flies the same arc, only sooner (so the same shot lands in the same place)
     const g = GRAVITY * gun.speed * gun.speed;
     // laid guns scatter a little in elevation; unlaid ones fire anywhere in the shot's usual band
@@ -1274,7 +1278,7 @@ export class World {
     const list = [];
     for (let k = 0; k < ammo.n; k++) {
       const spread = rand(-ammo.spread, ammo.spread) * scatter, out = ammo.speed * gun.speed * (gun.range || 1) * rand(1 - 0.06 * scatter, 1 + 0.06 * scatter);
-      const vz = end ? ((ammo.vz[0] + ammo.vz[1]) / 2 + rand(-1, 1) * band * crewScatter) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed * scatter;
+      const vz = end && !aim ? ((ammo.vz[0] + ammo.vz[1]) / 2 + rand(-1, 1) * band * crewScatter) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed * scatter;
       const b = {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
@@ -1310,19 +1314,19 @@ export class World {
       const f = this.foeOf(s);
       if (!f) continue;
       const { foe, d } = f;
-      const volley = (n, text, puffs) => {
-        this.emit({ t: 'volley', ship: s.id, at: foe.id, n: puffs, x: r1(s.x), y: r1(s.y) });
+      const volley = (n, text, puffs, kind) => {
+        this.emit({ t: 'volley', ship: s.id, at: foe.id, n: puffs, kind, x: r1(s.x), y: r1(s.y) });
         const k = loseCrew(foe, n);
         if (k) { this.report(foe, s, { killed: k, events: [{ text }] }); this.struck(foe, { from: s }); }
       };
       // a swivel volley takes a stand of grape from her hold, or round shot when the grape is gone; with neither, it is silent
       if (st.swivels && d < SWIVEL_RANGE && s.swivelT <= 0) {
         s.swivelT = 3 / s.hands;
-        if (this.takeShot(s, 'grape', 1) || this.takeShot(s, 'round', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3);
+        if (this.takeShot(s, 'grape', 1) || this.takeShot(s, 'round', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
       }
       if (st.marines && d < MUSKET_RANGE && s.musketT <= 0) {
         s.musketT = 2.5;
-        volley(poisson(0.7 * s.crewFrac * crowd(foe)), 'Marines’ musketry', 5);
+        volley(poisson(0.7 * s.crewFrac * crowd(foe)), 'Marines’ musketry', 5, 'muskets');
       }
     }
   }

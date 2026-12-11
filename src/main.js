@@ -227,6 +227,8 @@ function zoomRange(want) {
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
+  // at sea only the left button drags the camera round; a right (or middle) click does nothing
+  if (!inside?.active && e.pointerType === 'mouse' && e.button !== 0) return;
   // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
   canvas.setPointerCapture(e.pointerId);
@@ -236,6 +238,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
   mouseOnSea = e.pointerType === 'mouse';
   if (!drag || drag.id !== e.pointerId) return;
+  // the button came up somewhere we never heard of it (a menu, another window): the drag is over
+  if (e.pointerType === 'mouse' && e.buttons === 0) { endDrag(e); return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
   if (drag.turn) { inside.pressMove(e.clientX, e.clientY, cam, e.shiftKey); return; }
@@ -248,16 +252,17 @@ canvas.addEventListener('pointermove', (e) => {
   else if (Math.abs(dx) > 0) cam.angle -= dx * 0.006;
   drag.x = e.clientX; drag.y = e.clientY;
 });
-const endDrag = (e) => {
+function endDrag(e) {
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.pressCancel(); }
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
-};
+}
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointerleave', () => { mouseOnSea = false; });
-canvas.addEventListener('contextmenu', (e) => { if (inside?.active) e.preventDefault(); });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());   // no browser menu over the game
 canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('lostpointercapture', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
   const name = b.dataset.hold;

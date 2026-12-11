@@ -20,7 +20,7 @@ test('a lot that is partly used says what is left in it, and keeps it when turne
   assert.equal(withLeft('round_shot_1@17', ITEMS.round_shot_1.count), 'round_shot_1', 'full again: no count written');
   assert.equal(entryId('planks_1~@2'), 'planks_1'); assert.equal(isTurned('planks_1~@2'), true); assert.equal(entryLeft('planks_1~@2'), 2);
   assert.equal(turnEntry('planks_2@3', true), 'planks_2~@3'); assert.equal(turnEntry('planks_2~@3', false), 'planks_2@3');
-  assert.equal(turnEntry('chain_shot_1@3', true), 'chain_shot_1@3', 'a lot of one cell is never turned');
+  assert.equal(turnEntry('chain_shot_1@3', true), 'chain_shot_1~@3', 'a lot of one cell turns to show another side');
   assert.equal(entryLeft('round_shot_1@999'), ITEMS.round_shot_1.count, 'never more than a full lot');
 });
 

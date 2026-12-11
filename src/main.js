@@ -1161,6 +1161,31 @@ let hudState = '';
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);
+/**
+ * The count at a way out, big at the top of the screen while she holds inside the ring: the seconds till she is
+ * clear of the chart, and a bar running out; or, in a fight with another captain, that the count waits.
+ */
+const exitEl = $('exitCount');
+let exitKey = '', exitLeft = 0, exitSince = 0;
+function drawExitCount() {
+  const x = VOYAGE && !inside?.active ? profile?.voyage?.exit : null;
+  document.body.classList.toggle('exiting', !!x);
+  if (!x) { exitEl.hidden = true; exitKey = ''; return; }
+  const now = performance.now();
+  if (x.left !== exitLeft) { exitLeft = x.left; exitSince = now; }
+  // the server counts in whole seconds: run the bar down smoothly between its words
+  const left = Math.max(0, x.left - Math.min(1, (now - exitSince) / 1000));
+  const key = [x.name, x.blocked, x.left].join(':');
+  if (key !== exitKey) {
+    exitKey = key;
+    exitEl.classList.toggle('blocked', !!x.blocked);
+    exitEl.querySelector('.what').textContent = x.blocked ? `${x.name} · the count waits` : `${x.name} · clear of the chart in`;
+    exitEl.querySelector('b').textContent = x.blocked ? 'Under fire: break it off' : `${x.left} s`;
+  }
+  exitEl.querySelector('.bar i').style.width = `${Math.round(100 * (1 - left / EXIT_TIME))}%`;
+  exitEl.hidden = false;
+}
+
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
@@ -2100,6 +2125,7 @@ async function boot() {
     drawRaids(renderer);
     drawAim(renderer);
     drawHud();
+    drawExitCount();
     drawDamage(t);
     drawHomeMark(renderer);
     drawFeed();

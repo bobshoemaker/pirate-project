@@ -431,6 +431,7 @@ function onMe(m) {
   sound.setSide(m.faction);
   if (prevMe && m.faction !== prevMe.faction && (m.faction === 'crown' || m.faction === 'pirate')) sound.say('vo_join', { prio: 3, sided: 1, delay: 0.6 });
   if (prevMe && m.outlaw > 0 && !(prevMe.outlaw > 0)) sound.say('vo_outlaw', { prio: 3, sided: 1, delay: 0.6 });
+  sound.loot.update(prevMe, m, !!inventory?.open);      // a box searched and opened, things put down in the hold
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
@@ -1995,6 +1996,7 @@ async function boot() {
   });
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   inventory.onLaunch = () => toggleVoyages();
+  inventory.onSound = (what) => sound.loot[what]?.();     // 'lift' and 'deny': what can't wait for the server's word
   seaCoves = new SeaCoves(chart, tex);
   inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
     net?.send({ t: 'cmd', ...cmd });

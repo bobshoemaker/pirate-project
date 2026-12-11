@@ -6,7 +6,7 @@
  * --inv-paper and --inv-brass (a fitting's socket). The ship and her hold are a 3D
  * scene made by src/client/shipview.js; its rules are under "the ship in 3D".
  */
-#inventory, #inventory-toggle, .inventory-drag-ghost {
+#inventory, #inventory-toggle, .inventory-drag-ghost, .inventory-pop {
   --ink: #382616; --faded: #80603e; --red: #a6301e; --val: #7a3c14; --edge: #ba965c;
   --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
   --ochre: #deb254; --ok: #96b062; --okInk: #3f6a26; --bad: #cc6848; --sea: #74a6ba; --seaInk: #345c80;
@@ -75,9 +75,8 @@
 #inventory .loot-box { width: fit-content; max-width: 100%; padding: 6px; margin-bottom: 8px; --cellpx: var(--loot-cell, 56px); background: repeating-linear-gradient(180deg, #8a6a44 0 var(--cellpx), #775a38 var(--cellpx) calc(var(--cellpx) + 2px)) 0 6px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #a07c50; transition: box-shadow 0.15s; }
 /* its cells are the hold's size (--loot-cell, measured from the hold by inventory.js), so a thing looks as big in both */
 #inventory .loot-box .item-grid, #inventory .storage-pane .loot-box .item-grid { grid-template-columns: repeat(5, var(--loot-cell, 56px)); grid-auto-rows: var(--loot-cell, 56px); gap: 2px; }
-#inventory .loot-box .item-cell { padding: 3px 2px 12px; }
-#inventory .loot-box.dense .item-cell { padding: 2px; }
-#inventory .loot-box.dense .item-cell > span, #inventory .loot-box.dense .item-cell .item-size { display: none; }
+#inventory .loot-box .item-cell { padding: 14px 2px 3px; }
+#inventory .loot-box.dense .item-cell { padding: 11px 2px 2px; }
 #inventory .loot-box.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
 #inventory .loot-box .item-cell.empty { background: rgba(238, 224, 182, 0.12); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.35); }
 #inventory .loot-box .item-cell.empty i { color: rgba(238, 224, 182, 0.45); }
@@ -138,10 +137,9 @@
 #inventory .hold-board.plank { margin: -1px; background: repeating-linear-gradient(90deg, #6a4526 0 14px, #5a3a20 14px 16px); }
 #inventory .hold-pane { --cellpx: calc(var(--cell) - 2px); }
 #inventory .hold-pane .item-grid { grid-template-columns: repeat(var(--cols, 4), calc(var(--cell) - 2px)); grid-auto-rows: calc(var(--cell) - 2px); gap: 2px; }
-#inventory .hold-pane .item-cell { padding: 3px 2px 12px; }
+#inventory .hold-pane .item-cell { padding: 14px 2px 3px; }
 /* small cells keep the picture and drop the name (it is on the tip, and in the note below when the item is chosen) */
-#inventory .hold-pane.dense .item-cell { padding: 2px; }
-#inventory .hold-pane.dense .item-cell > span, #inventory .hold-pane.dense .item-cell .item-size { display: none; }
+#inventory .hold-pane.dense .item-cell { padding: 11px 2px 2px; }
 #inventory .hold-pane.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
 #inventory .hold-pane .item-cell.empty { background: rgba(238, 224, 182, 0.14); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.4); }
 #inventory .hold-pane .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
@@ -183,7 +181,7 @@
 #inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #inventory [data-item] { touch-action: none; }
-#inventory .item-cell { position: relative; min-width: 0; height: 100%; padding: 4px 3px 15px; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .item-cell { position: relative; min-width: 0; height: 100%; padding: 16px 3px 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .item-cell.empty { background: rgba(56, 38, 22, 0.05); box-shadow: inset 0 0 0 1px var(--rule); }
 #inventory .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.6); }
 #inventory .item-cell.empty i { position: absolute; top: 3px; left: 5px; font-size: 8px; font-style: normal; color: var(--edge); }
@@ -193,8 +191,23 @@
 #inventory .item-cell.consumable { background: #e2e2b4; }
 #inventory .item-cell:hover:enabled.filled { background-color: var(--paperHi); }
 #inventory .item-cell img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); pointer-events: none; }
-#inventory .item-cell > span { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 8px; line-height: 10px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; text-align: left; color: var(--ink); }
-#inventory .item-size { position: absolute; top: 4px; right: 4px; padding: 0 3px; font-size: 8px; line-height: 11px; color: var(--paperHi); background: var(--ink); }
+/* its name on a tab in the top right corner, cut short where the cell is narrow; how many there are in the bottom right */
+#inventory .item-cell .item-name, #inventory .item-cell .item-count { position: absolute; z-index: 2; right: 3px; padding: 0 3px; font-size: 7px; font-weight: normal; line-height: 10px; letter-spacing: 0.04em; white-space: nowrap; color: var(--paperHi); background: var(--ink); pointer-events: none; }
+#inventory .item-cell .item-name { top: 3px; max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; }
+#inventory .item-cell .item-count { bottom: 3px; color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .dense .item-cell .item-name, #inventory .dense .item-cell .item-count { font-size: 6px; line-height: 9px; padding: 0 2px; right: 2px; }
+#inventory .dense .item-cell .item-name { top: 2px; max-width: calc(100% - 4px); }
+#inventory .dense .item-cell .item-count { bottom: 2px; }
+
+/* the card about the thing under the pointer (popItem) */
+.inventory-pop { position: fixed; z-index: 1001; width: 220px; padding: 9px 11px 10px; pointer-events: none; font: 10px/1.5 Silkscreen, ui-monospace, monospace; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--edge), 3px 4px 0 rgba(56, 38, 22, 0.35); image-rendering: pixelated; }
+.inventory-pop small { display: block; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); }
+.inventory-pop strong { display: block; margin: 1px 0 2px; font-size: 11px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
+.inventory-pop em { display: block; font-style: normal; color: var(--val); }
+.inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
+.inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 1px solid var(--rule); }
+.inventory-pop dt { color: var(--faded); }
+.inventory-pop dd { margin: 0; text-align: right; }
 #inventory .item-cell.selected { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--red); }
 #inventory .compatible { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
 #inventory .item-cell.compatible.empty { background: rgba(150, 176, 98, 0.22); }

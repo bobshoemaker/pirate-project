@@ -13,11 +13,13 @@ test('supplies: each of the three sizes of stock is an item with its baked icon,
     assert.ok(existsSync(new URL(`../assets/inventory/${iconFor(id)}.png`, import.meta.url)), id);
     assert.equal(ownerOf(id), 'inez');
     assert.ok(canPack({ [id]: 1 }, 12), id);
+    assert.ok(Number.isInteger(d.count) && d.count > 0 && typeof d.unit === 'string', id);   // shown on its cell
   }
   for (const k of ['round_shot', 'chain_shot', 'grapeshot', 'planks']) {
     const area = [1, 2, 3].map((t) => footprint(`${k}_${t}`).reduce((a, b) => a * b));
     assert.ok(area[0] < area[1] && area[1] < area[2], k);         // more stock takes more room
     assert.ok(ITEMS[`${k}_1`].weight < ITEMS[`${k}_3`].weight, k);
+    assert.ok(ITEMS[`${k}_1`].count < ITEMS[`${k}_2`].count && ITEMS[`${k}_2`].count < ITEMS[`${k}_3`].count, k);
   }
 });
 

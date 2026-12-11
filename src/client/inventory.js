@@ -1,7 +1,7 @@
 import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
-import { ownerOf, TRADERS } from '../sim/traders.js';
+import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
@@ -177,6 +177,18 @@ export class Inventory {
     this.root.addEventListener('pointerover', look);
     this.root.addEventListener('focusin', look);
     this.root.addEventListener('pointerleave', () => this.lookAt(null));
+    // Rest the pointer on a thing for a moment and a card tells you about it (popItem); it goes when the pointer
+    // leaves, presses or starts to drag.
+    this.root.addEventListener('pointerover', (e) => {
+      const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item]');
+      if (el === this.popFor) return;
+      this.hidePop();
+      if (!el || this.dragSource || e.pointerType === 'touch') return;
+      this.popFor = el; this.popTimer = setTimeout(() => this.popItem(el), 280);
+    });
+    this.root.addEventListener('pointerout', (e) => { if (this.popFor && !this.popFor.contains(e.relatedTarget)) this.hidePop(); });
+    this.root.addEventListener('pointerdown', () => this.hidePop());
+    this.root.addEventListener('wheel', () => this.hidePop(), { passive: true });
     // Pointer dragging works for both mouse and touch, without browser-native drag quirks.
     this.root.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('[data-item][data-source]');
@@ -190,7 +202,7 @@ export class Inventory {
       if (!this.dragSource && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
-        this.dragSource = p.source; this.selected = p.source;
+        this.dragSource = p.source; this.selected = p.source; this.hidePop();
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
@@ -316,6 +328,21 @@ export class Inventory {
     else if (src.source !== 'loot' && layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from (loot is never swapped)
     this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax - (src.source === 'loot' ? p.ship.cargo : 0), p.ship));
   }
+  /** The card about the thing under the pointer: what it is, how many, its room and weight, what it would sell for. */
+  popItem(el) {
+    const id = el.dataset.item, d = ITEMS[id]; if (!d || !el.isConnected) return;
+    const entry = el.dataset.turned === '1' ? id + '~' : id, [w, h] = footprint(entry);
+    const wt = d.weight ?? w * h * 10, sale = sellPrice(id, this.profile?.traders);
+    const pop = this.pop ||= Object.assign(document.createElement('div'), { className: 'inventory-pop' });
+    pop.setAttribute('role', 'tooltip');
+    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${d.count} ${esc(d.unit)}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>`;
+    document.body.append(pop);
+    const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 8;
+    let x = r.right + gap; if (x + pw > innerWidth - 4) x = Math.max(4, r.left - gap - pw);
+    const y = Math.max(4, Math.min(innerHeight - ph - 4, r.top));
+    pop.style.left = x + 'px'; pop.style.top = y + 'px';
+  }
+  hidePop() { clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove(); }
   endDrag() {
     this.ghost?.remove(); this.ghost = null; this.lastPointer = null;
     this.mark(null);
@@ -400,7 +427,7 @@ export class Inventory {
     this.selected = d.item && !again ? this.source(d) : null; this.notice = ''; this.key = ''; this.update(this.profile);
   }
   toggle() {
-    this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null;
+    this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
     if (this.open && !this.frame) this.frame = frameElement(this.root);
     if (this.open) { this.update(this.profile); this.root.querySelector('button')?.focus(); } else this.button.focus();
   }
@@ -408,7 +435,7 @@ export class Inventory {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[id] ? ' stood' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${no}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(entry) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[id] ? ' stood' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + ITEMS[id].count + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count">×${ITEMS[id].count}</b>` : ''}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
     // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
@@ -550,6 +577,7 @@ export class Inventory {
     if (this.selected && this.selected.source !== 'equipped' && entryId(inv.layout?.[this.selected.source]?.[this.selected.index]) !== this.selected.item) this.selected = null;
     const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.left != null])]]);
     if (key === this.key) return; this.key = key;
+    this.hidePop();         // what it was about may be redrawn or gone
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');
     const st = computeStats(s.loadout, this.guns(s.cls)), cargo = inv.layout?.cargo || [], stash = inv.layout?.stash || [];
     const pages = Math.max(1, Math.ceil((stash.length + 1) / PAGE)); this.page = Math.min(this.page, pages - 1);

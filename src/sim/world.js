@@ -858,24 +858,31 @@ export class World {
     this.emit({t:'info',ship:next.id,x:next.x,y:next.y});
   }
 
+  /**
+   * Refit her to `loadout`. At home the yard takes the fittings from the storehouse and puts back what comes off; at sea
+   * her own crew fit what is in her hold, and what comes off goes into the hold, so nothing is fitted at sea that she
+   * does not carry. Either way not while she is fighting, burning or going down.
+   */
   shipyard(p, loadout, say) {
-    const s = p.ship, prof = p.profile;
-    if (!p.inside) return say('Fit equipment at your hideout');
-    const own = p.atBase && this.bases.get(p.atBase)?.owner === prof.uid;
-    if (!p.atPort && !own) return say('There is a shipyard in any port that will have you, and at your own cove');
+    const s = p.ship, prof = p.profile, home = p.inside;
+    if (home) {
+      const own = p.atBase && this.bases.get(p.atBase)?.owner === prof.uid;
+      if (!p.atPort && !own) return say('There is a shipyard in any port that will have you, and at your own cove');
+    }
     if (!validLoadout(loadout)) return say('The yard can’t build that');
     loadout = { cls: loadout.cls, battery: loadout.battery, upgrades: loadout.upgrades.slice(0, 12) };
     if (loadout.cls !== s.cls) return say('Select an owned vessel in the Fleet tab before fitting it');
-    const stash = exchange(prof.inventory.stash, s.loadout, loadout);
-    if (!stash) return say('Buy or find the required equipment first');
+    const bag = home ? 'stash' : 'cargo';
+    const pool = exchange(prof.inventory[bag], s.loadout, loadout);
+    if (!pool) return say(home ? 'Buy or find the required equipment first' : 'Only what is in her hold can be fitted at sea');
     const st = computeStats(loadout, guns(loadout.cls));
     if (!st.ok) return say(st.problems[0]);
     if (s.sinking) return say('Too late for a refit: she’s going down');
     if (s.fire > 0) return say('Put the fire out first');
     if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
-    if (s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
+    if (home && s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
     const holdMax = st.cargoSlots;
-    if (!canPack(prof.inventory.cargo, holdMax-s.cargo, { cls: loadout.cls, holdMax })) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
+    if (!canPack(home ? prof.inventory.cargo : pool, holdMax-s.cargo, { cls: loadout.cls, holdMax })) return say(home ? `Her new hold takes only ${holdMax}: put some cargo ashore first` : 'No room in her hold for what comes off');
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     const condition = s.state();
     next.setState({...condition, crewMax:next.stats.crewMax, crew:Math.min(condition.crew,next.stats.crewMax)});
@@ -885,7 +892,7 @@ export class World {
     if (!p.inside) this.ships.set(s.id, next);
     p.ship = next;
     prof.loadout = loadout;
-    prof.inventory.stash = stash;
+    prof.inventory[bag] = pool;
     syncLayout(prof.inventory, next);
     this.index();
     this.emit({ t: 'info', ship: next.id, x: next.x, y: next.y });

@@ -32,6 +32,7 @@ import { decodeSnapshot } from './sim/protocol.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
+import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
 import { drawnCoast } from './client/coast.js';
@@ -297,6 +298,8 @@ for (const b of document.querySelectorAll('[data-tap]')) {
 // ---------------------------------------------------------------------------
 const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
+let loadTex = null;                     // loads one more of them (set once the renderer exists)
+const fitsAsked = new Set();            // the fittings' stacks, loaded the first time our ship shows one
 const images = {};                      // the cove buildings' slice strips, as loaded
 let chart, ports, cays, net = null;
 let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
@@ -364,7 +367,14 @@ const serverNow = () => nowS() + (clockOffset ?? 0);
 /** loadout: a class name (other ships: only their class is known here) or our own full loadout. */
 function makeView(loadout, id) {
   const ship = new Ship(loadout, 0, 0, 0, id);
-  return new ShipView(ship, tex);
+  const view = new ShipView(ship, tex);
+  // our own ship is drawn as she is fitted; other ships' loadouts aren't known here, so they go plain
+  if (typeof loadout === 'object') {
+    const look = fitLook(ship.loadout);
+    view.dress(look);
+    for (const f of look.fits) if (!fitsAsked.has(f) && loadTex) { fitsAsked.add(f); loadTex(f).catch(() => fitsAsked.delete(f)); }
+  }
+  return view;
 }
 
 // ---------------------------------------------------------------------------
@@ -1992,7 +2002,9 @@ async function boot() {
     if (n.startsWith('cove_') && !m.lazy) images[n] = img;   // for the build bar's pictures
   };
   // the forts and villages of the voyages are only wanted on one
-  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && (!manifest[n].voyage || VOYAGE)).map(load));
+  // a fitting's stack comes the first time our ship shows it (makeView)
+  loadTex = load;
+  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && !manifest[n].fitting && (!manifest[n].voyage || VOYAGE)).map(load));
   // the fine buildings for inside a cove come the first time a captain goes ashore
   let lazy = null;
   const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));

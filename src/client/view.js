@@ -8,6 +8,7 @@ import manifest from '../../assets/manifest.js';
 import { MASTS } from '../damage.js';
 import { clamp, wrap, approach, smoothstep, ease, SAIL_SPEED } from '../sim/ship.js';
 import { foam, flames, rand } from './fx.js';
+import { PLAIN } from './fitlook.js';
 
 const STAGGER = 0.5;                     // each mast starts up to this share of the sail time after the first
 // when each part of the rig starts on the sails, as a share of the stagger, comes
@@ -18,7 +19,9 @@ export class ShipView {
   /** ship: a sim Ship; tex: the renderer's textures by manifest name. */
   constructor(ship, tex) {
     this.ship = ship;
+    this.texAll = tex;
     this.tex = tex[ship.tex];
+    this.look = PLAIN; this.fits = [];
     this.x = ship.x; this.y = ship.y; this.heading = ship.heading;
     this.ox = 0; this.oy = 0; this.oh = 0;   // a correction from the server, eased away
     this.roll = 0; this.pitch = 0; this.lift = 0; this.kick = 0; this.jolt = 0; this.flash = 0;
@@ -42,7 +45,17 @@ export class ShipView {
     });
   }
 
-  get stacks() { return [this, ...this.rigs]; }
+  get stacks() { return [this, ...this.rigs, ...this.fits.filter((f) => f.tex)]; }
+
+  /**
+   * Dress her as she is fitted (src/client/fitlook.js fitLook): the look her guns, canvas, bottom and planking are
+   * drawn with, and the fittings that show on her, each a stack in her own frame drawn once its texture is loaded.
+   */
+  dress(look = PLAIN) {
+    this.look = look;
+    this.fits = look.fits.map((name) => ({ name, tex: this.texAll[name], anchor: this, ao: 0, look }));
+    for (const r of this.rigs) r.look = look;
+  }
 
   /** Nudge the drawn position by a correction, to be eased away rather than jumped. */
   correct(dx, dy, dh) {
@@ -96,6 +109,11 @@ export class ShipView {
       r.flap = r.kind === 'flag' ? gust : Math.min(1, this.flap + 0.08 * gust);
       r.sunk = r.sim.felled || (r.kind === 'flag' && s.struck) ? 999 : this.sunk;   // a struck merchantman has hauled down her colours
       r.holes = (1 - r.sim.hp / 100) * 0.55;
+    }
+    for (const f of this.fits) {                          // her fittings sit on her and move with her
+      f.tex ||= this.texAll[f.name];
+      f.x = this.x; f.y = this.y; f.heading = f.tiltHeading = this.heading;
+      f.roll = this.roll; f.pitch = this.pitch; f.lift = this.lift; f.flash = this.flash; f.sunk = this.sunk;
     }
   }
 

@@ -452,9 +452,11 @@ function performCommand(world, p, msg, say) {
     else { cells[from] = null; add(inv[name], entryId(a), -1); }
     return say(`${n} put in`);
   }
-  if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
+  // Fitting and taking off: at home from and to the storehouse or the hold, at sea from and to the hold only
+  // (World.shipyard says when; at sea it swaps what comes off into the hold).
+  const home = p.inside;
   if (msg.action === 'equip') {
-    if (!def || !['battery', 'equipment'].includes(def.kind) || !['cargo', 'stash'].includes(msg.source) || !inv[msg.source][msg.item]) return say('That equipment is not available');
+    if (!def || !['battery', 'equipment'].includes(def.kind) || !(home ? ['cargo', 'stash'] : ['cargo']).includes(msg.source) || !inv[msg.source][msg.item]) return say(home ? 'That equipment is not available' : 'Only what is in her hold can be fitted at sea');
     const kind = def.kind === 'battery' ? 'battery' : def.slot;
     if (msg.slot !== kind) return say('This item does not fit that equipment slot');
     const next = structuredClone(ship.loadout), index = msg.index;
@@ -467,22 +469,23 @@ function performCommand(world, p, msg, say) {
       else next.upgrades.push(msg.item.slice(8));
     }
     const stash = { ...inv.stash }, cargo = { ...inv.cargo };
-    if (msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
+    if (home && msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
     if (!world.shipyard(p, next, say)) { inv.stash = stash; inv.cargo = cargo; }
     return;
   }
   if (msg.action === 'unequip') {
     if (!def || def.kind !== 'equipment' || !ship.loadout.upgrades.includes(msg.item.slice(8)) || !['stash', 'cargo'].includes(msg.destination)) return say('That item cannot be removed');
+    if (!home && msg.destination !== 'cargo') return say('At sea what comes off goes into her hold');
     if (msg.destination === 'cargo' && occupiedSlots(inv.cargo) + occupiedSlots({[msg.item]:1}) > ship.holdMax) return say('Cargo slots are full');
     const slots = inv.layout[msg.destination];
     if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity,ship))) return say('Choose an empty item slot');
     const oldStash = { ...inv.stash }, oldCargo = { ...inv.cargo };
     // Reserve the destination cell before checking a smaller hold after removal.
-    if (msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
+    if (home && msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
     const next = { ...ship.loadout, upgrades: ship.loadout.upgrades.filter((id) => id !== msg.item.slice(8)) };
     if (!world.shipyard(p, next, say)) { inv.stash = oldStash; inv.cargo = oldCargo; }
     else {
-      if (msg.destination === 'cargo') add(inv.stash, msg.item, -1);
+      if (home && msg.destination === 'cargo') add(inv.stash, msg.item, -1);
       syncLayout(inv, p.ship);
       if (msg.to !== undefined) {
         // put it where it was dropped, if it still lies there in the hold she has now (taking a hold fitting out changes its plan)
@@ -493,6 +496,7 @@ function performCommand(world, p, msg, say) {
     }
     return;
   }
+  if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
   if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);

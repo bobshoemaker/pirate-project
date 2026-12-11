@@ -1317,9 +1317,9 @@ function drawHud() {
     hud.gold.textContent = profile.gold;
     // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
     const coin = coinAboard();
-    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} in coin` : ''}`;
+    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} gold` : ''}`;
     hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
-    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} pieces of eight in the hold: they come home as gold if she gets out` : '';
+    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} gold in the hold: it goes into your purse if she gets out` : '';
     hud.stores.textContent = `${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)} items safe`;
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
@@ -1590,7 +1590,7 @@ function drawVoyagePanel() {
     html += `<h2>${v.exit.name}</h2><p>Under fire: she can't get clear while she is in a fight with another captain. Break it off: ${v.engaged || 0} s with no shot between you, and the count can start.</p>`;
   } else if (v?.exit) {
     html += `<h2>${v.exit.name}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`;
-    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${coinAboard()} in coin in the hold</p>`;
+    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${coinAboard()} gold in the hold</p>`;
   }
   const task = v?.task;
   if (wr) {
@@ -1602,7 +1602,7 @@ function drawVoyagePanel() {
     else if (wr.busy) html += '<p>A derelict. Another crew is picking her over.</p>';
     else {
       const alongside = wd < WRECK_REACH, still = p.speed <= WRECK_SPEED;
-      html += '<p>A derelict, abandoned and riding low. There may be cargo and coin aboard her still.</p>';
+      html += '<p>A derelict, abandoned and riding low. There may be cargo and gold aboard her still.</p>';
       html += btn(!alongside ? 'Bring her alongside to salvage' : !still ? 'Heave to to salvage' : 'Send the boats across · 14 s', { c: 'salvage', id: wr.id }, '', !alongside || !still || !!task || !!v?.landing);
     }
   }

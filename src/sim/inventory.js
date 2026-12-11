@@ -31,7 +31,7 @@ export const ITEMS = Object.freeze({
   // gold each), COIN_PILE at most, as shot is in lots. It looks a handful, a heap or a mound as it fills (coinArt).
   // Coin comes home as gold to the captain's name (takeGold). A chest to carry more in less room is meant to come later,
   // as something a captain brings
-  coin: { count: 100, unit: 'pieces of eight', name: 'Coin', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Silver and gold counted out in stacks on the boards: pieces of eight, doubloons and a few odd coins, a hundred to a pile at most. Worth its count in gold once you get it home.' },
+  coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Pieces of eight, doubloons and a few odd silver coins, counted out in stacks on the boards: a hundred gold to a pile at most. Yours once you get it home.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id], ...modeled('battery_'+id) }])),
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id], ...modeled('upgrade_'+id) }])),

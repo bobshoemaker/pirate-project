@@ -267,22 +267,23 @@ const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); retu
  * (0 straight into it, PI straight before it). Square-riggers are fastest on a
  * broad reach and make poor way to windward; fore-and-aft rigs point far
  * higher, about 45 degrees off, but are slower running dead before it.
- * Head to wind either still crawls, so she can always get home.
+ * Head to wind either still makes a little under half her speed, so she can
+ * always get home; close-hauled she makes enough more that tacking still pays.
  */
 export const POLARS = {
   square(off) {
-    if (off < 0.6) return 0.32;
-    if (off < 0.95) return 0.32 + (0.68 - 0.32) * smoothstep(0.6, 0.95, off);
-    if (off < 1.35) return 0.68 + (0.9 - 0.68) * (off - 0.95) / 0.4;
-    if (off < 1.85) return 0.9 + 0.1 * (off - 1.35) / 0.5;
+    if (off < 0.6) return 0.42;
+    if (off < 0.95) return 0.42 + (0.86 - 0.42) * smoothstep(0.6, 0.95, off);
+    if (off < 1.35) return 0.86 + (0.95 - 0.86) * (off - 0.95) / 0.4;
+    if (off < 1.85) return 0.95 + 0.05 * (off - 1.35) / 0.5;
     if (off < 2.4) return 1;
     return 1 - 0.15 * (off - 2.4) / (Math.PI - 2.4);
   },
   foreaft(off) {
-    if (off < 0.42) return 0.36;
-    if (off < 0.65) return 0.36 + (0.6 - 0.36) * smoothstep(0.42, 0.65, off);
-    if (off < 1.1) return 0.6 + (0.92 - 0.6) * (off - 0.65) / 0.45;
-    if (off < 1.8) return 0.92 + 0.08 * (off - 1.1) / 0.7;
+    if (off < 0.42) return 0.5;
+    if (off < 0.65) return 0.5 + (0.78 - 0.5) * smoothstep(0.42, 0.65, off);
+    if (off < 1.1) return 0.78 + (0.95 - 0.78) * (off - 0.65) / 0.45;
+    if (off < 1.8) return 0.95 + 0.05 * (off - 1.1) / 0.7;
     if (off < 2.4) return 1 - 0.05 * (off - 1.8) / 0.6;
     return 0.95 - 0.23 * (off - 2.4) / (Math.PI - 2.4);
   },

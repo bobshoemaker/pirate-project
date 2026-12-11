@@ -9,6 +9,7 @@ import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStat
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
+import { fitChange } from './fitchange.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
@@ -27,7 +28,11 @@ function gridPitch(grid) {
  */
 const image = (entry) => {
   const id = entryId(entry), v = VIEWS[id];
-  if (!v) return `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
+  if (!v) {
+    // a square thing with no model of its own turned: its picture a quarter round, so the turn shows
+    const [w, h] = footprint(id), quarter = isTurned(entry) && w === h ? ' class="quarter"' : '';
+    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">`;
+  }
   const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
   return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
 };
@@ -226,6 +231,7 @@ export class Inventory {
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
         this.dragSource = p.source; this.selected = p.source; this.hidePop();
+        this.onSound?.('lift');
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
@@ -240,6 +246,8 @@ export class Inventory {
       if (!this.pointerItem || this.pointerItem.id !== e.pointerId) return;
       if (this.dragSource) {
         const target = this.dropAt(e.clientX, e.clientY);
+        // marked red where it would go: it won't, and the knock says so now rather than when the server refuses
+        if (e.type === 'pointerup' && target && this.root.querySelector('.drop-ghost.blocked')) this.onSound?.('deny');
         if (e.type === 'pointerup' && target) this.drop(this.dragSource, target);
         this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
         setTimeout(() => { this.suppressClick = false; }, 0);
@@ -253,6 +261,7 @@ export class Inventory {
       const el = e.target.closest('[data-item][data-source]');
       if (!el || !this.allowedSource(el.dataset)) { e.preventDefault(); return; }
       this.dragSource = this.source(el.dataset); this.selected = this.dragSource;
+      this.onSound?.('lift');
       if (this.parts) this.parts.inspector.hidden = true;
       e.dataTransfer.setData('text/plain', this.dragSource.item); e.dataTransfer.effectAllowed = 'move';
       this.root.classList.add('dragging');
@@ -409,9 +418,19 @@ export class Inventory {
     const left = Number(el.dataset.left) || d.count || 1, wt = d.weight ?? w * h * 10, sale = Math.floor(sellPrice(id, this.profile?.traders) * (d.count ? left / d.count : 1));
     const pop = this.pop ||= Object.assign(document.createElement('div'), { className: 'inventory-pop' });
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>`;
+    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
+  }
+  /** On a battery's or fitting's card: what fitting it would change on her as she is (fitChange), better in green, worse in red. */
+  fitCard(id, fitted) {
+    const s = this.profile?.ship, d = ITEMS[id];
+    if (!s?.loadout || !d || (d.kind !== 'battery' && d.kind !== 'equipment')) return '';
+    const f = fitChange(s.loadout, this.guns(s.loadout.cls), id, fitted);
+    if (!f) return '';
+    const rows = f.rows.map((r) => `<dt>${esc(r.label)}</dt><dd class="${r.good ? 'better' : 'worse'}">${esc(r.change)}</dd>`).join('');
+    const list = (xs, sign, cls) => xs.map((x) => `<li class="${cls}">${sign} ${esc(x)}</li>`).join('');
+    return `<div class="pop-fit"><small>${esc(f.title)}</small>${f.note ? `<p>${esc(f.note)}</p>` : ''}${rows ? `<dl>${rows}</dl>` : ''}${f.adds.length || f.loses.length ? `<ul>${list(f.adds, '+', 'better')}${list(f.loses, '−', 'worse')}</ul>` : ''}</div>`;
   }
   /**
    * The card's top left corner below and right of the pointer, clear of the cutlass (32 px from its point down and to
@@ -458,7 +477,7 @@ export class Inventory {
   }
   drop(source, target) {
     if (this.mergeTarget(source, target)) { this.command({ action: 'merge', bag: source.source, from: source.index, to: Number(target.index) }); return; }
-    if (!this.accepts(source, target)) { this.notice = 'That item does not fit here.'; this.key = ''; return; }
+    if (!this.accepts(source, target)) { this.onSound?.('deny'); this.notice = 'That item does not fit here.'; this.key = ''; return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });

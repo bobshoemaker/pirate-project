@@ -84,7 +84,8 @@ sfx('body_fall', 3, 1.2, 'A man struck down falls heavily onto wooden deck plank
 sfx('huzzah', 3, 4.0, "The victorious crew of an 18th century sailing ship give three rousing cheers, rough men's voices roaring hip hip huzzah, hip hip huzzah, hip hip huzzah")
 sfx('bell_victory', 2, 3.5, "A brass ship's bell rung rapidly and joyfully again and again in celebration")
 sfx('board_repelled', 2, 4.0, 'Beaten boarders fall back across the planks to their own ship in retreat, men shouting to cut away, axes chopping through ropes, the last few pistol shots')
-sfx('fanfare_victory', 3, 10, 'A short triumphant 18th century naval victory fanfare: baroque natural trumpets and timpani with rattling snare drums and a fife, a bold major key flourish ending on a held major chord. Instrumental, no vocals.', music=True)
+# (Not trumpets: asked for baroque natural trumpets, the music model blared them like an elephant.)
+sfx('fanfare_victory', 3, 10, 'A short triumphant 18th century victory flourish for a small baroque orchestra: bright strings and warm French horns over timpani and a crisp snare drum, a bold, joyful major key melody that ends on a full, held major chord. Stately and regal, smooth and in tune. No trumpets, no solo brass. Instrumental, no vocals.', music=True)
 sfx('fanfare_repelled', 2, 10, 'A short somber 18th century naval motif after a lost fight: a slow muffled military snare drum and a falling minor phrase on a lone baroque trumpet, fading away. Instrumental, no vocals.', music=True)
 # --- a landing party ashore (src/client/raid.js) ----------------------------
 sfx('musket_shot', 5, 1.5, 'A single flintlock musket fired outdoors close by: the flint snaps, a sharp loud black powder crack and a short echo', infl=0.6)

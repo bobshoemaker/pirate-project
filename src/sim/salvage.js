@@ -18,7 +18,7 @@
  */
 import { NAMES, pick, rand } from './world.js';
 import { stow } from './settlements.js';
-import { cargoLoot, weight } from './inventory.js';
+import { cargoLoot, weight, stowGold } from './inventory.js';
 import { TAU } from './ship.js';
 import { SCALE } from './chart.js';
 
@@ -145,13 +145,14 @@ export function salvaged(world, p, wr) {
   const s = p.ship;
   const items0 = { ...wr.items };
   const got = stow(p, wr.items);
-  const coin = Math.max(0, Math.min(wr.coin, Math.floor(s.holdMax - s.cargo - weight(p.profile.inventory.cargo))));
+  // her coin comes back in piles, as far as the hold has room for them
+  const coin = stowGold(p.profile.inventory, wr.coin, s.holdMax - s.cargo, s);
   const items = Object.values(items0).reduce((a, b) => a + b, 0);
-  s.cargo += coin; wr.coin -= coin;
+  wr.coin -= coin;
   if (wr.coin < 1 && !Object.keys(wr.items).length) wr.emptied = world.t;
   sendSea(world);
   const left = wr.emptied ? '' : ' Your hold is full: there is more aboard her.';
-  return `Your boats come back from the ${wr.name} with ${coin} gold's worth of coin and cargo${got ? ` and ${got} of ${items} things worth keeping` : ''}.${left}`;
+  return `Your boats come back from the ${wr.name} with ${coin} pieces of eight${got ? ` and ${got} of ${items} things worth keeping` : ''}.${left}`;
 }
 
 /** The wrecks and castaways as everyone's browser needs them. */

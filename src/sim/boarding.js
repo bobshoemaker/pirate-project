@@ -1,4 +1,5 @@
-import { weight, ITEMS } from './inventory.js';
+import { weight, ITEMS, goldEntries } from './inventory.js';
+import { holdOf, holdValue, addToHold } from './plunder.js';
 /**
  * Boarding and prizes.
  *
@@ -88,11 +89,10 @@ const strength = (s, edge) => s.crew * crewQuality(s) * Math.sqrt(edge);
 export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25;
 
 /** What she is worth taken: her hold, and her stores and fittings. */
-export const plunderOf = (d) => Math.round(d.cargo + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
+export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
 /** What a prize fetches sold, with what she carries. */
 // (and a treasure galleon's treasure, src/sim/voyage.js, sold with her)
-export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0)
-  + Object.entries(s.treasure || {}).reduce((a, [id, n]) => a + (ITEMS[id]?.price || 0) * n, 0));
+export const prizeValue = (s) => Math.round(holdValue(s) + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
 
 /** The hull `a` must batter a ship down to before she can board her: 50% for every attacker. */
 export const boardHull = (a) => BOARD_HULL;
@@ -255,27 +255,23 @@ function win(world, b, struck) {
   // and one that had already struck her colours before the boarders came over all the more so
   const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1) + (d.ai?.struck ? 0.3 : 0), 0.1, 0.9);
   const surrender = d.crew > 0 && Math.random() < chance;
-  const loot = plunderOf(d);
-  const take = Math.max(0, Math.min(loot, a.holdMax - a.cargo - weight(p.profile.inventory?.cargo || {})));
-  a.cargo += take;
-  let rest = loot - take;
-  d.cargo = 0;
+  // her stores and the ship's specie, found once she is carried: coin in her hold, with the rest of what she carries,
+  // for the boarders to take from alongside (the ledger, I) or, sunk, for whoever searches her crates
+  if (!d.plundered) addToHold(holdOf(d), goldEntries(STORES * (CLASSES[d.cls]?.value || 0)));
+  d.plundered = true;
   const name = d.name;
   if (surrender) {
     makePrize(world, d, p);
-    d.cargo = rest; rest = 0;
-    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colors! ${take} gold's worth carried aboard${d.cargo ? `, ${Math.round(d.cargo)} left in her hold` : ''}. She follows you as a prize.` });
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colors! She follows you as a prize. Lie alongside her and open her hold (I) to take what she carries.` });
     world.news(`${p.profile.name} took the ${name} as a prize`);
   } else {
     // the last of them fought it out: the hulk is fired and left to go down
-    world.emit({ t: 'toast', to: p.id, text: `The ${name} is carried: her crew fought to the last. ${take} gold's worth carried aboard; she is fired and left to sink.` });
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} is carried: her crew fought to the last. She is fired and left to sink, and what she carried floats up in crates.` });
     world.news(`${p.profile.name} carried the ${name} by boarding`);
     d.crew = 0;
     d.lastHit = { by: a.id, t: world.t };
     d.founder(world.env);
   }
-  // what the hold won't take is left in her wreck, to be searched and hauled aboard once there's room
-  if (rest > 0) world.wreckAt(d.x, d.y, {}, rest, 'Wreck');
   if (p.voyage) p.voyage.boarded = (p.voyage.boarded || 0) + 1;
 }
 
@@ -507,11 +503,7 @@ export function prizeOrder(world, p, msg, say) {
   } else if (msg.act === 'cargo') {
     if (!near) return say(`Bring the ${s.name} within hail to shift her cargo`);
     if (p.fleetFought) return say('Not in the middle of a fight');
-    const room = L.holdMax - L.cargo - weight(p.profile.inventory?.cargo || {});
-    const take = Math.floor(Math.max(0, Math.min(s.cargo, room)));
-    if (take <= 0) return say(s.cargo >= 1 ? 'Your hold is full' : 'Her hold is empty');
-    L.cargo += take; s.cargo -= take;
-    say(`${take} gold's worth shifted aboard from the ${s.name}`);
+    say(`Lie alongside the ${s.name}, hove to, and open her hold (I) to shift what you want`);
   } else if (msg.act === 'scuttle') {
     if (near) L.crew = Math.min(L.crewMax, L.crew + c.guard);       // her guard comes back in the boats
     say(`The ${s.name} is fired and scuttled${near && c.guard ? `; her guard comes back aboard` : ''}`);

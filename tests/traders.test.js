@@ -10,7 +10,7 @@ const state=p=>JSON.stringify({gold:p.profile.gold,stash:p.profile.inventory.sta
 test('PC003 complete unique catalog, fixed prices, no purchased delivery goods or positive arbitrage',()=>{
  const seen=new Set();
  for(const [id,t] of Object.entries(TRADERS))for(const o of t.offers){assert.ok(!seen.has(o.item));seen.add(o.item);assert.equal(ownerOf(o.item),id);assert.ok(o.tier>=1&&o.tier<=3);const info=offerInfo(id,o);assert.ok(info.price>=0);if(id!=='elias')for(let n=0;n<3;n++)assert.ok(sellPrice(o.item,{tom:progress({completed:['tom_1','tom_2'].slice(0,n)},'tom')})<=info.price);}
- assert.deepEqual([...seen].sort(),[...Object.keys(ITEMS).filter(id=>ITEMS[id].kind!=='loot'&&id!=='upgrade_strongbox'),'sloop','brig','frigate'].sort());
+ assert.deepEqual([...seen].sort(),[...Object.keys(ITEMS).filter(id=>ITEMS[id].kind!=='loot'&&ITEMS[id].kind!=='gold'&&id!=='upgrade_strongbox'),'sloop','brig','frigate'].sort());
  for(const t of Object.values(TRADERS))for(const needs of t.deliveries)for(const id of Object.keys(needs))assert.ok(!seen.has(id));
 });
 test('PC003 gates are authoritative: wrong/missing trader, locked stock, quantities, wrong home, raid, sinking',()=>{

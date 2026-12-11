@@ -1,11 +1,12 @@
 import { AMMO, HULL_HARM } from '../damage.js';
-import { performance } from '../sim/performance.js';
+import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
 import { ownerOf, TRADERS } from '../sim/traders.js';
 import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
-import { CLASSES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
@@ -23,7 +24,7 @@ function paintArt(el) {
 
 
 // little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
-const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877' };
+const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877', d: '#4a4850', g: '#8e8c96', y: '#deb254' };
 function pixelIcon(rows) {
   let rects = '';
   rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
@@ -82,6 +83,36 @@ const CONDITION_ICONS = {
     'kllllllllk',
     'kkkkkkkkkk',
   ]),
+  guns: pixelIcon([   // a gun on its carriage
+    '..........',
+    '..........',
+    'kkkkkkkkk.',
+    'kgggggggkk',
+    'kddddddddk',
+    'kkkkkkkkkk',
+    '.kwwwwwwk.',
+    '.kwwwwwwk.',
+    'kkk....kkk',
+    'kdk....kdk',
+  ]),
+  trim: pixelIcon([   // an hourglass: how she is now
+    'kkkkkkkkkk',
+    '.kssssssk.',
+    '..kyyyyk..',
+    '...kyyk...',
+    '....kk....',
+    '....kk....',
+    '...ksyk...',
+    '..ksyyyk..',
+    '.kyyyyyyk.',
+    'kkkkkkkkkk',
+  ]),
+};
+// the three kinds of shot, 8 by 8
+const SHOT_ICONS = {
+  round: pixelIcon(['..kkkk..', '.kddddk.', 'kdggdddk', 'kdgddddk', 'kddddddk', 'kddddddk', '.kddddk.', '..kkkk..']),
+  chain: pixelIcon(['.kkk....', 'kdgdk...', 'kdddkk..', '.kkk.k..', '..k.kkk.', '...kkgdk', '....kddk', '.....kk.']),
+  grape: pixelIcon(['.kk..kk.', 'kgdkkgdk', 'kddkkddk', '.kkkkkk.', '.kgdkgdk', '.kddkddk', '..kk.kk.', '........']),
 };
 
 export class Inventory {
@@ -275,8 +306,7 @@ export class Inventory {
   }
   command(cmd) { this.send({ c: 'inventory', ...cmd }); }
   click(e) {
-    const sheet = this.root.querySelector('.equipment-performance[open]');
-    if (sheet && !sheet.contains(e.target)) sheet.open = false;
+    if (this.statsOpen && !e.target.closest('.vessel-stats')) { this.statsOpen = false; this.key = ''; this.update(this.profile); }
     const el = e.target.closest('button'); if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.action) {
@@ -295,6 +325,7 @@ export class Inventory {
       else if (d.action === 'prize') { this.send({ c: 'prize', id: Number(d.id), act: d.act }); this.confirmPrize = null; }    // an order for a prize (src/client/prizes.js)
       else if (d.action === 'confirm') this.confirmPrize = Number(d.id);
       else if (d.action === 'service') this.command({action:'service'});
+      else if (d.action === 'stats') this.statsOpen = !this.statsOpen;
       else if (d.action === 'selectShip') { this.command({action:'selectShip',item:d.item}); this.selected=null; }
       else if (d.action === 'ship' || d.action === 'buy') this.command({ action: d.action, item: d.item, trader:d.trader });
       else if (this.selected) {
@@ -388,26 +419,67 @@ export class Inventory {
     const slow = Math.abs(s.speed || 0) <= LOOT_SPEED;
     return head + tabs + `<div class="loot-note"><p>The ${what}’s cargo, floating where she went down.</p>${button(slow ? 'Search it' : 'Heave to, to search it', 'search', `data-id="${c.id}"`, !slow)}<p class="pane-hint">A search takes ${SEARCH_TIME} seconds, hove to beside it. Then what is in it can be dragged into your hold.</p></div>`;
   }
-  performance(s) {
+  /**
+   * Her stats as a sheet of gauges over her portrait: each bar fills further the better she is, with a tick where a standard ship
+   * (or medium guns) would come to. Sailing and guns are what her fittings make of her; "now" is what damage, crew and cargo leave of that.
+   */
+  statsSheet(s) {
     const st = computeStats(s.loadout, this.guns(s.cls));
     const stock = computeStats(defaultLoadout(s.cls), this.guns(s.cls));
-    const pct = n => Math.round(n * 100) + '%';
-    const health = (s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1;
-    const perf = performance(s.sailHealth ?? health, s.crew/s.crewMax, ((s.itemCargoWeight || 0)+(s.cargo || 0))/st.cargoWeightMax);
-    const ammo = AMMO[s.ammo] || AMMO.round;
-    return `<details class="equipment-performance"><summary>Detailed ship stats</summary><div class="performance-sheet"><h4>Detailed ship stats</h4>
-      <p>${ammo.name} · Base hull damage per projectile ${(ammo.hull*HULL_HARM*st.power).toFixed(2)} · Armor penetration ${Math.round(ammo.pen*100)} points</p>
-      <p>Usable ammo: ${allowedAmmo(s.loadout.battery).map(id=>AMMO[id].name).join(' · ')}. Chase guns use round or chain shot.</p>
-      <p>Damage shown before distance, impact angle and target armor.</p>
-      <p>Hull strength ${st.hullMax} · Hull damage reduction ${pct(1-st.armor)} (before ammo penetration)</p>
-      <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Acceleration ${pct(st.acceleration/stock.acceleration)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
-      <p>Broadside reload ${st.reload.toFixed(2)}s · Shot power ${pct(st.power)} · Reach ${pct(st.range)} · Scatter ${pct(st.spread)}</p>
-      <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · acceleration ${pct(perf.acceleration)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s) · current scatter ${pct(st.spread*perf.spread)}</p>
-      <p>Broken sails cost 50% speed and turning; depleted crew costs another 25%. Crew alone slows reload and widens scatter by up to 50%.</p>
-      <p>Ammo: round shot penetrates 10 armor points; chain 2; grape 0. Chain targets sails, grape targets crew.</p>
-      <p>Fitted weight ${st.weight.toFixed(1)} / ${st.tonnage} tons · The guns and fittings she carries. The more of her tonnage is used, the slower she sails (up to 8%) and turns (up to 11%); she cannot be fitted past it.</p>
-      <p>Cargo weight ${Math.round((s.itemCargoWeight || 0)+(s.cargo || 0))} / ${st.cargoWeightMax} · Full hold weight costs at most 15% speed. Damage and cargo combined cannot reduce speed below 25%.</p>
-      <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Equipment reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></div></details>`;
+    const medium = computeStats({ ...s.loadout, battery: 'medium' }, this.guns(s.cls));
+    const sail = s.sailHealth ?? ((s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1);
+    const crew = s.crew / s.crewMax, laden = ((s.itemCargoWeight || 0) + (s.cargo || 0)) / st.cargoWeightMax;
+    const perf = performance(sail, crew, laden);
+    const pct = (n) => Math.round(n * 100) + '%';
+    // a bar on a scale up to 150%, the tick at 100%; or, with tick false, a plain share of a whole
+    const gauge = (label, value, v, tip, { tick = true, max = 1.5, warn } = {}) => {
+      const cls = warn ?? (tick ? (v > 1.03 ? 'up' : v < 0.97 ? 'down' : '') : '');
+      return `<div class="st-row ${cls}" title="${esc(tip)}"><span>${label}</span><b><i style="width:${Math.max(0, Math.min(1, v / (tick ? max : 1))) * 100}%"></i>${tick ? `<u style="left:${100 / max}%"></u>` : ''}</b><em>${value}</em></div>`;
+    };
+    const head = (icon, title, note = '') => `<h5>${CONDITION_ICONS[icon]}<span>${title}</span>${note ? `<small>${note}</small>` : ''}</h5>`;
+    const rel = (v) => (v >= 0.995 && v <= 1.005 ? '' : v > 1 ? '+' : '−') + (Math.abs(Math.round((v - 1) * 100)) || 'standard') + (Math.abs(Math.round((v - 1) * 100)) ? '%' : '');
+    const usable = allowedAmmo(s.loadout.battery), loaded = AMMO[s.ammo] ? s.ammo : 'round';
+    const aims = { round: 'hull', chain: 'sails', grape: 'crew' };
+    const armour = 1 - st.armor;
+    const fitLoad = st.weight / st.tonnage;
+    // what is costing her, now
+    const cs = conditionCurve(sail), cc = conditionCurve(crew);
+    const causes = [
+      cs < 0.995 && `Torn sails · −${Math.round(50 * (1 - cs))}% speed and turning`,
+      cc < 0.995 && `Short-handed · −${Math.round(25 * (1 - cc))}% speed, −${Math.round(75 * (1 - cc))}% reload`,
+      laden > 0.005 && `Laden hold · −${Math.max(1, Math.round(15 * Math.min(1, laden)))}% speed`,
+    ].filter(Boolean);
+    return `<div class="stats-sheet" role="dialog" aria-label="Ship stats">
+      <header><h4>${esc(CLASSES[s.cls].name)}</h4>${button('×', 'stats', 'aria-label="Close ship stats"')}</header>
+      <section>${head('sails', 'Sailing', 'tick = her standard fit')}
+        ${gauge('Speed', rel(st.speed / stock.speed), st.speed / stock.speed, 'Top speed, against this ship as she comes from the yard')}
+        ${gauge('Turning', rel(st.turn / stock.turn), st.turn / stock.turn, 'How fast she comes about')}
+        ${gauge('Getting way on', rel(st.acceleration / stock.acceleration), st.acceleration / stock.acceleration, 'How quickly she gathers speed')}
+        ${gauge('Sail handling', rel(st.handling / st.sailTime), st.handling / st.sailTime, 'How quickly the hands set and take in sail')}
+      </section>
+      <section>${head('guns', esc(BATTERY_NAME(s.loadout.battery)), 'tick = medium guns')}
+        ${gauge('Fires every', st.reload.toFixed(1) + 's', medium.reload / st.reload, 'Seconds to reload a broadside; the bar is fuller the faster she fires')}
+        ${gauge('Power', rel(st.power), st.power, 'Hull damage of each ball')}
+        ${gauge('Reach', rel(st.range), st.range, 'How far her shot carries')}
+        ${gauge('Accuracy', rel(1 / st.spread), 1 / st.spread, 'How tight the broadside lands; scatter grows with range')}
+        <div class="st-shot">${['round','chain','grape'].map((id) => `<span class="${id === loaded ? 'loaded' : ''} ${usable.includes(id) ? '' : 'barred'}" title="${esc(AMMO[id].name)}: ${usable.includes(id) ? 'aims at her ' + aims[id] : 'these guns cannot fire it'}">${SHOT_ICONS[id]}<small>${AMMO[id].name.split(' ')[0]}</small><em>${aims[id]}</em></span>`).join('')}</div>
+      </section>
+      <section>${head('hull', 'Protection')}
+        ${gauge('Hull', String(st.hullMax), st.hullMax / stock.hullMax, 'Hull points, against her standard fit', { tick: true })}
+        ${gauge('Armour', armour > 0.005 ? '−' + pct(armour) + ' dmg' : 'none', armour / 0.6, 'Hull damage she shrugs off (at most 60%). Round shot pierces 10 points of it, chain 2, grape none', { tick: false })}
+      </section>
+      <section>${head('weight', 'Load', 'heavier is slower')}
+        ${gauge('Fittings', `${st.weight.toFixed(1)} / ${st.tonnage}t`, fitLoad, `Guns and fittings against her tonnage. A full load costs her about 12% speed and 15% turning; she cannot be fitted past it`, { tick: false, warn: fitLoad > 1 ? 'down' : '' })}
+        ${gauge('Cargo', `${Math.round(laden * st.cargoWeightMax)} / ${st.cargoWeightMax}`, laden, 'What is in her hold. A full hold costs up to 15% speed and makes her slower to answer', { tick: false, warn: laden >= 1 ? 'down' : '' })}
+      </section>
+      <section>${head('trim', 'Right now', causes.length ? 'of her best' : '<b class="ok">in full trim</b>')}
+        ${gauge('Speed', pct(perf.speed), perf.speed, 'Her speed now, from sails, crew and cargo', { tick: false, warn: perf.speed < 0.95 ? 'down' : '' })}
+        ${gauge('Turning', pct(perf.turn), perf.turn, 'Her turning now', { tick: false, warn: perf.turn < 0.95 ? 'down' : '' })}
+        ${gauge('Reload', pct(perf.reload), perf.reload, 'How fast the guns are served now: a short crew is slower', { tick: false, warn: perf.reload < 0.95 ? 'down' : '' })}
+        ${gauge('Aim', pct(1 / perf.spread), 1 / perf.spread, 'A short crew lays the guns less truly', { tick: false, warn: perf.spread > 1.05 ? 'down' : '' })}
+        ${causes.length ? `<p class="st-causes">${causes.map((c) => `<span>${c}</span>`).join('')}</p>` : ''}
+      </section>
+    </div>`;
   }
   fleetCards(p) {
     const f=p.fleet;
@@ -462,11 +534,13 @@ export class Inventory {
       ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax,worn(s.crew/s.crewMax)],
       ['weight','Weight',`${load} / ${st.cargoWeightMax}`,laden,laden >= 1 ? 'critical' : laden > 0.75 ? 'worn' : '']
     ].map(([id,label,value,fill,cls])=>`<div class="condition-badge ${cls}" aria-label="${label}: ${value}">${CONDITION_ICONS[id]}<span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,fill))*100}%"></i></div>`).join('')}</div>`;
-    // her notes are one line under the row, so the page is one screen (her hull, sails and crew are on her portrait): the figures on the left; on the right her detailed stats
-    // (a sheet that opens over the page) and, at home, the yard's service
-    const sheet = P.info.querySelector('details')?.open;
-    P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${this.performance(s)}${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
-    if (sheet) P.info.querySelector('details').open = true;
+    // her stats: a button in the portrait's lower right corner, and the sheet it opens over the portrait
+    let stats = this.vessel.el.querySelector('.vessel-stats');
+    if (!stats) { stats = document.createElement('div'); stats.className = 'vessel-stats'; this.vessel.el.append(stats); }
+    this.vessel.el.classList.toggle('stats-open', !!this.statsOpen);
+    stats.innerHTML = `${this.statsOpen ? this.statsSheet(s) : ''}${button(this.statsOpen ? 'Close stats' : 'Ship stats', 'stats', `class="stats-toggle${this.statsOpen ? ' active' : ''}" aria-expanded="${!!this.statsOpen}"`)}`;
+    // under the row: what is running out (a boost, the repair cooldown) and, at home, the yard's service
+    P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
     // At sea the right of the page is the loot adrift within reach, to search and take from (ordering prizes, src/client/prizes.js, is out of the ledger).
     P.storage.innerHTML = !home ? this.lootPane(p) : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);

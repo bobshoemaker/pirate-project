@@ -173,17 +173,6 @@
 #inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 #inventory .fitting > span { font-size: 16px; line-height: 1; color: var(--ochre); }
 
-/* ship performance: a fold-out note */
-/* her performance is a sheet that opens over the page, above its button */
-#inventory .vessel-info { position: relative; }      /* the sheet is as wide as her notes allow, and opens above them */
-#inventory .equipment-performance summary { cursor: pointer; list-style: none; padding: 4px 10px; color: var(--red); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .equipment-performance summary::-webkit-details-marker { display: none; }
-#inventory .equipment-performance[open] summary { background: var(--ochre); color: var(--ink); }
-#inventory .performance-sheet { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(600px, 100%); max-height: min(72vh, 520px); overflow: auto; padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.3); }
-#inventory .performance-sheet h4 { margin: 0 0 2px; color: var(--red); font-size: 10px; letter-spacing: 0.08em; }
-#inventory .performance-sheet p { font-size: 9px; line-height: 1.6; margin: 6px 0 0; }
-#inventory .performance-sheet p:last-child { color: var(--faded); }
-
 /* ---- the hold and the storehouse: boxes ruled in ink ------------------------------------ */
 #inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -379,4 +368,37 @@
 #inventory .condition-badge.critical strong { color: var(--red); }
 
 /* the detailed stats are a sheet over the page (above, with her notes); its lines are in a plain face to be read */
-#inventory .vessel-info .equipment-performance p { font-family:system-ui,sans-serif; font-size:12px; letter-spacing:0; line-height:1.5; }
+
+/* ---- her stats: a chip in the portrait's lower right corner, and a sheet of gauges it opens over the portrait ----
+   Every bar fills further the better she is; a tick marks where a standard ship (or medium guns) would come to. */
+#inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px #2a1a0c; cursor: pointer; }
+#inventory .vessel-stats .stats-toggle:hover, #inventory .vessel-stats .stats-toggle.active { background: var(--ochre); }
+#inventory .stats-open .vessel-condition { display: none; }
+#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: default; touch-action: pan-y; }
+#inventory .stats-sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+#inventory .stats-sheet h4 { display: block; margin: 0; padding: 0; border: 0; font-size: 10px; letter-spacing: 0.12em; color: var(--red); }
+#inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: pointer; }
+#inventory .stats-sheet section { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(56, 38, 22, 0.25); }
+#inventory .stats-sheet h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
+#inventory .stats-sheet h5 svg { width: 16px; height: 16px; flex: none; }
+#inventory .stats-sheet h5 small { margin-left: auto; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
+#inventory .st-row { display: grid; grid-template-columns: minmax(64px, 0.9fr) 1.4fr minmax(52px, auto); align-items: center; gap: 8px; min-height: 14px; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; cursor: help; }
+#inventory .st-row em { font-style: normal; text-align: right; white-space: nowrap; color: var(--val); }
+#inventory .st-row b { position: relative; display: block; height: 8px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .st-row b i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
+#inventory .st-row b u { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
+#inventory .st-row.up b i { background-color: var(--ok); }
+#inventory .st-row.down b i { background-color: var(--bad); }
+#inventory .st-row.down em { color: var(--red); }
+#inventory .st-shot { display: flex; gap: 5px; margin-top: 4px; }
+#inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.35); cursor: help; }
+#inventory .st-shot svg { grid-row: span 2; width: 16px; height: 16px; }
+#inventory .st-shot small { font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; }
+#inventory .st-shot em { font-style: normal; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
+#inventory .st-shot em::before { content: '→ '; }
+#inventory .st-shot .loaded { background: #f2d27a; box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .st-shot .barred { opacity: 0.35; }
+#inventory .st-shot .barred em::before { content: '✕ '; }
+#inventory .st-causes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
+#inventory .st-causes span { padding: 2px 5px; font-size: 8px; letter-spacing: 0.06em; color: var(--red); background: rgba(166, 48, 30, 0.1); box-shadow: inset 0 0 0 1px rgba(166, 48, 30, 0.5); }
+#inventory .stats-sheet h5 small b.ok { font-weight: normal; color: var(--okInk); }

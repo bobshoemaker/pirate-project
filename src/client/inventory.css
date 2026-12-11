@@ -252,12 +252,12 @@
 /* the item picked out: a slip of paper with a ruled edge, like the chart's cartouche */
 /* the chosen item's card: a note pinned by the item (inventory.js places it), over the page */
 #inventory .item-card { position: absolute; z-index: 7; width: min(330px, 86vw); }
-#inventory .item-inspector { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px 10px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
+#inventory .item-inspector { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
 #inventory .item-inspector > img { flex: none; width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .item-inspector strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
-#inventory .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+#inventory .inspector-actions { display: flex; gap: 10px 8px; flex-wrap: wrap; margin-top: 8px; }
 /*
  * The gilt controls: gold and red, from the doubloon painted in src/client/gilt.js, at 2 screen px to its pixel.
  * .gilt-coin is a small round button (with .minus, .plus or .close for the mark struck in it), .gilt-plaque a button
@@ -268,13 +268,13 @@
 #inventory .gilt-coin.plus { background-image: var(--inv-coin-plus); }
 #inventory .gilt-coin.close { background-image: var(--inv-coin-close); }
 #inventory .gilt-plaque { padding: 0 6px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink); background: none; box-shadow: none; border: 6px solid transparent; border-image: var(--inv-plaque) 6 fill / 12px / 2px; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .gilt-coin:hover, #inventory .gilt-plaque:hover, #inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin:hover, #inventory .gilt-plaque:hover { background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { outline: none; background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .gilt-coin:active, #inventory .gilt-plaque:active { filter: brightness(0.94); transform: translateY(1px); }
-#inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 
-#inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-#inventory .split-go { margin-left: 6px; }
-#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 116px; height: 20px; margin: 0; padding: 0; border: 6px solid transparent; border-radius: 0; border-image: var(--inv-rail) 3; image-rendering: pixelated; cursor: var(--saber-hot, pointer);
+#inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; padding: 2px 0; }
+#inventory .split-go { margin-left: 4px; }
+#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 132px; height: 20px; margin: 0; padding: 0; border: 6px solid transparent; border-radius: 0; border-image: var(--inv-rail) 3; image-rendering: pixelated; cursor: var(--saber-hot, pointer);
   background: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.22) 0 1px, transparent 1px 4px) 0 0 / var(--fill, 50%) 100% no-repeat,
               linear-gradient(180deg, #d0583e 0 2px, var(--red) 2px) 0 0 / var(--fill, 50%) 100% no-repeat, #4e3920;
   background-origin: padding-box; background-clip: padding-box; }
@@ -282,13 +282,15 @@
 #inventory .split-range::-moz-range-track { height: 8px; background: transparent; border: 0; }
 #inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .split-range:hover::-webkit-slider-thumb, #inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .split-range:hover::-moz-range-thumb, #inventory .split-range:focus-visible::-moz-range-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:hover::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:hover::-moz-range-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:focus-visible::-moz-range-thumb { filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:active::-webkit-slider-thumb { filter: brightness(0.94); transform: translateY(1px); }
 #inventory .split-range:active::-moz-range-thumb { filter: brightness(0.94); transform: translateY(1px); }
-#inventory .split-range:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
-#inventory .item-inspector { position: relative; padding-right: 30px; }
-#inventory .item-inspector .card-close { position: absolute; top: 5px; right: 5px; }
+#inventory .split-range:focus, #inventory .split-range:focus-visible { outline: none; }
+#inventory .item-inspector { position: relative; padding-right: 44px; }
+#inventory .item-inspector .card-close { position: absolute; top: 10px; right: 10px; }
 
 /* at sea: what can be searched */
 #inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 1px solid var(--rule); }

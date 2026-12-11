@@ -21,6 +21,57 @@ function paintArt(el) {
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
 }
 
+
+// little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
+const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877' };
+function pixelIcon(rows) {
+  let rects = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
+    const c = row[x]; let n = 1; while (row[x + n] === c) n++;
+    if (PIXEL_INK[c]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PIXEL_INK[c]}"/>`;
+    x += n;
+  } });
+  return `<svg viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+const CONDITION_ICONS = {
+  hull: pixelIcon([   // her hull side on: planking, a gunwale and a raised stern
+    '..........',
+    '.......kkk',
+    '.......klk',
+    'k......kwk',
+    'kkkkkkkkwk',
+    'klllllllwk',
+    'kwwwwwwwwk',
+    '.klllllllk',
+    '..kwwwwwk.',
+    '...kkkkk..',
+  ]),
+  sails: pixelIcon([  // a square sail bellied out on its yards, a pennant at the masthead
+    '....kr....',
+    '....krr...',
+    'kwwwwwwwwk',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '..ksssSk..',
+    'kwwwwwwwwk',
+    '....kw....',
+    '....kw....',
+  ]),
+  crew: pixelIcon([   // a hand in a red bandana and a striped shirt, one eye under a patch
+    '...kkkk...',
+    '..krrrrk..',
+    '.krrrrrrkr',
+    '.kffffffk.',
+    '.kfkffkkk.',
+    '.kffffffk.',
+    '..kffffk..',
+    '.kkkffkkk.',
+    '.ksrsrsrk.',
+    '.ksrsrsrk.',
+  ]),
+};
+
 export class Inventory {
   constructor(send, guns) {
     this.send = send; this.guns = guns; this.open = false; this.key = '';
@@ -351,12 +402,11 @@ export class Inventory {
     let condition = this.vessel.el.querySelector('.vessel-condition');
     if (!condition) { condition = document.createElement('div'); condition.className = 'vessel-condition'; this.vessel.el.append(condition); }
     const sailHealth = s.sailHealth ?? ((s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1);
-    const paths = { hull: 'M3 12h18l-4 7H7z M7 12V8h10v4', sails: 'M12 3v18 M10 5L3 16h7z M14 6l7 10h-7z', crew: 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M3 20v-3a6 6 0 0 1 12 0v3 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5v1' };
     condition.innerHTML = `<div class="condition-badges">${[
       ['hull','Hull',`${Math.ceil(st.hullMax*Math.max(0,s.hull)/100)} / ${st.hullMax}`,s.hull/100],
       ['sails','Sails',`${Math.round(sailHealth*100)}%`,sailHealth],
       ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax]
-    ].map(([id,label,value,health])=>`<div class="condition-badge ${health<=.25?'critical':health<=.5?'worn':''}" aria-label="${label}: ${value}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[id]}"/></svg><span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,health))*100}%"></i></div>`).join('')}</div>`;
+    ].map(([id,label,value,health])=>`<div class="condition-badge ${health<=.25?'critical':health<=.5?'worn':''}" aria-label="${label}: ${value}">${CONDITION_ICONS[id]}<span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,health))*100}%"></i></div>`).join('')}</div>`;
     // her notes are one line under the row, so the page is one screen (her hull, sails and crew are on her portrait): the figures on the left; on the right her detailed stats
     // (a sheet that opens over the page) and, at home, the yard's service
     const sheet = P.info.querySelector('details')?.open;

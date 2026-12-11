@@ -1,8 +1,9 @@
+import { performance } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
 import { ownerOf, TRADERS } from '../sim/traders.js';
 import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
-import { SERVICE_PRICE } from '../sim/fleet.js';
+import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -267,11 +268,16 @@ export class Inventory {
     const st = computeStats(s.loadout, this.guns(s.cls));
     const stock = computeStats(defaultLoadout(s.cls), this.guns(s.cls));
     const pct = n => Math.round(n * 100) + '%';
+    const health = (s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1;
+    const perf = performance(s.sailHealth ?? health, s.crew/s.crewMax, ((s.itemCargoWeight || 0)+(s.cargo || 0))/st.cargoWeightMax);
     return `<details class="equipment-performance"><summary>Ship performance · equipment effects</summary>
-      <p>Hull strength ${st.hullMax} · Direct armor ${pct(1-st.armor)} · Penetration resistance ${pct(1-st.pen)}</p>
-      <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Helm response ${pct(st.helmResponse)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
+      <p>Hull strength ${st.hullMax} · Hull damage reduction ${pct(1-st.armor)} (before ammo penetration)</p>
+      <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Acceleration ${pct(st.acceleration/stock.acceleration)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
       <p>Broadside reload ${st.reload.toFixed(2)}s · Shot power ${pct(st.power)} · Reach ${pct(st.range)} · Scatter ${pct(st.spread)}</p>
-      <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></details>`;
+      <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s)</p>
+      <p>Ammo: round shot penetrates 10 armor points; chain 2; grape 0. Chain targets sails, grape targets crew.</p>
+      <p>Cargo weight ${Math.round((s.itemCargoWeight || 0)+(s.cargo || 0))} / ${st.cargoWeightMax} · Full hold weight costs at most 15% speed. Damage and cargo combined cannot reduce speed below 25%.</p>
+      <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Equipment reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></details>`;
   }
   fleetCards(p) {
     const f=p.fleet;
@@ -310,7 +316,7 @@ export class Inventory {
     P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}<p class="pane-hint">${home ? 'Drag a fitting from the storehouse onto a socket, or click it and then the socket.' : 'Locked until you are home.'}</p>`;
     P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
     P.info.innerHTML = `<div class="vessel-notes"><div><p>Crew ${Math.floor(s.crew)} / ${s.crewMax} · Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</p><div class="ship-stats"><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span></div>${s.boostLeft > 0 ? `<p class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</p>` : ''}${s.repairCooldown > 0 ? `<p class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</p>` : ''}</div>
-      <div>${home ? button('Recrew & provision · '+SERVICE_PRICE+' gold','service','',p.gold<SERVICE_PRICE || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">${home ? 'Point at a slot to look at that part of her, and drag her portrait to turn her. A fitting that is replaced goes back to storage. In the hold, items need a clear rectangle. Leave room for loot.' : 'Equipment is locked until you return home. The hold can still be rearranged.'}</p></div></div>${this.performance(s)}`;
+      <div>${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">${home ? 'Point at a slot to look at that part of her, and drag her portrait to turn her. A fitting that is replaced goes back to storage. In the hold, items need a clear rectangle. Leave room for loot.' : 'Equipment is locked until you return home. The hold can still be rearranged.'}</p></div></div>${this.performance(s)}`;
     // At sea there is nothing on the right for now: searching wrecks and ordering prizes (src/client/prizes.js) are out of the ledger.
     P.storage.innerHTML = !home ? '' : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);

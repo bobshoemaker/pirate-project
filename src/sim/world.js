@@ -8,8 +8,8 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag } from './inventory.js';
-import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, SERVICE_PRICE } from './fleet.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag } from './inventory.js';
+import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
@@ -756,9 +756,9 @@ export class World {
       if (cost <= 0) return say('She needs nothing the yard can give');
       if (prof.gold < cost) return say(`The yard wants ${cost} gold`);
       prof.gold -= cost;
-      const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo };
+      const keep = { crew: s.crew, wounded: s.wounded, cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo };
       s.refit(keep.x, keep.y, keep.heading);
-      Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
+      Object.assign(s, { crew: keep.crew, wounded: keep.wounded, cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
       say(`Refitted for ${cost} gold`);
     } else if (msg.c === 'join') {
       const f = msg.faction;
@@ -793,8 +793,9 @@ export class World {
     const s=p.ship, prof=p.profile;
     if (!p.inside || this.bases.get(p.atBase)?.owner !== prof.uid || s.sinking || prof.fleet.pendingLoss) return say('Provision your active vessel at your hideout');
     if (s.crew >= s.crewMax && s.spares >= s.stats.jury) return say('Crew and fitted spares are ready');
-    if (prof.gold < SERVICE_PRICE) return say('Recrewing and provisioning costs '+SERVICE_PRICE+' gold');
-    prof.gold -= SERVICE_PRICE;
+    const cost = servicePrice(s);
+    if (prof.gold < cost) return say('Recrewing and provisioning costs '+cost+' gold');
+    prof.gold -= cost;
     s.crew=s.crewMax; s.wounded=0; s.spares=s.stats.jury;
     snapshotVessel(p);
     say('Crew and fitted spares replenished. Hull and system damage are unchanged.');
@@ -1002,9 +1003,9 @@ export class World {
     } else if (msg.c === 'patch') {
       const to = b.stats.patch;
       if (s.wear <= 0.3 * (100 - to) / 30) return say(to < 100 ? 'Your own hands can do no more; a shipyard could' : 'She needs nothing');
-      const keep = { cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo, hull: s.hull };
+      const keep = { crew: s.crew, wounded: s.wounded, cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo, hull: s.hull };
       s.refit(keep.x, keep.y, keep.heading);
-      Object.assign(s, { cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
+      Object.assign(s, { crew: keep.crew, wounded: keep.wounded, cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
       // a cove's carpenters and local hands make her whole aloft, but her hull only so far
       s.hull = Math.max(keep.hull, to);
       say(to < 100 ? 'Patched up by your own carpenters' : 'Made good on your own slipway');
@@ -1160,14 +1161,14 @@ export class World {
    * to fire square out at the usual elevation.
    */
   fireBroadsides(ship, sides = [-1, 1], aim = null) {
-    if (ship.sinking) return null;
+    if (ship.sinking || ship.hull <= 0) return null;
     if (ship.lashed) return aim ? 'Your people are fighting hand to hand' : null;   // lashed in a boarding: the crews are at grips, not at the guns
     const loaded = sides.filter((s) => ship.reloadOf(s) <= 0);
     if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
     const ready = loaded.filter((s) => ship.gunsReady(s));
     if (!ready.length) return 'No guns left on that side';
     for (const side of ready) {
-      ship.setReload(side, ship.reloadTime / ship.hands);
+      ship.setReload(side, ship.reloadTime);
       ship.guns.forEach((along, i) => {
         if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
       });
@@ -1179,7 +1180,7 @@ export class World {
   fireChasers(ship) {
     if (!ship.stats.chasers) return 'No chase guns fitted (the shipyard can fit them)';
     if (ship.reloadChase > 0 || ship.sinking) return null;
-    ship.reloadChase = CHASE_RELOAD / ship.hands;
+    ship.reloadChase = CHASE_RELOAD;
     this.pending.push({ ship, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 });
     return null;
   }
@@ -1327,12 +1328,13 @@ export class World {
         if (aboard && b.z >= top && b.z < top + 4 && b.swept !== s) {
           // skimming across the deck at head height: it carries on, but not through everyone
           b.swept = s;
-          const n = loseCrew(s, poisson(b.ammo.sweep * 0.6 * energy(imp.dist, imp.falloff ?? 1) * (imp.power ?? 1) * crowd(s)));
+          const n = loseCrew(s, poisson(b.ammo.sweep * 0.21 * energy(imp.dist, imp.falloff ?? 1) * (imp.power ?? 1) * crowd(s)));
           if (n) { this.report(s, b.from, { killed: n, events: [] }); this.struck(s, b); }
         }
         if (aboard && b.z < top) {
           this.report(s, b.from, resolveHull(s, b.ammo, imp));
           this.struck(s, b);
+          if (s.hull <= 0) s.founder(this.env);
           hit = { k: 'hull', ship: s.id };
         } else if (b.z >= top && b.z < s.info.masthead * 0.6 - s.sunk && Math.abs(ac) < s.info.beam + 3.3) {
           const rig = s.rigs.find((r) => !r.felled && ((r.kind === 'square' && Math.abs(al - r.along) < 7)
@@ -1563,6 +1565,7 @@ export class World {
     windAt(this.t, this.wind, this.windShift);
     this.takeInputs();
     for (const s of this.ships.values()) if (s.ai) think(s, this, this.env);
+    for (const p of this.players.values()) p.ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
     for (const s of this.ships.values()) s.step(dt, this.env);
     updateBoarding(this, dt);
     updateFleet(this, dt);
@@ -1675,11 +1678,12 @@ export class World {
   /** What a player's own browser needs about her and her ship. */
   me(p) {
     const s = p.ship;
+    s.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
     if (!p.voyage?.done) syncLayout(p.profile.inventory, s.holdMax);
     return {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', voyages: p.profile.voyages || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
-      repair: Math.round(s.wear * 400),
+      repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),
       traders: p.profile.traders,

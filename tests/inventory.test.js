@@ -35,7 +35,7 @@ test('raid locks storage, consumes supplies, rejects stacking, and preserves sta
   w.command(p.id, { c: 'exit' }); assert.equal(p.inside, false);
   cmd(p, 'load', 'repair'); assert.equal(inv.cargo.repair, 2);
   p.ship.hull = 40; p.ship.leak = 10;
-  cmd(p, 'use', 'repair'); assert.equal(p.ship.hull, 70); assert.equal(p.ship.leak, 5); assert.equal(inv.cargo.repair, 1);
+  cmd(p, 'use', 'repair'); assert.equal(p.ship.hull, 70); assert.equal(p.ship.leak,10); assert.equal(inv.cargo.repair, 1);
   cmd(p, 'use', 'repair'); assert.equal(inv.cargo.repair, 1);
   cmd(p, 'use', 'boost'); assert.equal(p.ship.boostLeft, 20);
   cmd(p, 'use', 'boost'); assert.equal(inv.cargo.boost, 1);

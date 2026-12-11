@@ -91,7 +91,7 @@ export class Opening {
   async show({ pickable }) {
     this.pickable = pickable;
     this.el.hidden = false;
-    this.pins.style.cursor = pickable ? 'crosshair' : 'default';
+    this.pins.style.cursor = pickable ? 'var(--saber-hot, crosshair)' : '';
     try { await Promise.race([document.fonts.load('8px Silkscreen'), new Promise((r) => setTimeout(r, 1500))]); } catch {}
     this.layout();
     // work out the coves now, while the captain reads, so the first mark is instant

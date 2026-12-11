@@ -43,6 +43,34 @@ void main() {
 }`;
 
 /**
+ * What her fittings change on her (src/client/fitlook.js), for a stack shader: the voxels her art tags
+ * (tools/build_assets.py) recolored, 8 her bottom, 9 her side's planking, 10 a gun's barrel (g: 1 at the muzzle to 11
+ * at the breech, 12 the knob), and the cloth of her sails (1 to 4). fitLook() changes c, or says to leave the voxel
+ * out (false: a short gun stands no further out than her side). p is the texel in its slice (x across, y along her).
+ * With every uniform as PLAIN has it she is left as drawn. Shared by STACK_FS and the inventory's portrait.
+ */
+export const LOOK_GLSL = `
+uniform vec4 uLookGun;     // rgb the barrels' metal (all 0: as drawn), a how many of a barrel's 11 voxels show, from the breech
+uniform vec3 uLookCloth;   // her sails' cloth, a multiplier
+uniform vec4 uLookBottom;  // rgb what covers her bottom, a how much
+uniform vec3 uLookSide;    // x an iron band every this many voxels along her (0 none), y her planking's shade, z a band's width
+bool fitLook(int kind, float g, ivec2 p, inout vec3 c) {
+  float lum = dot(c, vec3(0.3, 0.59, 0.11));
+  if (kind == 10) {
+    if (g < 11.5 - uLookGun.a) return false;
+    if (uLookGun.r + uLookGun.g + uLookGun.b > 0.0) c = uLookGun.rgb * clamp(lum / 0.18, 0.6, 1.5);
+  } else if (kind >= 1 && kind <= 4) {
+    c = min(c * uLookCloth, vec3(1.0));
+  } else if (kind == 8) {
+    c = mix(c, uLookBottom.rgb * clamp(lum / 0.15, 0.7, 1.4), uLookBottom.a);
+  } else if (kind == 9) {
+    c *= uLookSide.y;
+    if (uLookSide.x > 0.0 && mod(float(p.y), uLookSide.x) < uLookSide.z) c = vec3(0.17, 0.18, 0.21) * clamp(lum / 0.2, 0.8, 1.3);
+  }
+  return true;
+}`;
+
+/**
  * Cloth in the wind, for a stack shader: where to read a slice's texel from so ripples run through its sails and its flag.
  * Shared by the game's stack shader (STACK_FS) and the inventory's portrait (src/client/shipstack.js). It needs uSizeI, the
  * slice's size in texels, declared before it.
@@ -127,7 +155,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uTex;
 uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the nose, z up
-uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
+uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it; and what fittings change (LOOK_GLSL)
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
@@ -163,6 +191,7 @@ in vec2 vTex;
 flat in int vSlice;
 out vec4 o;
 ${CLOTH_GLSL}
+${LOOK_GLSL}
 void main() {
   vec2 tex = vTex;
   float zw = float(vSlice) + uZBase;          // height in this object's slices
@@ -190,6 +219,9 @@ void main() {
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);
+    vec3 dressed = c.rgb;
+    if (!fitLook(kind, tg.y, p, dressed)) discard;   // what her fittings change on her
+    c.rgb = dressed;
     if (kind > 0 && kind <= 2 && uRipple == 0) {
       // the jibs stay on the hull: give them travelling bands of light instead
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
@@ -200,7 +232,7 @@ void main() {
       if (cut > 0.0 && float(vSlice) > cut) discard;            // gone by the board: only a stump is left
     } else if (kind == 5 || kind == 7) {
       if ((kind == 5 ? uAnchor.x : uAnchor.y) > 0.0) discard;   // let go: the game draws it, and its cable
-    } else if (kind > 0) {
+    } else if (kind > 0 && kind <= 4) {
       if (uHoles > 0.0) {
         // shot holes, a few voxels across, that open up as the canvas is shot through
         ivec3 q = ivec3(p / 3, vSlice / 3);

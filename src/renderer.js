@@ -1,5 +1,6 @@
 import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
+import { lookUniforms } from './client/fitlook.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
 // moment: a pattern turned with the wandering wind turns about the map's
@@ -627,6 +628,7 @@ export class Renderer {
     const mc = s.mastCut || [0, 0, 0];
     gl.uniform3f(u.uMasts, mc[0], mc[1], mc[2]);
     gl.uniform1f(u.uHoles, s.holes || 0);
+    lookUniforms(gl, u, s.look);                     // what her fittings change on her: guns, canvas, bottom, planking
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.uniform2f(u.uSize, t.w, t.h);

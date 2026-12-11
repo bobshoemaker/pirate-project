@@ -9,6 +9,9 @@
 // the hull's centre in art px, zBase the slice they start at, sails each square
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
 // A hull's bare is the same stack with no hands on deck, for the inventory's portrait.
+// Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at
+// the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),
+// in the hull's own frame from slice zBase up, drawn with her when she has it fitted.
 export default {
   "frigate": {
     "file": "assets/frigate.png",
@@ -76,6 +79,42 @@ export default {
       "file": "assets/frigate_bare.png",
       "normals": "assets/frigate_bare_n.png"
     }
+  },
+  "frigate_fit_swivels": {
+    "file": "assets/frigate_fit_swivels.png",
+    "normals": "assets/frigate_fit_swivels_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "frigate",
+    "zBase": 22
+  },
+  "frigate_fit_chasers": {
+    "file": "assets/frigate_fit_chasers.png",
+    "normals": "assets/frigate_fit_chasers_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 8,
+    "cols": 8,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "frigate",
+    "zBase": 20
+  },
+  "frigate_fit_spars": {
+    "file": "assets/frigate_fit_spars.png",
+    "normals": "assets/frigate_fit_spars_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "frigate",
+    "zBase": 13
   },
   "frigate_fore": {
     "file": "assets/frigate_fore.png",
@@ -270,6 +309,42 @@ export default {
       "normals": "assets/brig_bare_n.png"
     }
   },
+  "brig_fit_swivels": {
+    "file": "assets/brig_fit_swivels.png",
+    "normals": "assets/brig_fit_swivels_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 8,
+    "cols": 8,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "brig",
+    "zBase": 16
+  },
+  "brig_fit_chasers": {
+    "file": "assets/brig_fit_chasers.png",
+    "normals": "assets/brig_fit_chasers_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "brig",
+    "zBase": 17
+  },
+  "brig_fit_spars": {
+    "file": "assets/brig_fit_spars.png",
+    "normals": "assets/brig_fit_spars_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "brig",
+    "zBase": 11
+  },
   "brig_fore": {
     "file": "assets/brig_fore.png",
     "normals": "assets/brig_fore_n.png",
@@ -422,6 +497,42 @@ export default {
       "file": "assets/sloop_bare.png",
       "normals": "assets/sloop_bare_n.png"
     }
+  },
+  "sloop_fit_swivels": {
+    "file": "assets/sloop_fit_swivels.png",
+    "normals": "assets/sloop_fit_swivels_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "sloop",
+    "zBase": 16
+  },
+  "sloop_fit_chasers": {
+    "file": "assets/sloop_fit_chasers.png",
+    "normals": "assets/sloop_fit_chasers_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "sloop",
+    "zBase": 13
+  },
+  "sloop_fit_spars": {
+    "file": "assets/sloop_fit_spars.png",
+    "normals": "assets/sloop_fit_spars_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "sloop",
+    "zBase": 11
   },
   "sloop_main": {
     "file": "assets/sloop_main.png",
@@ -741,8 +852,45 @@ export default {
     "tags": "assets/schooner_t.png",
     "bare": {
       "file": "assets/schooner_bare.png",
-      "normals": "assets/schooner_bare_n.png"
+      "normals": "assets/schooner_bare_n.png",
+      "tags": "assets/schooner_bare_t.png"
     }
+  },
+  "schooner_fit_swivels": {
+    "file": "assets/schooner_fit_swivels.png",
+    "normals": "assets/schooner_fit_swivels_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "schooner",
+    "zBase": 13
+  },
+  "schooner_fit_chasers": {
+    "file": "assets/schooner_fit_chasers.png",
+    "normals": "assets/schooner_fit_chasers_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "schooner",
+    "zBase": 11
+  },
+  "schooner_fit_spars": {
+    "file": "assets/schooner_fit_spars.png",
+    "normals": "assets/schooner_fit_spars_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "schooner",
+    "zBase": 9
   },
   "schooner_fore": {
     "file": "assets/schooner_fore.png",
@@ -914,6 +1062,42 @@ export default {
       "normals": "assets/fluyt_bare_n.png",
       "tags": "assets/fluyt_bare_t.png"
     }
+  },
+  "fluyt_fit_swivels": {
+    "file": "assets/fluyt_fit_swivels.png",
+    "normals": "assets/fluyt_fit_swivels_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 14,
+    "cols": 14,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "fluyt",
+    "zBase": 16
+  },
+  "fluyt_fit_chasers": {
+    "file": "assets/fluyt_fit_chasers.png",
+    "normals": "assets/fluyt_fit_chasers_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "fluyt",
+    "zBase": 18
+  },
+  "fluyt_fit_spars": {
+    "file": "assets/fluyt_fit_spars.png",
+    "normals": "assets/fluyt_fit_spars_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "fluyt",
+    "zBase": 11
   },
   "fluyt_fore": {
     "file": "assets/fluyt_fore.png",
@@ -1089,6 +1273,42 @@ export default {
       "tags": "assets/galleon_bare_t.png"
     }
   },
+  "galleon_fit_swivels": {
+    "file": "assets/galleon_fit_swivels.png",
+    "normals": "assets/galleon_fit_swivels_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "galleon",
+    "zBase": 28
+  },
+  "galleon_fit_chasers": {
+    "file": "assets/galleon_fit_chasers.png",
+    "normals": "assets/galleon_fit_chasers_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "galleon",
+    "zBase": 25
+  },
+  "galleon_fit_spars": {
+    "file": "assets/galleon_fit_spars.png",
+    "normals": "assets/galleon_fit_spars_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
   "galleon_fore": {
     "file": "assets/galleon_fore.png",
     "normals": "assets/galleon_fore_n.png",
@@ -1254,6 +1474,42 @@ export default {
       "file": "assets/xebec_bare.png",
       "normals": "assets/xebec_bare_n.png"
     }
+  },
+  "xebec_fit_swivels": {
+    "file": "assets/xebec_fit_swivels.png",
+    "normals": "assets/xebec_fit_swivels_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "xebec",
+    "zBase": 14
+  },
+  "xebec_fit_chasers": {
+    "file": "assets/xebec_fit_chasers.png",
+    "normals": "assets/xebec_fit_chasers_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "xebec",
+    "zBase": 12
+  },
+  "xebec_fit_spars": {
+    "file": "assets/xebec_fit_spars.png",
+    "normals": "assets/xebec_fit_spars_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "xebec",
+    "zBase": 9
   },
   "xebec_foresail": {
     "file": "assets/xebec_foresail.png",
@@ -1421,6 +1677,42 @@ export default {
       "normals": "assets/dhow_bare_n.png"
     }
   },
+  "dhow_fit_swivels": {
+    "file": "assets/dhow_fit_swivels.png",
+    "normals": "assets/dhow_fit_swivels_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "dhow",
+    "zBase": 16
+  },
+  "dhow_fit_chasers": {
+    "file": "assets/dhow_fit_chasers.png",
+    "normals": "assets/dhow_fit_chasers_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "dhow",
+    "zBase": 16
+  },
+  "dhow_fit_spars": {
+    "file": "assets/dhow_fit_spars.png",
+    "normals": "assets/dhow_fit_spars_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
   "dhow_mizzensail": {
     "file": "assets/dhow_mizzensail.png",
     "normals": "assets/dhow_mizzensail_n.png",
@@ -1567,6 +1859,42 @@ export default {
       "file": "assets/junk_bare.png",
       "normals": "assets/junk_bare_n.png"
     }
+  },
+  "junk_fit_swivels": {
+    "file": "assets/junk_fit_swivels.png",
+    "normals": "assets/junk_fit_swivels_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "junk",
+    "zBase": 17
+  },
+  "junk_fit_chasers": {
+    "file": "assets/junk_fit_chasers.png",
+    "normals": "assets/junk_fit_chasers_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "junk",
+    "zBase": 22
+  },
+  "junk_fit_spars": {
+    "file": "assets/junk_fit_spars.png",
+    "normals": "assets/junk_fit_spars_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "junk",
+    "zBase": 11
   },
   "junk_foresail": {
     "file": "assets/junk_foresail.png",
@@ -1724,8 +2052,45 @@ export default {
     "tags": "assets/piragua_t.png",
     "bare": {
       "file": "assets/piragua_bare.png",
-      "normals": "assets/piragua_bare_n.png"
+      "normals": "assets/piragua_bare_n.png",
+      "tags": "assets/piragua_bare_t.png"
     }
+  },
+  "piragua_fit_swivels": {
+    "file": "assets/piragua_fit_swivels.png",
+    "normals": "assets/piragua_fit_swivels_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "piragua",
+    "zBase": 10
+  },
+  "piragua_fit_chasers": {
+    "file": "assets/piragua_fit_chasers.png",
+    "normals": "assets/piragua_fit_chasers_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "piragua",
+    "zBase": 8
+  },
+  "piragua_fit_spars": {
+    "file": "assets/piragua_fit_spars.png",
+    "normals": "assets/piragua_fit_spars_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "piragua",
+    "zBase": 5
   },
   "piragua_mainsail": {
     "file": "assets/piragua_mainsail.png",
@@ -1828,8 +2193,45 @@ export default {
     "tags": "assets/brigantine_t.png",
     "bare": {
       "file": "assets/brigantine_bare.png",
-      "normals": "assets/brigantine_bare_n.png"
+      "normals": "assets/brigantine_bare_n.png",
+      "tags": "assets/brigantine_bare_t.png"
     }
+  },
+  "brigantine_fit_swivels": {
+    "file": "assets/brigantine_fit_swivels.png",
+    "normals": "assets/brigantine_fit_swivels_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "swivels",
+    "fitOf": "brigantine",
+    "zBase": 16
+  },
+  "brigantine_fit_chasers": {
+    "file": "assets/brigantine_fit_chasers.png",
+    "normals": "assets/brigantine_fit_chasers_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "chasers",
+    "fitOf": "brigantine",
+    "zBase": 14
+  },
+  "brigantine_fit_spars": {
+    "file": "assets/brigantine_fit_spars.png",
+    "normals": "assets/brigantine_fit_spars_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "brigantine",
+    "zBase": 11
   },
   "brigantine_fore": {
     "file": "assets/brigantine_fore.png",

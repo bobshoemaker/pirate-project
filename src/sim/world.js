@@ -14,8 +14,8 @@ import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
-import { AMMO, AMMO_ORDER, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
-import { CLASSES as SHIP_CLASSES, computeStats, defaultLoadout, validLoadout } from '../ships.js';
+import { AMMO, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
+import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout } from '../ships.js';
 import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
 import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
@@ -678,6 +678,9 @@ export class World {
     if (s.sinking || p.inside) return;
     s.helm = clamp(Number(inp.helm) || 0, -1, 1);
     s.sail = clamp(Math.round(Number(inp.sail) || 0), 0, 2);
+    const ammoTypes = allowedAmmo(s.loadout.battery);
+    if (ammoTypes.includes(inp.ammo)) s.ammo = inp.ammo;
+    if (!ammoTypes.includes(s.ammo)) s.ammo = 'round';
     let msg = null;
     if (inp.act === 'fire') {
       // aimed: one side, laid where the captain pointed; unaimed (a touch screen): both, square out
@@ -688,7 +691,6 @@ export class World {
     else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
     else if (inp.act === 'jettison') msg = this.toggleJettison(s);
-    if (AMMO[inp.ammo]) s.ammo = inp.ammo;
     if (msg) this.emit({ t: 'toast', to: p.id, text: msg });
   }
 
@@ -873,7 +875,7 @@ export class World {
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     Object.assign(next, {
       owner: s.owner, faction: s.faction, name: s.name, cargo: Math.min(s.cargo, next.holdMax), outlawUntil: s.outlawUntil,
-      sail: s.sail, set: s.set.slice(), ammo: s.ammo, speed: Math.min(s.speed, 50 * next.maxSpeed),
+      sail: s.sail, set: s.set.slice(), ammo: allowedAmmo(next.loadout.battery).includes(s.ammo) ? s.ammo : 'round', speed: Math.min(s.speed, 50 * next.maxSpeed),
       warned: s.warned, lastHit: s.lastHit,
     });
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
@@ -1162,6 +1164,7 @@ export class World {
    */
   fireBroadsides(ship, sides = [-1, 1], aim = null) {
     if (ship.sinking || ship.hull <= 0) return null;
+    if (!allowedAmmo(ship.loadout.battery).includes(ship.ammo)) ship.ammo = 'round';
     if (ship.lashed) return aim ? 'Your people are fighting hand to hand' : null;   // lashed in a boarding: the crews are at grips, not at the guns
     const loaded = sides.filter((s) => ship.reloadOf(s) <= 0);
     if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
@@ -1170,7 +1173,7 @@ export class World {
     for (const side of ready) {
       ship.setReload(side, ship.reloadTime);
       ship.guns.forEach((along, i) => {
-        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
+        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, ammoKind: ship.ammo, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
       });
     }
     return null;
@@ -1181,7 +1184,8 @@ export class World {
     if (!ship.stats.chasers) return 'No chase guns fitted (the shipyard can fit them)';
     if (ship.reloadChase > 0 || ship.sinking) return null;
     ship.reloadChase = CHASE_RELOAD;
-    this.pending.push({ ship, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 });
+    const ammoKind = allowedAmmo('long').includes(ship.ammo) ? ship.ammo : 'round';
+    this.pending.push({ ship, ammoKind, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, ammoKind, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 });
     return null;
   }
 
@@ -1189,9 +1193,11 @@ export class World {
    * One gun goes off. side is -1/+1 for a broadside gun; end is +1/-1 for a
    * chase gun firing ahead or astern.
    */
-  shoot(ship, side, along, end = 0, aim = null) {
+  shoot(ship, side, along, end = 0, aim = null, ammoKind = ship.ammo) {
     const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
-    const ammo = AMMO[ship.ammo], st = ship.stats;
+    const legalAmmo = allowedAmmo(end ? 'long' : ship.loadout.battery);
+    if (!legalAmmo.includes(ammoKind)) ammoKind = 'round';
+    const ammo = AMMO[ammoKind], st = ship.stats;
     const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, range: st.range, spread: st.spread };
     // a broadside gun is laid by guns.js; a chase gun points straight ahead or astern
     const L = end ? null : launch(ship, side, along, ammo, aim);
@@ -1211,12 +1217,12 @@ export class World {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
         vz: Math.max(0, vz), g,
-        from: ship, ammo, kind: ship.ammo, power: gun.power * (ship.weak || 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly
+        from: ship, ammo, kind: ammoKind, power: gun.power * (ship.weak || 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
     }
-    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ship.ammo, battery: end ? 'long' : ship.loadout.battery, flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
+    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ammoKind, battery: end ? 'long' : ship.loadout.battery, flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
   }
 
   /** Who a ship is fighting, if anyone near enough for small arms: she fired on them, or they on her, lately. */
@@ -1575,7 +1581,7 @@ export class World {
 
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const p = this.pending[i];
-      if ((p.t -= dt) <= 0) { if (!p.ship.sinking) this.shoot(p.ship, p.side, p.along, p.end, p.aim); this.pending.splice(i, 1); }
+      if ((p.t -= dt) <= 0) { if (!p.ship.sinking) this.shoot(p.ship, p.side, p.along, p.end, p.aim, p.ammoKind); this.pending.splice(i, 1); }
     }
     this.updateBalls(dt);
     this.smallArms(dt);

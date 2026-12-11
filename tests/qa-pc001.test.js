@@ -12,8 +12,8 @@ function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.s
 test('QA PC-001: partial carpenter source survives JSON serialization into a NEW World, then extracts once',()=>{
   const w=new World(options),p=w.join(legacySloop());
   command(w,p,'load','repair',{qty:2});command(w,p,'load','boost');w.command(p.id,{c:'exit'});
-  crate(w,p,'Wreck',.3);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
-  const id=crate(w,p,'Wreck',.3);assert.equal(occupiedSlots(p.profile.inventory.cargo),11);
+  crate(w,p,'Wreck',.16);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
+  const id=crate(w,p,'Wreck',.16);assert.equal(occupiedSlots(p.profile.inventory.cargo),11);
   assert.deepEqual(w.crates.get(id).items,{upgrade_carpenter:1});w.checkpoint(p);
   const saved=JSON.parse(JSON.stringify(p.profile)),worldSaved=JSON.parse(JSON.stringify(w.save()));
   const fresh=new World({...options,chart:w.chart,saved:worldSaved}),q=fresh.join(saved);
@@ -26,7 +26,7 @@ test('QA PC-001: partial carpenter source survives JSON serialization into a NEW
 });
 test('QA PC-001: newly sourced canvas and hold apply real fitted stats and are lost on sinking',()=>{
   const w=new World(options),p=w.join(legacySloop());w.command(p.id,{c:'exit'});
-  crate(w,p,'Merchant ship',.2);crate(w,p,'Wreck',.4);
+  crate(w,p,'Merchant ship',.16);crate(w,p,'Wreck',.26);
   assert.equal(p.profile.inventory.cargo.upgrade_canvas,1);assert.equal(p.profile.inventory.cargo.upgrade_hold,1);
   w.command(p.id,{c:'enter'});assert.ok(p.inside);const baseSpeed=p.ship.maxSpeed;
   command(w,p,'equip','upgrade_canvas',{source:'cargo',slot:'rig',index:0});

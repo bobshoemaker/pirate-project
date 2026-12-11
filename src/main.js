@@ -19,7 +19,7 @@ import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
-import { AMMO, AMMO_ORDER } from './damage.js';
+import { AMMO } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
@@ -44,7 +44,7 @@ import { askOrigin } from './client/hail.js';
 import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
 import { captainKey } from './client/audio.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
-import { CLASSES } from './ships.js';
+import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
@@ -98,6 +98,10 @@ let waterField = null;                  // the wave field's texels per art px (n
 let landDouble = true;                  // the land at the ships' double density; shed before the water's resolution
 let wantSail = 0;
 let wantAmmo = 'round';
+function selectAmmo(kind) {
+  if (allowedAmmo(me?.loadout.battery).includes(kind)) wantAmmo = kind;
+  else toast('These guns cannot use ' + AMMO[kind].name.toLowerCase());
+}
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
@@ -111,10 +115,10 @@ const actions = {
   fire: () => orders.push({ act: 'fire' }),
   anchor: () => orders.push({ act: 'anchor' }),
   anchorTurn: () => orders.push({ act: 'turn', dir: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) || 1 }),
-  ammo: () => { wantAmmo = AMMO_ORDER[(AMMO_ORDER.indexOf(wantAmmo) + 1) % AMMO_ORDER.length]; },
-  ammo1: () => { wantAmmo = 'round'; },
-  ammo2: () => { wantAmmo = 'chain'; },
-  ammo3: () => { wantAmmo = 'grape'; },
+  ammo: () => { const types = allowedAmmo(me?.loadout.battery); wantAmmo = types[(types.indexOf(wantAmmo) + 1) % types.length]; },
+  ammo1: () => selectAmmo('round'),
+  ammo2: () => selectAmmo('chain'),
+  ammo3: () => selectAmmo('grape'),
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase' }),
   jettison: () => orders.push({ act: 'jettison' }),
@@ -400,6 +404,7 @@ function onMe(m) {
     meView = makeView(st.loadout || st.cls, st.id);
     me = meView.ship;
     me.setState(st);
+    if (!allowedAmmo(me.loadout.battery).includes(wantAmmo)) wantAmmo = 'round';
     views.set(st.id, meView);
     shipId = st.id;
   }
@@ -407,6 +412,7 @@ function onMe(m) {
   for (const k of sentAt.keys()) if (k <= m.ack) sentAt.delete(k);
   const bx = me.x, by = me.y, bh = me.heading;
   me.setState(st);
+  if (!allowedAmmo(me.loadout.battery).includes(wantAmmo)) wantAmmo = 'round';
   pending = pending.filter((i) => i.seq > m.ack);
   if (!st.sinking && !m.inside) { const near = hullsNear(); for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); keepClear(me, near); } }
   meView.correct(bx - me.x, by - me.y, wrap(bh - me.heading));
@@ -420,7 +426,7 @@ function applyLocal(inp) {
   me.sail = inp.sail;
   if (inp.act === 'anchor') me.toggleAnchor();
   else if (inp.act === 'turn') me.anchorTurn(inp.dir);
-  me.ammo = inp.ammo;
+  me.ammo = allowedAmmo(me.loadout.battery).includes(inp.ammo) ? inp.ammo : 'round';
 }
 
 const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd', 'rising']);

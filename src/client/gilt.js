@@ -14,7 +14,11 @@
  *     with a carved rosette on a block at each corner.
  *   - `paperURL()`: the parchment alone, 64 px, which tiles.
  *   - `brassURL()`: a small brass socket, a nine-slice of 4 px, for slots that take a fitting.
- *   - `knobURL()`: a jeweled gold doubloon, 11 px, the handle of the split bar.
+ *   - `coinURL(mark)`: a gold doubloon, 11 px, with a red stone (`gem`, the split bar's handle) or a mark struck
+ *     in it (`minus`, `plus`, `close`): the ledger's small round buttons.
+ *   - `plaqueURL()`: a gold plaque with a red stud in each corner, a nine-slice of 6 px: the ledger's gilt buttons.
+ *   - `railURL()`: the gold rim of a bar's channel, a nine-slice of 3 px: the split bar.
+ *   All three share the doubloon's colors (`COIN`), drawn at 2 screen px to the pixel.
  *
  * Everything gilt is carved first as a height field and only then lit, from the
  * top left as everything else in the game is, so the corners, scrolls and beads
@@ -321,25 +325,70 @@ export function brassURL() {
   });
 }
 
+/** The ledger's gilt controls' colors: ink, gold lit to shaded, the red stone and its glint. */
+const COIN = { K: [56, 38, 22], H: [250, 234, 168], G: [224, 176, 76], D: [168, 116, 40], S: [122, 80, 24], R: [166, 48, 30], r: [232, 115, 90] };
+const paintGrid = (rows) => toURL(rows[0].length, rows.length, (put) => rows.forEach((row, y) => [...row].forEach((ch, x) => { if (COIN[ch]) put(x, y, COIN[ch]); })));
 /**
- * A gold doubloon set with a red stone, 11 px: the split bar's handle. Ink round its edge, its rim lit at the top left
- * and shaded at the bottom right, an engraved ring inside it, and the stone held by four ink prongs.
+ * A gold doubloon, 11 px: ink round its edge, its rim lit at the top left and shaded at the bottom right, an engraved
+ * ring, and in the ring a mark (5 x 5): a red stone held by four ink prongs, or a sign struck in ink or red.
  */
-const KNOB = `
+const COIN_RIM = `
 ...KKKKK...
 .KKHHHHGKK.
 .KHGDDDGSK.
-KHGDGKGDGSK
-KHDGrRRGDSK
-KHDKRRRKDSK
-KGDGRRRGDSK
-KGGDGKGDSSK
+KHG.....GSK
+KHD.....DSK
+KHD.....DSK
+KGD.....DSK
+KGG.....SSK
 .KGSDDDSSK.
 .KKSSSSSKK.
 ...KKKKK...`.trim().split('\n');
-export function knobURL() {
-  const COL = { K: [56, 38, 22], H: BRASS[5], G: [224, 176, 76], D: [168, 116, 40], S: [122, 80, 24], R: [166, 48, 30], r: [232, 115, 90] };
-  return toURL(11, 11, (put) => KNOB.forEach((row, y) => [...row].forEach((ch, x) => { if (COL[ch]) put(x, y, COL[ch]); })));
+const COIN_MARKS = {
+  gem:   ['DGKGD', 'GrRRG', 'KRRRK', 'GRRRG', 'DGKGD'],
+  minus: ['DGGGD', 'GGGGG', 'GKKKG', 'GGGGG', 'DGGGD'],
+  plus:  ['DGGGD', 'GGKGG', 'GKKKG', 'GGKGG', 'DGGGD'],
+  close: ['DGGGD', 'GRGRG', 'GGRGG', 'GRGRG', 'DGGGD'],
+};
+export function coinURL(mark = 'gem') {
+  const m = COIN_MARKS[mark];
+  return paintGrid(COIN_RIM.map((row, y) => (y >= 3 && y <= 7 ? row.slice(0, 3) + m[y - 3] + row.slice(8) : row)));
+}
+/** The split bar's handle. */
+export const knobURL = () => coinURL('gem');
+
+/**
+ * A gold plaque, 13 px, a nine-slice of 6 (`border-image: var(--inv-plaque) 6 fill`, at 2 px to the pixel): ink round
+ * it, a rim lit at the top left and shaded at the bottom right, an engraved line inside, and a red stud in each corner.
+ */
+export function plaqueURL() {
+  const N = 13, rows = [];
+  for (let y = 0; y < N; y++) {
+    let row = '';
+    for (let x = 0; x < N; x++) {
+      const e = Math.min(x, y, N - 1 - x, N - 1 - y), lit = Math.min(x, y) <= Math.min(N - 1 - x, N - 1 - y);
+      row += e === 0 ? 'K' : e === 1 ? (lit ? 'H' : 'S') : e === 2 ? (lit ? 'G' : 'D') : e === 4 ? (lit ? 'D' : 'H') : 'G';
+    }
+    rows.push([...row]);
+  }
+  for (const [cx, cy] of [[2, 2], [N - 4, 2], [2, N - 4], [N - 4, N - 4]]) {   // the studs, lit from the top left
+    rows[cy][cx] = 'r'; rows[cy][cx + 1] = 'R'; rows[cy + 1][cx] = 'R'; rows[cy + 1][cx + 1] = 'K';
+  }
+  return paintGrid(rows.map((r) => r.join('')));
+}
+
+/** The gold rim of a bar's channel, 7 px, a nine-slice of 3: ink, gold lit above and shaded below, a dark lip. */
+export function railURL() {
+  const N = 7, rows = [];
+  for (let y = 0; y < N; y++) {
+    let row = '';
+    for (let x = 0; x < N; x++) {
+      const e = Math.min(x, y, N - 1 - x, N - 1 - y), lit = Math.min(x, y) <= Math.min(N - 1 - x, N - 1 - y);
+      row += e === 0 ? 'K' : e === 1 ? (lit ? 'H' : 'D') : e === 2 ? (lit ? 'S' : 'G') : '.';
+    }
+    rows.push(row);
+  }
+  return paintGrid(rows);
 }
 
 /** The tarred deal of a ship's hold, and the paler, rougher boards of a crate, darkest to lightest. */

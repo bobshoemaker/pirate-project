@@ -7,7 +7,7 @@ import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
-import { frameElement, giltURL, paperURL, brassURL, knobURL, boardsURL, CRATE_WOOD } from './gilt.js';
+import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, railURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +67,8 @@ const button = (text, action, more = '', disabled = false) => `<button data-acti
 let art = null;
 /** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
 function paintArt(el) {
-  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), knob: knobURL(),
+  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), plaque: plaqueURL(), rail: railURL(),
+    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])),
     // four sets of boards for each, laid under the cells in no order, so the planking does not repeat cell by cell
     ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['boards' + n, boardsURL({ seed: 11 + n * 7 })], ['crate' + n, boardsURL({ ramp: CRATE_WOOD, across: true, seed: 5 + n * 13 })]])) };
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
@@ -632,7 +633,7 @@ export class Inventory {
     if (!d.count || left < 2) return [];
     const key = `${s.source}:${s.index}:${left}`, n = this.split?.key === key ? this.split.n : Math.floor(left / 2);
     const fill = left > 2 ? ((n - 1) / (left - 2)) * 100 : 50;
-    return [`<span class="split-control">${button('−', 'splitStep', 'data-step="-1" class="split-step" aria-label="One fewer"')}<input type="range" class="split-range" min="1" max="${left - 1}" value="${n}" data-key="${key}" style="--fill:${fill.toFixed(1)}%" aria-label="How many to split off">${button('+', 'splitStep', 'data-step="1" class="split-step" aria-label="One more"')}${button(`Split off ${n}`, 'split', `data-n="${n}" class="split-go"`)}</span>`];
+    return [`<span class="split-control">${button('−', 'splitStep', 'data-step="-1" class="split-step gilt-coin minus" aria-label="One fewer"')}<input type="range" class="split-range" min="1" max="${left - 1}" value="${n}" data-key="${key}" style="--fill:${fill.toFixed(1)}%" aria-label="How many to split off">${button('+', 'splitStep', 'data-step="1" class="split-step gilt-coin plus" aria-label="One more"')}${button(`Split off ${n}`, 'split', `data-n="${n}" class="split-go gilt-plaque"`)}</span>`];
   }
   setSplit(r) {
     const n = +r.value, min = +r.min, max = +r.max, b = r.parentElement.querySelector('[data-action="split"]');
@@ -643,7 +644,7 @@ export class Inventory {
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
-    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot adrift within reach (the server's nearbyLoot, nearest first). One is shown at a time, chosen by its

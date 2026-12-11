@@ -21,6 +21,69 @@ function paintArt(el) {
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
 }
 
+
+// little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
+const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877' };
+function pixelIcon(rows) {
+  let rects = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
+    const c = row[x]; let n = 1; while (row[x + n] === c) n++;
+    if (PIXEL_INK[c]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PIXEL_INK[c]}"/>`;
+    x += n;
+  } });
+  return `<svg viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+const CONDITION_ICONS = {
+  hull: pixelIcon([   // her hull side on: planking, a gunwale and a raised stern
+    '..........',
+    '.......kkk',
+    '.......klk',
+    'k......kwk',
+    'kkkkkkkkwk',
+    'klllllllwk',
+    'kwwwwwwwwk',
+    '.klllllllk',
+    '..kwwwwwk.',
+    '...kkkkk..',
+  ]),
+  sails: pixelIcon([  // a square sail bellied out on its yards, a pennant at the masthead
+    '....kr....',
+    '....krr...',
+    'kwwwwwwwwk',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '..ksssSk..',
+    'kwwwwwwwwk',
+    '....kw....',
+    '....kw....',
+  ]),
+  crew: pixelIcon([   // a hand in a red bandana and a striped shirt, one eye under a patch
+    '...kkkk...',
+    '..krrrrk..',
+    '.krrrrrrkr',
+    '.kffffffk.',
+    '.kfkffkkk.',
+    '.kffffffk.',
+    '..kffffk..',
+    '.kkkffkkk.',
+    '.ksrsrsrk.',
+    '.ksrsrsrk.',
+  ]),
+  weight: pixelIcon([ // a cargo crate, cross-braced
+    '..........',
+    'kkkkkkkkkk',
+    'kllllllllk',
+    'kwlwwwwlwk',
+    'kwwlwwlwwk',
+    'kwwwllwwwk',
+    'kwwlwwlwwk',
+    'kwlwwwwlwk',
+    'kllllllllk',
+    'kkkkkkkkkk',
+  ]),
+};
+
 export class Inventory {
   constructor(send, guns) {
     this.send = send; this.guns = guns; this.open = false; this.key = '';
@@ -342,6 +405,7 @@ export class Inventory {
       <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · acceleration ${pct(perf.acceleration)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s) · current scatter ${pct(st.spread*perf.spread)}</p>
       <p>Broken sails cost 50% speed and turning; depleted crew costs another 25%. Crew alone slows reload and widens scatter by up to 50%.</p>
       <p>Ammo: round shot penetrates 10 armor points; chain 2; grape 0. Chain targets sails, grape targets crew.</p>
+      <p>Fitted weight ${st.weight.toFixed(1)} / ${st.tonnage} tons · The guns and fittings she carries. The more of her tonnage is used, the slower she sails (up to 8%) and turns (up to 11%); she cannot be fitted past it.</p>
       <p>Cargo weight ${Math.round((s.itemCargoWeight || 0)+(s.cargo || 0))} / ${st.cargoWeightMax} · Full hold weight costs at most 15% speed. Damage and cargo combined cannot reduce speed below 25%.</p>
       <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Equipment reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></div></details>`;
   }
@@ -385,20 +449,23 @@ export class Inventory {
     const plan = holdPlan(s.cls, s.holdMax);
     P.hold.style.setProperty('--cols', plan.cols); P.hold.style.setProperty('--rows', plan.rows);
     P.hold.classList.toggle('dense', plan.cols > 5);
-    P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
+    P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
     let condition = this.vessel.el.querySelector('.vessel-condition');
     if (!condition) { condition = document.createElement('div'); condition.className = 'vessel-condition'; this.vessel.el.append(condition); }
     const sailHealth = s.sailHealth ?? ((s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1);
-    const paths = { hull: 'M3 12h18l-4 7H7z M7 12V8h10v4', sails: 'M12 3v18 M10 5L3 16h7z M14 6l7 10h-7z', crew: 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M3 20v-3a6 6 0 0 1 12 0v3 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5v1' };
+    // her condition, and how laden she is: the weight of what is in her hold against what she can carry (a full hold costs her some speed)
+    const worn = (h) => h <= 0.25 ? 'critical' : h <= 0.5 ? 'worn' : '';
+    const load = Math.round((s.itemCargoWeight || 0) + (s.cargo || 0)), laden = load / st.cargoWeightMax;
     condition.innerHTML = `<div class="condition-badges">${[
-      ['hull','Hull',`${Math.ceil(st.hullMax*Math.max(0,s.hull)/100)} / ${st.hullMax}`,s.hull/100],
-      ['sails','Sails',`${Math.round(sailHealth*100)}%`,sailHealth],
-      ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax]
-    ].map(([id,label,value,health])=>`<div class="condition-badge ${health<=.25?'critical':health<=.5?'worn':''}" aria-label="${label}: ${value}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[id]}"/></svg><span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,health))*100}%"></i></div>`).join('')}</div>`;
+      ['hull','Hull',`${Math.ceil(st.hullMax*Math.max(0,s.hull)/100)} / ${st.hullMax}`,s.hull/100,worn(s.hull/100)],
+      ['sails','Sails',`${Math.round(sailHealth*100)}%`,sailHealth,worn(sailHealth)],
+      ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax,worn(s.crew/s.crewMax)],
+      ['weight','Weight',`${load} / ${st.cargoWeightMax}`,laden,laden >= 1 ? 'critical' : laden > 0.75 ? 'worn' : '']
+    ].map(([id,label,value,fill,cls])=>`<div class="condition-badge ${cls}" aria-label="${label}: ${value}">${CONDITION_ICONS[id]}<span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,fill))*100}%"></i></div>`).join('')}</div>`;
     // her notes are one line under the row, so the page is one screen (her hull, sails and crew are on her portrait): the figures on the left; on the right her detailed stats
     // (a sheet that opens over the page) and, at home, the yard's service
     const sheet = P.info.querySelector('details')?.open;
-    P.info.innerHTML = `<p class="vessel-facts"><span>Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</span><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span>${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${this.performance(s)}${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
+    P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${this.performance(s)}${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
     if (sheet) P.info.querySelector('details').open = true;
     // At sea the right of the page is the loot adrift within reach, to search and take from (ordering prizes, src/client/prizes.js, is out of the ledger).
     P.storage.innerHTML = !home ? this.lootPane(p) : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;

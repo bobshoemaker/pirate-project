@@ -118,12 +118,12 @@
   #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
   #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
   #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
-  #inventory .hold-pane { --chrome: 76px; }
+  #inventory .hold-pane { --chrome: 60px; }
   #inventory .hold-pane .pane-hint { display: none; }
 }
 /* the hold: the ledger's own boxes on a board of her planking, all of it in view. --cols and --rows are hers (inventory.js);
    a cell is as big as the pane's height and the row's width allow, up to --cap */
-#inventory .hold-pane { --cap: 58px; --cell: min(var(--cap), (100cqw - var(--stage) - var(--slots) - 24px - 14px) / var(--cols, 4), (100cqh - var(--chrome, 104px)) / var(--rows, 6)); width: max(236px, calc(var(--cols, 4) * var(--cell) + 10px)); }
+#inventory .hold-pane { --cap: 58px; --cell: min(var(--cap), (100cqw - var(--stage) - var(--slots) - 24px - 14px) / var(--cols, 4), (100cqh - var(--chrome, 88px)) / var(--rows, 6)); width: max(236px, calc(var(--cols, 4) * var(--cell) + 10px)); }
 #inventory .hold-pane.dense { --cap: 48px; }
 #inventory .hold-scroll { flex: none; align-self: center; padding: 6px; }
 /* her hold is the shape of her plan: a board of planking under each cell that is hers. The boards are drawn twice, first
@@ -140,7 +140,6 @@
 #inventory .hold-pane .item-cell.empty { background: rgba(238, 224, 182, 0.14); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.4); }
 #inventory .hold-pane .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
 #inventory .hold-pane .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.3); }
-#inventory .hold-pane .capacity-track { flex: none; margin: 8px 0 0; }
 #inventory .hold-pane .pane-hint { flex: none; margin: 6px 0 0; font-size: 8px; }
 /* pointing at the hold's row of slots lights the hold's grid: that is the part of her it fits out */
 #inventory .hold-pane h4 { transition: color 0.15s; }
@@ -186,8 +185,6 @@
 #inventory .performance-sheet p:last-child { color: var(--faded); }
 
 /* ---- the hold and the storehouse: boxes ruled in ink ------------------------------------ */
-#inventory .capacity-track { height: 8px; margin: 0 0 10px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); padding: 2px; }
-#inventory .capacity-track i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
 #inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #inventory [data-item] { touch-action: none; }
@@ -368,14 +365,14 @@
 #inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
 
 /* Condition stays with the boat portrait: a small ledger card in its lower left corner, ruled like the hold's capacity bar. */
-#inventory .vessel-condition { position: absolute; left: 14px; bottom: 14px; z-index: 2; width: 150px; color: var(--ink); touch-action: pan-y; }
+#inventory .vessel-condition { position: absolute; left: 14px; bottom: 14px; z-index: 2; width: 164px; color: var(--ink); touch-action: pan-y; }
 #inventory .condition-badges { display: grid; gap: 5px; padding: 6px 8px 7px; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
-#inventory .condition-badge { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; column-gap: 5px; row-gap: 2px; }
-#inventory .condition-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+#inventory .condition-badge { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; column-gap: 6px; row-gap: 3px; }
+#inventory .condition-badge svg { grid-row: span 2; width: 20px; height: 20px; image-rendering: pixelated; }
 #inventory .condition-badge span { display: contents; }
 #inventory .condition-badge small { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; }
 #inventory .condition-badge strong { font-size: 9px; font-weight: normal; color: var(--val); white-space: nowrap; }
-#inventory .condition-badge i { grid-column: 1 / -1; display: block; height: 6px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .condition-badge i { grid-column: 2 / -1; display: block; height: 6px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
 #inventory .condition-badge i::after { content: ''; display: block; width: var(--health); height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
 #inventory .condition-badge.worn i::after { background-color: #c07a2c; }
 #inventory .condition-badge.critical i::after { background-color: var(--red); }

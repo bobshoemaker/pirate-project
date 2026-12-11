@@ -65,6 +65,9 @@ const DEBUG = params.has('debug');                          // a session launche
 const MENU = !VOYAGE && !['home', 'sea', 'name', 'at', 'region', 'voyage'].some((k) => params.has(k));
 
 const $ = (id) => document.getElementById(id);
+// No browser menu on a right-click anywhere in the page (the sea, the panels, the inventory, the menu screens,
+// text boxes too): the right button is the game's, for its own actions (the inventory's turns an item).
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const canvas = $('game');
 const hud = {
@@ -265,7 +268,6 @@ function endDrag(e) {
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointerleave', () => { mouseOnSea = false; });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());   // no browser menu over the game
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('lostpointercapture', endDrag);
 

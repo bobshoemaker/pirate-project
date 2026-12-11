@@ -28,6 +28,7 @@ import { placeCays } from './places.js';
 import { Nav } from './nav.js';
 import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
+import { VIEW } from './protocol.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
 import { MARKETS, refusal, deal, exploreFind, stow } from './settlements.js';
@@ -45,6 +46,10 @@ const OUTWORKS = 46;           // art px beyond its walls a fort's outworks run,
 const EDGE_IN = 300;           // art px inside the chart's edge a way out is centred
 const WARN = [300, 120, 60];   // seconds left when everyone is told
 const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when she gets out go with her
+// Ships the captains don't sail come in from beyond the chart and go off it the same way, and are
+// let go only this far past its edge: further than any captain, kept on the chart, can see (VIEW).
+// They come in from OFF_CHART - 250 (an escort a little further out on her quarter).
+const OFF_CHART = VIEW + 400;
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -200,6 +205,9 @@ export class Voyage extends World {
       const lane = pick(this.lanes), reverse = Math.random() < 0.5;
       const route = sailRoute(lane.route, this.chart, { reverse, off: rand(40, 220), wander: 90 });
       ship.ai.dest = reverse ? lane.from : lane.to;
+      // bound for a way out, she sails on past it and off the chart
+      const out = this.edgeById(ship.ai.dest);
+      if (out) route.push(ship.ai.exit = this.beyond(out, OFF_CHART + 300));
       ship.cargo = Math.round(rand(180, 520) * (RICHES[loadout.cls] || 1));
       ship.maxSpeed *= MERCHANT_SPEED;
       let k = 1;
@@ -209,6 +217,9 @@ export class Voyage extends World {
       x = ax + (bx - ax) * f; y = ay + (by - ay) * f;
       heading = Math.atan2(by - ay, bx - ax);
       ship.ai.route = route.slice(k);
+      // come in by a way in, she was sighted coming over the horizon beyond it
+      const into = !anywhere && this.edgeById(reverse ? lane.to : lane.from);
+      if (into) { [x, y] = this.beyond(into, OFF_CHART - 250); heading = into.inward; ship.ai.route = route; }
     } else if (role === 'navy') {
       const forts = this.places.filter((p) => p.hpMax > 0);
       const home = forts.length ? pick(forts) : pick(this.places);
@@ -220,7 +231,12 @@ export class Voyage extends World {
       const lane = pick(this.lanes), p = pick(lane.route);
       ship.cargo = Math.round(rand(100, 300));
       if (anywhere) [x, y] = this.openNear(p[0], p[1], 1500);
-      else { const e = this.points.get(lane.from); x = e.x; y = e.y; }
+      else {
+        // in from beyond the way in she came by, then off cruising
+        const e = this.points.get(lane.from), into = this.edgeById(lane.from);
+        if (into) { [x, y] = this.beyond(into, OFF_CHART - 250); heading = into.inward; ship.ai.route = [[e.x, e.y]]; }
+        else { x = e.x; y = e.y; }
+      }
     }
     ship.refit(x, y, heading);
     ship.sail = 2; ship.set = [1, 1]; ship.speed = 20;
@@ -265,7 +281,24 @@ export class Voyage extends World {
     const back = rejoin(ship, this.nav, ship.ai?.route);
     if (back) return back;
     const p = this.points.get(id) || this.edges[0];
-    return this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
+    const way = this.nav.route(ship.x, ship.y, p.x, p.y) || [[p.x, p.y]];
+    const out = this.edgeById(p.id);
+    if (out) way.push(ship.ai.exit = this.beyond(out, OFF_CHART + 300));
+    return way;
+  }
+
+  edgeById(id) { return this.edges.find((e) => e.id === id) || null; }
+
+  /** d art px out past a way out, off the chart: the NPCs come in from just inside OFF_CHART and make for beyond it. */
+  beyond(edge, d) {
+    const back = EDGE_IN + d;
+    return [edge.x - Math.cos(edge.inward) * back, edge.y - Math.sin(edge.inward) * back];
+  }
+
+  /** How far past the chart's edge a point lies (0 on it). */
+  offChart(x, y) {
+    const { w, h } = this.chart.frame;
+    return Math.max(0, -x, -y, x - w, y - h);
   }
 
   restock() {
@@ -574,16 +607,18 @@ export class Voyage extends World {
   // The step
   // -------------------------------------------------------------------------
   tick() {
+    // an NPC far enough off the chart is gone for good, out of every captain's sight (her escort follows her: src/sim/ai.js)
+    for (const s of this.ships.values()) if (s.ai && s.ai.role !== 'prize' && this.offChart(s.x, s.y) > OFF_CHART) s.ai.arrived = true;
     super.tick();
     const { w, h } = this.chart.frame;
     for (const s of this.ships.values()) {
-      // the chart's edge: only the ways out lead off it
+      // the chart's edge: only the ways out lead off it, for the captains; the NPCs sail on over the horizon
+      if (s.ai && s.ai.role !== 'prize') continue;
       if (s.x < 20 || s.y < 20 || s.x > w - 20 || s.y > h - 20) {
         s.x = Math.min(w - 20, Math.max(20, s.x)); s.y = Math.min(h - 20, Math.max(20, s.y));
         s.speed *= 0.9;
         if (s.owner && !s.edgeWarned) { s.edgeWarned = true; this.emit({ t: 'toast', to: s.owner, text: 'The chart ends here. Make for one of the ways out' }); }
       }
-      if (s.ai && s.ai.role === 'trader' && (s.x < 60 || s.y < 60 || s.x > w - 60 || s.y > h - 60)) s.ai.arrived = true;
     }
     for (const p of this.players.values()) {
       const v = p.voyage, s = p.ship;

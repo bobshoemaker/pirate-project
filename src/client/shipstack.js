@@ -13,7 +13,8 @@
  * waterline, lantern yellow left lit. The light stays where it is on the
  * screen while she turns.
  *
- * Her sails dissolve between set and furled through an ordered dither.
+ * Her sails dissolve between set and furled through an ordered dither, and the
+ * wind runs through them, and her flag, as it does at sea (CLOTH_GLSL).
  *
  * The water behind her is the game's sea in small: its swell and ripples
  * (WATER_NOISE in src/shaders.js), sky in the reflection, the sun's glitter,
@@ -28,13 +29,14 @@
  * which is how the game's camera sees a ship (SQUASH and SPACING in src/renderer.js).
  */
 import manifest from '../../assets/manifest.js';
-import { WATER_NOISE } from '../shaders.js';
+import { WATER_NOISE, CLOTH_GLSL } from '../shaders.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
 export const LIFT = 1;           // screen units of lift per unit of height, as at sea
 export const SUN = [-0.78, -0.62];   // towards the light, on the screen: up and to the left
 const UNIT = 2;                  // units per art px
 const AO = 10;                   // units above the water that are darkened (a ship's ao of 5 art px)
+const CLOTH_ROOM = 8;            // texels round a sail's slice that the wind may blow its cloth into
 
 const loadImage = (src) => new Promise((resolve, reject) => {
   const img = new Image();
@@ -84,6 +86,8 @@ const STACK_VS = `#version 300 es
 layout(location = 0) in vec2 aCorner;     // a corner of the slice's box: 0..1
 layout(location = 1) in vec4 aBox;        // the box in units from the hull's centre: corner, size
 layout(location = 2) in vec3 aSrc;        // where the box is in the atlas (texels), and the slice's height (units)
+layout(location = 3) in vec3 aCell;       // where the slice's own texel 0, 0 is in the atlas, and which slice it is
+layout(location = 4) in vec4 aClip;       // what is set in the slice, in the atlas (texels): from, to
 uniform vec2 uView;       // the canvas, px
 uniform vec3 uCam;        // where the hull's centre is on it (px), and px to the unit
 uniform vec2 uRot;        // cos and sin of her yaw
@@ -92,8 +96,12 @@ uniform float uVs;        // units to the voxel
 uniform float uTop;       // the height of the tallest thing, units
 out vec2 vTex;
 out vec3 vPos;
+flat out vec4 vBox;       // the box in the atlas, texels: from, to
+flat out vec3 vCell;
 void main() {
   vec2 p = aBox.xy + aCorner * aBox.zw;
+  vBox = aClip;
+  vCell = aCell;
   float z = aSrc.z + uSub * uVs;
   vec2 s = vec2(p.x * uRot.x - p.y * uRot.y, (p.x * uRot.y + p.y * uRot.x) * ${SQUASH} - z * ${LIFT.toFixed(1)});
   vec2 px = uCam.xy + s * uCam.z;
@@ -107,7 +115,11 @@ precision highp float;
 precision highp int;
 in vec2 vTex;
 in vec3 vPos;
+flat in vec4 vBox;
+flat in vec3 vCell;
 uniform sampler2D uCol, uNrm, uTag;
+uniform ivec2 uSizeI;         // a slice, texels
+${CLOTH_GLSL}
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
 uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
 uniform float uDither;        // px to a cell of the dither
@@ -128,10 +140,21 @@ vec3 light(vec3 c, vec3 n, float ao) {
 }
 
 void main() {
-  ivec2 t = ivec2(floor(vTex));
+  // the wind in her canvas, as at sea: the texel is read from a little along the sheet, and bands of light run with the ripples
+  float sh = 0.0;
+  vec2 tex = vTex;
+  if (uRipple > 0) {
+    tex = vCell.xy + (vTex - vCell.xy) + clothShift(vTex - vCell.xy, vCell.z, sh);
+    if (tex.x < vBox.x || tex.y < vBox.y || tex.x >= vBox.z || tex.y >= vBox.w) discard;
+  }
+  ivec2 t = ivec2(floor(tex));
   vec4 c = texelFetch(uCol, t, 0);
   if (c.a < 0.5) discard;
   int kind = int(texelFetch(uTag, t, 0).r * 255.0 + 0.5);
+  if (uRipple == 0 && (kind == 1 || kind == 2)) {      // the jibs stay on the hull: travelling bands of light instead
+    float b = cos(0.33 * (vTex.y - vCell.y) + 0.27 * vCell.z - (3.0 + 6.0 * uFlap) * uTime);
+    sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
+  }
   ivec2 dc = ivec2(mod(floor(gl_FragCoord.xy / uDither), 4.0));
   float dth = (float(BAYER[dc.y * 4 + dc.x]) + 0.5) / 16.0;
   if (uSet > dth ? (kind == 3 || kind == 4) : (kind == 1 || kind == 2)) discard;
@@ -143,7 +166,7 @@ void main() {
   if (away < 0.0) n.xy -= 2.0 * away * uEye;
   float glow = step(0.93, rgb.r) * step(0.8, rgb.g) * (1.0 - step(0.75, rgb.b));   // lantern and window yellow stays lit
   if (glow > 0.5) { o = vec4(rgb * 1.08, 1.0); return; }
-  o = vec4(light(rgb, n, ao), 1.0);
+  o = vec4(light(rgb, n, ao) * (1.0 + 0.075 * sh), 1.0);
 }`;
 
 const FULL_VS = `#version 300 es
@@ -274,7 +297,7 @@ function program(gl, vs, fs) {
  * Draws a ship on a canvas. setShip(model) takes what loadShip gives; draw(state) paints a frame:
  *   state: { cam: [x, y, scale] in canvas px, yaw, set (how far her sails are set, 0..1), px (canvas px to the CSS px),
  *            time (seconds), drift ([x, y] art px the water has slid), lively (0..1) }
- * The ship is drawn again only when something about her has changed; the water moves every frame.
+ * Ship and water are both drawn every frame: her canvas ripples in the wind as at sea (CLOTH_GLSL in src/shaders.js).
  */
 export class ShipGL {
   constructor(canvas) {
@@ -315,7 +338,10 @@ export class ShipGL {
       // highest first, so that what is hidden is thrown out before it is shaded
       for (let z = s.count - 1; z >= 0; z--) {
         const r = s.rects[z];
-        if (r) data.push((r[2] - s.w / 2) * s.vs, (r[3] - s.h / 2) * s.vs + off, r[4] * s.vs, r[5] * s.vs, r[0], r[1], z * s.vs + zBase);
+        // canvas and flags are drawn over a margin round what is set in the slice, for the wind to blow the cloth into
+        const M = i && { square: 1, foreaft: 1, flag: 1 }[s.m.kind] ? CLOTH_ROOM : 0;
+        if (r) data.push((r[2] - M - s.w / 2) * s.vs, (r[3] - M - s.h / 2) * s.vs + off, (r[4] + 2 * M) * s.vs, (r[5] + 2 * M) * s.vs, r[0] - M, r[1] - M, z * s.vs + zBase,
+          r[0] - r[2], r[1] - r[3], z, r[0], r[1], r[0] + r[4], r[1] + r[5]);
       }
       this.top = Math.max(this.top, s.count * s.vs + zBase + 2);
       const vao = gl.createVertexArray(), buf = gl.createBuffer();
@@ -324,10 +350,16 @@ export class ShipGL {
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(1, 1);
-      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 56, 0); gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 56, 16); gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 56, 28); gl.vertexAttribDivisor(3, 1);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 56, 40); gl.vertexAttribDivisor(4, 1);
       gl.bindVertexArray(null);
-      return { s, vao, buf, n: data.length / 7, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
+      // how its cloth moves in the wind, as the game's renderer has it (src/renderer.js)
+      const m = s.m, sails = new Float32Array(6);
+      (m.sails || []).slice(0, 3).forEach((q, k) => { sails[k * 2] = q[0]; sails[k * 2 + 1] = q[1]; });
+      const cloth = { ripple: i ? { square: 1, foreaft: 2, flag: 3 }[m.kind] || 0 : 0, sails, reach: m.reach || 1, gaff: m.gaff || [0, 0, 1, 1, 1], phase: i * 1.7 };
+      return { s, vao, buf, n: data.length / 14, cloth, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
     });
     // the slices the water reads her waterline and her shadow from: at the water, and two higher
     const h = drawn.hull;
@@ -366,10 +398,16 @@ export class ShipGL {
     gl.uniform2f(u.uLight, SUN[0] * cs + SUN[1] * sn, -SUN[0] * sn + SUN[1] * cs);
     gl.uniform2f(u.uEye, sn, cs);
     gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
+    gl.uniform1f(u.uTime, st.time || 0); gl.uniform1f(u.uFlap, 0.12 * (st.lively || 0));
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
     for (const part of this.parts) {
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       gl.uniform1f(u.uVs, part.s.vs);
+      const cl = part.cloth;
+      gl.uniform2i(u.uSizeI, part.s.w, part.s.h);
+      gl.uniform1i(u.uRipple, cl.ripple); gl.uniform2fv(u.uSails, cl.sails); gl.uniform1f(u.uReach, cl.reach);
+      gl.uniform4f(u.uGaff, cl.gaff[0], cl.gaff[1], cl.gaff[2], cl.gaff[3]); gl.uniform2f(u.uGaff2, cl.gaff[4], 0.8);
+      gl.uniform1f(u.uPhase, cl.phase);
       gl.bindVertexArray(part.vao);
       // a copy of every slice for each px it is thick, the top one first
       const steps = Math.max(1, Math.min(48, Math.ceil(st.cam[2] * part.s.vs * LIFT)));
@@ -386,8 +424,8 @@ export class ShipGL {
   draw(st) {
     const gl = this.gl;
     if (this.lost || !this.parts.length || !this.size[0]) return;
-    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set.toFixed(3)].join();
-    if (key !== this.key) { this.key = key; this.drawShip(st); }
+    // the ship is drawn every frame now that her canvas moves in the wind
+    this.drawShip(st);
     const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
     gl.viewport(0, 0, w, h);
     gl.useProgram(p);

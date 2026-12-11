@@ -42,43 +42,12 @@ void main() {
   vSlice = slice;
 }`;
 
-export const STACK_FS = `#version 300 es
-precision highp float;
-precision highp int;
-uniform sampler2D uTex;
-uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the nose, z up
-uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
-uniform int uHasTags;
-uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
-uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
-uniform float uHoles;    // share of the canvas shot away
-uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
-uniform ivec2 uSizeI;
-uniform int uCount;
-uniform int uMode;
-uniform int uSolid;      // 1: just its shape, in uMaskColor, where it is drawn (for an outline round it)
-uniform vec2 uLight;     // horizontal direction to the sun, in slice space
-uniform vec2 uView;      // horizontal direction to the camera, in slice space
-uniform vec4 uMaskColor;
-uniform float uAO;       // how many slices near the water get darkened
-uniform float uFlash;    // muzzle-flash glow
-uniform int uGrid;
-uniform float uPix;      // screen pixels per art pixel
-uniform float uCell;     // this object's pixel, in art pixels (0.5 for a double-density ship)
-uniform float uAlpha;    // written to alpha so the outline pass knows the object's pixel size
-uniform int uCols;       // slices per row in the atlas
-uniform float uTargetH;  // render target height in screen pixels
-uniform vec2 uCenter;
-uniform vec2 uRot;
-uniform vec2 uScale;
-uniform vec2 uShear;
-uniform float uSquash;
-uniform float uSpacing;
-uniform float uLift;
-uniform float uZBase;
-uniform float uDepthLift; // the bob, for the depth test (in grid mode it is folded into uCenter)
-uniform int uMirror;
-uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher up (for stacks too big to sort whole)
+/**
+ * Cloth in the wind, for a stack shader: where to read a slice's texel from so ripples run through its sails and its flag.
+ * Shared by the game's stack shader (STACK_FS) and the inventory's portrait (src/client/shipstack.js). It needs uSizeI, the
+ * slice's size in texels, declared before it.
+ */
+export const CLOTH_GLSL = `
 uniform float uTime;
 uniform int uRipple;      // cloth motion: 0 none, 1 square sails, 2 fore-and-aft sail, 3 flag
 uniform vec2 uSails[3];   // square sails: head and foot slice of each
@@ -87,9 +56,6 @@ uniform vec4 uGaff;       // fore-and-aft sail: boom, throat and peak slices, an
 uniform vec2 uGaff2;      // the boom's reach aft of the mast, and how full she draws: + bellies to -x, - to +x
 uniform float uFlap;      // 0 drawing, 1 luffing and slatting about
 uniform float uPhase;     // so the masts do not all ripple in step
-in vec2 vTex;
-flat in int vSlice;
-out vec4 o;
 
 // Where to read a slice texel from so waves run through the cloth. The shift is
 // across the sheet: fore and aft for a square sail, sideways for the others.
@@ -154,7 +120,49 @@ vec2 clothShift(vec2 tex, float z, out float sh) {
   sh = band > 0.55 ? 1.0 : (band < -0.55 ? -1.0 : 0.0);
   return vec2(d, 0.0);
 }
+`;
 
+export const STACK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uTex;
+uniform sampler2D uNrm;  // matching strip of normals: x across, y towards the nose, z up
+uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 furled), G position along it
+uniform int uHasTags;
+uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
+uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
+uniform float uHoles;    // share of the canvas shot away
+uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
+uniform ivec2 uSizeI;
+uniform int uCount;
+uniform int uMode;
+uniform int uSolid;      // 1: just its shape, in uMaskColor, where it is drawn (for an outline round it)
+uniform vec2 uLight;     // horizontal direction to the sun, in slice space
+uniform vec2 uView;      // horizontal direction to the camera, in slice space
+uniform vec4 uMaskColor;
+uniform float uAO;       // how many slices near the water get darkened
+uniform float uFlash;    // muzzle-flash glow
+uniform int uGrid;
+uniform float uPix;      // screen pixels per art pixel
+uniform float uCell;     // this object's pixel, in art pixels (0.5 for a double-density ship)
+uniform float uAlpha;    // written to alpha so the outline pass knows the object's pixel size
+uniform int uCols;       // slices per row in the atlas
+uniform float uTargetH;  // render target height in screen pixels
+uniform vec2 uCenter;
+uniform vec2 uRot;
+uniform vec2 uScale;
+uniform vec2 uShear;
+uniform float uSquash;
+uniform float uSpacing;
+uniform float uLift;
+uniform float uZBase;
+uniform float uDepthLift; // the bob, for the depth test (in grid mode it is folded into uCenter)
+uniform int uMirror;
+uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher up (for stacks too big to sort whole)
+in vec2 vTex;
+flat in int vSlice;
+out vec4 o;
+${CLOTH_GLSL}
 void main() {
   vec2 tex = vTex;
   float zw = float(vSlice) + uZBase;          // height in this object's slices

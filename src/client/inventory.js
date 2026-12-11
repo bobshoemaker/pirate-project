@@ -5,7 +5,7 @@ import { ownerOf, TRADERS } from '../sim/traders.js';
 import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
-import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
@@ -296,11 +296,12 @@ export class Inventory {
     const ammo = AMMO[s.ammo] || AMMO.round;
     return `<details class="equipment-performance"><summary>Detailed ship stats</summary><div class="performance-sheet"><h4>Detailed ship stats</h4>
       <p>${ammo.name} · Base hull damage per projectile ${(ammo.hull*HULL_HARM*st.power).toFixed(2)} · Armor penetration ${Math.round(ammo.pen*100)} points</p>
+      <p>Usable ammo: ${allowedAmmo(s.loadout.battery).map(id=>AMMO[id].name).join(' · ')}. Chase guns use round or chain shot.</p>
       <p>Damage shown before distance, impact angle and target armor.</p>
       <p>Hull strength ${st.hullMax} · Hull damage reduction ${pct(1-st.armor)} (before ammo penetration)</p>
       <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Acceleration ${pct(st.acceleration/stock.acceleration)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
       <p>Broadside reload ${st.reload.toFixed(2)}s · Shot power ${pct(st.power)} · Reach ${pct(st.range)} · Scatter ${pct(st.spread)}</p>
-      <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s) · current scatter ${pct(st.spread*perf.spread)}</p>
+      <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · acceleration ${pct(perf.acceleration)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s) · current scatter ${pct(st.spread*perf.spread)}</p>
       <p>Broken sails cost 50% speed and turning; depleted crew costs another 25%. Crew alone slows reload and widens scatter by up to 50%.</p>
       <p>Ammo: round shot penetrates 10 armor points; chain 2; grape 0. Chain targets sails, grape targets crew.</p>
       <p>Cargo weight ${Math.round((s.itemCargoWeight || 0)+(s.cargo || 0))} / ${st.cargoWeightMax} · Full hold weight costs at most 15% speed. Damage and cargo combined cannot reduce speed below 25%.</p>

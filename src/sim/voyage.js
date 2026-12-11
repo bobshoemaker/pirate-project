@@ -61,6 +61,10 @@ const TREASURE_SPEED = 0.65;   // her speed against a galleon's in a captain's h
 export const TREASURE_HOLD = Object.freeze({ jewels: 4, pearls: 6, silk: 2, spices: 2 });
 const TREASURE_NAMES = ['San Felipe', 'Santa Rosa', 'Concepción', 'San Mateo', 'Santísima Trinidad', 'San Joaquín', 'Nuestra Señora del Rosario', 'San José'];
 const TREASURE_EVERY = 1;       // seconds between word of where she is, to every captain
+// Late in the voyage the ways out close one by one, the navy lying across them, till one is left: the first a quarter of
+// the voyage from the end (CLOSE_FIRST, within 3 to 7 minutes), the last 8% from it (no sooner than a minute and a half),
+// each told to everyone CLOSE_WARN seconds before. Which ones close is drawn at random.
+const CLOSE_FIRST = 0.25, CLOSE_LAST = 0.08, CLOSE_WARN = 60;
 
 const r1 = (v) => Math.round(v * 10) / 10;
 /** What a bag of goods fetches at home. */
@@ -186,6 +190,7 @@ export class Voyage extends World {
     this.treasureAt = opts.treasureAt === false ? Infinity : opts.treasureAt ?? this.length * TREASURE_AT;
     this.treasure = null;
     this.treasureClock = 0;
+    this.scheduleClosings(opts.closings !== false);
   }
 
   // -------------------------------------------------------------------------
@@ -404,6 +409,47 @@ export class Voyage extends World {
     }
     if (T.state !== was || (this.treasureClock -= DT) <= 0) this.sendTreasure();
   }
+
+  /**
+   * When each way out but one closes: in seconds of the voyage (edge.shut), warned (edge.warned) and then shut
+   * (edge.closed). Spread from CLOSE_FIRST of the voyage from its end to CLOSE_LAST from it, in a random order.
+   */
+  scheduleClosings(on) {
+    for (const e of this.edges) { e.shut = Infinity; e.warned = false; e.closed = false; }
+    if (!on || this.edges.length < 2) return;
+    const first = Math.min(420, Math.max(180, this.length * CLOSE_FIRST), this.length * 0.5);   // (a short test voyage: half of it)
+    const last = Math.min(first, Math.max(Math.min(90, first), this.length * CLOSE_LAST));
+    const order = this.edges.slice().sort(() => Math.random() - 0.5).slice(0, this.edges.length - 1);
+    order.forEach((e, k) => { e.shut = this.endsAt - (order.length > 1 ? first - k * (first - last) / (order.length - 1) : first); });
+  }
+
+  /** The ways out closing: warned a minute before, then shut, and anyone counting in one turned away. */
+  updateClosings() {
+    for (const e of this.edges) {
+      if (e.closed || this.t < e.shut - CLOSE_WARN) continue;
+      if (!e.warned) {
+        e.warned = true;
+        this.news(`The navy is coming down on ${e.name}: that way out closes in one minute`);
+        this.sendEdges();
+      }
+      if (this.t < e.shut) continue;
+      e.closed = true;
+      const open = this.edges.filter((o) => !o.closed).map((o) => o.name);
+      this.news(`${e.name} is closed, a squadron lying across it. ${open.length === 1 ? `The only way out left is ${open[0]}` : `Still open: ${open.join(', ')}`}`);
+      for (const p of this.players.values()) {
+        const v = p.voyage;
+        if (!v || v.done || v.exit?.id !== e.id) continue;
+        v.exit = null;
+        this.emit({ t: 'toast', to: p.id, text: `${e.name} is closed! Make for ${open.join(' or ')}` });
+      }
+      this.sendEdges();
+    }
+  }
+
+  /** Which ways out are open, closing (and when, as time left on the voyage) or closed. */
+  edgeState(e) { return { id: e.id, closed: e.closed, warned: e.warned, shutLeft: Number.isFinite(e.shut) ? Math.round(this.endsAt - e.shut) : null }; }
+
+  sendEdges() { this.emit({ t: 'edges', all: true, edges: this.edges.map((e) => this.edgeState(e)) }); }
 
   /** Where the treasure galleon is and how she fares, for every captain's chart. */
   treasureState() {
@@ -738,6 +784,7 @@ export class Voyage extends World {
     }
     updateSea(this, DT);
     if (!this.treasure && !this.over && this.t >= this.treasureAt) this.spawnTreasure();
+    if (!this.over) this.updateClosings();
     this.updateTreasure();
     // ships whose captains quit a fight: sunk, they go down; left afloat long enough, they are given up and their cargo floats
     for (const sh of [...this.ships.values()]) {
@@ -819,10 +866,16 @@ export class Voyage extends World {
 
   updateExit(p) {
     const v = p.voyage, s = p.ship;
-    let edge = null;
-    for (const e of this.edges) if (Math.hypot(e.x - s.x, e.y - s.y) < EXIT_RADIUS) edge = e;
+    let edge = null, shut = null;
+    for (const e of this.edges) if (Math.hypot(e.x - s.x, e.y - s.y) < EXIT_RADIUS) { if (e.closed) shut = e; else edge = e; }
     // she comes in on a way out, so the ways out only open once she has stood clear of them
-    if (!v.clear) { if (!edge) v.clear = true; return; }
+    if (!v.clear) { if (!edge && !shut) v.clear = true; return; }
+    // a closed way out is no way out: she is told so once as she comes into it
+    if (shut && !edge && v.shutSeen !== shut.id) {
+      v.shutSeen = shut.id;
+      this.emit({ t: 'toast', to: p.id, text: `${shut.name} is closed: make for ${this.edges.filter((o) => !o.closed).map((o) => o.name).join(' or ')}` });
+    }
+    if (!shut) v.shutSeen = null;
     if (!edge) { if (v.exit) this.emit({ t: 'toast', to: p.id, text: 'Back from the way out: she must stay in it to get clear' }); v.exit = null; return; }
     if (!v.exit || v.exit.id !== edge.id) v.exit = { id: edge.id, t: 0 };
     // in a fight with another captain she can't slip away: the count waits, and starts again, till the fight is off her
@@ -875,7 +928,7 @@ export class Voyage extends World {
         id: q.id, kind: q.kind, name: q.name, x: r1(q.x), y: r1(q.y), fx: r1(q.fort.x), fy: r1(q.fort.y), heading: Math.round(q.heading * 1000) / 1000,
         walls: q.walls, houses: q.houses, hpMax: q.hpMax, range: q.range, radius: q.radius, seed: q.seed, ...this.siteState(q),
       })),
-      edges: this.edges.map((e) => ({ id: e.id, name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS })),
+      edges: this.edges.map((e) => ({ name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS, ...this.edgeState(e) })),
       sea: seaState(this),
       treasure: this.treasureState(),
     };

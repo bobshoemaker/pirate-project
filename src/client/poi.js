@@ -258,7 +258,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
  * The card for what the pointer is over: { title, kind, lines, acts }, acts
  * being [label, available]. ctx: { me (our ship), profile, landRange, landSpeed }.
  */
-export function describePoi(hit, { me, profile, landRange, landSpeed }) {
+export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn = () => null }) {
   const v = profile?.voyage, ship = profile?.ship;
   const off = (x, y) => (me ? Math.hypot(me.x - x, me.y - y) : Infinity);
   const far = (x, y, reach) => { const d = off(x, y); return d <= reach ? 'Within reach' : `${miles(d)} off`; };
@@ -334,7 +334,10 @@ export function describePoi(hit, { me, profile, landRange, landSpeed }) {
     return { title: q.name, kind: 'Inland', lines, acts: [['Out of reach from the sea: nothing to do here', false]] };
   }
   if (hit.kind === 'edge') {
-    return { title: q.name, kind: `Way out · ${far(q.x, q.y, q.r)}`, lines: ['A way off the chart.'],
+    if (q.closed) return { title: q.name, kind: `Way out, closed · ${far(q.x, q.y, q.r)}`, lines: ['The navy lies across it: no getting off the chart this way.'],
+      acts: [['Closed: make for a way out that is still open', false]] };
+    const soon = closesIn(q);
+    return { title: q.name, kind: `Way out · ${far(q.x, q.y, q.r)}`, lines: ['A way off the chart.', soon !== null ? `The navy is coming down on it: it closes in ${Math.floor(soon / 60)}:${String(soon % 60).padStart(2, '0')}.` : ''],
       acts: [['Leave: hold her inside the ring for 10 s, and she is clear with all she carries', true]] };
   }
   return null;

@@ -326,7 +326,7 @@ export class World {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!s || s.sinking || p.inside) return say('You need a ship at sea');
-    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_1: 2, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_1: 2, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 1, planks_1: 1 } };
     this.crates.set(c.id, c);
     say('Loot set adrift alongside');
   }
@@ -1326,10 +1326,10 @@ export class World {
         const k = loseCrew(foe, n);
         if (k) { this.report(foe, s, { killed: k, events: [{ text }] }); this.struck(foe, { from: s }); }
       };
-      // a swivel volley takes a stand of grape from her hold, or round shot when the grape is gone; with neither, it is silent
+      // a swivel volley takes a charge of swivel shot from her hold, and nothing else; with none, the swivels are silent
       if (st.swivels && d < SWIVEL_RANGE && s.swivelT <= 0) {
         s.swivelT = 3 / s.hands;
-        if (this.takeShot(s, 'grape', 1) || this.takeShot(s, 'round', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
+        if (this.takeShot(s, 'swivel', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
       }
       if (st.marines && d < MUSKET_RANGE && s.musketT <= 0) {
         s.musketT = 2.5;

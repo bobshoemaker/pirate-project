@@ -42,7 +42,7 @@ test('trays and crates of shot in an old save become lots of one cell holding as
   assert.equal(inv.layout.cargo[1], 'round_shot_1@13', 'the odd ones where the tray lay');
   assert.equal(inv.layout.cargo[5], 'round_shot_1@12');
   assert.equal(inv.layout.cargo[7], 'grapeshot_1', 'the rest is left as it was');
-  assert.deepEqual(inv.stash, { chain_shot_1: 5 }, 'forty chain shot, five lots of eight');
+  assert.deepEqual(inv.stash, { chain_shot_1: 5, swivel_shot_1: 2 }, 'forty chain shot, five lots of eight (and, once, swivel shot)');
   initInventory(old); assert.deepEqual(inv.cargo, { round_shot_1: 5, grapeshot_1: 1 }, 'only once');
 });
 
@@ -92,10 +92,21 @@ test('chase guns and swivels draw on the same shot', () => {
   assert.equal(ammoLeft(inv, 'round'), 0);
   p.ship.reloadChase = 0;
   assert.match(w.fireChasers(p.ship), /no round shot left/i);
-  // a swivel volley takes grape, then round shot when the grape is gone
-  stow(p, [null, 'grapeshot_1@1', 'round_shot_1@1']);
-  assert.equal(w.takeShot(p.ship, 'grape', 1) || w.takeShot(p.ship, 'round', 1), 1);
-  assert.equal(ammoLeft(inv, 'grape'), 0); assert.equal(ammoLeft(inv, 'round'), 1);
+});
+
+test('swivels fire swivel shot and nothing else: with none aboard they are silent, whatever else is in the hold', () => {
+  const p = atSea(['swivels']), inv = p.profile.inventory, s = p.ship;
+  const foe = atSea().ship;                       // another captain, close alongside, and the two of them fighting
+  Object.assign(foe, { x: s.x, y: s.y + 40 }); w.index();
+  s.aggro = { by: foe.id, t: w.t };
+  const volleys = () => w.drain().filter((e) => e.t === 'volley' && e.ship === s.id && e.kind === 'swivels').length;
+  stow(p, [null, 'grapeshot_1', 'round_shot_1']); w.drain();
+  s.swivelT = 0; w.smallArms(0.01);
+  assert.equal(volleys(), 0, 'grape and round shot are no use to them');
+  assert.equal(ammoLeft(inv, 'grape'), ITEMS.grapeshot_1.count); assert.equal(ammoLeft(inv, 'round'), ITEMS.round_shot_1.count);
+  stow(p, [null, 'swivel_shot_1@2']);
+  s.swivelT = 0; w.smallArms(0.01);
+  assert.equal(volleys(), 1); assert.equal(ammoLeft(inv, 'swivel'), 1, 'a charge a volley');
 });
 
 test('a partly used lot keeps its count when left in loot and taken again, stored and loaded, and saved', () => {

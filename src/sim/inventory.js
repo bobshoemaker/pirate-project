@@ -22,7 +22,8 @@ export const ITEMS = Object.freeze({
   // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
   round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Two dozen loose iron balls for holing hulls: one for each gun each time it fires.' },
   chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Eight pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
-  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck. Swivel guns fire it too.' },
+  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
+  swivel_shot_1: { count: 12, unit: 'charges', name: 'Swivel shot', kind: 'supply', size: [1,1], weight: 5, price: 10, icon: 'swivel_shot_1', description: 'A box of small lead balls, a dozen charges for the swivel guns on the rail. Swivels fire nothing else.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
@@ -63,7 +64,7 @@ export function turnEntry(entry, turned) {
   return withLeft(turned ? entryId(entry) + TURNED : entryId(entry), entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
-export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'] });
+export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'], swivel: ['swivel_shot_1'] });
 /** Shot once sold in trays and crates, from saves of before it came only in lots of one cell: what each held, and in what lots it now comes. */
 const OLD_SHOT = { round_shot_2: ['round_shot_1', 60], round_shot_3: ['round_shot_1', 120], chain_shot_2: ['chain_shot_1', 20], chain_shot_3: ['chain_shot_1', 40], grapeshot_2: ['grapeshot_1', 15], grapeshot_3: ['grapeshot_1', 30] };
 /**
@@ -265,11 +266,13 @@ export function initInventory(profile) {
   if (!profile.inventory) {
     profile.loadout ||= defaultLoadout('sloop');
     // a new captain starts with shot aboard for the first voyage, and as much again at home (STARTING_SHOT)
-    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_1: 3, grapeshot_1: 1 }, cargo: { round_shot_1: 3 }, ships: [profile.loadout.cls], raid: null, shotGiven: true };
+    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_1: 3, grapeshot_1: 1, swivel_shot_1: 2 }, cargo: { round_shot_1: 3 }, ships: [profile.loadout.cls], raid: null, shotGiven: true, swivelShotGiven: true };
   }
   const inv = profile.inventory;
   // a captain from before shot was counted (when the guns never ran dry) is given a stock to start from, once
   if (!inv.shotGiven) { inv.stash ||= {}; add(inv.stash, 'round_shot_1', 5); inv.shotGiven = true; }
+  // and, once swivels took only their own shot, a captain from before is given some for them
+  if (!inv.swivelShotGiven) { inv.stash ||= {}; add(inv.stash, 'swivel_shot_1', 2); inv.swivelShotGiven = true; }
   unpackOldShot(inv);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
@@ -593,7 +596,7 @@ export const LOOT_TABLES = Object.freeze({
  * rolls and budgets stay as they are): often none, else one lot, mostly small. A merchant carries timber and some round
  * shot, a pirate shot of every kind, a wreck what timber is left.
  */
-const SUPPLY_FINDS = { 'Merchant ship': ['planks', 'planks', 'round_shot'], 'Pirate ship': ['round_shot', 'chain_shot', 'grapeshot'], Wreck: ['planks'] };
+const SUPPLY_FINDS = { 'Merchant ship': ['planks', 'planks', 'round_shot'], 'Pirate ship': ['round_shot', 'chain_shot', 'swivel_shot', 'grapeshot'], Wreck: ['planks'] };
 export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
   const kinds = Object.hasOwn(SUPPLY_FINDS, source) ? SUPPLY_FINDS[source] : SUPPLY_FINDS.Wreck;
   if (!(roll < 0.55)) return {};

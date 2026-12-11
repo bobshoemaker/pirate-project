@@ -5,7 +5,7 @@ import { ownerOf } from '../src/sim/traders.js';
 import { existsSync } from 'node:fs';
 
 // shot in lots of one cell each, planks in three sizes
-const SUPPLIES = ['round_shot_1', 'chain_shot_1', 'grapeshot_1', 'planks_1', 'planks_2', 'planks_3'];
+const SUPPLIES = ['round_shot_1', 'chain_shot_1', 'grapeshot_1', 'swivel_shot_1', 'planks_1', 'planks_2', 'planks_3'];
 
 test('supplies: each lot of stock is an item with its baked icon, sold by the quartermaster', () => {
   for (const id of SUPPLIES) {
@@ -16,7 +16,7 @@ test('supplies: each lot of stock is an item with its baked icon, sold by the qu
     assert.ok(canPack({ [id]: 1 }, 12), id);
     assert.ok(Number.isInteger(d.count) && d.count > 0 && typeof d.unit === 'string', id);   // shown on its cell
   }
-  for (const k of ['round_shot', 'chain_shot', 'grapeshot']) assert.deepEqual(footprint(`${k}_1`), [1, 1], k);
+  for (const k of ['round_shot', 'chain_shot', 'grapeshot', 'swivel_shot']) assert.deepEqual(footprint(`${k}_1`), [1, 1], k);
   for (const k of ['planks']) {
     const area = [1, 2, 3].map((t) => footprint(`${k}_${t}`).reduce((a, b) => a * b));
     assert.ok(area[0] < area[1] && area[1] < area[2], k);         // more stock takes more room

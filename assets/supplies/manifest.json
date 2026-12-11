@@ -23,6 +23,14 @@
     "count": 25,
     "res": 2
   },
+  "swivel_shot_1": {
+    "file": "swivel_shot_1.png",
+    "normals": "swivel_shot_1_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 17,
+    "res": 2
+  },
   "planks_1": {
     "file": "planks_1.png",
     "normals": "planks_1_n.png",

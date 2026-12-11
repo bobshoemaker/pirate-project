@@ -46,6 +46,9 @@
   #voyTime.late b { color: #a6301e; animation: late 1s steps(2) infinite; }
   @keyframes late { 50% { opacity: 0.4; } }
   #voyTime[hidden], #latlon[hidden] { display: none; }
+  #engaged { align-self: center; padding: 1px 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paperHi); background: var(--red); }
+  #engaged b { font-weight: 400; }
+  #engaged[hidden] { display: none; }
   #latlon { font-size: 11px; opacity: 0.7; }
   #pos:empty { display: none; }
   #homeMark { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: var(--ink); white-space: nowrap; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
@@ -474,6 +477,7 @@
     <div id="sailState"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span></div>
     <div id="speedLine"><b id="speed">0 kn</b><span id="anchor"></span></div>
     <div id="voyTime" hidden><span>Time left</span><b></b></div>
+    <div id="engaged" hidden title="In a fight with another captain: no way off the chart till it is broken off">Engaged · <b></b></div>
     <div id="latlon" hidden></div>
   </div>
 </div>

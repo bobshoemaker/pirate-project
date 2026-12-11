@@ -21,13 +21,14 @@ const FITTED = ['battery', ...SLOTS];
 const image = (entry) => {
   const id = entryId(entry), v = VIEWS[id];
   if (!v) return `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
-  const [w, h, foot] = isTurned(entry) ? v.turned : v.flat;
-  return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" alt="" draggable="false">`;
+  const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
+  return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
 };
 /**
  * Stand each modeled thing in its cells, every one at the same size of voxel (VOX_PER_CELL to a cell's width), so a
- * small thing looks as finely made as a big one beside it: the ground it stands on (its foot) centered in its cells,
- * its height free to rise up to a third of a cell above them, as a crate stood on the boards would from where you look.
+ * small thing looks as finely made as a big one beside it, and centered in its cells by the thing itself (its shadow,
+ * falling down and to the right, is left to fall where it does). Something taller than its cells stands on their
+ * bottom edge and rises up to a third of a cell above them, as a crate stood on the boards would from where you look.
  * Only something too big for its cells at that size is drawn smaller: in the stash's top row, which has the tabs above
  * it, nothing rises. A later row comes later in the grid, so what stands in front is drawn over what it hides.
  */
@@ -37,12 +38,16 @@ function standItems(root) {
     const box = img.parentElement, BW = box.clientWidth, BH = box.clientHeight;
     if (BW <= 0 || BH <= 0) continue;
     const w = +img.dataset.w, h = +img.dataset.h, foot = +img.dataset.foot;
+    const [ox, oy, ow, oh] = (img.dataset.own || `0 0 ${w} ${h}`).split(' ').map(Number);
     const item = box.dataset.item, [cols, rows] = item ? footprint(box.dataset.turned === '1' ? item + '~' : item) : [1, 1];
-    const cell = Math.min(BW / cols, BH / rows);
+    const cell = Math.min(BW / cols, BH / rows), edge = 2;
     const behind = !box.parentElement || box.getBoundingClientRect().top - box.parentElement.getBoundingClientRect().top > cell / 2;
     const rise = behind || box.closest('.hold-pane, .loot-box') ? 0.35 * cell : 0;
-    const k = Math.min(cell / VOX_PER_CELL, 1.06 * BW / w, BH / foot, (BH + rise) / h);
-    Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: (BW - w * k) / 2 + 'px', bottom: Math.max(1, (BH - foot * k) / 2) + 'px' });
+    const k = Math.min(cell / VOX_PER_CELL, (BW - edge) / ow, (BH - edge) / foot, (BH - edge + rise) / oh);
+    // the thing's middle on the cells' middle; if it is too tall for that, its foot on their bottom edge
+    const left = BW / 2 - (ox + ow / 2) * k;
+    const top = Math.max(-rise, Math.min(BH / 2 - (oy + oh / 2) * k, BH - edge - (oy + oh) * k));
+    Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: left + 'px', top: top + 'px', bottom: 'auto' });
   }
 }
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;

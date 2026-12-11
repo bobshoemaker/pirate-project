@@ -380,7 +380,8 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     """One stack (strips of n slices, each w x h) seen as the camera sees it at sea but square on, turned deg degrees
     (0: as it lies in the strips, its top and its front face to the viewer; 90: a quarter turn), lit in the game's five
     flat steps, outlined, over the shadow it throws down and to the right. Every pixel is one voxel, as in the strips.
-    Returns the picture cropped to what is drawn and the depth in pixels of its foot (the ground it stands on)."""
+    Returns the picture cropped to what is drawn, the depth in pixels of its foot (the ground it stands on), and the
+    box [left, top, width, height] of the thing itself within the picture, without its shadow."""
     from PIL import Image
     diag = int(math.ceil(math.hypot(w, h))) + 4
     cw, ch = diag + n + 6, int(math.ceil(diag * SQUASH)) + n + 8
@@ -425,7 +426,10 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     out[drawn] = obj[drawn]
     img = Image.fromarray(out, "RGBA")
     deep = (h if abs(ca) > abs(sa) else w) * SQUASH + 2
-    return img.crop(img.getbbox()), int(math.ceil(deep))
+    box = img.getbbox()
+    ob = Image.fromarray(obj, "RGBA").getbbox()                 # the thing itself, without its shadow
+    own = [ob[0] - box[0], ob[1] - box[1], ob[2] - ob[0], ob[3] - ob[1]]
+    return img.crop(box), int(math.ceil(deep)), own
 
 
 def icons():
@@ -441,13 +445,14 @@ def icons():
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
         views[name] = {}
         for key, deg, file in (("flat", 0, name), ("turned", 90, name + "-turned")):
-            img, foot = bake_icon(col, nrm, e["w"], e["h"], e["count"], deg)
+            img, foot, own = bake_icon(col, nrm, e["w"], e["h"], e["count"], deg)
             img.save(dest / f"{file}.png")
-            views[name][key] = [img.width, img.height, foot]
+            views[name][key] = [img.width, img.height, foot, *own]
         print(f"{name}: {views[name]}")
     (dest / "views.js").write_text(
-        "// Made by tools/build_supplies.py --icons: for each item drawn square on, [width, height, foot depth] in\n"
-        "// pixels of its picture as stowed (flat) and turned a quarter (turned).\n"
+        "// Made by tools/build_supplies.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
+        "// (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without\n"
+        "// its shadow: left, top, width, height].\n"
         "export default " + json.dumps(views, indent=1) + ";\n")
 
 

@@ -528,7 +528,7 @@ vec3 overlay(vec3 col, vec4 sp, ivec2 ip, ivec2 lim, bool show) {
 `;
 
 // The noise, the swell and the ripples, shared by the water and its wave field.
-const WATER_NOISE = `
+export const WATER_NOISE = `
 const float WAVE_SCALE = 0.05;    // world art px to wave space
 const float WAVE_HEIGHT = 3.2;    // art px from trough to crest
 const float LEAN = 0.88;          // how far a point one unit up shifts on the ground plane (cos/sin of the camera pitch)

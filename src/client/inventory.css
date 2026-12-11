@@ -71,37 +71,62 @@
 #inventory .vessel-notes p { font-size: 10px; }
 #inventory .vessel-notes .pane-hint { font-size: 9px; }
 
-/* ---- the ship (src/client/shipview.js): her model stacked on two canvases, the hold's grid on a plane between them, and a camera over it all -- */
-#inventory .vessel-stage { position: relative; height: clamp(380px, 54vh, 560px); overflow: hidden; user-select: none;
-  background: radial-gradient(ellipse at 45% 55%, #8fb8c4 0%, #5e8fa3 60%, #3f6f84 100%); }
-/* its ruled edge lies over the picture, which runs out past it when the camera is down in the hold */
+/* ---- the ship (src/client/shipview.js): her model on water in one canvas, marks on her, a card for the part looked at, and the hold's grid on a plane that moves with the camera -- */
+#inventory .vessel-stage { position: relative; height: clamp(400px, 58vh, 620px); overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
+/* its ruled edge lies over the picture */
 #inventory .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
-#inventory .vs-camera { position: absolute; inset: 0; transition: transform 0.9s cubic-bezier(.6, 0, .2, 1); }
-#inventory .vs-origin { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#inventory .vs-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
-#inventory .vs-layer canvas { position: absolute; display: block; max-width: none; }
-#inventory .hold-view .vs-layer canvas { image-rendering: pixelated; }
-#inventory .vs-over { transition: opacity 0.5s; }
-#inventory .hold-view .vs-over { opacity: 0; }
+#inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; image-rendering: auto; }
+#inventory .turning, #inventory .turning .vs-gl { cursor: grabbing; }
+#inventory .vs-planewrap { position: absolute; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
+#inventory .hold-view.hold-open .vs-planewrap { opacity: 1; visibility: visible; transition: opacity 0.3s; }
 #inventory .vs-plane, #inventory .vs-hold { transform-style: preserve-3d; }
-#inventory .vs-plane { position: absolute; transform-origin: 50% 50% 0; pointer-events: none; }
-#inventory .vs-plane > * { pointer-events: auto; }
+#inventory .vs-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0 0; }
 #inventory .crate .pic img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(20, 12, 6, 0.5)); }
-#inventory .loading .vs-sockets, #inventory .loading .vs-leaders { visibility: hidden; }
+
+/* a mark: a brass "!" where something can be fitted, which opens out to say what */
+#inventory .vs-marks { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.3s; }
+#inventory .vessel-stage:not(.ship-view) .vs-marks, #inventory .loading .vs-marks { opacity: 0; visibility: hidden; }
+#inventory .vessel-stage button.vs-mark { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; padding: 0; background: none; box-shadow: none; pointer-events: auto; cursor: pointer; }
+#inventory .vessel-stage button.vs-mark:active:enabled { transform: none; }
+#inventory .vs-mark i { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font: 700 16px/1 Silkscreen, ui-monospace, monospace; font-style: normal; color: var(--ink); background: var(--ochre); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--paperHi), 0 0 0 5px var(--ink), 2px 4px 0 5px rgba(20, 12, 6, 0.35); animation: vs-beat 1.8s ease-in-out infinite; }
+#inventory .vs-mark:hover i, #inventory .vs-mark:focus-visible i { background: var(--paperHi); color: var(--red); animation: none; }
+@keyframes vs-beat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+#inventory .vs-mark span { position: absolute; left: 14px; top: 3px; height: 22px; max-width: 0; overflow: hidden; white-space: nowrap; padding: 0; font-size: 10px; line-height: 22px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); transition: max-width 0.22s ease-out, padding 0.22s ease-out; }
+#inventory .vs-mark.flip span { left: auto; right: 14px; }
+#inventory .vs-mark:hover span, #inventory .vs-mark:focus-visible span { max-width: 240px; padding: 0 10px 0 22px; }
+#inventory .vs-mark.flip:hover span, #inventory .vs-mark.flip:focus-visible span { padding: 0 22px 0 10px; }
+#inventory .vs-mark em { font-style: normal; color: var(--val); margin-left: 6px; }
+#inventory .vs-mark:hover { z-index: 2; }
+
+/* the card of the part the camera is in on */
+#inventory .vs-card { position: absolute; top: 48px; right: 16px; width: min(280px, 36%); max-height: calc(100% - 66px); overflow: auto; padding: 10px 12px 8px; color: var(--ink); background: var(--paperHi) var(--inv-paper) 0 0 / 128px; border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(20, 12, 6, 0.4); scrollbar-color: var(--faded) transparent; }
+#inventory .vs-card[hidden] { display: none; }
+#inventory .hold-view .vs-card { width: min(236px, 30%); }
+#inventory .vs-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 0 0 6px; margin-bottom: 8px; border-bottom: 2px solid var(--ink); }
+#inventory .vs-card header button { width: 24px; height: 24px; padding: 0; font-size: 14px; line-height: 24px; background: var(--paperHi); }
+#inventory .vs-card header button:hover { background: var(--red); color: var(--paperHi); }
+#inventory .vs-card h4 { font-size: 13px; color: var(--red); letter-spacing: 0.1em; margin: 0; }
+#inventory .vs-card p { font-size: 9px; line-height: 1.6; margin: 6px 0; }
+#inventory .vs-card small { display: block; margin-top: 10px; }
+#inventory .vs-card header small { margin: 0; }
+#inventory .card-slots { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+#inventory .card-stock { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#inventory .card-stock .item-cell { flex: none; width: 60px; height: 66px; }
 
 /* the hold: a cell is a button the ledger drops on, a crate a button it drags */
-#inventory .vs-hold { position: absolute; }
-#inventory .ship-view .vs-hold { box-shadow: 0 0 0 5px var(--ochre); cursor: zoom-in; }
+#inventory .vs-hold { position: absolute; pointer-events: auto; }
 #inventory .vessel-stage button.hold-cell, #inventory .hold-cell { position: absolute; width: 64px; height: 64px; padding: 0; background: transparent; box-shadow: none; border: 1px dashed rgba(238, 224, 182, 0.28); transform: none; }
-#inventory .ship-view .hold-cell { border-color: transparent; }
 #inventory .vessel-stage button.hold-cell:hover:enabled { background: rgba(238, 224, 182, 0.18); }
 #inventory .hold-cell.closed { background: repeating-linear-gradient(45deg, #2d1c10 0 6px, #24160c 6px 12px); border: 0; }
 #inventory .vessel-stage .hold-cell.compatible { box-shadow: none !important; }
 #inventory .vessel-stage .crate { position: absolute; padding: 0; background: none; box-shadow: none; transform-style: preserve-3d; cursor: grab; }
 #inventory .vessel-stage button.crate:active:enabled { transform: none; }
 #inventory .crate > i { position: absolute; display: block; }
-#inventory .crate .near { top: 0; transform-origin: left; transform: rotateY(-90deg); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .aft { left: 0; transform-origin: bottom; transform: rotateX(-90deg); background: repeating-linear-gradient(90deg, #6a4226 0 14px, #5a3820 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
+#inventory .crate .side { backface-visibility: hidden; box-shadow: inset 0 0 0 2px #2a1a0c; }
+#inventory .crate .xp { top: 0; transform-origin: right; transform: rotateY(90deg); filter: brightness(var(--lit-xp, 1)); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
+#inventory .crate .xn { top: 0; left: 0; transform-origin: left; transform: rotateY(-90deg); filter: brightness(var(--lit-xn, 1)); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
+#inventory .crate .yp { left: 0; transform-origin: bottom; transform: rotateX(-90deg); filter: brightness(var(--lit-yp, 1)); background: repeating-linear-gradient(90deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
+#inventory .crate .yn { left: 0; top: 0; transform-origin: top; transform: rotateX(90deg); filter: brightness(var(--lit-yn, 1)); background: repeating-linear-gradient(90deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
 #inventory .crate .lid { inset: 0; background: repeating-linear-gradient(90deg, #b8844e 0 14px, #a6743f 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
 #inventory .crate .lid b { position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; box-shadow: 0 0 0 2px #2a1a0c; }
 #inventory .crate .pic { transform-origin: 50% 100%; pointer-events: none; }
@@ -114,26 +139,16 @@
 #inventory.dragging .crate { pointer-events: none; }
 #inventory.dragging .crate:not(.ghost) > i { opacity: 0.55; }
 
-/* round the edge: the fittings in brass sockets, a dashed line to each one's place aboard */
-#inventory .vs-sockets, #inventory .vs-leaders { transition: opacity 0.4s; }
-#inventory .vs-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#inventory .vs-leaders path { fill: none; stroke: #2a1a0c; stroke-width: 2; stroke-dasharray: 5 4; }
-#inventory .vs-leaders circle { fill: #f2d27a; stroke: #2a1a0c; stroke-width: 2; }
-#inventory .vs-socket { position: absolute; z-index: 1; }
-#inventory .hold-view .vs-sockets, #inventory .hold-view .vs-leaders { opacity: 0; pointer-events: none; }
-#inventory .hold-view .vs-sockets * { pointer-events: none; }
+/* over the stage: what is being looked at, and the way back */
 #inventory .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
 #inventory .vs-title { padding: 2px 8px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
-#inventory .hold-view .vs-title { background: #f2d27a; }
+#inventory .hold-view .vs-title, #inventory .part-view .vs-title { background: #f2d27a; }
 #inventory .vs-views { display: flex; gap: 3px; padding: 3px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); pointer-events: auto; }
 #inventory .vs-views button { padding: 3px 9px; font-size: 9px; color: var(--faded); background: transparent; box-shadow: none; }
 #inventory .vs-views button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .vs-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 16px; padding: 4px 10px; white-space: nowrap; font-size: 8px; letter-spacing: 0.1em; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); pointer-events: none; opacity: 0; transition: opacity 0.4s; }
-#inventory .hold-view .vs-hint { opacity: 1; }
+#inventory .hold-view .vs-hint, #inventory .part-view .vs-hint { opacity: 1; }
 
-#inventory .fitting-label { display: block; width: max-content; margin: 0 0 3px; padding: 0 4px; font-size: 8px; letter-spacing: 0.12em; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .vs-socket > div { display: flex; gap: 4px; }
-#inventory .vs-socket.right .fitting-label { margin-left: auto; }
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
 #inventory .fitting.filled { background: var(--paperHi); }

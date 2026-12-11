@@ -1,5 +1,5 @@
 /**
- * The sounds of loot: a box adrift searched (the lid pried up, rummaged through, then thrown open), and things moved in and out of
+ * The sounds of loot: a box adrift searched (the lid wrenched up, rummaged through, then thrown open), and things moved in and out of
  * the hold, the stash and the ship's fittings, each put down with the sound of what it is made of.
  *
  * They are played on the main bus with the rest of what happens aboard, not the quieter one for buttons: a thing put
@@ -91,7 +91,7 @@ export class LootSound {
     for (const [id, c] of now) {
       const was = before.get(id);
       if (c.left != null && was?.left == null && !c.searched) {
-        // the search begins: the lid pried up, then hands rummaging through what is inside until the search is done
+        // the search begins: the lid wrenched up, then hands rummaging through what is inside until the search is done
         const a = this.audio.play('crate_pry', { vol: 0.85, voices: 2 }), b = this.audio.play('loot_rummage', { vol: 0.95, voices: 2, delay: 0.9 });
         this.prying.set(id, [a, b].filter(Boolean));
       }

@@ -1,0 +1,186 @@
+{
+  "battery_light": {
+    "file": "battery_light.png",
+    "normals": "battery_light_n.png",
+    "w": 59,
+    "h": 24,
+    "count": 20,
+    "res": 2
+  },
+  "battery_falconet": {
+    "file": "battery_falconet.png",
+    "normals": "battery_falconet_n.png",
+    "w": 61,
+    "h": 18,
+    "count": 18,
+    "res": 2
+  },
+  "battery_medium": {
+    "file": "battery_medium.png",
+    "normals": "battery_medium_n.png",
+    "w": 65,
+    "h": 66,
+    "count": 23,
+    "res": 2
+  },
+  "battery_heavy": {
+    "file": "battery_heavy.png",
+    "normals": "battery_heavy_n.png",
+    "w": 66,
+    "h": 67,
+    "count": 31,
+    "res": 2
+  },
+  "battery_long": {
+    "file": "battery_long.png",
+    "normals": "battery_long_n.png",
+    "w": 71,
+    "h": 62,
+    "count": 21,
+    "res": 2
+  },
+  "battery_carronade": {
+    "file": "battery_carronade.png",
+    "normals": "battery_carronade_n.png",
+    "w": 61,
+    "h": 57,
+    "count": 20,
+    "res": 2
+  },
+  "battery_culverin": {
+    "file": "battery_culverin.png",
+    "normals": "battery_culverin_n.png",
+    "w": 103,
+    "h": 66,
+    "count": 26,
+    "res": 2
+  },
+  "upgrade_ribs": {
+    "file": "upgrade_ribs.png",
+    "normals": "upgrade_ribs_n.png",
+    "w": 62,
+    "h": 59,
+    "count": 28,
+    "res": 2
+  },
+  "upgrade_ironbands": {
+    "file": "upgrade_ironbands.png",
+    "normals": "upgrade_ironbands_n.png",
+    "w": 66,
+    "h": 64,
+    "count": 16,
+    "res": 2
+  },
+  "upgrade_oak": {
+    "file": "upgrade_oak.png",
+    "normals": "upgrade_oak_n.png",
+    "w": 64,
+    "h": 32,
+    "count": 8,
+    "res": 2
+  },
+  "upgrade_copper": {
+    "file": "upgrade_copper.png",
+    "normals": "upgrade_copper_n.png",
+    "w": 63,
+    "h": 28,
+    "count": 9,
+    "res": 2
+  },
+  "upgrade_stern": {
+    "file": "upgrade_stern.png",
+    "normals": "upgrade_stern_n.png",
+    "w": 66,
+    "h": 30,
+    "count": 6,
+    "res": 2
+  },
+  "upgrade_bulkheads": {
+    "file": "upgrade_bulkheads.png",
+    "normals": "upgrade_bulkheads_n.png",
+    "w": 64,
+    "h": 28,
+    "count": 8,
+    "res": 2
+  },
+  "upgrade_pumps": {
+    "file": "upgrade_pumps.png",
+    "normals": "upgrade_pumps_n.png",
+    "w": 64,
+    "h": 30,
+    "count": 7,
+    "res": 2
+  },
+  "upgrade_magazine": {
+    "file": "upgrade_magazine.png",
+    "normals": "upgrade_magazine_n.png",
+    "w": 66,
+    "h": 32,
+    "count": 21,
+    "res": 2
+  },
+  "upgrade_maneuvering": {
+    "file": "upgrade_maneuvering.png",
+    "normals": "upgrade_maneuvering_n.png",
+    "w": 68,
+    "h": 30,
+    "count": 6,
+    "res": 2
+  },
+  "upgrade_sprinter": {
+    "file": "upgrade_sprinter.png",
+    "normals": "upgrade_sprinter_n.png",
+    "w": 68,
+    "h": 23,
+    "count": 13,
+    "res": 2
+  },
+  "upgrade_racing": {
+    "file": "upgrade_racing.png",
+    "normals": "upgrade_racing_n.png",
+    "w": 104,
+    "h": 22,
+    "count": 13,
+    "res": 2
+  },
+  "upgrade_canvas": {
+    "file": "upgrade_canvas.png",
+    "normals": "upgrade_canvas_n.png",
+    "w": 64,
+    "h": 30,
+    "count": 14,
+    "res": 2
+  },
+  "upgrade_studding": {
+    "file": "upgrade_studding.png",
+    "normals": "upgrade_studding_n.png",
+    "w": 70,
+    "h": 30,
+    "count": 7,
+    "res": 2
+  },
+  "upgrade_spars": {
+    "file": "upgrade_spars.png",
+    "normals": "upgrade_spars_n.png",
+    "w": 68,
+    "h": 24,
+    "count": 16,
+    "res": 2
+  },
+  "upgrade_slings": {
+    "file": "upgrade_slings.png",
+    "normals": "upgrade_slings_n.png",
+    "w": 61,
+    "h": 26,
+    "count": 5,
+    "res": 2
+  },
+  "upgrade_tight": {
+    "file": "upgrade_tight.png",
+    "normals": "upgrade_tight_n.png",
+    "w": 65,
+    "h": 31,
+    "count": 4,
+    "res": 2
+  }
+}

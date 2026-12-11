@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Sprite stacks for the supplies a ship takes on a voyage: round shot, chain
-shot, grapeshot and planks for repairs, each in three sizes of stock.
+shot and grapeshot in lots of one cell, and planks for repairs in three sizes.
 
 Built the way tools/build_assets.py builds the ships: a voxel volume per
 object in the same timber and iron palette, written out as a strip of
@@ -220,10 +220,11 @@ R_CHAIN = 3.0
 CHAIN_LEN = 17.0
 
 
-def chain_shot(M: Model, cx, cy, z, ang, seed=0, sag=0.0, lift=0.0, bow=1.5):
+def chain_shot(M: Model, cx, cy, z, ang, seed=0, sag=0.0, lift=0.0, bow=1.5, length=CHAIN_LEN):
     """One chain shot lying at angle ang about (cx, cy). The chain between the balls lies
     slack, bowed out sideways by bow, sagging by sag; lift raises one end (resting on another)."""
     ca, sa = math.cos(ang), math.sin(ang)
+    CHAIN_LEN = length
     half = CHAIN_LEN / 2
     for i, d in enumerate((-1, 1)):
         M.ball(cx + ca * half * d, cy + sa * half * d, z + R_CHAIN + (lift if d > 0 else 0), R_CHAIN, seed + i)
@@ -247,10 +248,10 @@ def chain_shot(M: Model, cx, cy, z, ang, seed=0, sag=0.0, lift=0.0, bow=1.5):
 
 def chain_shots(tier: int) -> BA.Vol:
     if tier == 1:
-        # a pair, side by side
-        M = Model(30, 24, 10)
-        chain_shot(M, 14, 8, 0, 0.0, seed=1, bow=1.5)
-        chain_shot(M, 15, 16, 0, 0.0, seed=3, bow=-1.5)
+        # a pair crossed, the second lying over the first, small enough for one cell like a pile of round shot
+        M = Model(24, 24, 14)
+        chain_shot(M, 12, 12, 0, math.pi / 4, seed=1, bow=1.2, length=12.0)
+        chain_shot(M, 12, 12, 2.2, -math.pi / 4, seed=3, sag=-0.6, bow=-1.2, length=12.0)
         return M.done()
     if tier == 2:
         # five: three side by side, two laid across them
@@ -399,9 +400,10 @@ def planks(tier: int) -> BA.Vol:
 
 
 ITEMS = {
-    **{f"round_shot_{t}": (lambda t=t: round_shot(t)) for t in (1, 2, 3)},
-    **{f"chain_shot_{t}": (lambda t=t: chain_shots(t)) for t in (1, 2, 3)},
-    **{f"grapeshot_{t}": (lambda t=t: grapeshot(t)) for t in (1, 2, 3)},
+    # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
+    "round_shot_1": lambda: round_shot(1),
+    "chain_shot_1": lambda: chain_shots(1),
+    "grapeshot_1": lambda: grapeshot(1),
     **{f"planks_{t}": (lambda t=t: planks(t)) for t in (1, 2, 3)},
 }
 
@@ -468,14 +470,16 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     return img.crop(box), int(math.ceil(deep)), own
 
 
-def icons():
+def icons(src=ROOT / "assets/supplies"):
     """Two views of each for the inventory: as stowed, and turned a quarter (<name>-turned.png), with
     assets/inventory/views.js giving each view's size and the depth of its foot, so the inventory can stand it in
-    its cells."""
+    its cells. src is the folder of stacks to bake (tools/build_equipment.py --icons passes assets/equipment); what
+    views.js already holds for other things is kept."""
     from PIL import Image
-    src, dest = ROOT / "assets/supplies", ROOT / "assets/inventory"
+    dest = ROOT / "assets/inventory"
     man = json.loads((src / "manifest.json").read_text())
-    views = {}
+    known = dest / "views.js"
+    views = json.loads(known.read_text().split("export default ", 1)[1].rstrip().rstrip(";")) if known.exists() else {}
     for name, e in man.items():
         col = np.array(Image.open(src / e["file"]).convert("RGBA"))
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
@@ -486,7 +490,7 @@ def icons():
             views[name][key] = [img.width, img.height, foot, *own]
         print(f"{name}: {views[name]}")
     (dest / "views.js").write_text(
-        "// Made by tools/build_supplies.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
+        "// Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
         "// (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without\n"
         "// its shadow: left, top, width, height].\n"
         "export default " + json.dumps(views, indent=1) + ";\n")

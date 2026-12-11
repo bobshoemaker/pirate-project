@@ -328,7 +328,7 @@ export class World {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!s || s.sinking || p.inside) return say('You need a ship at sea');
-    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_2: 1, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_1: 2, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
     this.crates.set(c.id, c);
     say('Loot set adrift alongside');
   }

@@ -7,44 +7,12 @@
     "count": 24,
     "res": 2
   },
-  "round_shot_2": {
-    "file": "round_shot_2.png",
-    "normals": "round_shot_2_n.png",
-    "w": 48,
-    "h": 48,
-    "count": 34,
-    "res": 2
-  },
-  "round_shot_3": {
-    "file": "round_shot_3.png",
-    "normals": "round_shot_3_n.png",
-    "w": 65,
-    "h": 62,
-    "count": 43,
-    "res": 2
-  },
   "chain_shot_1": {
     "file": "chain_shot_1.png",
     "normals": "chain_shot_1_n.png",
-    "w": 50,
+    "w": 30,
     "h": 30,
-    "count": 13,
-    "res": 2
-  },
-  "chain_shot_2": {
-    "file": "chain_shot_2.png",
-    "normals": "chain_shot_2_n.png",
-    "w": 50,
-    "h": 48,
-    "count": 24,
-    "res": 2
-  },
-  "chain_shot_3": {
-    "file": "chain_shot_3.png",
-    "normals": "chain_shot_3_n.png",
-    "w": 87,
-    "h": 66,
-    "count": 39,
+    "count": 17,
     "res": 2
   },
   "grapeshot_1": {
@@ -53,22 +21,6 @@
     "w": 20,
     "h": 20,
     "count": 25,
-    "res": 2
-  },
-  "grapeshot_2": {
-    "file": "grapeshot_2.png",
-    "normals": "grapeshot_2_n.png",
-    "w": 38,
-    "h": 36,
-    "count": 25,
-    "res": 2
-  },
-  "grapeshot_3": {
-    "file": "grapeshot_3.png",
-    "normals": "grapeshot_3_n.png",
-    "w": 68,
-    "h": 64,
-    "count": 29,
     "res": 2
   },
   "planks_1": {

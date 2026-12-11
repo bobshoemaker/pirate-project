@@ -9,8 +9,8 @@ const sale = bag => Object.entries(bag).reduce((sum,[id,n]) => {
   assert.ok(ITEMS[id], `known loot ${id}`);
   return sum+n*(ITEMS[id].kind==='loot' ? ITEMS[id].price : Math.floor(ITEMS[id].price/2));
 },0);
-const setup = () => {
-  const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}), p=emptyHold(w.join({loadout:{cls:'sloop',battery:'light',upgrades:[]}}));
+const setup = (cls='sloop') => {
+  const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}), p=emptyHold(w.join({loadout:{cls,battery:'light',upgrades:[]}}));
   const cmd=(action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:action==='ship'?'elias':ownerOf(item),...extra});
   return {w,p,cmd};
 };
@@ -54,7 +54,8 @@ test('PC-001 existing jewelry stock reprices and fitting round trips lose gold',
 });
 
 test('PC-001 partial World search keeps vertical carpenter and source remainder across reconnect',()=>{
-  const {w,p,cmd}=setup();cmd('load','repair',{qty:2});cmd('load','boost');w.command(p.id,{c:'exit'});
+  // on the beginner's boat, whose hold is twelve cells: .##. / #### / #### / .##.
+  const {w,p,cmd}=setup('starter');cmd('load','repair',{qty:2});cmd('load','boost');w.command(p.id,{c:'exit'});
   const search=()=>{
     const id=w.nextCrate++;
     w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});

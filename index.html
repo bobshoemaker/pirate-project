@@ -120,6 +120,15 @@
   #purse .outlaw { background: var(--red); color: var(--ink); padding: 0 6px; }
   #purse .outlaw:empty { display: none; }
   #net { bottom: 12px; right: 12px; font-size: 9px; opacity: 0.8; }
+  #exitCount { top: 64px; left: 50%; transform: translateX(-50%); min-width: 190px; text-align: center; line-height: 1.4; }
+  #exitCount[hidden] { display: none; }
+  #exitCount .what { font-size: 10px; opacity: 0.75; letter-spacing: 0.06em; }
+  #exitCount b { display: block; font-weight: 400; font-size: 30px; line-height: 1.15; color: var(--okInk); }
+  #exitCount .bar { height: 6px; margin: 4px 0 2px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
+  #exitCount .bar i { display: block; height: 100%; background: var(--ok); }
+  #exitCount.blocked b { color: var(--red); font-size: 14px; padding: 4px 0; }
+  #exitCount.blocked .bar { display: none; }
+  body.exiting #news { top: 168px; }
   #news { top: 70px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 10px; line-height: 1.7; }
   #news[hidden] { display: none; }
   /* on a voyage, the card for what the pointer rests on (outlined in gold by the renderer) */
@@ -446,6 +455,7 @@
 <div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span>Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 
 <div id="news" class="panel" hidden aria-live="polite"></div>
+<div id="exitCount" class="panel" hidden aria-live="polite"><div class="what"></div><b></b><div class="bar"><i></i></div></div>
 
 <div id="harbour" class="panel" hidden aria-label="In port"></div>
 

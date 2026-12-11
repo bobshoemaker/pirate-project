@@ -2723,7 +2723,26 @@ def flotsam_items() -> dict[str, Vol]:
     _fl_cask(v, 8, 12, 4, 9, 3, axis="x")
     _fl_rope(v, 0, 21, 8, 1, 8)
     items["flotsam_crate_cask"] = v.trimmed()
+    items["flotsam_glint"] = _fl_glint()
     return items
+
+
+def _fl_glint() -> Vol:
+    """The glint over unsearched loot: a small gold star of six points (up, down and four about), each arm two voxels
+    thick so it keeps its shape at any zoom, pale at its heart."""
+    n = 8
+    v = Vol(n, n, n); v.res = FLOTSAM_R
+    heart, gold, tip = hexc("#fff4c2"), hexc("#f5c847"), hexc("#d9932a")
+    mid = (n // 2 - 1, n // 2)
+    for a in range(3):
+        for d in range(n):
+            far = min(abs(d - mid[0]), abs(d - mid[1]))           # voxels out from the heart
+            c = heart if far == 0 else gold if far < n // 2 - 2 else tip
+            for i in mid:
+                for j in mid:
+                    q = [0, 0, 0]; q[a] = d; q[(a + 1) % 3] = i; q[(a + 2) % 3] = j
+                    v.set(*q, c)
+    return v
 
 
 # --------------------------------------------------------------------------

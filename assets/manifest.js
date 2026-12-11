@@ -2614,5 +2614,14 @@ export default {
     "count": 9,
     "cols": 9,
     "res": 2
+  },
+  "flotsam_glint": {
+    "file": "assets/flotsam_glint.png",
+    "normals": "assets/flotsam_glint_n.png",
+    "w": 8,
+    "h": 8,
+    "count": 8,
+    "cols": 8,
+    "res": 2
   }
 };

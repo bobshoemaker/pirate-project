@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag, LOOT_REACH, SEARCH_TIME, lootBlocked, searchedBy } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -1536,7 +1536,9 @@ export class World {
 
   updateCrates(dt) {
     for (const c of this.crates.values()) {
-      c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt;
+      // goods to search are held alongside by a ship hove to within reach (her crew have a line on it), so they do not drift off mid-search
+      const held = c.items && this.shipsNear(c.x, c.y, LOOT_REACH).some((s) => !s.sinking && Math.abs(s.speed) <= LOOT_SPEED && Math.hypot(s.x - c.x, s.y - c.y) <= LOOT_REACH);
+      if (!held) { c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt; }
       if (this.t - c.t0 > CRATE_LIFE || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
       if (c.items) continue;
       for (const s of this.shipsNear(c.x, c.y, 30)) {

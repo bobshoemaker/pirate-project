@@ -67,3 +67,16 @@ test('another captain must search the loot for himself', () => {
   assert.equal(loot(p, id).searched, true); assert.equal(loot(q, id).searched, false); assert.equal(loot(q, id).items, null);
   take(q, id, 'repair'); assert.equal(q.profile.inventory.cargo.repair, undefined);
 });
+
+test('loot to search is held alongside a ship hove to within reach; out of reach it drifts with the wind', () => {
+  const p = atSea(), near = crate(p, { repair: 1 }, 30), far = crate(p, { repair: 1 }, LOOT_REACH + 40);
+  const before = new Map(w.crates);
+  w.crates = new Map([[near, w.crates.get(near)], [far, w.crates.get(far)]]);   // just these two, and no shore to sink them: updateCrates alone
+  const wind = w.wind; w.wind = { ...wind, x: 3, y: 0 };
+  const n0 = [w.crates.get(near).x, w.crates.get(near).y], f0 = w.crates.get(far).x;
+  const chart = w.chart; w.chart = { dist: () => 99 };
+  for (let i = 0; i < 30; i++) w.updateCrates(DT);
+  assert.deepEqual([w.crates.get(near).x, w.crates.get(near).y], n0, 'held alongside');
+  assert.ok(w.crates.get(far).x - f0 > 1, 'drifts off when nobody holds it');
+  w.chart = chart; w.wind = wind; w.crates = before;
+});

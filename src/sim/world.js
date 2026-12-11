@@ -1464,9 +1464,12 @@ export class World {
     const salvage = Math.round(ship.cargo * (theirs ? 0.8 : 0.75) + (theirs ? 0 : rand(20, 60)));
     ship.cargo = 0;
     const source = ship.adrift ? 'Abandoned ship' : theirs ? 'Wreck' : ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship';
-    const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : cargoLoot(source));
-    const wreck = this.wreckAt(ship.x, ship.y, items, salvage, source);
-    if (wreck && hold && Object.keys(items).length) wreck.box = wreckBox(items, hold.layout);
+    if (!ship.wrecked) {          // (she leaves only the one wreck, even with nothing aboard)
+      ship.wrecked = true;
+      const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : cargoLoot(source));
+      const wreck = this.wreckAt(ship.x, ship.y, items, salvage, source, true);
+      if (hold && Object.keys(items).length) wreck.box = wreckBox(items, hold.layout);
+    }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     if (!killer || killer === ship) return;
     this.feed(ship, killer, `The ${ship.name} is sinking!`, true);
@@ -1493,11 +1496,12 @@ export class World {
 
   /**
    * A wreck to be searched where a ship went down (or what would not go aboard is left): goods to take aboard, and
-   * plunder that comes aboard with the search. It lies where it is, this.wreckLife seconds. Nothing in it, no wreck.
+   * plunder that comes aboard with the search. It lies where it is, this.wreckLife seconds, emptied or not: only a search
+   * shows a captain what is left in it. Nothing in it, no wreck, unless `always` (a ship sunk leaves one, even with nothing aboard).
    */
-  wreckAt(x, y, items, value, source = 'Wreck') {
+  wreckAt(x, y, items, value, source = 'Wreck', always = false) {
     value = Math.round(value || 0);
-    if (value < 1 && !Object.keys(items || {}).length) return null;
+    if (!always && value < 1 && !Object.keys(items || {}).length) return null;
     const c = { id: this.nextCrate++, x, y, value: Math.max(0, value), t0: this.t, source, items: { ...(items || {}) }, wreck: true };
     this.crates.set(c.id, c);
     return c;
@@ -1771,7 +1775,6 @@ export class World {
       const n = Object.values(c.items).reduce((a, b) => a + b, 0), left = c.wreck ? Math.round(c.value || 0) : 0;
       const got = [n ? `${n} ${n === 1 ? 'thing' : 'things'} to take aboard` : '', haul ? `${haul} gold's worth of plunder hauled aboard` : '', left ? `${left} more plunder than the hold has room for` : ''].filter(Boolean);
       this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${got.join('; ') || 'nothing left in it'}` });
-      if (c.wreck && !n && !left) this.crates.delete(c.id);
     }
   }
 

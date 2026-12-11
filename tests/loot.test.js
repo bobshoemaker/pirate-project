@@ -219,3 +219,24 @@ test("a captain sunk leaves what was in her hold in her wreck, for another to se
   assert.deepEqual(b.profile.inventory.cargo, { round_shot_2: 1 });
   assert.ok(b.profile.inventory.layout.cargo.includes('round_shot_2@17'), 'taken aboard with 17 in it');
 });
+
+test('a wreck picked clean stays where she went down, and only a search shows another captain it is empty', () => {
+  const a = atSea(), b = atSea();
+  b.ship.x = a.ship.x + 10; b.ship.y = a.ship.y;
+  // an empty ship sunk still leaves her wreck, only the one
+  const victim = atSea(), before = new Set(w.crates.keys());
+  victim.ship.x = a.ship.x + 20; victim.ship.y = a.ship.y; victim.ship.cargo = 0;
+  victim.ship.sinking = true; w.onSinking(victim.ship); w.onSinking(victim.ship);
+  const made = [...w.crates.values()].filter((c) => !before.has(c.id));
+  assert.equal(made.length, 1, 'one wreck, with nothing in it');
+  const c = made[0]; c.items = { repair: 1 }; c.box = null;
+  w.command(a.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
+  take(a, c.id, 'repair');
+  assert.deepEqual(a.profile.inventory.cargo, { repair: 1 });
+  assert.ok(w.crates.has(c.id), 'emptied, the wreck is still there');
+  assert.deepEqual(loot(a, c.id).items, {}, 'she knows it is empty');
+  assert.equal(loot(b, c.id).searched, false, 'to another captain it is a wreck yet to be searched');
+  w.command(b.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
+  assert.deepEqual(loot(b, c.id).items, {}, 'until the search shows it is empty');
+  assert.ok(w.crates.has(c.id));
+});

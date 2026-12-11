@@ -195,7 +195,7 @@ export const weight = occupiedSlots; // Compatibility for existing HUD consumers
  * left in it to make room ('leave'). A captain's own search shows him what is in it: c.searched lists who has searched.
  */
 /** Floating cargo with goods in it is searched from alongside: within LOOT_REACH art px, hove to (LOOT_SPEED px/s), for SEARCH_TIME seconds. */
-export const LOOT_REACH = 140, LOOT_SPEED = 14, SEARCH_TIME = 4;
+export const LOOT_REACH = 140, LOOT_SPEED = 14, SEARCH_TIME = 2.5;
 /** Why a captain cannot work at this loot now, or null. */
 export function lootBlocked(p, c) {
   const s = p.ship;
@@ -334,7 +334,8 @@ function performCommand(world, p, msg, say) {
       // it leaves its own cells of the box empty, and nothing else in the box moves
       if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
-      if (!Object.keys(c.items).length && !(c.wreck && c.value >= 1)) world.crates.delete(c.id);      // the last thing taken, and no plunder left in a wreck: it is gone
+      // the last thing taken: loot adrift is gone, but a wreck stays, picked clean, and only a search shows another captain so
+      if (!Object.keys(c.items).length && !c.wreck) world.crates.delete(c.id);
       return say(`${def.name} taken aboard`);
     }
     // something from the hold left in the loot, to make room for better

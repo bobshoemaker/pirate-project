@@ -622,7 +622,9 @@ export class Inventory {
       const box = c.box || { layout: pack(c.items, 'loot') || [], size: 10 }, size = Math.max(box.size, Math.ceil(box.layout.length / 5) * 5);
       // plunder the hold had no room for when it was searched lies in it still, to be hauled aboard once there is room
       const plunder = c.plunder >= 1 ? `<p class="loot-plunder"><span>${c.plunder} gold's worth of plunder left in it</span>${button('Haul aboard', 'search', `data-id="${c.id}"`)}</p>` : '';
-      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p>${plunder}<div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
+      // picked clean, by her or by another before her: the box is empty, and says so
+      const clean = !plunder && !Object.values(c.items || {}).some((n) => n > 0) ? '<p class="pane-hint">Picked clean: there is nothing left in it.</p>' : '';
+      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p>${plunder}${clean}<div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
         + '<p class="pane-hint">Drag what you want into a clear space in your hold, or about the box to make room; R turns it as you carry it. Drag something from the hold back into the box to leave it.</p>';
     }
     if (c.left != null) {
@@ -630,7 +632,7 @@ export class Inventory {
       return head + tabs + `<div class="loot-note"><p>Searching the ${what}…</p><div class="search-track"><i style="--from:${(done * 100).toFixed(1)}%;animation-duration:${c.left}s"></i></div><p class="pane-hint">Stay hove to beside it, or the search is given up.</p></div>`;
     }
     const slow = Math.abs(s.speed || 0) <= LOOT_SPEED;
-    return head + tabs + `<div class="loot-note"><p>The ${what}’s cargo, floating where she went down.</p>${button(slow ? 'Search it' : 'Heave to, to search it', 'search', `data-id="${c.id}"`, !slow)}<p class="pane-hint">A search takes ${SEARCH_TIME} seconds, hove to beside it. Then what is in it can be dragged into your hold.</p></div>`;
+    return head + tabs + `<div class="loot-note"><p>The ${what}’s cargo, where she went down.</p>${button(slow ? 'Search it' : 'Heave to, to search it', 'search', `data-id="${c.id}"`, !slow)}<p class="pane-hint">A search takes ${SEARCH_TIME} seconds, hove to beside it. Then what is in it can be dragged into your hold.</p></div>`;
   }
   /**
    * Her stats as a sheet of gauges over her portrait: each bar fills further the better she is, with a tick where a standard ship

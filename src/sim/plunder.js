@@ -1,5 +1,5 @@
 /**
- * Plunder as things in a hold. What a ship carries is a hold of lots, coin among them in piles of pieces of eight
+ * Plunder as things in a hold. What a ship carries is a hold of lots, gold among them in piles
  * (GOLD in src/sim/inventory.js), not a number: a captain's in her inventory, an NPC's made up from what she is worth
  * the first time anyone needs it (holdOf). A ship that strikes, or a prize, has her hold opened from alongside and
  * what is wanted dragged across; a ship that goes down leaves one to three crates (dropCrates) with everything that

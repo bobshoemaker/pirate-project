@@ -490,7 +490,7 @@ export class Inside {
   /** The right-hand panel ashore: the stores and the ship. The works are in the build bar. */
   panel(profile, btn, bar) {
     const b = profile.base, cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-    let html = `<h2>Ashore at your cove</h2><p>${money(profile.gold)} pieces of eight. Your ship lies safe in the lagoon.</p>`;
+    let html = `<h2>Ashore at your cove</h2><p>${money(profile.gold)} gold. Your ship lies safe in the lagoon.</p>`;
     html += '<p>Your stash and reserve ships are safe here. Choose equipment and supplies before departure.</p><button data-inventory>Inventory and loadout (I)</button>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';

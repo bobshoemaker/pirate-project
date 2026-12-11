@@ -41,7 +41,7 @@ test('QA fleet: large parked cargo anchors and damaged state survive smaller ves
  assert.equal(p.ship.holdMax,12);assert.deepEqual(p.profile.inventory.cargo,{});
  ({w,p}=restart(w,p));assert.deepEqual(p.profile.fleet.owned.find(v=>v.id===big),parked);
  select(w,p,big);assert.equal(p.profile.inventory.layout.cargo[35],'repair');
- for(const [key,value] of Object.entries({hull:67,crew:30,water:4,leak:2,rudderHp:71,pumpsHp:83,repairCooldown:8}))assert.equal(p.ship[key],value,key);
+ for(const [key,value] of Object.entries({hull:67,crew:30,water:0,leak:0,rudderHp:100,pumpsHp:100,repairCooldown:8}))assert.equal(p.ship[key],value,key);
  assert.equal(p.ship.rigs[0].hp,77);
 });
 
@@ -53,7 +53,7 @@ test('QA fleet: exact same-class loss through two pending restarts preserves par
  w.checkpoint(p);const starter=json(p.profile.fleet.starter),reserve=json(p.profile.fleet.owned.find(v=>v.id===b)),stash=json(p.profile.inventory.stash);
  w.command(p.id,{c:'exit'});lose(w,p);w.onSinking(p.ship);for(let i=0;i<30;i++)w.tick();
  for(let n=0;n<2;n++){({w,p}=restart(w,p));assert.equal(p.profile.fleet.pendingLoss.vesselId,a);assert.ok(!p.profile.fleet.owned.some(v=>v.id===a));assert.deepEqual(p.profile.fleet.owned.find(v=>v.id===b),reserve);}
- recover(w,p);assert.equal(p.profile.fleet.activeId,'starter');assert.equal(p.ship.hull,61);assert.equal(p.ship.water,3);assert.equal(p.ship.crew,8);
+ recover(w,p);assert.equal(p.profile.fleet.activeId,'starter');assert.equal(p.ship.hull,61);assert.equal(p.ship.water,0);assert.equal(p.ship.crew,8);
  assert.deepEqual(p.profile.inventory.cargo,starter.cargo);assert.deepEqual(p.ship.loadout,starter.loadout);assert.deepEqual(p.profile.inventory.stash,stash);
  assert.deepEqual(p.profile.fleet.owned.find(v=>v.id===b),reserve);
  const next=buy(w,p,'sloop');assert.ok(![a,b].includes(next),'lost ID never reused');
@@ -106,13 +106,13 @@ test('QA-003: paid explicit provisioning enables first jury repair, spent charge
  assert.equal(p.ship.felled[mast],true);assert.equal(p.ship.spares,1);
 });
 
-test('QA service: exact35, no-op/poor/wrong-home/raid/pending rollback, no damage healing or reserve mutation',()=>{
+test('QA service: per-crew cost, no-op/poor/wrong-home/raid/pending rollback, no damage healing or reserve mutation',()=>{
  const {w,p}=setup();p.profile.gold=5000;const other=buy(w,p,'sloop');select(w,p,other);p.ship.crew=16;select(w,p,'starter');
  const reserve=json(p.profile.fleet.owned);p.ship.crew=7;p.ship.wounded=2;
  Object.assign(p.ship,{hull:67,water:3,leak:2,fire:.1,reload:.8,reloadChase:.5,repairCooldown:8,ammo:'chain',lastHit:{by:999,t:0}});
  p.ship.rigs[0].hp=71;p.ship.masts[p.ship.mastNames[0]]=42;p.ship.gunsUp[-1][0]=false;
  const before=p.ship.state(),gold=p.profile.gold;cmd(w,p,'service');
- assert.equal(p.profile.gold,gold-35);assert.equal(p.ship.crew,12);assert.equal(p.ship.wounded,0);
+ assert.equal(p.profile.gold,gold-40);assert.equal(p.ship.crew,12);assert.equal(p.ship.wounded,0);
  for(const key of Object.keys(before).filter(k=>!['crew','wounded','spares'].includes(k)))assert.deepEqual(p.ship.state()[key],before[key],key);
  assert.deepEqual(p.profile.fleet.owned,reserve);
  const unchanged=()=>({ship:json(p.ship.state()),gold:p.profile.gold,fleet:json(p.profile.fleet),cargo:json(p.profile.inventory.cargo),stash:json(p.profile.inventory.stash)});

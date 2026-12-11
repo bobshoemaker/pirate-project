@@ -1004,8 +1004,8 @@ function drawDamage(t) {
   const p = me;
   if (!p) return;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
-  const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
-    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
+  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
+    p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
@@ -1168,7 +1168,7 @@ function drawLabels(renderer) {
     const risen = profile?.fleetInfo?.risen?.includes(id);              // one of ours, her prisoners risen and running
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
     const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }

@@ -46,11 +46,11 @@ test('PC003 recovered loot premium and rendered contract cost follow current Tom
 });
 test('PC003 large repair heals55, caps100, shares cooldown in both orders, no-op conserves kits',()=>{
  const {p,cmd}=setup();p.profile.inventory.cargo={repair:3,repair_large:3};p.ship.hull=10;p.ship.leak=8;
- cmd('use','repair_large');assert.equal(p.ship.hull,65);assert.equal(p.ship.leak,4);assert.equal(p.ship.repairCooldown,15);
+ cmd('use','repair_large');assert.equal(p.ship.hull,65);assert.equal(p.ship.leak,8);assert.equal(p.ship.repairCooldown,15);
  cmd('use','repair');assert.equal(p.profile.inventory.cargo.repair,3);
- p.ship.repairCooldown=0;cmd('use','repair');assert.equal(p.ship.hull,95);assert.equal(p.ship.leak,2);
+ p.ship.repairCooldown=0;cmd('use','repair');assert.equal(p.ship.hull,95);assert.equal(p.ship.leak,8);
  cmd('use','repair_large');assert.equal(p.profile.inventory.cargo.repair_large,2);
- p.ship.repairCooldown=0;cmd('use','repair_large');assert.equal(p.ship.hull,100);assert.equal(p.ship.leak,1);
+ p.ship.repairCooldown=0;cmd('use','repair_large');assert.equal(p.ship.hull,100);assert.equal(p.ship.leak,8);
  p.ship.repairCooldown=0;p.ship.leak=0;cmd('use','repair_large');assert.equal(p.profile.inventory.cargo.repair_large,1);
 });
 test('PC003 migration keeps existing equipment usable and normalizes completion prefix',()=>{

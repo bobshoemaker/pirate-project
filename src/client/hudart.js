@@ -378,7 +378,7 @@ export class WindVane {
 
 const PW = 26, PH = 75;
 
-/** A shipwright's plan of her, bow up, in ink and wash: the hull by its strength, water in the hold, masts, pumps, rudder, guns. */
+/** A shipwright's plan of her, bow up, in ink and wash: the hull by its strength, masts and guns. */
 export function drawShipPlan(canvas, p, t) {
   if (canvas.width !== PW) { canvas.width = PW; canvas.height = PH; }
   const pix = new Pix(PW, PH), cx = PW / 2, top = 2, bot = PH - 6, half = 7.5;
@@ -392,7 +392,6 @@ export function drawShipPlan(canvas, p, t) {
   };
   const inside = (x, y) => { const b = breadth(y + 0.5); return b > 0 && Math.abs(x + 0.5 - cx) < b; };
   const wash = WASHES[level(p.hull, 60, 25)];
-  const waterTop = bot - (bot - top) * Math.min(1, p.water / 100);
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
     if (!inside(x, y)) continue;
     const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
@@ -401,7 +400,6 @@ export function drawShipPlan(canvas, p, t) {
     let c = mix(C.paperHi, wash, 0.75);
     if ((x - Math.round(cx)) % 3 === 0) c = mix(c, C.faded, 0.35);
     if (x + 0.5 > cx + half - 2.5 && BAYER[(y & 3) * 4 + (x & 3)] < 0.5) c = mix(c, C.ink, 0.25);
-    if (y + 0.5 > waterTop) c = (y === Math.ceil(waterTop)) ? SEAHI : mix(SEA, c, (x + y) % 4 === 0 ? 0.25 : 0);
     pix.plot(x, y, c);
   }
   // guns along each side, outside the hull: ink when on their carriages, red when knocked off (port is +1, her left)
@@ -426,11 +424,6 @@ export function drawShipPlan(canvas, p, t) {
       pix.ring(x, y, 2.2, C.ink);
     }
   });
-  // the pumps beside the mainmast, the rudder below the stern
-  const py = Math.round(top + (bot - top) * 0.6), px = Math.round(cx + 2.5);
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) pix.plot(px + i, py + j, (i || j) ? C.ink : WASHES[level(p.pumpsHp, 70, 35)]);
-  const rc = WASHES[level(p.rudderHp, 70, 35)];
-  for (let j = 0; j < 5; j++) { pix.plot(Math.round(cx) - 1, bot + j, C.ink); pix.plot(Math.round(cx), bot + j, j < 4 ? rc : C.ink); pix.plot(Math.round(cx) + 1, bot + j, C.ink); }
   // fire on deck: pixels that flicker
   if (p.fire > 0) {
     const k = Math.min(1, p.fire * 2 + 0.25);

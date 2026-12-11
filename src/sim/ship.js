@@ -6,6 +6,7 @@
  * World units are art pixels; x is east and y is south on the chart.
  */
 import manifest from '../../assets/manifest.js';
+import { performance } from './performance.js';
 import { MASTS } from '../damage.js';
 import { CLASSES, computeStats, defaultLoadout } from '../ships.js';
 
@@ -110,6 +111,7 @@ export class Ship {
     this.faction = 'trade';
     this.name = c.name;
     this.owner = null;                // the player sailing her, if any
+    this.itemCargoWeight = 0;
     this.cargo = 0;                   // gold's worth of plunder or trade goods in the hold
     this.refit(x, y, heading);
   }
@@ -132,8 +134,8 @@ export class Ship {
 
   /** Everything that can be shot to pieces, sound again. */
   resetParts() {
-    this.rudderHp = 100;              // a damaged rudder answers the helm slowly
-    this.pumpsHp = 100;               // smashed pumps clear the hold slowly
+    this.rudderHp = 100;              // legacy save field: no rudder damage
+    this.pumpsHp = 100;               // legacy save field: no pump system
     this.fire = 0;                    // 0 none .. 1 the fire reaches the magazine
     this.gunsUp = { [-1]: this.guns.map(() => true), [1]: this.guns.map(() => true) };
     this.remount = 0;                 // the gunner's progress getting a dismounted gun back on its carriage
@@ -147,9 +149,10 @@ export class Ship {
     for (const r of this.rigs) { r.hp = 100; r.felled = false; }
   }
 
-  get crewFrac() { return this.crew / this.crewMax; }
-  /** How well her people work the ship: sails, guns, pumps and capstan all go slower with fewer hands, and with a fire to fight. */
-  get hands() { return (0.35 + 0.65 * this.crewFrac) * (1 - 0.3 * this.fire); }
+  get crewFrac() { return clamp(this.crew / Math.max(1, this.crewMax), 0, 1); }
+  /** Crew efficiency governs loading, sail handling and the capstan, with a 25% floor. */
+  get hands() { return this.performance.reload; }
+  get performance() { return performance(this.rigging, this.crewFrac, this.laden); }
   /** Seconds till the broadside on this side (+1 port, -1 starboard) is loaded; each side is loaded on its own. */
   // Legacy saves used one reload timer for both broadsides.
   get reload() { return Math.max(this.reloadPort, this.reloadStbd); }
@@ -158,33 +161,19 @@ export class Ship {
   setReload(side, v) { if (side > 0) this.reloadPort = v; else this.reloadStbd = v; }
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
-  get rigging() { return this.rigs.reduce((a, r) => a + r.drive * r.hp / 100, 0); }
-  /**
-   * How fast the sea comes in and the pumps put it back, in hold (0..100) a
-   * second: shot holes, a shattered hull (below a quarter it lets the sea in
-   * everywhere), and no one left to work her; the pumps go slower with fewer
-   * hands and when they are smashed. The HUD shows the same numbers.
-   */
-  waterFlow() {
-    const weak = this.hull < 25 ? (25 - this.hull) * 0.03 : 0;
-    const inflow = this.leak + weak + (this.crew <= 0 ? 0.5 : 0);
-    const pumps = 1.6 * this.stats.pump * this.crewFrac * this.pumping;
-    return { inflow, pumps };
-  }
-  // what damage does to her, as shares of what she can do whole (the HUD shows these too)
-  get canvasDrive() { return 0.15 + 0.85 * this.rigging; }     // shot-away canvas drives less
-  get waterDrag() { return 1 - 0.4 * this.water / 100; }       // water in the hold makes her sluggish
-  get laden() { return this.holdMax > 0 ? clamp(this.cargo / this.holdMax, 0, 1) : 0; }   // how full her hold is
-  get cargoDrag() { return 1 - CARGO_DRAG * this.laden; }       // a full hold sits her deep and slows her
-  get steering() { return 0.3 + 0.7 * this.rudderHp / 100; }   // a damaged rudder answers slowly
-  get pumping() { return 0.25 + 0.75 * this.pumpsHp / 100; }   // smashed pumps clear the hold slowly
+  get rigging() { const total = this.rigs.reduce((a, r) => a + r.drive, 0); return total ? clamp(this.rigs.reduce((a, r) => a + r.drive * r.hp / 100, 0) / total, 0, 1) : 1; }
+  // Legacy flooding fields stay inert so existing saves/network snapshots remain readable.
+  get canvasDrive() { return this.performance.speed; }
+  get laden() { return clamp(((this.itemCargoWeight || 0) + this.cargo) / this.stats.cargoWeightMax, 0, 1); }
+  get cargoDrag() { return this.performance.cargo; }
+  get steering() { return this.performance.turn; }
   /** How fast a fire grows (above 0) or is being put out (below), a second. */
   fireTrend() { return 0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac; }
   /** How badly she needs the yard: 0 sound .. 1 a wreck. */
   get wear() {
     const guns = 1 - (this.gunsReady(-1) + this.gunsReady(1)) / (this.guns.length * 2);
-    return clamp((100 - this.hull) / 100 * 0.4 + (1 - this.rigging) * 0.25 + (1 - this.crewFrac) * 0.2
-      + (200 - this.rudderHp - this.pumpsHp) / 200 * 0.1 + guns * 0.05, 0, 1);
+    return clamp((100 - this.hull) / 100 * 0.5 + (1 - this.rigging) * 0.25 + (1 - this.crewFrac) * 0.2
+      + guns * 0.05, 0, 1);
   }
 
   /** Where an anchor's cable leaves the ship, in the world (x, y, height above the deck's rise and fall). */
@@ -277,16 +266,15 @@ export class Ship {
     this.drop = 0; this.cableOut = 0;
   }
 
-  /** Leaks, pumps, fire and the carpenter; a hold full of water and she goes down. Server only: it rolls dice. */
+  /** Hull alone determines death. Fire and limited repairs advance on the server. */
   damage(dt, env) {
     if (this.gone) return;
     if (!this.sinking) {
-      const { inflow, pumps } = this.waterFlow();
-      this.water = Math.max(0, this.water + (inflow - pumps) * dt);
-      this.leak = Math.max(0, this.leak - 0.012 * this.stats.plug * this.crewFrac * dt); // the carpenter plugging shot holes
-      if (this.water >= 100) this.founder(env);
-      else this.sunk = this.water / 100 * 1.5 + this.stats.draft;      // she settles as she fills, and sits deeper laden
+      this.water = 0; this.leak = 0; this.rudderHp = 100; this.pumpsHp = 100;
+      if (this.hull <= 0) { this.founder(env); return; }
+      this.sunk = this.stats.draft;
       this.burn(dt, env);
+      if (this.hull <= 0) { this.founder(env); return; }
       this.repair(dt, env);
     } else {
       this.sunk += (1.5 + this.sunk * 0.4) * dt;
@@ -297,7 +285,7 @@ export class Ship {
 
   founder(env) {
     if (this.sinking) return;
-    this.sinking = true; this.water = 100;
+    this.sinking = true; this.hull = 0; this.water = 0;
     env.tell?.(this, 'toast', 'She’s going down!');
     env.emit?.({ t: 'sinking', ship: this.id, x: this.x, y: this.y });
     env.onSinking?.(this);
@@ -321,16 +309,9 @@ export class Ship {
     }
   }
 
-  /**
-   * What the crew can mend at sea: the carpenter fishes the rudder and patches
-   * the pumps (only so far: a proper refit needs the yard), the gunner gets
-   * dismounted guns back on their carriages, and the wreck of a fallen mast is
-   * cut away. Masts, hull and canvas wait for port.
-   */
+  /** Limited at-sea repairs: guns, fitted sailmaker/spars and slow surgeon recovery. */
   repair(dt, env) {
-    const st = this.stats, w = this.crewFrac * (1 - this.fire) * st.repair;
-    if (this.rudderHp < st.rudderCap) this.rudderHp = Math.min(st.rudderCap, this.rudderHp + 1.2 * w * dt);
-    if (this.pumpsHp < st.pumpsCap) this.pumpsHp = Math.min(st.pumpsCap, this.pumpsHp + 1.5 * w * dt);
+    const st = this.stats, w = this.hands * st.repair;
     if (this.gunsReady(-1) + this.gunsReady(1) < this.guns.length * 2) {
       this.remount += dt * w / 18;
       if (this.remount >= 1) {
@@ -360,7 +341,7 @@ export class Ship {
     // the surgeon sends the wounded back to their guns one at a time
     if (this.wounded > 0) {
       this.woundT += dt * (1 - this.fire);
-      if (this.woundT > 5) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
+      if (this.woundT > 45) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
     }
   }
 
@@ -408,30 +389,25 @@ export class Ship {
     this.off = Math.PI - Math.abs(wrap(wind.angle - this.heading));
     // the wind only drives the canvas that is set, and only as well as the point of sail allows;
     // at anchor the crew lets the sheets fly and she carries on with what way she has
-    // shot-away canvas drives less, and water in the hold makes her sluggish
+    // sails, crew and cargo share one capped performance penalty
     this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
     this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
-      * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
+      * this.performance.speed * (this.sinking ? 0 : 1);
     // held: the World moves her itself, lashed alongside in a boarding or keeping station as a prize (src/sim/boarding.js)
     if (this.held) { /* speed and heading are set for her */ }
     else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 1.0));
     else {
       const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
-      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35);
+      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35) * this.performance.acceleration;
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
-    const way = clamp(this.speed / SAIL_SPEED[2], 0, 1);
+    const way = clamp(this.speed / (SAIL_SPEED[2] * this.performance.speed), 0, 1);
     if (!this.held) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
-    if (this.wreck && !this.held) {
-      // a fallen mast dragging alongside slows her and pulls her round towards it
-      this.speed *= Math.exp(-dt * 0.35);
-      this.heading += this.wreck.side * 0.06 * way * dt;
-    }
-    this.speed *= 1 - 0.1 * Math.abs(this.rudder) * dt;
+    this.speed *= 1 - 0.1 * Math.abs(this.rudder) * this.steering * dt;
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);
     this.spin *= Math.exp(-dt * 0.8);
@@ -455,16 +431,16 @@ export class Ship {
     this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
     this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
     if (!predict) this.damage(dt, env);
-    this.reloadPort = Math.max(0, this.reloadPort - dt);
-    this.reloadStbd = Math.max(0, this.reloadStbd - dt);
-    this.reloadChase = Math.max(0, this.reloadChase - dt);
+    this.reloadPort = Math.max(0, this.reloadPort - dt * this.hands);
+    this.reloadStbd = Math.max(0, this.reloadStbd - dt * this.hands);
+    this.reloadChase = Math.max(0, this.reloadChase - dt * this.hands);
     if (!this.sinking) ground(this, env);
   }
 
   /** What the player's own browser needs to predict her: everything that moves her. */
   state() {
     return {
-      masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
+      statsVersion: 2, masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
       lastHit: this.lastHit ? { ...this.lastHit } : null,
       boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
@@ -472,8 +448,8 @@ export class Ship {
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
       club: this.club && { ...this.club }, taut: this.taut,
       lost: [this.anchors.starboard.lost, this.anchors.port.lost],
-      hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: this.water, leak: this.leak, sinking: this.sinking, sunk: this.sunk,
-      fire: this.fire, rudderHp: this.rudderHp, pumpsHp: this.pumpsHp, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
+      sailHealth: this.rigging, itemCargoWeight: this.itemCargoWeight, hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: 0, leak: 0, sinking: this.sinking, sunk: this.sunk,
+      fire: this.fire, rudderHp: 100, pumpsHp: 100, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
@@ -487,13 +463,18 @@ export class Ship {
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
     for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
+      'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };
     this.club = s.club && { ...s.club };
     this.anchors.starboard.lost = s.lost[0]; this.anchors.port.lost = s.lost[1];
     this.gunsUp[-1] = s.gunsUp[0].slice(); this.gunsUp[1] = s.gunsUp[1].slice();
+    this.water = 0; this.leak = 0; this.rudderHp = 100; this.pumpsHp = 100;
+    this.itemCargoWeight = Math.max(0, this.itemCargoWeight || 0);
+    if (!s.statsVersion) {
+      this.reloadPort *= this.hands; this.reloadStbd *= this.hands; this.reloadChase *= this.hands;
+    }
     s.rigHp.forEach((hp, i) => { this.rigs[i].hp = hp; });
     MASTS.forEach((m, i) => { if (m in this.felled) this.felled[m] = s.felled[i]; });
     for (const r of this.rigs) r.felled = !!this.felled[r.mast];

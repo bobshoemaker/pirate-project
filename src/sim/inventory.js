@@ -2,8 +2,8 @@ import { traderCommand } from './traders.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
 export const ITEMS = Object.freeze({
-  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull and seal half the leaks. 15-second cooldown.' },
-  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull and seal half the leaks. Shares the 15-second repair cooldown. No crew or mast repair.' },
+  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
+  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
   boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: '25% more sailing speed for 20 seconds. Does not stack.' },
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
@@ -77,6 +77,7 @@ export function pack(bag, name, limit = Infinity, previous = [], size = limit) {
 /** Whether a hold of `size` cells, `capacity` of them free for items, takes the bag. */
 export const canPack = (bag, capacity, size = capacity) => !!pack(bag, 'cargo', capacity, [], size);
 
+export const cargoWeight = bag => Object.entries(bag || {}).reduce((total, [id, n]) => total + n * (item(id)?.weight ?? (footprint(id)[0] * footprint(id)[1] * 10)), 0);
 export const weight = occupiedSlots; // Compatibility for existing HUD consumers.
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
@@ -112,12 +113,12 @@ export function exchange(stash, oldLoadout, nextLoadout) {
  */
 export const CONSUMABLES = {
   repair: {
-    blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 && s.leak <= 0 ? 'No hull repairs needed' : null,
-    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.leak *= 0.5; s.repairCooldown = 15; },
+    blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 ? 'No hull repairs needed' : null,
+    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.repairCooldown = 15; },
   },
   repair_large: {
     blocked: (s) => CONSUMABLES.repair.blocked(s),
-    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.leak *= 0.5; s.repairCooldown = 15; },
+    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.repairCooldown = 15; },
   },
   boost: {
     blocked: (s, home) => home ? 'Use the speed boost during a raid' : s.boostLeft > 0 ? 'Speed boost is already active' : null,
@@ -240,6 +241,7 @@ export function inventoryCommand(world, p, msg, say) {
   syncLayout(p.profile.inventory, p.ship.holdMax);
   const result = performCommand(world, p, msg, say);
   syncLayout(p.profile.inventory, p.ship.holdMax);
+  p.ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
   return result;
 }
 export function iconFor(id) {

@@ -293,7 +293,7 @@ The price is what the hull and rig cost; guns and upgrades are priced on top, an
 
 The merchantman is a twelfth class, the trader, for NPCs only: a deep hold, thin planking (hull 55) and a small crew (20), slow, with three light guns a side. The navy sails frigates with gunlocks; the pirates sail brigs with medium guns, or schooners or brigantines with light ones, all with swivel guns.
 
-**Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), swivels and boarding (`boarder`: she boards at any hull and her men fight 30% harder), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
+**Built-in traits.** Some classes come with things other ships fit as upgrades, without using a slot: the war canoe's muskets (as marines), swivels and boarding (`boarder`: her men fight 30% harder), the xebec's swivels, the junk's bulkheads and tougher sails. The war canoe and the xebec have oars (`oars` in `src/ships.js`): the share of her speed she makes whatever the wind, so she can go straight into it.
 
 **Waters.** Ships come from different seas and different peoples, so each class lists the waters she belongs in (`WATERS` and `classesIn(water)` in `src/ships.js`), for raid maps to fill themselves with ships that fit:
 
@@ -339,10 +339,10 @@ Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded 
 
 **Upgrades** fill slots and most weigh something:
 
-- Hull: doubled oak planking (+30% hull, more glancing hits, heavy), copper sheathing (6% faster), a reinforced stern (halves the extra harm of raking), watertight bulkheads (40% less water in), chain pumps (60% faster, hard to smash), a lined magazine (fewer fires, slower to spread).
+- Hull: doubled oak planking (+30% hull, 25% damage reduction before penetration, heavy), copper sheathing (8% faster, -4% turning), a reinforced stern (halves the extra harm of raking), reinforced bulkheads (+10% hull, 15% damage reduction), internal bracing (+15% hull, -1% speed), a lined magazine (fewer fires, slower to spread).
 - Rigging: heavy canvas (sails take 30% less), studding sails (12% faster off the wind, slower to set), spare spars (rig a jury mast at sea once the wreck of a fallen one is cut away), chain slings (yards rarely shot away, masts stand a quarter more), tight rigging (points 5° higher).
 - Guns: chase guns (X fires a long gun ahead and one astern), swivel guns (fire on their own into an enemy's crew within about 60 px), gunlocks (15% faster, tighter broadsides).
-- Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (repairs faster and further: rudder to 85%, pumps to 90%), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
+- Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (remounts guns and fitted sail repairs 70% faster), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
 - Hold: an extra hold (half as much cargo again) and a strongbox (when she sinks, a fifth of her cargo is saved and turns up in your cove's warehouse).
 
 A hold unit is 24 gold's worth of cargo: a war canoe carries 96, a sloop 240, a xebec 288, a schooner 336, a brigantine 432, a brig 600, a frigate 720, a dhow 1,080, a junk 1,200, a galleon 1,680, a fluyt 1,920.
@@ -355,60 +355,25 @@ A hold unit is 24 gold's worth of cargo: a war canoe carries 96, a sloop 240, a 
 
 A loadout is just `{ cls, battery, upgrades }` (see `src/ships.js`), so it is easy to save or send over the network; `computeStats()` turns it into the numbers the game uses.
 
-## Damage
+## Damage and ship performance
 
-Every hit is rolled, not fixed. What a ball does depends on four things: the kind of shot, how far it has flown, where on the ship it lands, and which way it was going. The odds live in `src/damage.js`; `node tools/odds.mjs` rolls 20,000 hits of each kind and prints the averages.
+Hull is total health: zero sinks the ship. At 50% hull or below an NPC ship is eligible for boarding, provided the attacker is close enough and has enough crew. Hull damage does not slow sailing.
 
-**Where it lands.**
+Sail and crew health use a gradual curve with a shared 25% minimum operational efficiency. With both depleted, a ship still sails, turns, accelerates and reloads at a quarter of its fitted capability. Cargo cannot push sailing below this floor. Wind, anchoring and sail settings still apply normally.
 
-- **Waterline:** opens a leak.
-- **Side:** splinters cut down the gun crews, and the ball may knock a gun off its carriage.
-- **Bulwark:** more splinters. Grape coming over the top scythes the deck.
-- **Quarter:** can damage the rudder.
-- **Bow:** can carry away an anchor.
-- **Midships, low:** can smash the pumps.
-- **Rig:** shreds canvas and sometimes shoots away a yard. Close to the mast itself, it strikes the mast.
+Sails primarily affect speed and turning. Crew primarily affects reload and sail handling, with only a 20% maximum speed penalty by itself. Gun damage, range and spread remain equipment properties. Reload responds to casualties during the reload, not just when the gun fires.
 
-**Going through or glancing off.** A ball has the most punch up close and about half at long range. A square hit on the side usually goes through; an oblique one may glance off for a third of the damage and nothing else.
+Cargo space is a grid; cargo weight is separate. Weight capacity is 20 units per cargo cell. A full weight allowance costs at most 15% speed, while adding inertia. Heavy fittings also have their own speed and turning costs.
 
-**Raking.** A ball that comes in through the stern runs the length of her gun deck. That is about three times the casualties of a broadside hit, with a good chance of wrecking the rudder. Get across an enemy's stern and the fight is half won. The bow is stouter, but raking through it is still bloody.
+Ammo damage depends on gun power, range, location and hull armor. Round shot removes 10 percentage points of damage reduction; chain removes 2; grape removes none. Penetration is deterministic, never a random pass/fail roll. Armor stacks multiplicatively and is capped at 60% damage reduction. Round shot favors hull damage, chain favors sails, and grape favors crew. Sail damage, crew casualties and critical effects are still location-sensitive.
 
-What one hit does on average at 40 px (at 110 px everything is about a third less):
+Flooding, leaks, pump management and rudder damage have been removed. Old saved fields are ignored. Existing chain-pump items become Internal bracing, retaining ownership, price and slot footprint. Bulkheads now grant hull health and armor.
 
-| | Round shot | Chain shot | Grapeshot (per ball, four a gun) |
-| --- | --- | --- | --- |
-| Goes through the side | 95% | 35% | 10% |
-| Hull | 1.9 | 0.3 | under 0.1 |
-| Leak at the waterline | 0.16 water/s | 0.01 | none |
-| Crew, broadside on | 1.0 | 0.5 | 0.6 |
-| Crew, raked from astern | 2.9 | 0.9 | 0.7 |
-| Gun dismounted (side hit) | 20% | 2% | none |
-| Rudder (raked from astern) | 59% | 10% | 1% |
-| Pumps (waterline midships) | 10% | 2% | none |
-| Fire | 2% | 0.3% | 0.1% |
-| Through the rig: canvas | 5 | 13 | 1 |
-| Yard shot away | 5% | 13% | none |
+Crew losses are persistent. Shot casualties have been reduced; a surgeon can return a wounded hand every 45 seconds. Shipyard/cove repairs preserve crew losses. Recrew at home for 8 gold per missing hand, plus 35 per fitted spare, with a 35-gold minimum. No-op service is free. Rescues and exploration still offer limited opportunities to recover crew in a raid.
 
-**What damage does.**
+Fires still damage hull and may explode the magazine. Dismounted guns can be remounted; sailmakers and spare spars enable limited sail repairs. Fallen masts no longer impose an extra movement penalty beyond sail health. See [the stat design and tuning table](docs/content/PC-006-stat-mechanics.md).
 
-- **Hull and water.** Leaks fill the hold. The pumps keep up with small leaks and the carpenter slowly plugs holes, both faster with more crew. Water makes her sluggish and sit lower. A shattered hull (below a quarter) lets the sea in everywhere. When the hold is full she sinks.
-- **Rigging.** Each mast's canvas is shot through on its own, and her speed falls with the canvas she has left (the main counts most).
-- **Masts.** Every hit in a mast's rigging weakens it, much more once the canvas is in rags. A mast that is shot through goes over the side, taking its yards, sails and anyone aloft with it. The wreck drags alongside, slowing her and pulling her round, until the crew cuts it free. The jibs come down with the foremast, the spanker with the mizzen.
-- **Rudder.** She answers the helm slowly, down to a third of her normal turn.
-- **Pumps.** The hold clears more slowly.
-- **Guns.** A dismounted gun doesn't fire. The gunner gets one back on its carriage every 18 seconds or so.
-- **Fire.** Hands busy fighting it don't work the ship. A full crew puts out a small fire in about 15 seconds. A big fire, or one in a ship that has lost most of her people, keeps growing. If it reaches the magazine she blows up.
-- **Crew.** Fewer hands means slower everything: reloads, sails, pumps, repairs, firefighting and the capstan.
-
-**Repairs at sea.** The carpenter can fish the rudder up to 60% and patch the pumps up to 70% (further with a carpenter's crew). Masts, hull and canvas wait for port, unless she carries spare spars or a sailmaker.
-
-Fights between ships of a size last a minute or two. Hull damage and leaking are scaled down from the shot table (`HULL_HARM` and `LEAK_HARM` in `src/damage.js`), so there is time to manoeuvre, cripple her rig with chain or break off and run, rather than the first holes flooding her in half a minute.
-
-Hull is shown as a share of her strength, so the same ball takes a bigger share of a sloop's hull than a frigate's, and floods her hold faster. Grape and splinters kill fewer of a small or thinned-out crew, because there are fewer people on deck to hit.
-
-The hit feed (top right) shows what your shots did in brown ink and what the enemy's did to you in red.
-
-**Ramming.** Ships can't pass through each other: each hull is solid, and two that meet are pushed apart, the lighter one further. How hard the blow is depends on how fast they close and how heavy each ship is (her class, a full hold, water in her): a nudge under 7 px/s (about a knot and a half) does nothing, half speed knocks a little planking loose, and full sail stoves in her side. The harm grows faster than the speed, so speed counts most. A heavy ship shoves a light one aside and takes little herself, and a small ship takes a bigger share of her hull from the same blow. The bow is built to take it and comes off best (about half the harm); the stern is weakest and the rudder may be sprung. A hard blow also holes her and knocks men down. Both ships lose way, slew sideways and are swung round about where they were struck, and their hulls grind along each other until they part. Running into a ship on purpose is an attack, just like firing on her: she fights back, and a Crown captain who rams a merchantman is an outlaw. NPCs look out for each other's hulls and steer clear, and when two of them bump by accident it does only light harm. On the screen planks, broken timbers and splinters burst from the blow and splash down round both ships, and jets of white water and spray are thrown up out of the gap. Both ships heel and pitch away from it, and the screen shakes if it is yours. The sound is a crunch of oak, deeper for a heavy blow, with the timbers groaning after. All of it is in `src/sim/collide.js`.
+**Ramming.** Ships can't pass through each other: each hull is solid, and two that meet are pushed apart, the lighter one further. How hard the blow is depends on how fast they close and how heavy each ship is (her class and cargo weight): a nudge under 7 px/s (about a knot and a half) does nothing, half speed knocks a little planking loose, and full sail stoves in her side. The harm grows faster than the speed, so speed counts most. A heavy ship shoves a light one aside and takes little herself, and a small ship takes a bigger share of her hull from the same blow. The bow is built to take it and comes off best (about half the harm); the stern is weakest. A hard blow also knocks men down. Both ships lose way, slew sideways and are swung round about where they were struck, and their hulls grind along each other until they part. Running into a ship on purpose is an attack, just like firing on her: she fights back, and a Crown captain who rams a merchantman is an outlaw. NPCs look out for each other's hulls and steer clear, and when two of them bump by accident it does only light harm. On the screen planks, broken timbers and splinters burst from the blow and splash down round both ships, and jets of white water and spray are thrown up out of the gap. Both ships heel and pitch away from it, and the screen shakes if it is yours. The sound is a crunch of oak, deeper for a heavy blow, with the timbers groaning after. All of it is in `src/sim/collide.js`.
 
 **Forts** fire round shot, two balls every few seconds, at enemy ships within range. The gunners lead a moving ship by eye and often misjudge it, each salvo falls short or over by up to a tenth of the range, and the balls scatter, so a ship under way at long range is missed far more often than one lying close in. Their guns are heavier than a ship's, though, and the balls that do strike hit almost twice as hard. Lying still and broadside on, a frigate silences a fort in under a minute and comes away with most of her hull, and a castle in about a minute and a half with a third of it.
 
@@ -424,9 +389,9 @@ Merchantmen sail them both ways, but only roughly, the way real shipping keeps t
 
 ## Boarding and prizes
 
-Shoot an NPC ship down to **40% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
+Shoot an NPC ship down to **50% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, a panel over the toasts gives your men against hers, the odds and the plunder she carries. Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
 
-**The war canoe is a boarder.** She needn't shoot anyone down first: she can board any ship at any hull, if she gets alongside. Her men fight 30% harder than other boarders, and her built-in swivels and muskets sweep the deck as they go over. Coming in bow-on, small and quick, she is hard to hit. With a full crew she takes merchantmen every time, a pirate sloop nearly every time, a schooner four times in five, a brigantine about half the time and a brig rarely. A navy frigate throws her back every time unless the frigate is badly hurt. If she is thrown back she is lying alongside with half her crew gone and a hull that a few hits will sink.
+**The war canoe is a boarder.** She follows the same 50% hull boarding threshold. Her men fight 30% harder than other boarders, and her built-in swivels and muskets sweep the deck as they go over. Coming in bow-on, small and quick, she is hard to hit. With a full crew she takes merchantmen every time, a pirate sloop nearly every time, a schooner four times in five, a brigantine about half the time and a brig rarely. A navy frigate throws her back every time unless the frigate is badly hurt. If she is thrown back she is lying alongside with half her crew gone and a hull that a few hits will sink.
 
 She is brought to and loses her way over a couple of seconds, and your ship sails in alongside her. She sheers in towards her, running up fast from astern (or backing her sails if she has shot ahead), until she is level and a few yards off. Then the grapnels go over and haul the two hulls together, a few yards of water still between them. She lies alongside the way she came up: on the same heading, or bow to stern if she was heading the other way when the boarding began. Then two gangplanks run out from your rail onto hers, and your boarders, in red, file across them while her people, in blue, crowd her rail to meet them, with musket smoke across the rails. The crews fight it out on her deck in rounds of a second, and the panel shows both crews falling. However soon it is decided, the struggle on deck runs at least three rounds before it is called, so you see it. Each round, each side cuts down men in proportion to its fighting strength:
 - **Men.** How many are left of each crew, after the broadsides.
@@ -441,7 +406,7 @@ Her people break once half of them are down, or sooner if they are plainly beate
 - **She strikes.** Her crew may surrender, the more likely the worse they were beaten, and merchantmen sooner than warships. She is taken as a **prize**: a quarter of her crew sail her under your prize master, her hull patched to swim at no more than 30%, and she follows you, keeping up whatever your speed. She keeps her own loose station, a ship's length or two astern and off to one side of your wake, wandering slowly nearer and further; a second prize keeps station further back. Near the land she closes in on your wake. She handles like a ship, not a marker on a string: her station moves smoothly, she gathers and loses way gradually, turns only as fast as her way lets her (never on the spot), and slows or bears away for a hull across her bows. When you fight (an enemy hunting you or a prize, one you have hit, one that hit you or a prize in the last 20 seconds, or the ship you are boarding), your prizes don't follow you into it: they stand off 260–340 px from you on the side away from the enemy, spread apart, and lie to there. Eight seconds after the last enemy goes they fall in astern again. She fights weakly: her guns fire at a third of their weight, and only at whoever is fighting you or her. Lose your ship and your prizes are scuttled.
 - **Fought to the last.** Otherwise her crew fight to the last man, and the hulk is fired and left to sink.
 
-**Struck first.** A merchantman or a pirate that has already struck her colours (see "Taking a merchantman" under [The Caribbean](#the-caribbean)) can be plundered from alongside without a fight, but only boarding takes her ship as well. Shoot her below 40% and board her: her people are much readier to surrender (30% likelier) and follow you as a prize. While a boarding is under way, nothing is carried across from her hold until the fight is decided.
+**Struck first.** A merchantman or a pirate that has already struck her colours (see "Taking a merchantman" under [The Caribbean](#the-caribbean)) can be plundered from alongside without a fight, but only boarding takes her ship as well. Shoot her to 50% or below and board her: her people are much readier to surrender (30% likelier) and follow you as a prize. While a boarding is under way, nothing is carried across from her hold until the fight is decided.
 
 **Thrown back.** The boarders lose men and the lashings are cut. Try again with more men or once you have shot her down further.
 

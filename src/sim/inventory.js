@@ -124,6 +124,21 @@ export function lootBlocked(p, c) {
   return null;
 }
 export const searchedBy = (c, p) => !!c?.searched?.includes(p.profile.uid);
+/**
+ * The box a crate's goods lie in once searched: a grid five cells wide, sized once from what it first held (two rows
+ * at least) and never smaller after, with each thing kept in the cell it lies in. Taking something leaves its cells
+ * empty; nothing else moves. Brought up to date with the crate's counts each time it is asked for.
+ */
+export function lootBox(c) {
+  if (!c.box) {
+    const first = pack(c.items, 'loot') || [];
+    c.box = { size: Math.max(10, Math.ceil(first.length / 5) * 5), layout: first };
+  }
+  const b = c.box;
+  b.layout = pack(c.items, 'loot', b.size, b.layout) || pack(c.items, 'loot', b.size) || pack(c.items, 'loot') || [];
+  if (b.layout.length > b.size) b.size = Math.ceil(b.layout.length / 5) * 5;     // only if something was put in that has no room
+  return b;
+}
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }
@@ -200,6 +215,10 @@ function performCommand(world, p, msg, say) {
         if (!Number.isInteger(msg.to) || msg.to < 0 || !fits(cells, entry, msg.to, 'cargo', room, ship)) return say('Item needs a clear rectangle of cargo slots');
         cells[msg.to] = entry;
       } else if (!canPack({ ...inv.cargo, [msg.item]: (inv.cargo[msg.item] || 0) + 1 }, room, ship)) return say('No room in the hold for it');
+      // it leaves its own cells of the box empty, and nothing else in the box moves
+      const box = lootBox(c);
+      const from = Number.isInteger(msg.from) && entryId(box.layout[msg.from]) === msg.item ? msg.from : box.layout.findLastIndex((e) => entryId(e) === msg.item);
+      if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
       if (!Object.keys(c.items).length) world.crates.delete(c.id);
       return say(`${def.name} taken aboard`);
@@ -207,6 +226,12 @@ function performCommand(world, p, msg, say) {
     // something from the hold left in the loot, to make room for better
     const entry = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = entry && entryId(entry);
     if (!id || !inv.cargo[id]) return say('Invalid item slot');
+    // into the cell it was dropped on, or the first clear space; the box is no bigger for it
+    const box = lootBox(c), slots = [...box.layout];
+    let to = Number.isInteger(msg.to) && msg.to >= 0 && fits(slots, entry, msg.to, 'loot', box.size) ? msg.to : -1;
+    for (let i = 0; to < 0 && i < box.size; i++) if (fits(slots, entry, i, 'loot', box.size)) to = i;
+    if (to < 0) return say(`No room left in the ${c.source.toLowerCase()}`);
+    slots[to] = entry; box.layout = slots;
     add(inv.cargo, id, -1); add(c.items, id, 1); inv.layout.cargo[msg.from] = null;
     return say(`${ITEMS[id].name} left in the ${c.source.toLowerCase()}`);
   }

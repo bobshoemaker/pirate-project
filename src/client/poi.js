@@ -302,7 +302,7 @@ export function describePoi(hit, { me, profile, landRange, landSpeed }) {
         const goods = Object.entries(loot.items || {}).filter(([, n]) => n > 0).map(([id, n]) => `${n > 1 ? n + ' × ' : ''}${ITEMS[id]?.name || id}`);
         return { title, kind, lines: [goods.join(' · ') || 'Nothing left in it.'], acts: [['Open the ledger (I) to drag it into your hold', true]] };
       }
-      if (loot.left != null) return { title, kind, lines: ['Searching it…'], acts: [['Stay hove to beside it', true]] };
+      if (loot.left != null) return { title, kind, lines: ['Searching it…'], progress: true, acts: [['Stay hove to beside it', true]] };
       return { title, kind, lines: ['Goods adrift where a ship went down. Search it to see what is in it.'],
         acts: [[slow ? `Click to search it (${SEARCH_TIME} s)` : 'Heave to, then click to search it', slow]],
         hint: slow ? '' : `Slow her to under ${Math.round(LOOT_SPEED * KN)} kn.` };
@@ -344,6 +344,7 @@ export function describePoi(hit, { me, profile, landRange, landSpeed }) {
 export function poiCard(c, esc) {
   let html = `<h3>${esc(c.title)}</h3><small>${esc(c.kind)}</small>`;
   for (const l of c.lines) if (l) html += `<p>${esc(l)}</p>`;
+  if (c.progress) html += '<div class="search-bar"><i></i></div>';   // a search under way: its fill is set every frame (src/main.js, searching)
   if (c.acts.length) html += `<ul>${c.acts.map(([l, ok]) => `<li class="${ok ? 'ok' : 'no'}">${esc(l)}</li>`).join('')}</ul>`;
   if (c.hint) html += `<p class="hint">${esc(c.hint)}</p>`;
   return html;

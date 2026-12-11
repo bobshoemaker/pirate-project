@@ -7,7 +7,7 @@ import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
-import { frameElement, giltURL, paperURL, brassURL, boardsURL, CRATE_WOOD } from './gilt.js';
+import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, railURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,7 +68,8 @@ const button = (text, action, more = '', disabled = false) => `<button data-acti
 let art = null;
 /** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
 function paintArt(el) {
-  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(),
+  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), plaque: plaqueURL(), rail: railURL(),
+    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])),
     // four sets of boards for each, laid under the cells in no order, so the planking does not repeat cell by cell
     ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['boards' + n, boardsURL({ seed: 11 + n * 7 })], ['crate' + n, boardsURL({ ramp: CRATE_WOOD, across: true, seed: 5 + n * 13 })]])) };
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
@@ -450,7 +451,7 @@ export class Inventory {
     this.key = '';
   }
   source(d) { return { item: d.item, source: d.source, index: Number(d.index), turned: d.turned === '1' }; }
-  allowedSource(d) { return !!ITEMS[d.item] && (this.profile?.inside || d.source === 'cargo' || d.source === 'loot'); }
+  allowedSource(d) { return !!ITEMS[d.item] && (this.profile?.inside || ['cargo', 'loot', 'equipped'].includes(d.source)); }
   /** The loot shown in the pane at sea, if she has searched it: what is in it can be carried to the hold, and from it. */
   openLoot() { const c = this.profile?.nearbyLoot?.find((q) => q.id === this.crate); return c?.searched ? c : null; }
   accepts(source, target) {
@@ -459,9 +460,11 @@ export class Inventory {
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
     if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
     if (target.target === 'loot') return !home && source.source === 'cargo' && !!this.openLoot();
-    if (target.target === 'equipment') return home && source.source !== 'equipped' && target.slot === (def.kind === 'battery' ? 'battery' : def.slot);
+    if (target.target === 'overboard') return !home && source.source === 'cargo';      // over the side, into a crate of her jetsam
+    // fitted at home from the storehouse or the hold, at sea from the hold (what comes off goes where it came from)
+    if (target.target === 'equipment') return (home ? source.source !== 'equipped' : source.source === 'cargo') && target.slot === (def.kind === 'battery' ? 'battery' : def.slot);
     if (target.target === 'cargo' || target.target === 'stash') {
-      if (!home && (source.source !== 'cargo' || target.target !== 'cargo')) return false;
+      if (!home && (!['cargo', 'equipped'].includes(source.source) || target.target !== 'cargo')) return false;
       return source.source !== 'equipped' || (def.kind === 'equipment' && !target.item);
     }
     return false;
@@ -481,6 +484,9 @@ export class Inventory {
     } else if (source.source === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
+    } else if (target.target === 'overboard') {
+      const turned = this.dragSource === source ? this.dragTurned : source.turned;
+      this.command({ action: 'overboard', from: source.index, turned: !!turned });
     } else if (target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'leave', crate: this.crate, from: source.index, turned: !!turned, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
@@ -525,9 +531,10 @@ export class Inventory {
       else if (d.action === 'ship' || d.action === 'buy') this.command({ action: d.action, item: d.item, trader:d.trader });
       else if (this.selected) {
         const s = this.selected;
-        if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: 'stash' });
+        if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: this.profile?.inside ? 'stash' : 'cargo' });
         else if (d.action === 'take') this.command({ action: 'take', crate: this.crate, item: s.item, from: s.index, turned: !!s.turned });     // into the first clear space
         else if (d.action === 'leave') this.command({ action: 'leave', crate: this.crate, from: s.index });
+        else if (d.action === 'overboard') this.command({ action: 'overboard', from: s.index, turned: !!s.turned });
         else if (d.action === 'split') this.command({ action: 'split', bag: s.source, index: s.index, n: Number(d.n), ...(s.source === 'loot' ? { crate: this.crate } : {}) });
         else if (d.action === 'transfer') this.command({ action: s.source === 'cargo' ? 'unload' : 'load', item: s.item, index: s.index });     // that lot, with what is left in it
         else this.command({ action: d.action, item: s.item });
@@ -588,7 +595,7 @@ export class Inventory {
       const label = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
       const sockets = Array.from({ length: n }, (_, i) => {
         const id = fitted[i];
-        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && home && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
+        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
       }).join('');
       // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
       const names = fitted.map((id) => ITEMS[id].name).join(', ');
@@ -604,10 +611,11 @@ export class Inventory {
     const d = s && ITEMS[s.item], home = p?.inside, out = [];
     if (!d) return out;
     if (s.source === 'loot') { if (!home && this.openLoot()) out.push(button('Take aboard', 'take'), ...this.splitControl(s, d)); return out; }
-    if (s.source === 'equipped') { if (home && d.kind !== 'battery') out.push(button('Unequip', 'unequip')); return out; }
+    if (s.source === 'equipped') { if (d.kind !== 'battery') out.push(button(home ? 'Unequip' : 'Unequip into the hold', 'unequip')); return out; }
     if (home) out.push(button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer'));
     if (d.kind === 'consumable' && s.source === 'cargo') { const why = useBlocked(s.item, p.ship, home); out.push(button('Use', 'use', `title="${esc(why || 'Use it now')}"`, !!why)); }
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
+    if (!home && s.source === 'cargo') out.push(button('Throw overboard', 'overboard'));
     if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
     if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
     return out;
@@ -626,7 +634,7 @@ export class Inventory {
     if (!d.count || left < 2) return [];
     const key = `${s.source}:${s.index}:${left}`, n = this.split?.key === key ? this.split.n : Math.floor(left / 2);
     const fill = left > 2 ? ((n - 1) / (left - 2)) * 100 : 50;
-    return [`<span class="split-control">${button('−', 'splitStep', 'data-step="-1" class="split-step" aria-label="One fewer"')}<input type="range" class="split-range" min="1" max="${left - 1}" value="${n}" data-key="${key}" style="--fill:${fill.toFixed(1)}%" aria-label="How many to split off">${button('+', 'splitStep', 'data-step="1" class="split-step" aria-label="One more"')}${button(`Split off ${n}`, 'split', `data-n="${n}" class="split-go"`)}</span>`];
+    return [`<span class="split-control">${button('−', 'splitStep', 'data-step="-1" class="split-step gilt-coin minus" aria-label="One fewer"')}<input type="range" class="split-range" min="1" max="${left - 1}" value="${n}" data-key="${key}" style="--fill:${fill.toFixed(1)}%" aria-label="How many to split off">${button('+', 'splitStep', 'data-step="1" class="split-step gilt-coin plus" aria-label="One more"')}${button(`Split off ${n}`, 'split', `data-n="${n}" class="split-go gilt-plaque"`)}</span>`];
   }
   setSplit(r) {
     const n = +r.value, min = +r.min, max = +r.max, b = r.parentElement.querySelector('[data-action="split"]');
@@ -637,7 +645,7 @@ export class Inventory {
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
-    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,
@@ -646,6 +654,10 @@ export class Inventory {
    * the hold, and what is in the hold can be dragged back into it.
    */
   lootPane(p) {
+    // at its foot, whatever is above: a place to drag something from the hold to throw it over the side
+    return `<div class="loot-body">${this.lootBody(p)}</div><div class="overboard" data-target="overboard"><b>Throw overboard</b><small>Drag something here from the hold: it floats beside her in a crate, for anyone to search.</small></div>`;
+  }
+  lootBody(p) {
     const list = p.nearbyLoot || [], s = p.ship;
     if (!list.some((q) => q.id === this.crate)) this.crate = list[0]?.id ?? null;
     const c = list.find((q) => q.id === this.crate), what = c && esc(c.source.toLowerCase());

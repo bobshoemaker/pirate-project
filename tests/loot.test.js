@@ -254,3 +254,42 @@ test('a lot in the loot box can have some split off into the box, once searched'
   take(p, id, 'round_shot_1', { from: box.indexOf('round_shot_1@10') });
   assert.ok(p.profile.inventory.layout.cargo.includes('round_shot_1@10'), 'and taken aboard as it is');
 });
+
+test('loot she has searched stays searched: coming back to it, it opens at once, with no second search', () => {
+  const p = atSea(), id = crate(p, { jewels: 1, repair: 1 });
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  assert.equal(loot(p, id).searched, true);
+  const { x, y } = p.ship;
+  p.ship.x += LOOT_REACH * 3; ticks(0.5); assert.equal(loot(p, id), undefined, 'out of reach');
+  p.ship.x = x; p.ship.y = y; p.ship.speed = 0;
+  w.command(p.id, { c: 'search', id });
+  assert.equal(p.search, null, 'no search is started'); assert.equal(loot(p, id).searched, true); assert.equal(loot(p, id).left, null);
+  take(p, id, 'repair'); assert.equal(p.profile.inventory.cargo.repair, 1, 'and what is in it can be taken straight away');
+});
+
+test('something thrown overboard floats beside her in a crate of her jetsam, for anyone to search and take', () => {
+  const p = atSea(), q = atSea(), inv = p.profile.inventory;
+  q.ship.x = p.ship.x + 10; q.ship.y = p.ship.y;
+  const before = new Set(w.crates.keys());
+  inv.cargo = { round_shot_1: 1, repair: 1 }; inv.layout.cargo = [null, 'round_shot_1@9', null, null, null, 'repair'];
+  w.command(p.id, { c: 'inventory', action: 'overboard', from: 1 });
+  assert.deepEqual(inv.cargo, { repair: 1 }); assert.equal(inv.layout.cargo[1], null);
+  const made = [...w.crates.values()].filter((c) => !before.has(c.id));
+  assert.equal(made.length, 1, 'one crate'); const c = made[0];
+  assert.ok(Math.hypot(c.x - p.ship.x, c.y - p.ship.y) < LOOT_REACH, 'beside her');
+  assert.equal(loot(p, c.id).searched, true, 'she knows what she threw in');
+  assert.ok(loot(p, c.id).box.layout.includes('round_shot_1@9'), 'as it was, with what was left in the lot');
+  // the next thing goes into the same crate while it is in reach
+  w.command(p.id, { c: 'inventory', action: 'overboard', from: 5 });
+  assert.deepEqual(inv.cargo, {}); assert.equal([...w.crates.values()].filter((k) => !before.has(k.id)).length, 1);
+  assert.deepEqual(c.items, { round_shot_1: 1, repair: 1 });
+  // another captain must search it before taking from it
+  assert.equal(loot(q, c.id).searched, false);
+  w.command(q.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
+  take(q, c.id, 'repair'); take(q, c.id, 'round_shot_1');
+  assert.deepEqual(q.profile.inventory.cargo, { repair: 1, round_shot_1: 1 });
+  assert.ok(q.profile.inventory.layout.cargo.includes('round_shot_1@9'));
+  assert.equal(w.crates.has(c.id), false, 'emptied, it is gone');
+  // not at home, and not what is not in the hold
+  w.command(p.id, { c: 'inventory', action: 'overboard', from: 1 }); assert.equal([...w.crates.values()].filter((k) => !before.has(k.id)).length, 0);
+});

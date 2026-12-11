@@ -79,15 +79,14 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
   assert.equal(q.profile.inventory.stash.upgrade_carpenter,1);
 });
 
-test('PC-001 recovered carpenter requires home and correct station; deployed fitting is lost',()=>{
+test('PC-001 recovered carpenter fits from the hold at sea, at the correct station; deployed fitting is lost',()=>{
   const {w,p}=setup();w.command(p.id,{c:'exit'});
   const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
   searchAndTake(w,p,id);
   const equip=slot=>w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_carpenter',source:'cargo',slot,index:0});
-  equip('crew');assert.deepEqual(p.ship.loadout.upgrades,[]);
-  w.command(p.id,{c:'enter'});assert.equal(p.inside,true);
-  equip('rig');assert.equal(p.profile.inventory.cargo.upgrade_carpenter,1);
+  equip('rig');assert.deepEqual(p.ship.loadout.upgrades,[]);assert.equal(p.profile.inventory.cargo.upgrade_carpenter,1);
   equip('crew');assert.deepEqual(p.ship.loadout.upgrades,['carpenter']);assert.equal(p.profile.inventory.cargo.upgrade_carpenter,undefined);
+  w.command(p.id,{c:'enter'});assert.equal(p.inside,true);
   const stash=structuredClone(p.profile.inventory.stash);
   w.command(p.id,{c:'exit'});p.ship.sinking=true;w.onSinking(p.ship);
   for(let i=0;i<220;i++)w.tick();

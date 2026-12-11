@@ -47,6 +47,10 @@ const ALARM_RANGE = 3200;      // patrols this near a site come when it is attac
 const WALL_TOP = 16;           // a ball lower than this over a fort strikes its walls
 const OUTWORKS = 46;           // art px beyond its walls a fort's outworks run, taking shot too
 const EDGE_IN = 300;           // art px inside the chart's edge a way out is centred
+const ENTRY_CLEAR = 1500;      // art px: a captain comes in at least this far from every way out, so she has to sail to get out
+const ENTRY_SEA = 260;         // ...in open water at least this far from any shore
+const ENTRY_SITES = 1100;      // ...and this far from every fort, town and village, out of reach of their guns
+const ENTRY_FAR = 6000;        // where there is the choice, no further than this from the nearest way out
 const WARN = [300, 120, 60];   // seconds left when everyone is told
 const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when she gets out go with her
 // Ships the captains don't sail come in from beyond the chart and go off it the same way, and are
@@ -138,6 +142,29 @@ function placeEdge(chart, map, e) {
   return { id: e.id, name: e.name, x: best[0], y: best[1], inward: Math.atan2(iy, ix), snap: Math.round(bd) };
 }
 
+/**
+ * Where captains come in: open water just inside the chart's edge, heading inward, well clear of every
+ * way out (ENTRY_CLEAR), so where she comes in is never where she gets out. If the chart's edge has no
+ * such water (a narrow strait), anywhere on the chart that is clear of the ways out will do.
+ */
+function placeEntries(chart, edges, sites) {
+  const { w, h } = chart.frame, out = [];
+  const add = (x, y, heading, side) => {
+    if (chart.dist(x, y) > ENTRY_SEA && edges.every((e) => Math.hypot(e.x - x, e.y - y) > ENTRY_CLEAR)
+      && sites.every((q) => Math.hypot(q.x - x, q.y - y) > ENTRY_SITES)) out.push({ x, y, heading, side });
+  };
+  for (let t = EDGE_IN; t <= w - EDGE_IN; t += 200) { add(t, EDGE_IN, Math.PI / 2, 'north'); add(t, h - EDGE_IN, -Math.PI / 2, 'south'); }
+  for (let t = EDGE_IN; t <= h - EDGE_IN; t += 200) { add(EDGE_IN, t, 0, 'west'); add(w - EDGE_IN, t, Math.PI, 'east'); }
+  if (out.length) return near(out, edges);
+  for (let y = EDGE_IN; y <= h - EDGE_IN; y += 400) for (let x = EDGE_IN; x <= w - EDGE_IN; x += 400) add(x, y, Math.atan2(h / 2 - y, w / 2 - x), null);
+  return near(out, edges);
+}
+/** Those within ENTRY_FAR of a way out, if there are any: nobody should spend half the voyage just getting out. */
+function near(entries, edges) {
+  const close = entries.filter((c) => edges.some((e) => Math.hypot(e.x - c.x, e.y - c.y) <= ENTRY_FAR));
+  return close.length ? close : entries;
+}
+
 // What a voyage's ships sail, from the classes that belong in its waters: the carriers trade, the handy and
 // the fast go raiding, the big and the well-gunned keep the peace for the forts. RICHES: a carrier's cargo, against a trader's.
 const ROLE_CLASSES = {
@@ -205,6 +232,7 @@ export class Voyage extends World {
     const L = layout(map, chart);
     this.places = L.places; this.edges = L.edges; this.points = L.points; this.cays = L.cays;
     this.nav = new Nav(chart);
+    this.entries = placeEntries(chart, this.edges, this.places);
     this.lanes = map.lanes.map((l) => placeRoute(l, chart, this.nav, (id) => this.points.get(id), (lon, lat) => chart.frame.project(lon, lat)));
     const t = map.traffic;
     this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders };
@@ -310,6 +338,21 @@ export class Voyage extends World {
     const out = this.edgeById(p.id);
     if (out) way.push(ship.ai.exit = this.beyond(out, OFF_CHART + 300));
     return way;
+  }
+
+  /**
+   * Where a captain comes in (placeEntries): as far as can be from the other captains, or anywhere if she is
+   * alone, so long as the sea joins it to a way out. Failing all that, on a way out as it used to be.
+   */
+  entryFor(p) {
+    const others = [...this.players.values()].filter((o) => o !== p && !o.voyage?.done).map((o) => o.ship);
+    const score = (c) => (others.length ? Math.min(...others.map((s) => Math.hypot(s.x - c.x, s.y - c.y))) : Math.random());
+    for (const c of this.entries.map((c) => [score(c), c]).sort((a, b) => b[0] - a[0]).map((a) => a[1])) {
+      if (c.reach === undefined) c.reach = this.edges.some((e) => this.nav.route(c.x, c.y, e.x, e.y));
+      if (c.reach) return c;
+    }
+    const e = this.edges[0];
+    return { x: e.x, y: e.y, heading: e.inward, side: null };
   }
 
   edgeById(id) { return this.edges.find((e) => e.id === id) || null; }
@@ -489,26 +532,21 @@ export class Voyage extends World {
       p.ship.owner = p.id;
       this.ships.set(p.ship.id, p.ship);
     }
-    const others = [...this.players.values()].filter((o) => o !== p && !o.voyage?.done).map((o) => o.ship);
-    let edge = this.edges[0], far = -1;
-    for (const e of this.edges) {
-      const d = others.length ? Math.min(...others.map((s) => Math.hypot(s.x - e.x, s.y - e.y))) : rand(0, 1);
-      if (d > far) { far = d; edge = e; }
-    }
+    const at = this.entryFor(p);
     // side by side if someone else is already there
-    let x = edge.x, y = edge.y;
-    const across = edge.inward + Math.PI / 2;
+    let x = at.x, y = at.y;
+    const across = at.heading + Math.PI / 2;
     for (const k of [0, 1, -1, 2, -2, 3, -3]) {
-      const cx = edge.x + Math.cos(across) * k * 90, cy = edge.y + Math.sin(across) * k * 90;
+      const cx = at.x + Math.cos(across) * k * 90, cy = at.y + Math.sin(across) * k * 90;
       if (this.chart.dist(cx, cy) > 120 && !this.shipsNear(cx, cy, 60).some((o) => o !== p.ship)) { x = cx; y = cy; break; }
     }
-    this.fitOut(p, x, y, edge.inward);
+    this.fitOut(p, x, y, at.heading);
     const condition = vessel(p.profile)?.condition;
-    if (condition) p.ship.setState({ ...condition, x, y, heading: edge.inward, speed: 0, sail: 0, set: [0, 0], anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0 });
+    if (condition) p.ship.setState({ ...condition, x, y, heading: at.heading, speed: 0, sail: 0, set: [0, 0], anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0 });
     p.profile.inventory.raid = { id: `${p.profile.uid}-${Date.now()}`, map: this.map.id };
     syncLayout(p.profile.inventory, p.ship);
-    p.voyage = { from: edge.id, landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
-    this.news(`${p.profile.name} comes in from ${edge.name}`);
+    p.voyage = { from: at.side || 'sea', landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
+    this.news(at.side ? `${p.profile.name} comes in from the ${at.side}` : `${p.profile.name} is sighted`);
     this.emit({ t: 'toast', to: p.id, text: `${this.map.name}: ${Math.round((this.endsAt - this.t) / 60)} minutes to plunder what you can and get out` });
     return p;
   }

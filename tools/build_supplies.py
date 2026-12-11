@@ -41,6 +41,7 @@ CHAIN = ["#6d727c", "#585d67"]
 CANVAS = ["#c4ab7c", "#b89f70", "#ccb486"]         # the grape bag, the same cloth as the sails, tarred and worn
 CORD = ["#7a5a36", "#6a4c2c"]
 ROPE = ["#a8875a", "#94744a"]
+LEAD = ["#6c7078", "#5f636b", "#777b83"]           # swivel balls: small, cast in lead, duller and bluer than iron
 
 
 def h3(x, y, z, s=0):
@@ -363,6 +364,30 @@ def grapeshot(tier: int) -> BA.Vol:
 
 
 # --------------------------------------------------------------------------
+# Swivel shot: a little open box heaped with small lead balls, the charges for
+# the swivel guns on the rail (they fire nothing else)
+# --------------------------------------------------------------------------
+
+def swivel_shot() -> BA.Vol:
+    M = Model(16, 16, 11)
+    M.crate(2, 13, 2, 13, 4, seed=3)
+    # the balls: a course of nine packed in the box, four nested on them and one on top, each shaded round (lit from
+    # the upper left) so it reads as a ball, and each its own shade of lead
+    r, step, k = 1.45, 2.95, 0
+    course = [(4.6 + i * step, 4.6 + j * step, 1 + r) for j in range(3) for i in range(3)]
+    course += [(4.6 + step / 2 + i * step, 4.6 + step / 2 + j * step, 1 + r + 2.0) for j in range(2) for i in range(2)]
+    course += [(4.6 + step, 4.6 + step, 1 + r + 4.0)]
+    for x, y, z in course:
+        d2 = (M.CX - x) ** 2 + (M.CY - y) ** 2 + (M.CZ - z) ** 2
+        m = (d2 <= r * r) & (M.a[..., 3] == 0)
+        lit = ((M.CX[m] - x) * -0.5 + (M.CY[m] - y) * -0.5 + (M.CZ[m] - z) * 0.7) / r
+        f = 0.86 + 0.22 * lit + 0.05 * h3(M.IX[m], M.IY[m], M.IZ[m], k)
+        M.paint(m, np.array(hexc(LEAD[k % 3]), np.float32)[None, :] * f[:, None])
+        k += 1
+    return M.done()
+
+
+# --------------------------------------------------------------------------
 # Planks: sawn timber for the carpenter to patch shot holes with
 # --------------------------------------------------------------------------
 
@@ -519,6 +544,7 @@ ITEMS = {
     "round_shot_1": lambda: round_shot(1),
     "chain_shot_1": lambda: chain_shots(1),
     "grapeshot_1": lambda: grapeshot(1),
+    "swivel_shot_1": swivel_shot,
     **{f"planks_{t}": (lambda t=t: planks(t)) for t in (1, 2, 3)},
     **{f"gold_{t}": (lambda t=t: gold(t)) for t in (1, 2, 3)},
 }

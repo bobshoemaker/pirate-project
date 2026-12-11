@@ -27,12 +27,12 @@ test('every thing there is has a sound to be put down with, and every loot sound
   assert.equal(materialOf('silk'), 'cloth'); assert.equal(materialOf('boost'), 'glass'); assert.equal(materialOf('nonsense'), null);
 });
 
-test('a search pries the lid up, the box opens when it is done, and each thing taken aboard is put down as what it is', () => {
+test('a search wrenches the lid up, the box opens when it is done, and each thing taken aboard is put down as what it is', () => {
   const p = atSea(), id = crate(p, { jewels: 1, iron: 1 }), { sound, heard } = listener();
   let prev = word(p);
   const step = (open = true) => { const m = word(p); sound.update(prev, m, open); prev = m; };
   w.command(p.id, { c: 'search', id }); step();
-  assert.deepEqual(heard, ['crate_pry', 'loot_rummage'], 'the lid pried up, then a rummage through what is inside, for the length of the search');
+  assert.deepEqual(heard, ['crate_pry', 'loot_rummage'], 'the lid wrenched up, then a rummage through what is inside, for the length of the search');
   ticks(SEARCH_TIME / 2); step();
   assert.equal(heard.length, 2, 'nothing more while it goes on');
   ticks(SEARCH_TIME / 2 + 0.2); step();

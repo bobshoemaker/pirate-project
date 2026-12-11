@@ -3,7 +3,7 @@
  * (src/client/pix.js), the game's pixel font, in a grand gilt frame painted on a
  * canvas of its own (src/client/gilt.js). The painted pieces come in as variables
  * set by src/client/inventory.js: --inv-parch (the slim gilt frame panels use),
- * --inv-paper and --inv-brass (a fitting's socket). The ship and her hold are a 3D
+ * --inv-paper, --inv-brass (a fitting's socket), and the gilt controls' --inv-coin-*, --inv-plaque and --inv-rail. The ship and her hold are a 3D
  * scene made by src/client/shipview.js; its rules are under "the ship in 3D".
  */
 #inventory, #inventory-toggle, .inventory-drag-ghost, .inventory-pop {
@@ -65,6 +65,13 @@
 /* at sea the storehouse's place is the loot adrift nearby (inventory.js lootPane) */
 #inventory .loadout-layout.at-sea { grid-template-columns: minmax(0, 2.25fr) minmax(250px, 1fr); }
 #inventory .loot-note { padding: 4px 0; }
+/* at sea, the foot of the loot page: somewhere to throw things over the side (the 'overboard' order) */
+#inventory .loadout-layout.at-sea .storage-pane { display: flex; flex-direction: column; min-height: 0; }
+#inventory .loot-body { flex: 1 1 auto; min-height: 0; }
+#inventory .overboard { flex: none; margin-top: 10px; padding: 12px 10px; text-align: center; border: 2px dashed rgba(56, 38, 22, 0.45); color: var(--faded); background: linear-gradient(rgba(38, 92, 110, 0.10), rgba(38, 92, 110, 0.22)); }
+#inventory .overboard b { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+#inventory .overboard small { display: block; margin-top: 4px; font-size: 9px; line-height: 1.5; }
+#inventory.dragging .overboard.compatible { border-color: #2f6f84; background: linear-gradient(rgba(38, 92, 110, 0.22), rgba(38, 92, 110, 0.38)); }
 #inventory .loot-note > p:first-child, #inventory .loot-lead { margin: 0 0 8px; font-size: 10px; color: var(--ink); }
 #inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .loot-note button[data-action="search"]:disabled { color: var(--faded); background: var(--paperHi); }
@@ -251,23 +258,37 @@
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
 #inventory .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-/* the split bar: an ink-ruled ochre bar like the game's others, filled as far as the handle, a square paper handle on it */
-#inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-#inventory .split-step { width: 20px; height: 20px; padding: 0; line-height: 18px; font-size: 12px; }
-#inventory .split-go { margin-left: 4px; }
-#inventory .split-range { -webkit-appearance: none; appearance: none; width: 104px; height: 13px; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: var(--saber-hot, pointer);
-  background: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px) 0 0 / var(--fill, 50%) 100% no-repeat,
-              linear-gradient(90deg, var(--ochre), var(--ochre)) 0 0 / var(--fill, 50%) 100% no-repeat, rgba(56, 38, 22, 0.12);
-  box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .split-range::-webkit-slider-runnable-track { height: 13px; background: transparent; border: 0; }
-#inventory .split-range::-moz-range-track { height: 13px; background: transparent; border: 0; }
-#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 9px; height: 19px; margin-top: -3px; border: 0; border-radius: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 1px 2px 0 rgba(56, 38, 22, 0.35); }
-#inventory .split-range::-moz-range-thumb { width: 9px; height: 19px; border: 0; border-radius: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 1px 2px 0 rgba(56, 38, 22, 0.35); }
-#inventory .split-range:hover::-webkit-slider-thumb { background: var(--ochre); }
-#inventory .split-range:hover::-moz-range-thumb { background: var(--ochre); }
-#inventory .split-range:focus-visible { outline: 2px solid rgba(238, 224, 182, 0.55); outline-offset: 2px; }
+/*
+ * The gilt controls: gold and red, from the doubloon painted in src/client/gilt.js, at 2 screen px to its pixel.
+ * .gilt-coin is a small round button (with .minus, .plus or .close for the mark struck in it), .gilt-plaque a button
+ * with words on it, and .split-range a bar in a gold rim, filled red as far as its handle, a doubloon with a red stone.
+ */
+#inventory .gilt-coin { width: 22px; height: 22px; padding: 0; font-size: 0; color: transparent; border-radius: 50%; box-shadow: none; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin.minus { background-image: var(--inv-coin-minus); }
+#inventory .gilt-coin.plus { background-image: var(--inv-coin-plus); }
+#inventory .gilt-coin.close { background-image: var(--inv-coin-close); }
+#inventory .gilt-plaque { padding: 0 6px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink); background: none; box-shadow: none; border: 6px solid transparent; border-image: var(--inv-plaque) 6 fill / 12px / 2px; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin:hover, #inventory .gilt-plaque:hover, #inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin:active, #inventory .gilt-plaque:active { filter: brightness(0.94); transform: translateY(1px); }
+#inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+
+#inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#inventory .split-go { margin-left: 6px; }
+#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 116px; height: 20px; margin: 0; padding: 0; border: 6px solid transparent; border-radius: 0; border-image: var(--inv-rail) 3; image-rendering: pixelated; cursor: var(--saber-hot, pointer);
+  background: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.22) 0 1px, transparent 1px 4px) 0 0 / var(--fill, 50%) 100% no-repeat,
+              linear-gradient(180deg, #d0583e 0 2px, var(--red) 2px) 0 0 / var(--fill, 50%) 100% no-repeat, #4e3920;
+  background-origin: padding-box; background-clip: padding-box; }
+#inventory .split-range::-webkit-slider-runnable-track { height: 8px; background: transparent; border: 0; }
+#inventory .split-range::-moz-range-track { height: 8px; background: transparent; border: 0; }
+#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:hover::-webkit-slider-thumb, #inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:hover::-moz-range-thumb, #inventory .split-range:focus-visible::-moz-range-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:active::-webkit-slider-thumb { filter: brightness(0.94); transform: translateY(1px); }
+#inventory .split-range:active::-moz-range-thumb { filter: brightness(0.94); transform: translateY(1px); }
+#inventory .split-range:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 #inventory .item-inspector { position: relative; padding-right: 30px; }
-#inventory .item-inspector .card-close { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; line-height: 18px; }
+#inventory .item-inspector .card-close { position: absolute; top: 5px; right: 5px; }
 
 /* at sea: what can be searched */
 #inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 1px solid var(--rule); }

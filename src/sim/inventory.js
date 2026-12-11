@@ -22,7 +22,8 @@ export const ITEMS = Object.freeze({
   // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
   round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Two dozen loose iron balls for holing hulls: one for each gun each time it fires.' },
   chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Eight pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
-  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck. Swivel guns fire it too.' },
+  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
+  swivel_shot_1: { count: 12, unit: 'charges', name: 'Swivel shot', kind: 'supply', size: [1,1], weight: 5, price: 10, icon: 'swivel_shot_1', description: 'A box of small lead balls, a dozen charges for the swivel guns on the rail. Swivels fire nothing else.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
@@ -68,7 +69,7 @@ export function turnEntry(entry, turned) {
   return withLeft(turned ? entryId(entry) + TURNED : entryId(entry), entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
-export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'] });
+export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'], swivel: ['swivel_shot_1'] });
 /** Shot once sold in trays and crates, from saves of before it came only in lots of one cell: what each held, and in what lots it now comes. */
 const OLD_SHOT = { round_shot_2: ['round_shot_1', 60], round_shot_3: ['round_shot_1', 120], chain_shot_2: ['chain_shot_1', 20], chain_shot_3: ['chain_shot_1', 40], grapeshot_2: ['grapeshot_1', 15], grapeshot_3: ['grapeshot_1', 30] };
 /**
@@ -344,11 +345,13 @@ export function initInventory(profile) {
   if (!profile.inventory) {
     profile.loadout ||= defaultLoadout('sloop');
     // a new captain starts with shot aboard for the first voyage, and as much again at home (STARTING_SHOT)
-    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_1: 3, grapeshot_1: 1 }, cargo: { round_shot_1: 3 }, ships: [profile.loadout.cls], raid: null, shotGiven: true };
+    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_1: 3, grapeshot_1: 1, swivel_shot_1: 2 }, cargo: { round_shot_1: 3 }, ships: [profile.loadout.cls], raid: null, shotGiven: true, swivelShotGiven: true };
   }
   const inv = profile.inventory;
   // a captain from before shot was counted (when the guns never ran dry) is given a stock to start from, once
   if (!inv.shotGiven) { inv.stash ||= {}; add(inv.stash, 'round_shot_1', 5); inv.shotGiven = true; }
+  // and, once swivels took only their own shot, a captain from before is given some for them
+  if (!inv.swivelShotGiven) { inv.stash ||= {}; add(inv.stash, 'swivel_shot_1', 2); inv.swivelShotGiven = true; }
   unpackOldShot(inv);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
@@ -404,6 +407,24 @@ function performCommand(world, p, msg, say) {
     if (why) return say(why);
     CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
+  }
+  if (msg.action === 'overboard') {
+    // something in the hold thrown over the side at sea: it floats beside her in a crate of her jetsam (World.jetsamFor),
+    // as it was (turned as it was carried, with what is left in a lot), for her or anyone to search and take again
+    if (p.inside || !world.jetsamFor) return say('Things go over the side at sea');
+    if (ship.sinking) return say('She is going down');
+    const held = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = held && entryId(held);
+    if (!id || !inv.cargo[id]) return say('Invalid item slot');
+    const entry = typeof msg.turned === 'boolean' ? turnEntry(held, msg.turned) : held;
+    const c = world.jetsamFor(p), box = lootBox(c), slots = [...box.layout];
+    let to = -1;
+    while (to < 0) {
+      for (let i = 0; to < 0 && i < box.size; i++) if (fits(slots, entry, i, 'loot', box.size)) to = i;
+      if (to < 0) box.size += 5;      // a crate takes whatever is thrown in: it is only a box drawn round it
+    }
+    slots[to] = entry; box.layout = slots;
+    add(inv.cargo, id, -1); add(c.items, id, 1); inv.layout.cargo[msg.from] = null;
+    return say(`${ITEMS[id].name} thrown overboard`);
   }
   if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange' || (msg.action === 'split' && msg.bag === 'loot')) {
     // a crate adrift, or the hold of a ship that struck to her or is her prize (World.lootSource)
@@ -533,9 +554,11 @@ function performCommand(world, p, msg, say) {
     else { cells[from] = null; add(inv[name], entryId(a), -1); }
     return say(`${n} put in`);
   }
-  if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
+  // Fitting and taking off: at home from and to the storehouse or the hold, at sea from and to the hold only
+  // (World.shipyard says when; at sea it swaps what comes off into the hold).
+  const home = p.inside;
   if (msg.action === 'equip') {
-    if (!def || !['battery', 'equipment'].includes(def.kind) || !['cargo', 'stash'].includes(msg.source) || !inv[msg.source][msg.item]) return say('That equipment is not available');
+    if (!def || !['battery', 'equipment'].includes(def.kind) || !(home ? ['cargo', 'stash'] : ['cargo']).includes(msg.source) || !inv[msg.source][msg.item]) return say(home ? 'That equipment is not available' : 'Only what is in her hold can be fitted at sea');
     const kind = def.kind === 'battery' ? 'battery' : def.slot;
     if (msg.slot !== kind) return say('This item does not fit that equipment slot');
     const next = structuredClone(ship.loadout), index = msg.index;
@@ -548,22 +571,23 @@ function performCommand(world, p, msg, say) {
       else next.upgrades.push(msg.item.slice(8));
     }
     const stash = { ...inv.stash }, cargo = { ...inv.cargo };
-    if (msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
+    if (home && msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
     if (!world.shipyard(p, next, say)) { inv.stash = stash; inv.cargo = cargo; }
     return;
   }
   if (msg.action === 'unequip') {
     if (!def || def.kind !== 'equipment' || !ship.loadout.upgrades.includes(msg.item.slice(8)) || !['stash', 'cargo'].includes(msg.destination)) return say('That item cannot be removed');
+    if (!home && msg.destination !== 'cargo') return say('At sea what comes off goes into her hold');
     if (msg.destination === 'cargo' && occupiedSlots(inv.cargo) + occupiedSlots({[msg.item]:1}) > ship.holdMax) return say('Cargo slots are full');
     const slots = inv.layout[msg.destination];
     if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity,ship))) return say('Choose an empty item slot');
     const oldStash = { ...inv.stash }, oldCargo = { ...inv.cargo };
     // Reserve the destination cell before checking a smaller hold after removal.
-    if (msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
+    if (home && msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
     const next = { ...ship.loadout, upgrades: ship.loadout.upgrades.filter((id) => id !== msg.item.slice(8)) };
     if (!world.shipyard(p, next, say)) { inv.stash = oldStash; inv.cargo = oldCargo; }
     else {
-      if (msg.destination === 'cargo') add(inv.stash, msg.item, -1);
+      if (home && msg.destination === 'cargo') add(inv.stash, msg.item, -1);
       syncLayout(inv, p.ship);
       if (msg.to !== undefined) {
         // put it where it was dropped, if it still lies there in the hold she has now (taking a hold fitting out changes its plan)
@@ -574,6 +598,7 @@ function performCommand(world, p, msg, say) {
     }
     return;
   }
+  if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
   if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);
@@ -653,7 +678,7 @@ export const LOOT_TABLES = Object.freeze({
  * rolls and budgets stay as they are): often none, else one lot, mostly small. A merchant carries timber and some round
  * shot, a pirate shot of every kind, a wreck what timber is left.
  */
-const SUPPLY_FINDS = { 'Merchant ship': ['planks', 'planks', 'round_shot'], 'Pirate ship': ['round_shot', 'chain_shot', 'grapeshot'], Wreck: ['planks'] };
+const SUPPLY_FINDS = { 'Merchant ship': ['planks', 'planks', 'round_shot'], 'Pirate ship': ['round_shot', 'chain_shot', 'swivel_shot', 'grapeshot'], Wreck: ['planks'] };
 export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
   const kinds = Object.hasOwn(SUPPLY_FINDS, source) ? SUPPLY_FINDS[source] : SUPPLY_FINDS.Wreck;
   if (!(roll < 0.55)) return {};

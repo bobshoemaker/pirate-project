@@ -224,8 +224,9 @@ export function updateBoarding(world, dt) {
     if (b.decided) { if (b.round >= MIN_ROUNDS) b.decided(); continue; }
     const edge = hullEdge(a, d);
     const fa = strength(a, edge), fd = strength(d, 1 / edge);
-    // swivels loaded with musket balls sweep the deck as the boarders go over
-    const opening = b.round === 1 ? poisson(1.5 * ((a.stats.swivels || 0) + (a.stats.marines || 0))) : 0;
+    // swivels loaded with their shot (a charge from her hold, if she is a captain's) sweep the deck as the boarders go over
+    const swivels = b.round === 1 && a.stats.swivels && world.takeShot(a, 'swivel', 1) ? a.stats.swivels : 0;
+    const opening = b.round === 1 ? poisson(1.5 * (swivels + (a.stats.marines || 0))) : 0;
     const downD = loseCrew(d, poisson(RATE * fa) + opening), downA = loseCrew(a, poisson(RATE * fd));
     if (downD) world.feed(d, a, 'Cut down in the boarding', false, downD);
     if (downA) world.feed(a, d, 'Boarders fall', false, downA);

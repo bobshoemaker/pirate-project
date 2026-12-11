@@ -6,11 +6,13 @@ export const conditionCurve = health => Math.pow(clamp(health), 0.75);
 export function performance(sailHealth, crewHealth, cargoLoad = 0) {
   const sail = conditionCurve(sailHealth), crew = conditionCurve(crewHealth);
   const cargo = 1 - 0.15 * clamp(cargoLoad);
+  const mobility = 0.25 + 0.5 * sail + 0.25 * crew;
   return {
-    speed: Math.max(MIN_EFFICIENCY, (0.25 + 0.75 * sail) * (0.8 + 0.2 * crew) * cargo),
-    turn: 0.25 + 0.75 * sail,
+    speed: Math.max(MIN_EFFICIENCY, mobility * cargo),
+    turn: mobility,
     reload: 0.25 + 0.75 * crew,
-    acceleration: 0.25 + 0.75 * (0.7 * sail + 0.3 * crew),
+    spread: 1 + 0.5 * (1 - crew),
+    acceleration: mobility,
     cargo,
   };
 }

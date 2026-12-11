@@ -361,7 +361,7 @@ Hull is total health: zero sinks the ship. At 50% hull or below an NPC ship is e
 
 Sail and crew health use a gradual curve with a shared 25% minimum operational efficiency. With both depleted, a ship still sails, turns, accelerates and reloads at a quarter of its fitted capability. Cargo cannot push sailing below this floor. Wind, anchoring and sail settings still apply normally.
 
-Sails primarily affect speed and turning. Crew primarily affects reload and sail handling, with only a 20% maximum speed penalty by itself. Gun damage, range and spread remain equipment properties. Reload responds to casualties during the reload, not just when the gun fires.
+Broken sails remove 50 percentage points of speed and turning; depleted crew removes another 25. Acceleration follows the same split. Crew alone affects reload and sail handling, and widens equipment scatter by up to 50% at zero crew. Sails never affect reload or scatter. Gun damage and nominal range remain equipment properties. Reload responds to casualties during the reload, not just when the gun fires.
 
 Cargo space is a grid; cargo weight is separate. Weight capacity is 20 units per cargo cell. A full weight allowance costs at most 15% speed, while adding inertia. Heavy fittings also have their own speed and turning costs.
 

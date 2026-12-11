@@ -12,3 +12,9 @@
 - Review server: http://127.0.0.1:8097/?name=StatReview (separate disposable save data).
 
 Combat pacing, equipment matchup balance and the affordability of crew replacement still need personal raid playtesting. Automated checks establish the mechanics and bounds; they do not establish optimal player balance.
+
+## Sail / crew weighting revision
+
+All 95 tests pass. Added single-system endpoint checks (broken sails 50%, depleted crew 75%, both 25%), sail independence for reload and accuracy, monotonic crew scatter, and deterministic actual broadside/forward/aft chase projectile checks. Crew scatter reaches 1.5× at zero crew; damage and gravity remain unchanged. Existing all-class movement and loaded emergency-floor tests pass.
+
+Personal review: compare chain damage against crew losses; check whether the 50% maximum scatter penalty feels fair at escape range. This is provisional balance pending playtesting.

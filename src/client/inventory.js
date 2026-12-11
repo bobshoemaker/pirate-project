@@ -28,7 +28,11 @@ function gridPitch(grid) {
  */
 const image = (entry) => {
   const id = entryId(entry), v = VIEWS[id];
-  if (!v) return `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
+  if (!v) {
+    // a square thing with no model of its own turned: its picture a quarter round, so the turn shows
+    const [w, h] = footprint(id), quarter = isTurned(entry) && w === h ? ' class="quarter"' : '';
+    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">`;
+  }
   const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
   return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
 };
@@ -227,6 +231,7 @@ export class Inventory {
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
         this.dragSource = p.source; this.selected = p.source; this.hidePop();
+        this.onSound?.('lift');
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
@@ -241,6 +246,8 @@ export class Inventory {
       if (!this.pointerItem || this.pointerItem.id !== e.pointerId) return;
       if (this.dragSource) {
         const target = this.dropAt(e.clientX, e.clientY);
+        // marked red where it would go: it won't, and the knock says so now rather than when the server refuses
+        if (e.type === 'pointerup' && target && this.root.querySelector('.drop-ghost.blocked')) this.onSound?.('deny');
         if (e.type === 'pointerup' && target) this.drop(this.dragSource, target);
         this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
         setTimeout(() => { this.suppressClick = false; }, 0);
@@ -254,6 +261,7 @@ export class Inventory {
       const el = e.target.closest('[data-item][data-source]');
       if (!el || !this.allowedSource(el.dataset)) { e.preventDefault(); return; }
       this.dragSource = this.source(el.dataset); this.selected = this.dragSource;
+      this.onSound?.('lift');
       if (this.parts) this.parts.inspector.hidden = true;
       e.dataTransfer.setData('text/plain', this.dragSource.item); e.dataTransfer.effectAllowed = 'move';
       this.root.classList.add('dragging');
@@ -469,7 +477,7 @@ export class Inventory {
   }
   drop(source, target) {
     if (this.mergeTarget(source, target)) { this.command({ action: 'merge', bag: source.source, from: source.index, to: Number(target.index) }); return; }
-    if (!this.accepts(source, target)) { this.notice = 'That item does not fit here.'; this.key = ''; return; }
+    if (!this.accepts(source, target)) { this.onSound?.('deny'); this.notice = 'That item does not fit here.'; this.key = ''; return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });

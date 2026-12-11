@@ -1463,10 +1463,11 @@ export class World {
     const theirs = ship.owner || ship.adrift;
     const salvage = Math.round(ship.cargo * (theirs ? 0.8 : 0.75) + (theirs ? 0 : rand(20, 60)));
     ship.cargo = 0;
-    const source = ship.adrift ? 'Abandoned ship' : theirs ? 'Wreck' : ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship';
+    const source = ship.adrift ? 'Abandoned ship' : theirs ? 'Wreck' : ship.treasure ? 'Treasure galleon' : ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship';
     if (!ship.wrecked) {          // (she leaves only the one wreck, even with nothing aboard)
       ship.wrecked = true;
-      const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : cargoLoot(source));
+      // (a treasure galleon's treasure, src/sim/voyage.js, goes down with her)
+      const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : ship.treasure ? { ...ship.treasure } : cargoLoot(source));
       const wreck = this.wreckAt(ship.x, ship.y, items, salvage, source, true);
       if (hold && Object.keys(items).length) wreck.box = wreckBox(items, hold.layout);
     }

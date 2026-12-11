@@ -2,6 +2,11 @@ import { traderCommand } from './traders.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
+// Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
+// cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
+const MODELED = new Set(['battery_light', 'battery_falconet', 'battery_medium', 'battery_heavy', 'battery_long', 'battery_carronade', 'battery_culverin',
+  ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight'].map((id) => 'upgrade_' + id)]);
+const modeled = (id) => MODELED.has(id) ? { icon: id } : {};
 export const ITEMS = Object.freeze({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
   repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
@@ -22,8 +27,8 @@ export const ITEMS = Object.freeze({
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
-  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id] }])),
-  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id] }])),
+  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id], ...modeled('battery_'+id) }])),
+  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id], ...modeled('upgrade_'+id) }])),
 });
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
 /**
@@ -53,10 +58,9 @@ export function footprint(entry) {
     : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
   return isTurned(entry) ? [wh[1], wh[0]] : wh;
 }
-/** The entry for an item stowed turned or not: a square item is never marked turned. */
+/** The entry for an item stowed turned or not. A square one turned takes the same cells, but shows another side. */
 export function turnEntry(entry, turned) {
-  const id = entryId(entry), [w, h] = footprint(id);
-  return withLeft(turned && w !== h ? id + TURNED : id, entryLeft(entry));
+  return withLeft(turned ? entryId(entry) + TURNED : entryId(entry), entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
 export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'] });

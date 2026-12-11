@@ -10,6 +10,7 @@
  * whistling past) is noticed here by watching our own ship change.
  */
 import { Audio } from './audio.js';
+import { LootSound } from './lootsound.js';
 import { SAIL_SPEED, clamp } from '../sim/ship.js';
 import { balls } from './fx.js';
 
@@ -20,6 +21,7 @@ const BEDS = ['amb_ocean', 'amb_wind', 'amb_wash', 'amb_creak', 'amb_luff', 'amb
 export class Soundscape {
   constructor() {
     this.audio = new Audio();
+    this.loot = new LootSound(this.audio);     // searching boxes adrift, and things moved in the inventory (src/client/lootsound.js)
     this.mode = 'opening';                    // 'opening' (the chart), 'sea' or 'ashore'
     this.prev = null;                         // our ship as she was last frame
     this.fights = new Map();                  // boardings in earshot: boarder's ship id -> { at, own, x, y, age, over, clash, shot }

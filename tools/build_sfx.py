@@ -102,6 +102,18 @@ sfx('hammer', 3, 2.5, 'A carpenter hammering wooden pegs into heavy timber with 
 sfx('build', 2, 4.0, 'Carpenters at work: sawing timber with a hand saw and hammering nails into planks')
 sfx('coins', 3, 1.5, 'A handful of gold coins poured onto a wooden table, bright metallic clinking')
 sfx('bell', 2, 3.0, "A brass ship's bell struck twice, clear ringing tone")
+# --- loot (src/client/lootsound.js): searching a box adrift, and things moved in and out of the hold ------
+# Each thing put down sounds of what it is made of; the inventory plays them on the quieter interface bus.
+sfx('crate_pry', 2, 2.5, 'A crowbar prying open the nailed lid of a wet wooden crate: iron nails squealing as they are wrenched out, the wood creaking and cracking', infl=0.6)
+sfx('crate_open', 2, 1.5, 'The heavy wooden lid of a sea chest creaks open on old hinges and falls back with a soft thump', infl=0.6)
+sfx('loot_lift', 3, 0.6, 'Picking something up off a wooden shelf: a short soft scrape of wood on wood', infl=0.7)
+sfx('loot_deny', 2, 0.5, 'A wooden box knocks against another and will not go in: one dull short hollow knock', infl=0.7)
+sfx('loot_jewels', 3, 1.0, 'A gold necklace and a few jewels dropped into a small wooden box: delicate bright metallic jingling and clinking', infl=0.7)
+sfx('loot_iron', 3, 1.0, 'Heavy iron cannonballs set down on wooden planks: a solid low thud and a dull metallic clank', infl=0.7)
+sfx('loot_wood', 3, 1.0, 'A few wooden planks set down on a wooden deck: hollow wooden knocks and a short clatter', infl=0.7)
+sfx('loot_cloth', 3, 1.0, 'A heavy bolt of cloth dropped onto a wooden table: a soft muffled thump and a fabric rustle', infl=0.7)
+sfx('loot_crate', 3, 1.0, 'A small wooden crate set down on a wooden deck: one solid hollow thump and a little creak', infl=0.7)
+sfx('loot_glass', 2, 1.0, 'A glass bottle set down on a wooden table: a short clink of glass and a little liquid sloshing', infl=0.7)
 # --- paper and buttons ------------------------------------------------------
 sfx('paper', 3, 1.0, 'An old parchment map unfolding, a crisp dry paper rustle', infl=0.6)
 sfx('page', 2, 1.0, 'Turning one page of an old leather-bound ledger', infl=0.6)

@@ -174,10 +174,14 @@ test('items turn a quarter round in place or while moved, and keep their turn on
   assert.equal(inv.layout.cargo[4], 'fruit');
   w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 4 });
   assert.equal(inv.layout.cargo[4], 'fruit~');
-  // square items never take a turn mark
+  // a square item turned takes the same cells, and shows another side; turned again, back as it was
   inv.stash.repair = 4; w.me(p);
   w.command(p.id, { c: 'inventory', action: 'move', source: 'stash', destination: 'cargo', from: inv.layout.stash.indexOf('repair'), to: 7, turned: true });
+  assert.equal(inv.layout.cargo[7], 'repair~'); assert.equal(inv.cargo.repair, 1);
+  w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 7 });
   assert.equal(inv.layout.cargo[7], 'repair');
+  w.command(p.id, { c: 'inventory', action: 'rotate', bag: 'cargo', index: 7 });
+  assert.equal(inv.layout.cargo[7], 'repair~');
   w.checkpoint(p); const q = w.join(structuredClone(p.profile));
   assert.equal(q.profile.inventory.layout.cargo[4], 'fruit~'); assert.equal(q.profile.inventory.cargo.fruit, 1);
   // a forged turn mark on an item the bag doesn't hold is dropped, not counted

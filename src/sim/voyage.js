@@ -21,6 +21,7 @@ import { weight, syncLayout } from './inventory.js';
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
 import { World, NAMES, pick, rand, MERCHANT_SPEED, ENGAGE_TIME } from './world.js';
+import { ITEMS } from './inventory.js';
 import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
@@ -50,8 +51,20 @@ const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when sh
 // let go only this far past its edge: further than any captain, kept on the chart, can see (VIEW).
 // They come in from OFF_CHART - 250 (an escort a little further out on her quarter).
 const OFF_CHART = VIEW + 400;
+// The treasure galleon: sighted when this share of the voyage has gone, she comes in by one way and makes for another,
+// timed to get there about TREASURE_RUN of the time then left, under an escort of TREASURE_ESCORTS warships. What she
+// carries (TREASURE_HOLD, about 2,000 gold's worth) goes down into her wreck if she is sunk, and goes with her as a prize.
+const TREASURE_AT = 0.45;
+const TREASURE_RUN = 0.7;
+const TREASURE_ESCORTS = 3;
+const TREASURE_SPEED = 0.65;   // her speed against a galleon's in a captain's hands
+export const TREASURE_HOLD = Object.freeze({ jewels: 4, pearls: 6, silk: 2, spices: 2 });
+const TREASURE_NAMES = ['San Felipe', 'Santa Rosa', 'Concepción', 'San Mateo', 'Santísima Trinidad', 'San Joaquín', 'Nuestra Señora del Rosario', 'San José'];
+const TREASURE_EVERY = 1;       // seconds between word of where she is, to every captain
 
 const r1 = (v) => Math.round(v * 10) / 10;
+/** What a bag of goods fetches at home. */
+const treasureWorth = (bag) => Object.entries(bag).reduce((a, [id, n]) => a + (ITEMS[id]?.price || 0) * n, 0);
 
 /** The deterministic random numbers a voyage places things with: the same map comes out the same. */
 function seeded(seed) {
@@ -169,6 +182,10 @@ export class Voyage extends World {
     this.over = false;
     this.created = Date.now();
     this.results = [];            // how each captain's voyage ended, for the news
+    // the treasure galleon: when she is sighted (opts.treasureAt in seconds, or false for none), and once she is, how she fares
+    this.treasureAt = opts.treasureAt === false ? Infinity : opts.treasureAt ?? this.length * TREASURE_AT;
+    this.treasure = null;
+    this.treasureClock = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -300,6 +317,104 @@ export class Voyage extends World {
   offChart(x, y) {
     const { w, h } = this.chart.frame;
     return Math.max(0, -x, -y, x - w, y - h);
+  }
+
+  // -------------------------------------------------------------------------
+  // The treasure galleon
+  // -------------------------------------------------------------------------
+  /**
+   * Halfway through, a treasure galleon is sighted coming in by one way and bound out by another, under a strong escort,
+   * and every captain is told where she is from then on (treasureState). The pair of ways is the one whose passage
+   * takes nearest TREASURE_RUN of the time left, so she is still on the chart for most of the rest of the voyage.
+   */
+  spawnTreasure() {
+    const ship = new Ship({ cls: 'galleon', battery: CLASSES.galleon.battery, upgrades: ['locks'] });
+    ship.maxSpeed *= TREASURE_SPEED;     // deep with treasure: slow, and anyone can run her down
+    const pace = ship.maxSpeed * 50 * 0.7;     // px/s she makes good on average, on and off the wind
+    const want = (this.endsAt - this.t) * TREASURE_RUN;
+    let best = null;
+    for (const a of this.edges) for (const b of this.edges) {
+      if (a === b) continue;
+      const way = this.nav.route(a.x, a.y, b.x, b.y) || [[b.x, b.y]];
+      let len = 2 * (OFF_CHART + EDGE_IN), px = a.x, py = a.y;
+      for (const [x, y] of way) { len += Math.hypot(x - px, y - py); px = x; py = y; }
+      const score = Math.abs(len / pace - want) * rand(1, 1.15);
+      if (!best || score < best.score) best = { a, b, way, score };
+    }
+    const { a: from, b: to, way } = best;
+    ship.ai = { role: 'trader', treasure: true, dest: to.id };
+    ship.faction = 'trade';
+    ship.name = pick(TREASURE_NAMES);
+    ship.cargo = Math.round(rand(200, 320));
+    ship.treasure = { ...TREASURE_HOLD };
+    ship.ai.route = [[from.x, from.y], ...way, ship.ai.exit = this.beyond(to, OFF_CHART + 300)];
+    const [x, y] = this.beyond(from, OFF_CHART - 250);
+    ship.refit(x, y, from.inward);
+    ship.sail = 2; ship.set = [1, 1]; ship.speed = 20;
+    this.ships.set(ship.id, ship);
+    // her escort: the heaviest warships in these waters, on either quarter and astern
+    const here = [...new Set(this.map.waters.flatMap((w) => classesIn(w, true)))];
+    const cls = ['frigate', 'galleon', 'junk', 'brig', 'xebec'].find((c) => here.includes(c)) || 'frigate';
+    const fx = Math.cos(from.inward), fy = Math.sin(from.inward);
+    for (let i = 0; i < TREASURE_ESCORTS; i++) {
+      const station = [1, -1, 0][i % 3];
+      const e = new Ship({ cls, battery: CLASSES[cls].battery, upgrades: CLASSES[cls].slots.guns > 0 ? ['locks'] : [] });
+      e.ai = { role: 'escort', ward: ship.id, station };
+      e.faction = 'garrison';
+      e.name = pick(NAMES.navy);
+      e.cargo = Math.round(rand(30, 90));
+      e.refit(x - fx * (station ? 150 : 200) - fy * station * 80, y - fy * (station ? 150 : 200) + fx * station * 80, from.inward);
+      e.sail = 2; e.set = [1, 1]; e.speed = 20;
+      this.ships.set(e.id, e);
+    }
+    this.treasure = { id: ship.id, name: ship.name, from: from.id, to: to.id, state: 'sailing', x, y, heading: from.inward, by: null, wreck: null, value: treasureWorth(ship.treasure) };
+    this.news(`A treasure galleon, the ${ship.name}, is sighted coming in by ${from.name}, bound out by ${to.name} under a strong escort`);
+    for (const p of this.players.values()) {
+      if (!p.voyage?.done) this.emit({ t: 'toast', to: p.id, text: `The treasure galleon ${ship.name} is sighted! She is on your chart (M), bound out by ${to.name}` });
+    }
+    this.sendTreasure();
+  }
+
+  /** How the treasure galleon is doing, each step: struck, taken, sunk, got away, or her wreck picked clean. */
+  updateTreasure() {
+    const T = this.treasure;
+    if (!T) return;
+    const s = this.ships.get(T.id);
+    const was = T.state;
+    if (T.state === 'sunk') {
+      const c = this.crates.get(T.wreck);
+      if (!c || !Object.values(c.items || {}).some((n) => n > 0)) { T.state = 'emptied'; this.news(`The wreck of the ${T.name} has been picked clean`); }
+    } else if (!s) {
+      if (T.state === 'taken') { T.state = 'carried'; }
+      else if (T.state !== 'carried' && T.state !== 'gone' && T.state !== 'emptied') { T.state = 'gone'; this.news(`The treasure galleon ${T.name} got away by ${this.points.get(T.to).name}, her treasure with her`); }
+    } else if (!s.sinking) {
+      T.x = s.x; T.y = s.y; T.heading = s.heading;
+      if (s.prizeOf && T.state !== 'taken') {
+        const p = this.players.get(s.prizeOf);
+        T.state = 'taken'; T.by = p?.profile.name || null;
+        this.news(`${T.by || 'A captain'} has taken the treasure galleon ${T.name} as a prize!`);
+      } else if (!s.prizeOf && s.ai?.struck && T.state === 'sailing') {
+        const by = this.ships.get(s.ai.struck.by);
+        T.state = 'struck'; T.by = by?.owner ? this.players.get(by.owner)?.profile.name || null : null;
+        this.news(`The treasure galleon ${T.name} has struck her colors${T.by ? ` to ${T.by}` : ''}`);
+      } else if (!s.prizeOf && !s.ai?.struck && (T.state === 'struck' || T.state === 'taken')) {
+        T.state = 'sailing'; T.by = null;      // she made sail again, or her people rose and took her back
+        this.news(`The treasure galleon ${T.name} is under way again`);
+      }
+    }
+    if (T.state !== was || (this.treasureClock -= DT) <= 0) this.sendTreasure();
+  }
+
+  /** Where the treasure galleon is and how she fares, for every captain's chart. */
+  treasureState() {
+    const T = this.treasure;
+    if (!T) return null;
+    return { id: T.id, name: T.name, from: T.from, to: T.to, state: T.state, by: T.by, x: r1(T.x), y: r1(T.y), heading: Math.round(T.heading * 100) / 100, value: T.value };
+  }
+
+  sendTreasure() {
+    this.treasureClock = TREASURE_EVERY;
+    this.emit({ t: 'treasure', all: true, treasure: this.treasureState() });
   }
 
   restock() {
@@ -622,6 +737,8 @@ export class Voyage extends World {
       this.updateExit(p);
     }
     updateSea(this, DT);
+    if (!this.treasure && !this.over && this.t >= this.treasureAt) this.spawnTreasure();
+    this.updateTreasure();
     // ships whose captains quit a fight: sunk, they go down; left afloat long enough, they are given up and their cargo floats
     for (const sh of [...this.ships.values()]) {
       if (!sh.adrift) continue;
@@ -727,6 +844,16 @@ export class Voyage extends World {
     if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
     super.onSinking(ship);
     if (ship.adrift) ship.adrift.goods = {};
+    const T = this.treasure;
+    if (T && ship.id === T.id) {
+      // her treasure lies in her wreck (World.onSinking puts ship.treasure there), for whoever gets to it first
+      const wreck = [...this.crates.values()].reverse().find((c) => c.wreck && Math.hypot(c.x - ship.x, c.y - ship.y) < 2);
+      T.state = 'sunk'; T.wreck = wreck?.id ?? null; T.x = ship.x; T.y = ship.y;
+      const by = killer?.owner ? this.players.get(killer.owner)?.profile.name : null;
+      T.by = by || null;
+      this.news(`The treasure galleon ${T.name} is going down${by ? `, sunk by ${by}` : ''}: her treasure lies in her wreck`);
+      this.sendTreasure();
+    }
     survivors(this, ship);
   }
 
@@ -750,6 +877,7 @@ export class Voyage extends World {
       })),
       edges: this.edges.map((e) => ({ id: e.id, name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS })),
       sea: seaState(this),
+      treasure: this.treasureState(),
     };
   }
 

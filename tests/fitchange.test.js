@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fitChange } from '../src/client/fitchange.js';
+import { CLASSES } from '../src/ships.js';
+
+const brig = { cls: 'brig', battery: 'medium', upgrades: [] };
+const row = (f, label) => f.rows.find((r) => r.label === label);
+
+test('a fitting card says what fitting it would change on her, better and worse', () => {
+  const f = fitChange(brig, 8, 'upgrade_copper');
+  assert.match(row(f, 'Speed').change, /^\+[78]%$/, 'a little less than 8%, for the weight'); assert.equal(row(f, 'Speed').good, true);
+  assert.equal(row(f, 'Turning').good, false, 'and what it costs her');
+  assert.match(row(f, 'Fittings').change, /→/);
+  const sw = fitChange(brig, 8, 'upgrade_swivels');
+  assert.deepEqual(sw.adds, ['Swivel guns: fire on their own at close range']);
+});
+
+test('a battery against hers, and the one fitted against medium guns', () => {
+  const f = fitChange(brig, 8, 'battery_heavy');
+  assert.equal(row(f, 'Power').change, '+50%');
+  assert.equal(row(f, 'Fires every').good, false);
+  assert.equal(row(f, 'Shot').change, 'round, chain');
+  assert.equal(fitChange(brig, 8, 'battery_medium').note, 'The same as the guns she has.');
+  assert.equal(fitChange({ ...brig, battery: 'long' }, 8, 'battery_long', true).title, 'Against medium guns');
+});
+
+test('a full socket is fitted in place of what is in it; a fitted one says what it gives her; no socket, no change', () => {
+  const full = { ...brig, upgrades: Array.from({ length: CLASSES.brig.slots.guns }, (_, i) => ['swivels', 'chasers'][i]) };
+  const f = fitChange(full, 8, 'upgrade_locks');
+  assert.match(f.note, /^In place of her swivel guns/);
+  assert.deepEqual(f.loses, ['Swivel guns: fire on their own at close range']);
+  const g = fitChange(full, 8, 'upgrade_swivels', true);
+  assert.equal(g.title, 'What it gives her'); assert.deepEqual(g.adds, ['Swivel guns: fire on their own at close range']);
+  assert.equal(fitChange(full, 8, 'upgrade_swivels').note, 'She has one fitted already.');
+  const noHold = Object.keys(CLASSES).find((c) => !CLASSES[c].slots.hold);
+  assert.match(fitChange({ cls: noHold, battery: 'light', upgrades: [] }, 8, 'upgrade_hold').note, /no hold socket/);
+});

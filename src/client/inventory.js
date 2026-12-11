@@ -9,6 +9,7 @@ import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStat
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
+import { fitChange } from './fitchange.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
@@ -409,9 +410,19 @@ export class Inventory {
     const left = Number(el.dataset.left) || d.count || 1, wt = d.weight ?? w * h * 10, sale = Math.floor(sellPrice(id, this.profile?.traders) * (d.count ? left / d.count : 1));
     const pop = this.pop ||= Object.assign(document.createElement('div'), { className: 'inventory-pop' });
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>`;
+    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
+  }
+  /** On a battery's or fitting's card: what fitting it would change on her as she is (fitChange), better in green, worse in red. */
+  fitCard(id, fitted) {
+    const s = this.profile?.ship, d = ITEMS[id];
+    if (!s?.loadout || !d || (d.kind !== 'battery' && d.kind !== 'equipment')) return '';
+    const f = fitChange(s.loadout, this.guns(s.loadout.cls), id, fitted);
+    if (!f) return '';
+    const rows = f.rows.map((r) => `<dt>${esc(r.label)}</dt><dd class="${r.good ? 'better' : 'worse'}">${esc(r.change)}</dd>`).join('');
+    const list = (xs, sign, cls) => xs.map((x) => `<li class="${cls}">${sign} ${esc(x)}</li>`).join('');
+    return `<div class="pop-fit"><small>${esc(f.title)}</small>${f.note ? `<p>${esc(f.note)}</p>` : ''}${rows ? `<dl>${rows}</dl>` : ''}${f.adds.length || f.loses.length ? `<ul>${list(f.adds, '+', 'better')}${list(f.loses, '−', 'worse')}</ul>` : ''}</div>`;
   }
   /**
    * The card's top left corner below and right of the pointer, clear of the cutlass (32 px from its point down and to

@@ -126,9 +126,17 @@ export class MapView extends Opening {
   voyagePins(pix, P, me) {
     const { sites = [], edges = [] } = this.world;
     for (const e of edges) {
+      // open, green; closing soon (src/sim/voyage.js), ochre with the time left; closed, red and crossed out
       const [x, y] = P(e.x, e.y), r = Math.max(4, Math.round(e.r * this.k));
-      for (let j = 0; j < 24; j++) if (j % 2 === 0) { const t = j / 24 * Math.PI * 2; pix.plot(Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r), C.green); }
-      text(pix, e.name.toUpperCase(), x, y + r + 6, { col: C.green });
+      const soon = this.world.closesIn?.(e) ?? null, col = e.closed ? C.red : soon !== null ? GOLD_INK : C.green;
+      for (let j = 0; j < 24; j++) if (j % 2 === 0) { const t = j / 24 * Math.PI * 2; pix.plot(Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r), col); }
+      if (e.closed) { const d = Math.round(r * 0.6); for (let i = -d; i <= d; i++) for (const o of [0, 1]) { pix.plot(x + i + o, y + i, C.red); pix.plot(x + i + o, y - i, C.red); } }
+      // the names kept inside the chart's frame (a way out lies right on its edge)
+      const sub = e.closed ? 'CLOSED' : soon !== null ? `CLOSES IN ${Math.floor(soon / 60)}:${String(soon % 60).padStart(2, '0')}` : '';
+      const half = Math.max(measure(e.name.toUpperCase(), 8, 0), sub ? measure(sub, 8, 0) : 0) / 2 + 3;
+      const lx = Math.min(this.W - this.B - 4 - half, Math.max(this.B + 4 + half, x));
+      text(pix, e.name.toUpperCase(), lx, y + r + 6, { col });
+      if (sub) text(pix, sub, lx, y + r + 15, { col: e.closed ? C.red : C.faded });
     }
     for (const q of sites) {
       const [x, y] = P(q.fx, q.fy), bare = q.sacked || (q.loot < 10 && q.people <= 0), settled = q.kind === 'village' || q.kind === 'town';

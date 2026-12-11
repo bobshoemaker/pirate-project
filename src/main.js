@@ -492,6 +492,7 @@ function onEvent(ev) {
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
   else if (ev.t === 'skirmish') raids?.skirmish(ev.site, ev.lost);
   else if (ev.t === 'treasure') voyage.treasure = map.world.treasure = ev.treasure;
+  else if (ev.t === 'edges') for (const st of ev.edges) { const e = voyage.edges.find((o) => o.id === st.id); if (e) Object.assign(e, st); }
   else if (ev.t === 'flotsam') { flotsam.set(ev, nowS()); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); harbourState = ''; }
   else if (ev.t === 'rumour') { flotsam.rumours.add(ev.wreck); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); sound.ui('quill', 0.8); }
   else if (ev.t === 'trade') sound.audio.play('crates', { x: ev.x, y: ev.y, range: 600, vol: 0.8, voices: 1 });
@@ -1303,9 +1304,10 @@ function drawLabels(renderer) {
     const el = label();
     el.classList.add('port');
     if (el._t !== e.name) { el._t = e.name; el.children[0].textContent = e.name; }
-    const sub = 'Way out: hold here 10 s';
+    const soon = closesIn(e);
+    const sub = e.closed ? 'Closed: no way out here' : soon !== null ? `Way out · closes in ${clock(soon)}` : 'Way out: hold here 10 s';
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
-    el.style.color = '#8fd08a';
+    el.style.color = e.closed ? '#e06048' : soon !== null ? '#e8b84a' : '#8fd08a';
     el.children[2].hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
@@ -1391,7 +1393,7 @@ function drawSearchBar(renderer) {
   searchBarEl.firstChild.style.width = (q.done * 100).toFixed(1) + '%';
 }
 function drawHover(renderer) {
-  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
+  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
   if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const [x, y] = renderer.project(cam, hovered.x, hovered.y, hovered.z);
@@ -1410,11 +1412,16 @@ function drawHover(renderer) {
 // ---------------------------------------------------------------------------
 // Voyages
 // ---------------------------------------------------------------------------
-/** The way off the voyage's chart nearest a point. */
+/** The way off the voyage's chart nearest a point, of those still open. */
 function nearestWayOut(x, y) {
   let best = null, bd = Infinity;
-  for (const e of voyage.edges) { const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; best = e; } }
+  for (const e of voyage.edges) { const d = Math.hypot(e.x - x, e.y - y); if (!e.closed && d < bd) { bd = d; best = e; } }
   return best;
+}
+/** Seconds till a way out closes, once the closing has been given out (src/sim/voyage.js), else null. */
+function closesIn(e) {
+  const left = profile?.voyage?.left;
+  return e.closed || !e.warned || e.shutLeft == null || left == null ? null : Math.max(0, left - e.shutLeft);
 }
 /** A site's state, in a few words. */
 function siteWords(q) {
@@ -2071,7 +2078,7 @@ async function boot() {
     inventory?.update(profile);
     if (inventory?.open) { held.clear(); inside?.keys.clear(); }
     if (news.length) renderNews();
-    if (map.open && now - lastMap > 100) { lastMap = now; map.draw(ports, meView, bases.values(), profile?.base?.id); }
+    if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

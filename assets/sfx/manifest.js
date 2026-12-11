@@ -330,6 +330,72 @@ export default {
    "bell_1.mp3"
   ]
  },
+ "crate_pry": {
+  "files": [
+   "crate_pry_0.mp3",
+   "crate_pry_1.mp3"
+  ]
+ },
+ "crate_open": {
+  "files": [
+   "crate_open_0.mp3",
+   "crate_open_1.mp3"
+  ]
+ },
+ "loot_lift": {
+  "files": [
+   "loot_lift_0.mp3",
+   "loot_lift_1.mp3",
+   "loot_lift_2.mp3"
+  ]
+ },
+ "loot_deny": {
+  "files": [
+   "loot_deny_0.mp3",
+   "loot_deny_1.mp3"
+  ]
+ },
+ "loot_jewels": {
+  "files": [
+   "loot_jewels_0.mp3",
+   "loot_jewels_1.mp3",
+   "loot_jewels_2.mp3"
+  ]
+ },
+ "loot_iron": {
+  "files": [
+   "loot_iron_0.mp3",
+   "loot_iron_1.mp3",
+   "loot_iron_2.mp3"
+  ]
+ },
+ "loot_wood": {
+  "files": [
+   "loot_wood_0.mp3",
+   "loot_wood_1.mp3",
+   "loot_wood_2.mp3"
+  ]
+ },
+ "loot_cloth": {
+  "files": [
+   "loot_cloth_0.mp3",
+   "loot_cloth_1.mp3",
+   "loot_cloth_2.mp3"
+  ]
+ },
+ "loot_crate": {
+  "files": [
+   "loot_crate_0.mp3",
+   "loot_crate_1.mp3",
+   "loot_crate_2.mp3"
+  ]
+ },
+ "loot_glass": {
+  "files": [
+   "loot_glass_0.mp3",
+   "loot_glass_1.mp3"
+  ]
+ },
  "paper": {
   "files": [
    "paper_0.mp3",

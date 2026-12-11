@@ -211,7 +211,7 @@ export class Inventory {
       if (this.allowedSource(el.dataset)) this.command({ action: 'rotate', bag: el.dataset.source, index: Number(el.dataset.index) });
     });
     // the item's card stays by its item when the page moves under it
-    window.addEventListener('resize', () => this.open && this.placeCard());
+    window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); } });
     this.root.addEventListener('scroll', () => this.placeCard(), true);
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
@@ -232,12 +232,23 @@ export class Inventory {
     clearTimeout(this.looking);
     this.looking = setTimeout(() => this.vessel.setView(part || 'ship'), part ? 90 : 260);
   }
-  /** Mark where a dragged item would land in the hold's grid: `entry` at cell `index`, green if it fits. Null clears it. */
-  mark(entry, index, ok) {
-    const grid = this.root.querySelector('.hold-pane .item-grid');
-    grid?.querySelector('.drop-ghost')?.remove();
+  /**
+   * The loot box's cells are the hold's size, so a thing is as big in one as in the other: the hold's cell is worked out
+   * from the room round it (inventory.css), so it is measured here and handed to the box, after every redraw and resize.
+   */
+  matchLootCells() {
+    const hold = this.root.querySelector('.hold-pane'), grid = hold?.querySelector('.item-grid'), box = this.root.querySelector('.loot-box');
+    if (!grid || !box) return;
+    const cell = parseFloat(getComputedStyle(grid).gridAutoRows);
+    if (cell > 0) this.root.style.setProperty('--loot-cell', cell + 'px');
+    box.classList.toggle('dense', hold.classList.contains('dense'));
+  }
+  /** Mark where a dragged item would land in the hold's grid (or the loot box's, with loot set): `entry` at cell `index`, green if it fits. Null clears it. */
+  mark(entry, index, ok, loot = false) {
+    for (const g of this.root.querySelectorAll('.drop-ghost')) g.remove();
+    const grid = this.root.querySelector(loot ? '.loot-box .item-grid' : '.hold-pane .item-grid');
     if (entry == null || !grid) return;
-    const cols = holdPlan(this.profile.ship.cls, this.profile.ship.holdMax).cols, [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
+    const cols = loot ? columns('loot') : holdPlan(this.profile.ship.cls, this.profile.ship.holdMax).cols, [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
     grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
   }
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
@@ -256,7 +267,17 @@ export class Inventory {
     const src = this.dragSource, at = this.lastPointer;
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
-    const cell = under && this.targetAt(at[0], at[1])?.closest('.hold-pane [data-target="cargo"]');
+    const hit = under && this.targetAt(at[0], at[1]);
+    // over the loot box, from the box itself: where it would go among the rest
+    const inBox = src?.source === 'loot' && hit?.closest('.loot-box [data-target="loot"][data-index]');
+    if (inBox) {
+      const box = this.openLoot()?.box, slots = [...(box?.layout || [])], index = Number(inBox.dataset.index), entry = this.dragEntry(), there = slots[index];
+      slots[src.index] = null; slots[index] = null;
+      let ok = !!box && fits(slots, entry, index, 'loot', box.size);
+      if (ok && there && index !== src.index) { slots[index] = entry; ok = fits(slots, there, src.index, 'loot', box.size); }
+      return this.mark(entry, index, ok, true);
+    }
+    const cell = hit?.closest('.hold-pane [data-target="cargo"]');
     if (!cell || !this.accepts(src, cell.dataset)) return this.mark(null);
     const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(cell.dataset.index), entry = this.dragEntry();
     if (src.source === 'cargo') layout[src.index] = null;
@@ -278,7 +299,7 @@ export class Inventory {
     const home = this.profile?.inside, def = ITEMS[source.item];
     if (!def) return false;
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
-    if (source.source === 'loot') return !home && target.target === 'cargo' && !!this.openLoot();
+    if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
     if (target.target === 'loot') return !home && source.source === 'cargo' && !!this.openLoot();
     if (target.target === 'equipment') return home && source.source !== 'equipped' && target.slot === (def.kind === 'battery' ? 'battery' : def.slot);
     if (target.target === 'cargo' || target.target === 'stash') {
@@ -289,7 +310,10 @@ export class Inventory {
   }
   drop(source, target) {
     if (!this.accepts(source, target)) { this.notice = 'That item does not fit here.'; this.key = ''; return; }
-    if (source.source === 'loot') {
+    if (source.source === 'loot' && target.target === 'loot') {
+      const turned = this.dragSource === source ? this.dragTurned : source.turned;
+      this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });
+    } else if (source.source === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
     } else if (target.target === 'loot') {
@@ -412,7 +436,7 @@ export class Inventory {
       // the box is the size it was when first searched: taking things out leaves gaps, and nothing else moves
       const box = c.box || { layout: pack(c.items, 'loot') || [], size: 10 }, size = Math.max(box.size, Math.ceil(box.layout.length / 5) * 5);
       return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p><div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
-        + '<p class="pane-hint">Drag what you want into a clear space in your hold; R turns it as you carry it. Drag something from the hold back into the box to leave it and make room.</p>';
+        + '<p class="pane-hint">Drag what you want into a clear space in your hold, or about the box to make room; R turns it as you carry it. Drag something from the hold back into the box to leave it.</p>';
     }
     if (c.left != null) {
       const done = Math.max(0, Math.min(1, 1 - c.left / SEARCH_TIME));
@@ -549,6 +573,7 @@ export class Inventory {
     if (storage !== this.storageHtml) { this.storageHtml = storage; P.storage.innerHTML = storage; }
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);
     P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
+    this.matchLootCells();
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
     if (this.selected) for (const el of this.root.querySelectorAll('[data-target]')) el.classList.toggle('compatible', this.accepts(this.selected, el.dataset));
     this.placeCard();

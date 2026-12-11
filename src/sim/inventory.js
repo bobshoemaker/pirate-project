@@ -203,10 +203,26 @@ function performCommand(world, p, msg, say) {
     CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
   }
-  if (msg.action === 'take' || msg.action === 'leave') {
+  if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange') {
     const c = world.crates?.get(Number(msg.crate)), why = lootBlocked(p, c);
     if (why) return say(why);
     if (!searchedBy(c, p)) return say('Search it first');
+    if (msg.action === 'arrange') {
+      // moved about inside the box, turned as it was carried; dropped on another thing, the two change places
+      const box = lootBox(c), slots = [...box.layout], { from, to } = msg;
+      if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || to >= box.size || !slots[from]) return say('Invalid item slot');
+      const moving = typeof msg.turned === 'boolean' ? turnEntry(slots[from], msg.turned) : slots[from], displaced = slots[to] || null;
+      if (from === to && moving === slots[from]) return;
+      slots[from] = null; slots[to] = null;
+      if (!fits(slots, moving, to, 'loot', box.size)) return say('It needs a clear space in the box');
+      slots[to] = moving;
+      if (displaced) {
+        if (!fits(slots, displaced, from, 'loot', box.size)) return say('The other thing does not fit where this came from');
+        slots[from] = displaced;
+      }
+      box.layout = slots;
+      return say('Moved in the box');
+    }
     if (msg.action === 'take') {
       // one thing aboard: into the cell it was dropped on (turned as it was carried), or wherever it first fits
       if (!def || !c.items[msg.item]) return say('That is not in the loot');

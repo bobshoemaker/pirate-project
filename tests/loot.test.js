@@ -114,3 +114,33 @@ test('what is left in the box goes where it is dropped, or the first clear space
   w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 0 });
   assert.equal(inv.cargo.pearls, 1, 'no room left in the box'); assert.equal(loot(p, id).box.size, 10);
 });
+
+test('things in the box can be moved about in it, turned, and swapped; never over the edge or onto each other', () => {
+  const p = atSea(), id = crate(p, { fruit: 1, repair: 1, boost: 1 });
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  const arrange = (extra) => w.command(p.id, { c: 'inventory', action: 'arrange', crate: id, ...extra });
+  const box = () => loot(p, id).box;
+  const at = (e) => box().layout.indexOf(e);
+  // the fruit (2x1) to the bottom row's right-hand end
+  arrange({ from: at('fruit'), to: 8 });
+  assert.equal(box().layout[8], 'fruit');
+  // turned upright where it lies: 1x2 at 8 would run off the bottom, so it stays as it was
+  arrange({ from: 8, to: 8, turned: true });
+  assert.equal(box().layout[8], 'fruit', 'not turned off the edge');
+  arrange({ from: 8, to: 4, turned: true });
+  assert.equal(box().layout[4], 'fruit~', 'turned upright at the top right');
+  // the stimulant onto the kit: they change places
+  const r = at('repair'), b = at('boost');
+  arrange({ from: b, to: r });
+  assert.equal(box().layout[r], 'boost'); assert.equal(box().layout[b], 'repair');
+  // onto the fruit's lower cell: no room for a swap that would overlap, so nothing moves
+  const before = [...box().layout];
+  arrange({ from: r, to: 9 });
+  assert.deepEqual(box().layout, before);
+  // over the edge of the box
+  arrange({ from: r, to: 10 }); assert.deepEqual(box().layout, before);
+  assert.equal(box().size, 10); assert.deepEqual(loot(p, id).items, { fruit: 1, repair: 1, boost: 1 }, 'nothing gained or lost');
+  // and what was moved is what is taken: the fruit, turned, comes aboard
+  w.command(p.id, { c: 'inventory', action: 'take', crate: id, item: 'fruit', from: 4 });
+  assert.equal(p.profile.inventory.cargo.fruit, 1); assert.equal(box().layout[4] ?? null, null);
+});

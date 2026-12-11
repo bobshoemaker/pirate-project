@@ -90,6 +90,11 @@ function voyageFor(map, token) {
   return v;
 }
 
+/** The voyage a captain's ship is still out on while they are away from it (Host.away), if any. */
+function heldFor(token) {
+  return [...voyages.values()].find((v) => v.host.awayFor(token)) || null;
+}
+
 /** What the picker shows: each map, and how many captains are in its open sitting. */
 function voyageList() {
   return MAPS.map((m) => {
@@ -134,17 +139,39 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws, req) => {
   const map = new URL(req.url, 'http://x').searchParams.get('voyage');
-  let session = null, instanceToken = null;
+  let session = null, instanceToken = null, waiting = null;
   const send = (data) => {
     if (ws.readyState !== ws.OPEN) return;
     // a browser too slow to keep up is dropped rather than buffered without end
     if (ws.bufferedAmount > 2 * 1024 * 1024) { ws.terminate(); return; }
     ws.send(data);
   };
+  /** Into the world asked for: the cove, a fresh voyage, or the voyage their ship is still out on. */
+  const start = (msg) => {
+    const held = heldFor(instanceToken);
+    if (held && held.map !== map) {
+      // their ship is still out on a voyage, held by her crew (src/sim/host.js): back to her, or give her up, first
+      waiting = msg;
+      send(JSON.stringify({ t: 'atSea', map: held.map, name: held.world.map.name, left: Math.max(0, Math.round(held.world.endsAt - held.world.t)),
+        cls: held.host.awayFor(instanceToken).player.ship.cls }));
+      return;
+    }
+    waiting = null;
+    session = (held ? held.host : map && MAP_BY_ID[map] ? voyageFor(map, instanceToken).host : instanceFor(instanceToken)).open(send);
+    session.receive(JSON.stringify({ ...msg, token: instanceToken }));
+    writeJson('profiles.json', profiles);
+  };
   ws.on('message', (data) => {
     if (session) return session.receive(data.toString());
     let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
-    if (msg?.t !== 'hello') return;
+    if (waiting && msg?.t === 'abandon') {
+      // they give up the ship that was held for them: she goes down, and on into the cove
+      heldFor(instanceToken)?.host.abandon(instanceToken);
+      writeJson('profiles.json', profiles);
+      start(waiting);
+      return;
+    }
+    if (msg?.t !== 'hello' || waiting) return;
     instanceToken = typeof msg.token === 'string' && /^[0-9a-f]{32}$/.test(msg.token) && profiles[msg.token] ? msg.token : store.token();
     if (!profiles[instanceToken]) profiles[instanceToken] = {};
     // A profile can have only one live captain, including across map transitions.
@@ -154,9 +181,7 @@ wss.on('connection', (ws, req) => {
         other.close();
       }
     }
-    session = (map && MAP_BY_ID[map] ? voyageFor(map, instanceToken).host : instanceFor(instanceToken)).open(send);
-    session.receive(JSON.stringify({ ...msg, token: instanceToken }));
-    writeJson('profiles.json', profiles);
+    start(msg);
   });
   const close = () => {
     session?.close();
@@ -181,9 +206,11 @@ setInterval(() => {
   for (const host of instances.values()) host.advance(real);
   for (const v of voyages.values()) {
     v.host.advance(real);
-    // let a sitting go once it's over and everyone has left, or when it's been empty a while
-    v.empty = v.host.sessions.size ? 0 : v.empty + real;
-    if (v.empty > 30 || (v.world.finished() && !v.host.sessions.size)) { voyages.delete(v.id); console.log(`Voyage ${v.id} to ${v.world.map.name} is over`); }
+    // let a sitting go once it's over and everyone has left, or when it's been empty a while; a ship held
+    // for a captain who is away keeps it going (they may come back to her) till it is over
+    const someone = v.host.sessions.size || v.host.away.size;
+    v.empty = someone ? 0 : v.empty + real;
+    if (v.empty > 30 || (v.world.finished() && !someone)) { voyages.delete(v.id); console.log(`Voyage ${v.id} to ${v.world.map.name} is over`); }
   }
   slowest = Math.max(slowest, performance.now() - a);
 }, 1000 / 60);

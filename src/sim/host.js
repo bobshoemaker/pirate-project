@@ -20,6 +20,9 @@ export class Host {
     this.world = world;
     this.store = store;
     this.sessions = new Set();
+    // captains whose connection dropped while the world holds their ship for them (a voyage: src/sim/voyage.js):
+    // player id -> { player, token }. They come back with the same token (hello), or give it up (abandon).
+    this.away = new Map();
     this.acc = 0;
     this.ticks = 0;
   }
@@ -46,6 +49,16 @@ export class Host {
       let token = typeof msg.token === 'string' && /^[0-9a-f]{32}$/.test(msg.token) ? msg.token : null;
       // Persist the live vessel before selecting the takeover profile.
       for (const other of this.sessions) if (other !== session && token && other.token === token) { other.send(JSON.stringify({ t: 'kicked' })); this.close(other); }
+      // back from being away: aboard the ship her people kept for them, as she is
+      const held = token && this.awayFor(token);
+      if (held) {
+        this.away.delete(held.player.id);
+        session.token = token; session.player = held.player;
+        w.back(held.player.id);
+        this.store.save(token, held.player.profile);
+        this.welcome(session);
+        return;
+      }
       let profile = token && this.store.load(token);
       if (!profile) { token = this.store.token(); profile = {}; }
       if (typeof msg.name === 'string' && msg.name.trim() && !profile.name) profile.name = msg.name;
@@ -55,10 +68,7 @@ export class Host {
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
       if (msg.origin) w.command(session.player.id, { c: 'origin', origin: msg.origin, voice: msg.voice });
       this.store.save(token, session.player.profile);
-      session.send(JSON.stringify({
-        t: 'welcome', token, player: session.player.id, ship: session.player.ship.id, time: w.t, dt: DT, windShift: w.windShift || 0,
-        ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null, routes: w.routeList(),
-      }));
+      this.welcome(session);
       return;
     }
     if (!session.player) return;
@@ -66,13 +76,43 @@ export class Host {
     else if (msg.t === 'cmd') { w.command(session.player.id, msg); this.world.checkpoint(session.player); this.store.save(session.token, session.player.profile); }
   }
 
+  welcome(session) {
+    const w = this.world, p = session.player;
+    session.known.clear();
+    session.send(JSON.stringify({
+      t: 'welcome', token: session.token, player: p.id, ship: p.ship.id, time: w.t, dt: DT, windShift: w.windShift || 0,
+      ports: w.portList(), bases: w.baseList(), voyage: w.voyageInfo?.() || null, routes: w.routeList(),
+    }));
+  }
+
+  /**
+   * A connection gone. Where the world can hold the captain's ship for them (on a voyage, still at sea), it does,
+   * and they are away; otherwise they leave.
+   */
   close(session) {
     if (!this.sessions.has(session)) return;
     this.sessions.delete(session);
-    if (session.player) {
-      this.world.leave(session.player.id);
-      this.world.checkpoint(session.player); this.store.save(session.token, session.player.profile);
-    }
+    const p = session.player;
+    if (!p) return;
+    if (this.world.away?.(p.id)) this.away.set(p.id, { player: p, token: session.token });
+    else this.world.leave(p.id);
+    this.world.checkpoint(p); this.store.save(session.token, p.profile);
+  }
+
+  /** The captain with this token who is away, if there is one: { player, token }. */
+  awayFor(token) {
+    for (const a of this.away.values()) if (a.token === token) return a;
+    return null;
+  }
+
+  /** A captain away gives their ship up from ashore: she goes down, and the voyage is over for them. */
+  abandon(token) {
+    const a = this.awayFor(token);
+    if (!a) return false;
+    this.away.delete(a.player.id);
+    this.world.abandon(a.player.id);
+    this.store.save(token, a.player.profile);
+    return true;
   }
 
   /** Run the world on by `seconds` of real time, a fixed step at a time. */
@@ -89,6 +129,11 @@ export class Host {
   /** Sort each event to the captains it concerns. */
   route(events) {
     for (const ev of events) {
+      // a voyage over for a captain who is away: banked to their name, and they are let go
+      if (ev.t === 'voyageEnd') {
+        const a = this.away.get(ev.to);
+        if (a) { this.away.delete(ev.to); this.store.save(a.token, a.player.profile); this.world.leave(a.player.id); continue; }
+      }
       if (ev.t === 'info') { const s = this.world.ships.get(ev.ship); if (s) s.infoVer = (s.infoVer || 0) + 1; continue; }
       for (const se of this.sessions) {
         const p = se.player;
@@ -129,5 +174,6 @@ export class Host {
   /** Save every connected captain's profile. */
   saveAll() {
     for (const se of this.sessions) if (se.player) { this.world.checkpoint(se.player); this.store.save(se.token, se.player.profile); }
+    for (const a of this.away.values()) { this.world.checkpoint(a.player); this.store.save(a.token, a.player.profile); }
   }
 }

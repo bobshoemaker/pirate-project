@@ -377,6 +377,14 @@ export class World {
       p.ship.owner = p.id;
       p.profile.inventory.raid = null;
     }
+    // a voyage that ended while the captain was away from it (src/sim/voyage.js): how it went
+    const awayEnd = p.profile.whileAway;
+    if (awayEnd) {
+      delete p.profile.whileAway;
+      const how = { escaped: `got her out with ${awayEnd.haul} gold`, lost: 'could not get her off the chart before the time ran out: she was lost', sunk: 'could not save her: she was sunk',
+        abandoned: 'gave her up', fled: 'gave her up' }[awayEnd.result] || 'lost her';
+      this.emit({ t: 'toast', to: id, text: `While you were away, your crew in ${awayEnd.map} ${how}` });
+    }
     const fresh = !p.profile.base;
     const base = this.assignBase(p, opts.region, opts.at);
     if (!p.profile.inventory.legacyStorageMigrated) {

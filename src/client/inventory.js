@@ -740,7 +740,7 @@ export class Inventory {
     // what was picked is let go once it is no longer where it was picked from (the loot's box, or the hold or stash)
     const picked = this.selected, from = picked?.source === 'loot' ? this.openLoot()?.box?.layout : inv.layout?.[picked?.source];
     if (picked && picked.source !== 'equipped' && entryId(from?.[picked.index]) !== picked.item) this.selected = null;
-    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.left != null])]]);
+    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.plunder, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');

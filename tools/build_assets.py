@@ -2723,25 +2723,32 @@ def flotsam_items() -> dict[str, Vol]:
     _fl_cask(v, 8, 12, 4, 9, 3, axis="x")
     _fl_rope(v, 0, 21, 8, 1, 8)
     items["flotsam_crate_cask"] = v.trimmed()
-    items["flotsam_glint"] = _fl_glint()
+    items["flotsam_coin"] = _fl_coin()
     return items
 
 
-def _fl_glint() -> Vol:
-    """The glint over unsearched loot: a small gold star of six points (up, down and four about), each arm two voxels
-    thick so it keeps its shape at any zoom, pale at its heart."""
-    n = 8
-    v = Vol(n, n, n); v.res = FLOTSAM_R
-    heart, gold, tip = hexc("#fff4c2"), hexc("#f5c847"), hexc("#d9932a")
-    mid = (n // 2 - 1, n // 2)
-    for a in range(3):
-        for d in range(n):
-            far = min(abs(d - mid[0]), abs(d - mid[1]))           # voxels out from the heart
-            c = heart if far == 0 else gold if far < n // 2 - 2 else tip
-            for i in mid:
-                for j in mid:
-                    q = [0, 0, 0]; q[a] = d; q[(a + 1) % 3] = i; q[(a + 2) % 3] = j
-                    v.set(*q, c)
+def _fl_coin() -> Vol:
+    """The glint over unsearched loot: a gold coin standing on its edge (it spins about the up axis as it is drawn),
+    two voxels thick, a darker milled rim round a bright face with a cross struck in it."""
+    n = 10
+    v = Vol(n, 2, n); v.res = FLOTSAM_R
+    rim, face, cross, shine = hexc("#b9771f"), hexc("#f2c040"), hexc("#d29a2c"), hexc("#fff0a6")
+    m = (n - 1) / 2
+    for z in range(n):
+        for x in range(n):
+            r = ((x - m) ** 2 + (z - m) ** 2) ** 0.5
+            if r > n / 2 - 0.1:
+                continue
+            for y in range(2):
+                if r > n / 2 - 1.3:
+                    c = rim
+                elif x in (4, 5) and 3 <= z <= 6 or z in (4, 5) and 3 <= x <= 6:
+                    c = cross
+                elif x + (n - 1 - z) <= n - 5:
+                    c = shine                                        # the light catching its upper left
+                else:
+                    c = face
+                v.set(x, y, z, c)
     return v
 
 
@@ -3205,7 +3212,12 @@ def main():
     if args.flotsam:
         text = (OUT / "manifest.js").read_text()
         manifest = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))
-        for name, vol in flotsam_items().items():
+        built = flotsam_items()
+        for name in [k for k in manifest if k.startswith("flotsam_") and k not in built]:
+            del manifest[name]                                          # a model no longer made
+            for f in (OUT / f"{name}.png", OUT / f"{name}_n.png"):
+                f.unlink(missing_ok=True)
+        for name, vol in built.items():
             write_entry(manifest, name, vol)
         write_manifest(manifest)
         if args.preview:

@@ -2615,13 +2615,13 @@ export default {
     "cols": 9,
     "res": 2
   },
-  "flotsam_glint": {
-    "file": "assets/flotsam_glint.png",
-    "normals": "assets/flotsam_glint_n.png",
-    "w": 8,
-    "h": 8,
-    "count": 8,
-    "cols": 8,
+  "flotsam_coin": {
+    "file": "assets/flotsam_coin.png",
+    "normals": "assets/flotsam_coin_n.png",
+    "w": 10,
+    "h": 2,
+    "count": 10,
+    "cols": 10,
     "res": 2
   }
 };

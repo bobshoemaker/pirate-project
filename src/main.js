@@ -334,16 +334,16 @@ function crateStack(c, t) {
   return s;
 }
 /**
- * The glint over loot she has yet to search: a gold voxel star at the crates' resolution, steady (no flashing), held
- * a little above the crate and rising and falling with it, turned square to the camera so it reads as a star.
+ * The glint over loot she has yet to search: a gold coin at the crates' resolution, standing on its edge a little
+ * above the crate and spinning slowly, face on, then edge on, then face on again, rising and falling with the crate.
  */
 const glintStacks = new Map();
 function glintStack(c, t, cam) {
   if (glintStacks.size > 64) glintStacks.clear();   // loot long gone
   let g = glintStacks.get(c.id);
-  if (!g) glintStacks.set(c.id, g = { tex: tex.flotsam_glint, ao: 0, foamRing: 0, shallows: false, flash: 0.8 });
+  if (!g) glintStacks.set(c.id, g = { tex: tex.flotsam_coin, ao: 0, foamRing: 0, shallows: false, flash: 0.25 });
   g.x = c.x; g.y = c.y;
-  g.heading = cam.angle;
+  g.heading = t * 2.4 + c.id;                      // a turn every two and a half seconds or so
   g.lift = 6.5 + Math.sin(t * 2 + c.id) * 0.3;     // the crate's own bob (crateStack)
   return g;
 }
@@ -853,9 +853,9 @@ function draw(renderer, t) {
       batches.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 0.55, 0.36, 0.2, 1);
       batches.air.add(Math.round(x) + 0.5, Math.round(y) - 0.5, 1.4, 0.8, 0.78, 0.6, 0.36, 1);
     }
-    // loot within reach that she has yet to search: a gold glint held steady a little above it (glintStack), or a
+    // loot within reach that she has yet to search: a gold coin spinning a little above it (glintStack), or a
     // gold dot where that stack is not loaded
-    if (unsearched.has(c.id) && !tex?.flotsam_glint) {
+    if (unsearched.has(c.id) && !tex?.flotsam_coin) {
       const [hx, hy] = renderer.project(cam, c.x, c.y, 12 + bob);
       batches.air.add(Math.round(hx) + 0.5, Math.round(hy) + 0.5, 1, 1, 1, 0.86, 0.4, 1);
     }
@@ -884,7 +884,7 @@ function draw(renderer, t) {
   if (VOYAGE) stacks.push(...flotsam.stacks(tex, cam, t));   // the derelicts
   for (const c of crates) {     // the cargo adrift, and the glint over what she has yet to search
     const s = crateStack(c, t); if (s) stacks.push(s);
-    if (unsearched.has(c.id) && tex?.flotsam_glint) stacks.push(glintStack(c, t, cam));
+    if (unsearched.has(c.id) && tex?.flotsam_coin) stacks.push(glintStack(c, t, cam));
   }
   if (crateStacks.size > crates.length) { const ids = new Set(crates.map((c) => c.id)); for (const id of crateStacks.keys()) if (!ids.has(id)) crateStacks.delete(id); }
   if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats

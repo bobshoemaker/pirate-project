@@ -1516,9 +1516,16 @@ function voyageEnd(ev) {
  * with the odds as the fight's sums see them; or the fight itself, our men
  * against hers. The rules are in src/sim/boarding.js.
  */
-let boardState = '';
-function drawBoard() {
-  const b = profile?.boarding, t = !b && profile?.target;
+let boardState = '', boardSeen = -1e9, overBoard = false;
+function drawBoard(renderer, now) {
+  const b = profile?.boarding;
+  let t = !b && profile?.target;
+  // the card for a ship that can be boarded shows while the pointer is on her (and a moment after, or
+  // while it is on the card, to reach its button); without a mouse, a touch screen, it always shows
+  if (t && mouse) {
+    if (overBoard || pointerOnShip(renderer, t.id)) boardSeen = now;
+    else if (now - boardSeen > BOARD_LINGER) t = null;
+  }
   const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
   if (key === boardState) return;
   boardState = key;
@@ -1539,6 +1546,26 @@ function drawBoard() {
       + `<button data-board${t.block ? ' disabled' : ''}>${t.block ? esc(t.block) : 'Board her (T)'}</button>`;
   }
   el.innerHTML = html;
+}
+hud.board.addEventListener('pointerenter', () => { overBoard = true; });
+hud.board.addEventListener('pointerleave', () => { overBoard = false; });
+const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
+/**
+ * Whether the mouse is over a ship as drawn: her hull's outline on the water,
+ * stretched up the screen to her mastheads.
+ */
+function pointerOnShip(renderer, id) {
+  const v = views.get(id);
+  if (!v || !mouse || !mouseOnSea || !renderer) return false;
+  const s = v.ship, r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const mx = (mouse.x - r.left) * dpr / renderer.scale, my = (mouse.y - r.top) * dpr / renderer.scale;
+  const fx = Math.cos(s.heading), fy = Math.sin(s.heading), hb = s.info.beam + 3, hl = s.half + 3;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [a, c, z] of [[hl, hb, 0], [hl, -hb, 0], [-hl, hb, 0], [-hl, -hb, 0], [0, 0, s.half * 1.1]]) {
+    const [x, y] = renderer.project(cam, s.x + fx * a - fy * c, s.y + fy * a + fx * c, z);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
 }
 hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
 
@@ -1904,7 +1931,7 @@ async function boot() {
     drawLabels(renderer);
     drawHover(renderer);
     drawHarbour();
-    drawBoard();
+    drawBoard(renderer, now);
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

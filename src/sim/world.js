@@ -1489,7 +1489,7 @@ export class World {
     ship.sail = 0;
     if (by.owner) {
       const what = ship.cargo >= 1 ? 'Come alongside to plunder her' : 'Her hold is empty';
-      this.emit({ t: 'feed', to: by.owner, us: false, text: `The ${ship.name} strikes her colours! ${what}`, big: true, n: 0 });
+      this.emit({ t: 'feed', to: by.owner, us: false, text: `The ${ship.name} strikes her colors! ${what}`, big: true, n: 0 });
     }
   }
 

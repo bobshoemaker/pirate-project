@@ -148,7 +148,7 @@ export const CLASSES = {
   trader: {
     name: 'Trader', art: 'trader', rig: 'square', npc: true, origin: 'Any merchant house',
     waters: ['caribbean', 'atlantic', 'mediterranean', 'indian', 'southchina'],
-    blurb: 'A merchantman: a deep hold, thin planking and a small crew; slow, lightly armed, and quick to strike her colours.',
+    blurb: 'A merchantman: a deep hold, thin planking and a small crew; slow, lightly armed, and quick to strike her colors.',
     hull: 55, crew: 20, speed: 0.66, turn: 0.8, inertia: 1.2, reload: 4.5,
     cargoSlots: 60, hold: 120, tonnage: 14, value: 5000,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 3 },

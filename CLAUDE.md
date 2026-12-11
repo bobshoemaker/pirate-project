@@ -30,6 +30,15 @@ than going on with an old one.
 More than one Claude session works on this repository at the same time, so
 expect `master` to have moved since you started.
 
+## Write in American English
+
+Standing instruction from the repo owner: everything players read in the game is in
+American English (color, harbor, armor, defense, gray, favor, center, burned,
+toward), and so is anything new you write: in-game text, the README, comments and
+commit messages. Leave existing identifiers alone where renaming would break
+something (save data, event names, element ids, asset names such as
+`amb_harbour`); only the words a player sees must change.
+
 ## The project
 
 See `README.md`: how to run it (`npm install && npm start`, or serve the folder

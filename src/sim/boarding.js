@@ -261,7 +261,7 @@ function win(world, b, struck) {
   if (surrender) {
     makePrize(world, d, p);
     d.cargo = rest; rest = 0;
-    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colours! ${take} gold's worth carried aboard${d.cargo ? `, ${Math.round(d.cargo)} left in her hold` : ''}. She follows you as a prize.` });
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colors! ${take} gold's worth carried aboard${d.cargo ? `, ${Math.round(d.cargo)} left in her hold` : ''}. She follows you as a prize.` });
     world.news(`${p.profile.name} took the ${name} as a prize`);
   } else {
     // the last of them fought it out: the hulk is fired and left to go down

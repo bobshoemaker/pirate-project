@@ -169,7 +169,7 @@ export class Soundscape {
       else if (/finished|beaten off/i.test(text)) this.ui('bell', 0.8);
       else if (/raiding your|carried off/i.test(text)) this.ui('bell', 1);
       else if (/Hauled aboard/i.test(text)) { this.audio.play('crates', { vol: 0.9, voices: 2 }); this.say('vo_plunder', { chance: 0.7, cool: 20, delay: 0.6 }); }
-      else if (/strikes her colours|is carried/i.test(text)) this.victory();
+      else if (/strikes her colou?rs|is carried/i.test(text)) this.victory();
       else if (/Boarders thrown back/i.test(text)) this.repelled();
       else if (/Cut the lashings/i.test(text)) { this.audio.play('rope_cut', { voices: 2 }); this.audio.play('rope_cut', { voices: 2, delay: 0.4 }); }
     }

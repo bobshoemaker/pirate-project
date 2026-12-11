@@ -12,7 +12,7 @@ Profile saves retain stash, cargo, owned ship classes, equipment, active ship co
 
 Old weight-based and single-cell saves migrate once: cargo exceeding the new slot capacity moves safely into the stash. Inventory art is generated and carved using [sprite-stacking](https://github.com/danielwh2/sprite-stacking); see `assets/inventory/README.md` for rebuilding.
 
-Merchant cargo can contain heavy canvas; wrecks can contain a carpenter’s crew or extra hold, alongside existing rewards. Emerald necklaces sell for 240 gold and pearls for 80. Wreck bonus outcomes are equally likely: reinforced stern, carpenter, extra hold, emerald necklace, or no bonus beyond fruit and a repair kit. Search automatically takes items in table order while they fit; uncollected items remain at the source. These provisional content values follow `docs/content/PC-001-salvage-options.md`; live route balance remains unverified.
+Merchant ships, pirate ships and wrecks now have separate weighted equipment and trade-good pools. Merchants favor sails and freight; pirates favor weapons; wrecks favor hull fittings and salvage. New finds include Falconets, Culverins, three specialized sails, reinforced ribs, iron hull bands, spices, silk and salvaged iron. Search takes basics first while they fit; uncollected items remain at the source. Prices, trader tiers, chances and provisional balance are documented in [PC-007 equipment economy](docs/content/PC-007-equipment-economy.md).
 
 Run `npm test` for inventory, equipment, consumable, extraction, loss, and reconnect checks. The older shared-world design notes below describe the original engine foundation; the rules above supersede its free shipyard, shared multiplayer, and cargo-banking behavior.
 
@@ -80,7 +80,7 @@ python3 -m http.server 8000
 | --- | --- |
 | A / D or ← / → | Steer |
 | W / S or ↑ / ↓ | Raise or lower the sails (furled, battle sails, full sail). The crew trims them to the wind for you |
-| Q / E, or drag | Swing the camera around the ship |
+| Q / E, or drag with the left button | Swing the camera around the ship (a right click does nothing at sea) |
 | Space | Hold to lay the guns on the mouse pointer: the broadside on the side the pointer is off is trained on it (as far as the guns will reach, and a little fore or aft), and a ghostly curved plane shows the path the broadside's balls will fly through: white when that side is loaded, tinged red when an enemy ship is in its path (anyone afloat bar your own side and merchantmen that have struck), grey while it is still loading. Let go to fire it, Esc to stand down. Each broadside loads on its own, so you can fire one side and then the other. Without a mouse (and the touch button) it fires both sides square out |
 | F | Drop or weigh the anchor |
 | R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
@@ -502,3 +502,9 @@ Open Inventory → Traders at home. Each of the five merchants has a portrait an
 - Old Tom sells utility fittings and buys recovered valuables, with 10%/20% better loot prices at tiers II/III.
 
 Each trader has independent permanent reputation and two one-time deliveries: 100 reputation unlocks tier II; 300 unlocks tier III. Deliveries consume the listed goods from the stash and award no gold. Their current sale value is shown before delivery. Buying and selling do not award reputation. Existing equipment remains usable even when its purchase tier is locked. Unload cargo to trade; the shop is unavailable during raids. Fleet management still caps owned vessels at five with a separate beginner berth; selling or scrapping ships is not yet supported.
+
+### Equipment economy milestone (PC-007)
+
+Sail choices now distinguish turning, acceleration and sustained speed. Hull fittings distinguish raw health from projectile damage reduction, with weight and handling costs. Seven gun families trade fire rate, power, range and spread. Heavy guns, long guns and culverins fire round or chain; carronades fire round or grape; light guns, medium guns and falconets accept all three. Chase guns accept round or chain and fall back to round when grape is selected. Cycling ammo skips unsupported choices, and a volley retains the ammunition it began with. Ammunition remains an unlimited selection in this milestone, not a purchased resource.
+
+Recovered advanced gear can be fitted at home before its trader tier is unlocked. All new fittings have a trader and a loot source; paid gear sells for half its purchase price. See [the equipment catalog and loot probabilities](docs/content/PC-007-equipment-economy.md) and [independent gameplay review](docs/design-reviews/PC-007-review.md).

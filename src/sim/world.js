@@ -399,7 +399,7 @@ export class World {
     const inv = p.profile.inventory;
     if ((inv.version || 0) < 3) {
       for (const [id,n] of Object.entries(inv.cargo)) {
-        for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
+        for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo,p.ship.holdMax);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
       }
       const extra = Math.max(0,p.ship.cargo-p.ship.holdMax);
       if (extra) { add(inv.stash,'treasure',extra); p.ship.cargo-=extra; }
@@ -849,7 +849,7 @@ export class World {
     if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
     if (s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
     const holdMax = st.cargoSlots;
-    if (!canPack(prof.inventory.cargo, holdMax-s.cargo)) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
+    if (!canPack(prof.inventory.cargo, holdMax-s.cargo, holdMax)) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     const condition = s.state();
     next.setState({...condition, crewMax:next.stats.crewMax, crew:Math.min(condition.crew,next.stats.crewMax)});
@@ -1656,7 +1656,7 @@ export class World {
     for (const [itemId, n] of Object.entries(c.items)) {
       const unit = weight({ [itemId]: 1 });
       let count = Math.min(n, Math.floor(room / unit));
-      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo)) count--;
+      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo,s.holdMax)) count--;
       if (count > 0) { add(bag, itemId, count); add(c.items, itemId, -count); room -= count * unit; taken += count; }
     }
     if (!Object.keys(c.items).length) this.crates.delete(id);

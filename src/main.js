@@ -1032,7 +1032,7 @@ function drawHud() {
   const v = VOYAGE ? profile?.voyage : null;
   const late = !!v && !v.done && v.left < 120;
   const knots = Math.round(p.speed / 5);
-  const anchor = p.anchored ? (p.anchorAt && p.cableOut >= SCOPE - 0.5 ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
+  const anchor = p.anchored ? (p.anchorAt && (p.cableOut >= SCOPE - 0.5 || Math.hypot(p.speed, p.slip) < 2) ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
   const ll = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'}`;
   const off = Math.PI - Math.abs(wrap(wind.angle - p.heading));

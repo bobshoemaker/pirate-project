@@ -320,7 +320,7 @@ export class World {
    * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig, schooner or brigantine.
    */
   /** Debug: a pirate ship's cargo set adrift beside her, as if she had just sunk one, to search and take from. */
-  debugLoot(p, say) {
+  debugWreck(p, say) {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!s || s.sinking || p.inside) return say('You need a ship at sea');
@@ -741,9 +741,10 @@ export class World {
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
     if (msg.c === 'debugWind') return this.debugWind(p, say);
-    if (msg.c === 'debugLoot') return this.debugLoot(p, say);
+    if (msg.c === 'debugWreck') return this.debugWreck(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
+    if (msg.c === 'debugLoot') return this.debugLoot(p, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
@@ -928,6 +929,24 @@ export class World {
     this.ships.set(e.id, e);
     this.index();
     say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);
+  }
+
+  /** Debug: a scatter of floating cargo just ahead of her, to sail over and haul aboard. */
+  debugLoot(p, say) {
+    const s = p.ship;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!s || s.sinking || s.gone || p.inside) return say('You need a ship at sea');
+    const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
+    let n = 0;
+    for (let i = 0; i < 6; i++) {
+      const a = rand(s.half + 30, s.half + 140), b = rand(-45, 45);
+      const x = s.x + fx * a - fy * b, y = s.y + fy * a + fx * b;
+      if (this.chart.dist(x, y) < 12) continue;            // not on the shore
+      const c = { id: this.nextCrate++, x, y, value: Math.round(rand(40, 140)), t0: this.t };
+      this.crates.set(c.id, c);
+      n++;
+    }
+    say(n ? `Debug: ${n} crates of cargo floating ahead. Sail over them to haul them aboard` : 'No open water ahead for it');
   }
 
   /**

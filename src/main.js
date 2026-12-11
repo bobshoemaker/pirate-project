@@ -128,7 +128,7 @@ const actions = {
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
-  debugLoot: () => net?.send({ t: 'cmd', c: 'debugLoot' }),     // debug: a sunk ship's cargo adrift alongside
+  debugWreck: () => net?.send({ t: 'cmd', c: 'debugWreck' }),     // debug: a sunk ship's cargo adrift alongside
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
     if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
@@ -1481,6 +1481,7 @@ function toggleDebugPanel() {
     + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
     + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
+    + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button>'
     + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
@@ -1492,6 +1493,12 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   if (t.dataset.dbgShip) {
     net?.send({ t: 'cmd', c: 'debugShip', cls: t.dataset.dbgShip });
     sound.ui('hammer', 0.8);
+    el.hidden = true;
+  } else if (t.dataset.dbgLoot !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugLoot' });
+    el.hidden = true;
+  } else if (t.dataset.dbgWreck !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugWreck' });
     el.hidden = true;
   } else if (t.dataset.dbgBoard) {
     net?.send({ t: 'cmd', c: 'debugBoardable', role: t.dataset.dbgBoard });

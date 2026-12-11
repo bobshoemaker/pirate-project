@@ -56,6 +56,7 @@ uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it wa
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
+uniform int uSolid;      // 1: just its shape, in uMaskColor, where it is drawn (for an outline round it)
 uniform vec2 uLight;     // horizontal direction to the sun, in slice space
 uniform vec2 uView;      // horizontal direction to the camera, in slice space
 uniform vec4 uMaskColor;
@@ -222,7 +223,7 @@ void main() {
       }
     }
   }
-  if (uMode != 0) { o = uMaskColor; return; }
+  if (uMode != 0 || uSolid == 1) { o = uMaskColor; return; }
   if (uTrueDepth == 1) {
     // Where this voxel's foot is on the screen: further down is nearer the
     // camera, and so is higher up, at the camera's pitch.
@@ -882,6 +883,34 @@ void main() {
   if (onCanvas && !river && sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
   vec3 col = texture(uWater, gl_FragCoord.xy / uCanvas).rgb;
   o = vec4(overlay(col, sp, ip, lim, onCanvas && !river), 1.0);
+}`;
+
+// A thin line round whatever the pointer rests on: drawn over the finished
+// frame, on every screen pixel just outside its shape (uMask, drawn with the
+// stack shader's uSolid) within uWidth screen px of it.
+export const OUTLINE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uCanvas;
+uniform float uScale;
+uniform vec2 uShake;
+uniform sampler2D uMask;
+uniform int uWidth;
+uniform vec4 uColor;
+out vec4 o;
+void main() {
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  if (ip.x < 0 || ip.y < 0 || ip.x > lim.x || ip.y > lim.y) discard;
+  if (texelFetch(uMask, ip, 0).a > 0.5) discard;
+  bool edge = false;
+  for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+    if (dx == 0 && dy == 0) continue;
+    ivec2 q = clamp(ip + ivec2(dx, dy) * uWidth, ivec2(0), lim);
+    if (texelFetch(uMask, q, 0).a > 0.5) edge = true;
+  }
+  if (!edge) discard;
+  o = uColor;
 }`;
 
 // ---------------------------------------------------------------------------

@@ -625,6 +625,7 @@ function update(dt, t) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
+const outlineDots = new DiscBatch(256);   // castaways the pointer rests on, for their outline
 const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1;
@@ -820,6 +821,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
+    outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
@@ -1239,27 +1241,39 @@ function drawLabels(renderer) {
 }
 
 /**
- * On a voyage, whatever the pointer rests on (a site, a way out, a hamlet, a
- * wreck, castaways) gets a soft ring of light round it and a card saying what
- * it is and what can be done there (src/client/poi.js).
+ * On a voyage, whatever the pointer rests on (a site, a hamlet, a wreck,
+ * castaways, a way out) is outlined in gold where it is drawn, and a card
+ * says what it is and what can be done there (src/client/poi.js).
  */
-const poiRing = $('poiRing'), poiCardEl = $('poiCard');
-let hoverHtml = '';
-function drawHover(renderer) {
+const poiCardEl = $('poiCard');
+let hoverHtml = '', hovered = null;
+function findHover() {
   const busy = !VOYAGE || !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
-  let hit = null;
-  if (!busy) {
-    const [wx, wy] = toWorld(mouse.x, mouse.y);
-    hit = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam });
+  hovered = null;
+  if (busy) return;
+  const [wx, wy] = toWorld(mouse.x, mouse.y);
+  hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam });
+}
+/** What to draw a line round: the stacks of what is hovered, or a raft's dots. */
+function hoverOutline(renderer, t) {
+  const h = hovered;
+  if (!h) return null;
+  if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
+  if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
+  if (h.kind === 'wreck') return h.ref.stack ? { stacks: [h.ref.stack] } : null;
+  if (h.kind === 'castaways') {
+    outlineDots.clear();
+    flotsam.raft(h.ref, (x, y, z, c, r = 0.48) => { const [sx, sy] = renderer.project(cam, x, y, z); outlineDots.add(sx, sy, r, r, 1, 1, 1, z); }, t);
+    return { dots: outlineDots };
   }
-  const card = hit && describePoi(hit, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
-  if (!card) { poiRing.hidden = true; poiCardEl.hidden = true; hoverHtml = ''; return; }
+  return null;     // a way out is open water: the card is enough
+}
+function drawHover(renderer) {
+  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
+  if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
-  const [x, y] = renderer.project(cam, hit.x, hit.y, hit.z);
-  const rx = hit.r * k, ry = rx * SQUASH;
-  poiRing.hidden = false;
-  poiRing.style.width = `${Math.round(rx * 2)}px`; poiRing.style.height = `${Math.round(ry * 2)}px`;
-  poiRing.style.transform = `translate(${Math.round(x * k - rx)}px, ${Math.round(y * k - ry)}px)`;
+  const [x, y] = renderer.project(cam, hovered.x, hovered.y, hovered.z);
+  const rx = hovered.r * k;
   const html = poiCard(card, esc);
   if (html !== hoverHtml) { hoverHtml = html; poiCardEl.innerHTML = html; }
   poiCardEl.hidden = false;
@@ -1879,6 +1893,7 @@ async function boot() {
     renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
+    findHover();
     draw(renderer, t);
     drawRaids(renderer);
     drawAim(renderer);

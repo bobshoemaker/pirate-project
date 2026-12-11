@@ -53,7 +53,7 @@ export function deal(world, p, q, msg, say) {
     if (!have) return say('You have none of that aboard');
     if (!price) return say(`Nobody in ${q.name} will buy that`);
     add(prof.inventory.cargo, id, -n);
-    syncLayout(prof.inventory, s.holdMax);
+    syncLayout(prof.inventory, s);
     prof.gold += price * n;
     world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
     return say(`Sold ${n} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${price * n} gold`);
@@ -86,10 +86,10 @@ export function stow(p, items) {
   for (const [id, n0] of Object.entries(items)) {
     const unit = weight({ [id]: 1 });
     let n = Math.min(n0, Math.floor(room / unit));
-    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo, s.holdMax)) n--;
+    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo, s)) n--;
     if (n > 0) { add(bag, id, n); add(items, id, -n); room -= n * unit; taken += n; }
   }
-  if (taken) syncLayout(p.profile.inventory, s.holdMax);
+  if (taken) syncLayout(p.profile.inventory, s);
   return taken;
 }
 

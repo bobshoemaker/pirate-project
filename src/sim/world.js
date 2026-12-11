@@ -399,13 +399,13 @@ export class World {
     const inv = p.profile.inventory;
     if ((inv.version || 0) < 3) {
       for (const [id,n] of Object.entries(inv.cargo)) {
-        for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo,p.ship.holdMax);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
+        for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo,p.ship);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
       }
       const extra = Math.max(0,p.ship.cargo-p.ship.holdMax);
       if (extra) { add(inv.stash,'treasure',extra); p.ship.cargo-=extra; }
       inv.version=3;
     }
-    syncLayout(inv, p.ship.holdMax);
+    syncLayout(inv, p.ship);
     snapshotVessel(p);
     this.index();
     this.news(`${p.profile.name} has arrived`);
@@ -814,7 +814,7 @@ export class World {
     const selected = vessel(p.profile, id);
     if (!selected) return say('That vessel is not in your fleet');
     if (id === p.profile.fleet.activeId) return;
-    syncLayout(p.profile.inventory,p.ship.holdMax); snapshotVessel(p);
+    syncLayout(p.profile.inventory,p.ship); snapshotVessel(p);
     this.activateVessel(p, selected);
     say('Selected '+SHIP_CLASSES[selected.cls].name+' · '+selected.id);
   }
@@ -830,7 +830,7 @@ export class World {
     bindVessel(p.profile,selected); p.ship=next;
     p.inside=true;p.atBase=b.id;p.atPort=null;p.respawn=0;p.inputs=[];
     p.profile.inventory.raid=null;
-    syncLayout(p.profile.inventory,next.holdMax);snapshotVessel(p);this.index();
+    syncLayout(p.profile.inventory,next);snapshotVessel(p);this.index();
     this.emit({t:'info',ship:next.id,x:next.x,y:next.y});
   }
 
@@ -851,7 +851,7 @@ export class World {
     if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
     if (s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
     const holdMax = st.cargoSlots;
-    if (!canPack(prof.inventory.cargo, holdMax-s.cargo, holdMax)) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
+    if (!canPack(prof.inventory.cargo, holdMax-s.cargo, { cls: loadout.cls, holdMax })) return say(`Her new hold takes only ${holdMax}: put some cargo ashore first`);
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     const condition = s.state();
     next.setState({...condition, crewMax:next.stats.crewMax, crew:Math.min(condition.crew,next.stats.crewMax)});
@@ -862,7 +862,7 @@ export class World {
     p.ship = next;
     prof.loadout = loadout;
     prof.inventory.stash = stash;
-    syncLayout(prof.inventory, next.holdMax);
+    syncLayout(prof.inventory, next);
     this.index();
     this.emit({ t: 'info', ship: next.id, x: next.x, y: next.y });
     say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
@@ -1663,7 +1663,7 @@ export class World {
     for (const [itemId, n] of Object.entries(c.items)) {
       const unit = weight({ [itemId]: 1 });
       let count = Math.min(n, Math.floor(room / unit));
-      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo,s.holdMax)) count--;
+      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo,s)) count--;
       if (count > 0) { add(bag, itemId, count); add(c.items, itemId, -count); room -= count * unit; taken += count; }
     }
     if (!Object.keys(c.items).length) this.crates.delete(id);
@@ -1673,7 +1673,7 @@ export class World {
   checkpoint(p) {
     p.profile.fleet.time = this.t;
     const inv = p.profile.inventory;
-    syncLayout(inv, p.ship.holdMax);
+    syncLayout(inv, p.ship);
     snapshotVessel(p);
     if (!p.inside) inv.raid = { ...(inv.raid || {}), vesselId:p.profile.fleet.activeId, ship: p.ship.state(), time: this.t, crates: [...this.crates.values()] };
     else { inv.raid = null; inv.dockedShip = p.ship.state(); }
@@ -1686,7 +1686,7 @@ export class World {
   me(p) {
     const s = p.ship;
     s.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
-    if (!p.voyage?.done) syncLayout(p.profile.inventory, s.holdMax);
+    if (!p.voyage?.done) syncLayout(p.profile.inventory, s);
     return {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
       name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', voyages: p.profile.voyages || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,

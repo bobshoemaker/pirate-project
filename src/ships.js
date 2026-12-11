@@ -31,6 +31,9 @@ export const WATERS = {
  * upgrades that take no slot. oars: the share of her speed her sweeps or
  * paddles give her whatever the wind, even dead into it.
  */
+// holds: the plan of her hold, drawn by hand for each size it can be (as built, and with the extra hold fitted): rows
+// from the bow aft, '#' a cell. The number of cells is the hold's size (tests/inventory.test.js checks each against
+// computeStats). See holdPlan in src/sim/inventory.js; a size with no drawing is a plain grid.
 export const CLASSES = {
   starter: {
     name: 'Beginner boat', art: 'sloop', rig: 'foreaft',
@@ -38,6 +41,7 @@ export const CLASSES = {
     hull: 30, crew: 12, speed: 0.9, turn: 1.5, inertia: 0.45, reload: 2.4,
     cargoSlots: 8, hold: 10, tonnage: 6, value: 0,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
+    holds: { 8: ['.#.', '###', '###', '.#.'], 12: ['.#.', '###', '###', '###', '.#.', '.#.'] },
   },
   piragua: {
     name: 'War canoe', art: 'piragua', rig: 'foreaft', origin: 'Carib and Miskito, taken up by the buccaneers',
@@ -47,6 +51,7 @@ export const CLASSES = {
     hold: 4, tonnage: 6, value: 600, oars: 0.5,
     traits: { marines: 1, swivels: 1, boarder: 1 },
     battery: 'light', slots: { hull: 0, rig: 1, guns: 1, crew: 2, hold: 0 },
+    holds: { 8: ['##', '##', '##', '##'] },
   },
   sloop: {
     name: 'Sloop', art: 'sloop', rig: 'foreaft', origin: 'English, built in Jamaica and Bermuda',
@@ -55,6 +60,7 @@ export const CLASSES = {
     hull: 45, crew: 20, speed: 1.0, turn: 1.5, inertia: 0.45, reload: 2.4,
     cargoSlots: 12, hold: 10, tonnage: 10, value: 1500,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },
+    holds: { 12: ['.##.', '####', '####', '.##.'], 18: ['.##.', '####', '####', '####', '.##.', '.##.'] },
   },
   schooner: {
     name: 'Schooner', art: 'schooner', rig: 'foreaft', origin: 'English colonial, from the Chesapeake',
@@ -63,6 +69,7 @@ export const CLASSES = {
     hull: 55, crew: 28, speed: 1.1, turn: 1.35, inertia: 0.55, reload: 2.6,
     hold: 14, tonnage: 13, value: 2500,
     battery: 'light', slots: { hull: 1, rig: 2, guns: 1, crew: 1, hold: 1 },
+    holds: { 8: ['.#.', '.#.', '###', '###'], 12: ['.#.', '.#.', '###', '###', '###', '.#.'] },
   },
   xebec: {
     name: 'Xebec', art: 'xebec', rig: 'foreaft', origin: 'Barbary corsairs of Algiers, Tunis and Salé',
@@ -72,6 +79,7 @@ export const CLASSES = {
     hold: 12, tonnage: 15, value: 3200, oars: 0.35,
     traits: { swivels: 1 },
     battery: 'light', slots: { hull: 1, rig: 1, guns: 2, crew: 2, hold: 1 },
+    holds: { 8: ['.##.', '.##.', '####'], 12: ['.##.', '.##.', '####', '####'] },
   },
   dhow: {
     name: 'Dhow', art: 'dhow', rig: 'foreaft', origin: 'Arab and Indian, from Muscat to Surat',
@@ -80,6 +88,7 @@ export const CLASSES = {
     hull: 60, crew: 26, speed: 0.98, turn: 1.1, inertia: 0.7, reload: 3.0,
     hold: 45, tonnage: 12, value: 2400,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 2 },
+    holds: { 23: ['..###..', '.#####.', '#######', '.#####.', '..###..'], 35: ['..###..', '.#####.', '#######', '#######', '.#####.', '.#####.', '..###..'] },
   },
   brigantine: {
     name: 'Brigantine', art: 'brigantine', rig: 'mixed', origin: 'French and English privateers',
@@ -88,6 +97,7 @@ export const CLASSES = {
     hull: 60, crew: 32, speed: 1.03, turn: 1.3, inertia: 0.6, reload: 2.6,
     hold: 18, tonnage: 15, value: 2800,
     battery: 'light', slots: { hull: 1, rig: 2, guns: 1, crew: 1, hold: 1 },
+    holds: { 9: ['..#..', '.###.', '#####'], 14: ['..#..', '.###.', '#####', '#####'] },
   },
   brig: {
     name: 'Brig', art: 'brig', rig: 'square', origin: 'English and French',
@@ -96,6 +106,7 @@ export const CLASSES = {
     hull: 70, crew: 35, speed: 1.0, turn: 1.2, inertia: 0.7, reload: 2.8,
     cargoSlots: 24, hold: 25, tonnage: 18, value: 3500,
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 1 },
+    holds: { 24: ['.####.', '######', '######', '######', '..##..'], 36: ['.####.', '######', '######', '######', '######', '######', '..##..'] },
   },
   fluyt: {
     name: 'Fluyt', art: 'fluyt', rig: 'square', origin: 'Dutch, the carrier of the world’s trade',
@@ -104,6 +115,7 @@ export const CLASSES = {
     hull: 85, crew: 30, speed: 0.82, turn: 0.85, inertia: 1.15, reload: 3.4,
     hold: 80, tonnage: 20, value: 4500,
     battery: 'light', slots: { hull: 2, rig: 1, guns: 1, crew: 1, hold: 3 },
+    holds: { 40: ['..####..', '.######.', '########', '########', '########', '.######.'], 60: ['..####..', '.######.', '########', '########', '########', '########', '########', '.######.', '..####..'] },
   },
   junk: {
     name: 'Junk', art: 'junk', rig: 'foreaft', origin: 'Chinese, from Fujian and Canton',
@@ -113,6 +125,7 @@ export const CLASSES = {
     hold: 50, tonnage: 20, value: 5500,
     traits: { armor: 0.9, rigDamage: 0.75 },
     battery: 'medium', slots: { hull: 2, rig: 1, guns: 1, crew: 2, hold: 2 },
+    holds: { 25: ['#####', '#####', '#####', '#####', '#####'], 38: ['#####', '#####', '#####', '#####', '#####', '#####', '#####', '.###.'] },
   },
   frigate: {
     name: 'Frigate', art: 'frigate', rig: 'square', origin: 'English, French and Dutch navies',
@@ -121,6 +134,7 @@ export const CLASSES = {
     hull: 100, crew: 60, speed: 1.0, turn: 1.0, inertia: 1.0, reload: 3,
     cargoSlots: 36, hold: 30, tonnage: 26, value: 8000,
     battery: 'medium', slots: { hull: 2, rig: 2, guns: 2, crew: 2, hold: 1 },
+    holds: { 36: ['..##..', '.####.', '######', '######', '######', '######', '######'], 54: ['..##..', '.####.', '######', '######', '######', '######', '######', '######', '######', '######'] },
   },
   galleon: {
     name: 'Galleon', art: 'galleon', rig: 'square', origin: 'Spanish, of the treasure fleets and the Manila run',
@@ -129,6 +143,7 @@ export const CLASSES = {
     hull: 150, crew: 90, speed: 0.74, turn: 0.65, inertia: 1.5, reload: 3.4,
     hold: 70, tonnage: 36, value: 14000,
     battery: 'heavy', slots: { hull: 3, rig: 1, guns: 2, crew: 2, hold: 2 },
+    holds: { 35: ['...#...', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'], 53: ['...#...', '.#####.', '#######', '#######', '#######', '#######', '#######', '#######', '.#####.'] },
   },
   trader: {
     name: 'Trader', art: 'trader', rig: 'square', npc: true, origin: 'Any merchant house',

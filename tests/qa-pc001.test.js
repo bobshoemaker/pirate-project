@@ -10,7 +10,7 @@ const legacySloop=()=>({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
 const beginner=()=>({loadout:{cls:'starter',battery:'light',upgrades:[]}});      // a hold of twelve cells
 // PC-001 tests retain baseline tier-I Tom prices and identify the actual buyback owner.
 const command=(w,p,action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:ownerOf(item),...extra});
-function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source,items:raidLoot(source,roll)});searchAndTake(w,p,id);return id;}
+function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source,items:raidLoot(source,roll)});searchAndTake(w,p,id);return id;}
 test('QA PC-001: partial carpenter source survives JSON serialization into a NEW World, then extracts once',()=>{
   const w=new World(options),p=emptyHold(w.join(beginner()));
   command(w,p,'load','repair',{qty:2});command(w,p,'load','boost');w.command(p.id,{c:'exit'});

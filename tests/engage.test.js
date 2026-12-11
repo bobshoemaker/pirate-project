@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Voyage, EXIT_TIME, ADRIFT_TIME } from '../src/sim/voyage.js';
 import { ENGAGE_TIME } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
+import { GOLD } from '../src/sim/inventory.js';
 import polys from '../assets/maps/strait.js';
 
 const quiet = { npcs: { trader: 0, navy: 0, raider: 0 } };
@@ -57,19 +58,19 @@ test('engage: quitting mid-fight leaves the ship adrift, to be sunk for what she
   assert.deepEqual(a.profile.inventory.cargo, {}, 'and her goods with it');
   assert.ok(w.ships.get(s.id) === s && s.adrift && !s.owner, 'but the ship is still on the sea');
   assert.ok(news(w).some((l) => /quit the fight/.test(l)));
-  // Bart sinks her: her goods and her plunder lie in her wreck for him to search, and the kill is his
+  // Bart sinks her: her goods and her plunder float in a crate for him to search, and the kill is his
   s.lastHit = { by: b.ship.id, t: w.t };
   s.founder(w.env);
   const wrecks = [...w.crates.values()];
-  assert.equal(wrecks.length, 1, 'one wreck');
+  assert.equal(wrecks.length, 1, 'one crate, for a small ship');
   assert.equal(wrecks[0].items.silk, 2, 'her silk is in it');
-  assert.ok(wrecks[0].value > 0, 'and her plunder');
+  assert.ok(GOLD.some((id) => wrecks[0].items[id]), 'and her plunder, in coin');
   assert.equal(b.voyage.sunk, 1);
   run(w, 31);
   assert.ok(!w.ships.has(s.id), 'and she goes down');
-  // her wreck lies there as long as the voyage lasts, however long that is
+  // her crate lies there as long as the voyage lasts, however long that is
   wrecks[0].t0 = w.t - 100000; w.tick();
-  assert.ok(w.crates.has(wrecks[0].id), 'the wreck is still there');
+  assert.ok(w.crates.has(wrecks[0].id), 'the crate is still there');
 });
 
 test('engage: left adrift long enough, she is given up and her cargo floats; out of a fight, quitting floats it at once', () => {

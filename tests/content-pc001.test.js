@@ -58,7 +58,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
   const {w,p,cmd}=setup('starter');cmd('load','repair',{qty:2});cmd('load','boost');w.command(p.id,{c:'exit'});
   const search=()=>{
     const id=w.nextCrate++;
-    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
+    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
     searchAndTake(w,p,id);return id;
   };
   const first=search();assert.equal(w.crates.has(first),false);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
@@ -81,7 +81,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
 
 test('PC-001 recovered carpenter fits from the hold at sea, at the correct station; deployed fitting is lost',()=>{
   const {w,p}=setup();w.command(p.id,{c:'exit'});
-  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
+  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
   searchAndTake(w,p,id);
   const equip=slot=>w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_carpenter',source:'cargo',slot,index:0});
   equip('rig');assert.deepEqual(p.ship.loadout.upgrades,[]);assert.equal(p.profile.inventory.cargo.upgrade_carpenter,1);

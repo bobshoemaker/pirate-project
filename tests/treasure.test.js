@@ -52,7 +52,7 @@ test('she does not strike like a merchantman', () => {
   assert.ok(prizeValue(s) >= worth + 2000, 'taken as a prize, she sells with her treasure');
 });
 
-test('sunk, her treasure lies in her wreck for whoever gets there first', () => {
+test('sunk, her treasure and her coin float in her crates for whoever gets there first', () => {
   const { w, p, s } = sighted();
   s.x = p.ship.x + 300; s.y = p.ship.y;
   s.lastHit = { by: p.ship.id, t: w.t };
@@ -60,12 +60,17 @@ test('sunk, her treasure lies in her wreck for whoever gets there first', () => 
   const news = w.drain().filter((e) => e.t === 'news').map((e) => e.text).join('|');
   assert.match(news, /going down, sunk by Anne/);
   assert.equal(w.treasure.state, 'sunk');
-  const wreck = w.crates.get(w.treasure.wreck);
-  assert.ok(wreck, 'her wreck is marked');
-  for (const [id, n] of Object.entries(TREASURE_HOLD)) assert.ok((wreck.items[id] || 0) >= n, `${id} in her wreck`);
+  const crates = w.treasure.wrecks.map((id) => w.crates.get(id));
+  assert.equal(crates.length, 3, 'a galleon leaves three crates');
+  assert.ok(crates.every(Boolean), 'all of them marked');
+  assert.equal(w.treasure.wreck, crates[0].id, 'the chart marks the first');
+  const all = {};
+  for (const c of crates) for (const [id, n] of Object.entries(c.items)) all[id] = (all[id] || 0) + n;
+  for (const [id, n] of Object.entries(TREASURE_HOLD)) assert.ok((all[id] || 0) >= n, `${id} in her crates`);
+  assert.ok(all.coin >= 4, 'and her coin, in piles');
   assert.equal(p.voyage.sunk, 1);
   // picked clean, the word goes round
-  wreck.items = {};
+  for (const c of crates) c.items = {};
   w.tick();
   assert.equal(w.treasure.state, 'emptied');
   assert.ok(w.drain().some((e) => e.t === 'news' && /picked clean/.test(e.text)));

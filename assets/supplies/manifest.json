@@ -54,5 +54,29 @@
     "h": 43,
     "count": 26,
     "res": 2
+  },
+  "gold_1": {
+    "file": "gold_1.png",
+    "normals": "gold_1_n.png",
+    "w": 24,
+    "h": 32,
+    "count": 4,
+    "res": 2
+  },
+  "gold_2": {
+    "file": "gold_2.png",
+    "normals": "gold_2_n.png",
+    "w": 34,
+    "h": 32,
+    "count": 8,
+    "res": 2
+  },
+  "gold_3": {
+    "file": "gold_3.png",
+    "normals": "gold_3_n.png",
+    "w": 34,
+    "h": 33,
+    "count": 12,
+    "res": 2
   }
 }

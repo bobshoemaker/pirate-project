@@ -23,7 +23,7 @@ test('QA traders: exactly five complete unique real-catalog stock mappings and n
   assert.deepEqual(TRADERS[id].offers.filter(o=>o.tier===tier).map(o=>o.item).sort(),tiers[tier-1].toSorted());
   for(const item of tiers[tier-1]){assert.ok(!owners.has(item));owners.set(item,id);assert.equal(ownerOf(item),id);assert.ok(offerInfo(id,{item,tier}).price>=0);}
  }
- for(const [id,d]of Object.entries(ITEMS))if(d.kind!=='loot'&&id!=='upgrade_strongbox')assert.ok(owners.has(id),id);
+ for(const [id,d]of Object.entries(ITEMS))if(d.kind!=='loot'&&d.kind!=='gold'&&id!=='upgrade_strongbox')assert.ok(owners.has(id),id);
  assert.ok(!owners.has('starter'));assert.ok(!owners.has('upgrade_strongbox'));
  for(const t of Object.values(TRADERS))for(const need of t.deliveries)for(const id of Object.keys(need))assert.ok(!owners.has(id));
 });

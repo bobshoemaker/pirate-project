@@ -41,7 +41,7 @@ test('QA grid: deterministic mixed-size move/swap attempts conserve ownership an
 test('QA trader: all purchasable items have exact non-profitable round trips; invalid sales preserve state',()=>{
   const p=w.join({});p.profile.gold=100000;
   for(const [id,d] of Object.entries(ITEMS)){
-    if(d.kind==='loot'||id==='upgrade_strongbox')continue;
+    if(d.kind==='loot'||d.kind==='gold'||id==='upgrade_strongbox')continue;
     const gold=p.profile.gold,count=p.profile.inventory.stash[id]||0;
     cmd(p,{action:'buy',item:id,qty:3});assert.equal(p.profile.gold,gold-d.price*3);
     cmd(p,{action:'sell',item:id,qty:3});assert.equal(p.profile.gold,gold-d.price*3+Math.floor(d.price/2)*3);

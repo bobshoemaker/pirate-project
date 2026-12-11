@@ -114,6 +114,7 @@ export const weight = occupiedSlots; // Compatibility for existing HUD consumers
  * aboard one thing at a time, each into a cell of the hold the captain chooses ('take'), and what is in the hold can be
  * left in it to make room ('leave'). A captain's own search shows him what is in it: c.searched lists who has searched.
  */
+/** Floating cargo with goods in it is searched from alongside: within LOOT_REACH art px, hove to (LOOT_SPEED px/s), for SEARCH_TIME seconds. */
 export const LOOT_REACH = 140, LOOT_SPEED = 14, SEARCH_TIME = 4;
 /** Why a captain cannot work at this loot now, or null. */
 export function lootBlocked(p, c) {

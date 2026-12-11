@@ -264,6 +264,12 @@ function endDrag(e) {
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.pressCancel(); }
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
+  // at sea, a click on floating cargo within reach starts searching it (the server checks she is close and hove to); once searched, it opens the ledger
+  else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active && hovered?.kind === 'crate' && profile?.nearbyLoot?.some((l) => l.id === hovered.ref.id)) {
+    const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
+    if (loot.searched) { if (!inventory?.open) inventory?.toggle(); } else net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id });
+    sound.ui('click');
+  }
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -1269,7 +1275,7 @@ function findHover() {
   hovered = null;
   if (busy) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
-  hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam });
+  hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam, crates });
 }
 /** What to draw a line round: the stacks of what is hovered, or a raft's dots. */
 function hoverOutline(renderer, t) {
@@ -1278,6 +1284,13 @@ function hoverOutline(renderer, t) {
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
   if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
   if (h.kind === 'wreck') return h.ref.stack ? { stacks: [h.ref.stack] } : null;
+  if (h.kind === 'crate') {      // the same two blocks it is drawn with (draw())
+    const bob = Math.sin(t * 2 + h.ref.id) * 0.4, [x, y] = renderer.project(cam, h.ref.x, h.ref.y, 1 + bob);
+    outlineDots.clear();
+    outlineDots.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 1, 1, 1, 1);
+    outlineDots.add(Math.round(x) + 0.5, Math.round(y) - 0.5, 1.4, 0.8, 1, 1, 1, 1);
+    return { dots: outlineDots };
+  }
   if (h.kind === 'castaways') {
     outlineDots.clear();
     flotsam.raft(h.ref, (x, y, z, c, r = 0.48) => { const [sx, sy] = renderer.project(cam, x, y, z); outlineDots.add(sx, sy, r, r, 1, 1, 1, z); }, t);

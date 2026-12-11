@@ -1,4 +1,5 @@
 import { ownerOf, progress } from '../src/sim/traders.js';
+import { searchAndTake } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -57,19 +58,19 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
   const search=()=>{
     const id=w.nextCrate++;
     w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
-    w.command(p.id,{c:'search',id});return id;
+    searchAndTake(w,p,id);return id;
   };
   const first=search();assert.equal(w.crates.has(first),false);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
   const second=search();assert.equal(occupiedSlots(p.profile.inventory.cargo),11);
   assert.deepEqual(w.crates.get(second).items,{upgrade_carpenter:1});
   w.checkpoint(p);
   const inv=p.profile.inventory, anchor=inv.layout.cargo.indexOf('upgrade_carpenter');
-  assert.deepEqual(cellsFor('upgrade_carpenter',anchor,'cargo',12),[anchor,anchor+4]);
-  assert.equal(canPack({...inv.cargo,upgrade_carpenter:2},12),false);
+  assert.deepEqual(cellsFor('upgrade_carpenter',anchor,'cargo',12,p.ship),[anchor,anchor+4]);      // in her own hold's plan, four across
+  assert.equal(canPack({...inv.cargo,upgrade_carpenter:2},12,p.ship),false);
   const saved=structuredClone(p.profile);w.leave(p.id);const q=w.join(saved);
   assert.deepEqual(q.profile.inventory.cargo,{repair:4,boost:1,fruit:2,upgrade_carpenter:1});
   assert.deepEqual(w.crates.get(second).items,{upgrade_carpenter:1});
-  w.command(q.id,{c:'search',id:second});assert.equal(q.profile.inventory.cargo.upgrade_carpenter,1);
+  searchAndTake(w,q,second);assert.equal(q.profile.inventory.cargo.upgrade_carpenter,1);
   assert.deepEqual(w.crates.get(second).items,{upgrade_carpenter:1});
   w.tick(); // Recompute home proximity after reconnect before requesting extraction.
   w.command(q.id,{c:'enter'});assert.equal(q.inside,true);
@@ -80,7 +81,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
 test('PC-001 recovered carpenter requires home and correct station; deployed fitting is lost',()=>{
   const {w,p}=setup();w.command(p.id,{c:'exit'});
   const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
-  w.command(p.id,{c:'search',id});
+  searchAndTake(w,p,id);
   const equip=slot=>w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_carpenter',source:'cargo',slot,index:0});
   equip('crew');assert.deepEqual(p.ship.loadout.upgrades,[]);
   w.command(p.id,{c:'enter'});assert.equal(p.inside,true);

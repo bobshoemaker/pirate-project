@@ -60,10 +60,23 @@
 /* ---- the body: the ship on the left, the storehouse on the right (at home), ruled apart -- */
 #inventory .inventory-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 4px 8px; scrollbar-color: var(--faded) transparent; }
 #inventory .loadout-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); gap: 20px; }
-/* at sea there is no storehouse: the vessel's page has the whole sheet */
-#inventory .loadout-layout.at-sea { grid-template-columns: 1fr; }
-#inventory .at-sea .storage-pane { display: none; }
-#inventory .at-sea .vessel-pane { border-right: 0; padding-right: 0; }
+/* at sea the storehouse's place is the loot adrift nearby (inventory.js lootPane) */
+#inventory .loadout-layout.at-sea { grid-template-columns: minmax(0, 2.25fr) minmax(250px, 1fr); }
+#inventory .loot-note { padding: 4px 0; }
+#inventory .loot-note > p:first-child, #inventory .loot-lead { margin: 0 0 8px; font-size: 10px; color: var(--ink); }
+#inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .loot-note button[data-action="search"]:disabled { color: var(--faded); background: var(--paperHi); }
+#inventory .search-track { height: 12px; margin: 6px 0 10px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .search-track i { display: block; height: 100%; width: var(--from); background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); animation: search-fill linear forwards; }
+@keyframes search-fill { from { width: var(--from); } to { width: 100%; } }
+#inventory .loot-tabs { margin-bottom: 10px; }
+#inventory .loot-tabs button { font-size: 8px; }
+/* the loot's box: weathered timber, its things on it as in the storehouse's chest */
+#inventory .loot-box { padding: 6px; margin-bottom: 8px; background: repeating-linear-gradient(0deg, #8a6a44 0 14px, #775a38 14px 16px); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #a07c50; transition: box-shadow 0.15s; }
+#inventory .loot-box .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 62px; gap: 3px; }
+#inventory .loot-box .item-cell.empty { background: rgba(238, 224, 182, 0.12); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.35); }
+#inventory .loot-box .item-cell.empty i { color: rgba(238, 224, 182, 0.45); }
+#inventory.dragging .loot-box:has(.compatible) { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #a07c50, 0 0 0 3px var(--paperHi), 0 0 0 5px #5f8f3a; }
 #inventory .vessel-pane { min-width: 0; border-right: 3px double var(--rule); padding-right: 20px; }
 #inventory .pane-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid var(--ink); }
 #inventory .pane-title > span { font-size: 10px; color: var(--val); white-space: nowrap; }
@@ -307,7 +320,7 @@
 /* ---- narrower windows -------------------------------------------------------------------- */
 @media (max-width: 1100px) {
   #inventory .vessel-row { --stage: 200px; --slots: 160px; }
-  #inventory .loadout-layout { grid-template-columns: 1fr; gap: 18px; }
+  #inventory .loadout-layout, #inventory .loadout-layout.at-sea { grid-template-columns: 1fr; gap: 18px; }
   #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 3px double var(--rule); padding-bottom: 14px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }

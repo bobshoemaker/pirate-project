@@ -108,6 +108,21 @@ export const canPack = (bag, capacity, hold = capacity) => !!pack(bag, 'cargo', 
 
 export const cargoWeight = bag => Object.entries(bag || {}).reduce((total, [id, n]) => total + n * (item(id)?.weight ?? (footprint(id)[0] * footprint(id)[1] * 10)), 0);
 export const weight = occupiedSlots; // Compatibility for existing HUD consumers.
+/**
+ * Loot adrift (a sunk ship's cargo, a wreck's): a ship must be this near (art px) and this slow (px/s) to work at it.
+ * Searching it takes SEARCH_TIME seconds, hove to beside it (World.searchLoot); after that, what is in it can be taken
+ * aboard one thing at a time, each into a cell of the hold the captain chooses ('take'), and what is in the hold can be
+ * left in it to make room ('leave'). A captain's own search shows him what is in it: c.searched lists who has searched.
+ */
+export const LOOT_REACH = 140, LOOT_SPEED = 14, SEARCH_TIME = 4;
+/** Why a captain cannot work at this loot now, or null. */
+export function lootBlocked(p, c) {
+  const s = p.ship;
+  if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > LOOT_REACH) return 'No searchable wreck or ship cargo within reach';
+  if (Math.abs(s.speed) > LOOT_SPEED) return 'Slow down to search';
+  return null;
+}
+export const searchedBy = (c, p) => !!c?.searched?.includes(p.profile.uid);
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }
@@ -171,6 +186,28 @@ function performCommand(world, p, msg, say) {
     if (why) return say(why);
     CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
+  }
+  if (msg.action === 'take' || msg.action === 'leave') {
+    const c = world.crates?.get(Number(msg.crate)), why = lootBlocked(p, c);
+    if (why) return say(why);
+    if (!searchedBy(c, p)) return say('Search it first');
+    if (msg.action === 'take') {
+      // one thing aboard: into the cell it was dropped on (turned as it was carried), or wherever it first fits
+      if (!def || !c.items[msg.item]) return say('That is not in the loot');
+      const cells = [...inv.layout.cargo], room = ship.holdMax - ship.cargo, entry = turnEntry(msg.item, msg.turned === true);
+      if (msg.to !== undefined) {
+        if (!Number.isInteger(msg.to) || msg.to < 0 || !fits(cells, entry, msg.to, 'cargo', room, ship)) return say('Item needs a clear rectangle of cargo slots');
+        cells[msg.to] = entry;
+      } else if (!canPack({ ...inv.cargo, [msg.item]: (inv.cargo[msg.item] || 0) + 1 }, room, ship)) return say('No room in the hold for it');
+      add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
+      if (!Object.keys(c.items).length) world.crates.delete(c.id);
+      return say(`${def.name} taken aboard`);
+    }
+    // something from the hold left in the loot, to make room for better
+    const entry = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = entry && entryId(entry);
+    if (!id || !inv.cargo[id]) return say('Invalid item slot');
+    add(inv.cargo, id, -1); add(c.items, id, 1); inv.layout.cargo[msg.from] = null;
+    return say(`${ITEMS[id].name} left in the ${c.source.toLowerCase()}`);
   }
   if (msg.action === 'move' || msg.action === 'reorder') {
     const source = msg.source || msg.bag, destination = msg.destination || msg.bag, {from,to} = msg;

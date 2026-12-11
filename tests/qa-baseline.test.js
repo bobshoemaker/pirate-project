@@ -1,4 +1,5 @@
 import {ownerOf, progress} from '../src/sim/traders.js';
+import { searchAndTake } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
@@ -55,7 +56,7 @@ test('QA full command loop: gear, launch, search, extract twice, sell once, zero
   cmd(p,{action:'equip',item:'upgrade_stern',source:'stash',slot:'hull',index:0});
   w.command(p.id,{c:'exit'});
   const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,t0:w.t,value:0,source:'Wreck',items:{pearls:2}});
-  w.command(p.id,{c:'search',id});w.command(p.id,{c:'search',id});
+  searchAndTake(w,p,id);searchAndTake(w,p,id);
   assert.equal(p.profile.inventory.cargo.pearls,2);
   w.command(p.id,{c:'enter'});w.command(p.id,{c:'enter'});assert.ok(p.inside);
   cmd(p,{action:'unload',item:'pearls',qty:2});const gold=p.profile.gold;

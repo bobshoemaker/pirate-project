@@ -1,4 +1,5 @@
 import {ownerOf, progress} from '../src/sim/traders.js';
+import { searchAndTake } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
@@ -8,7 +9,7 @@ const options={freeRoam:true,npcs:{trader:0,navy:0,raider:0}};
 const legacySloop=()=>({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
 // PC-001 tests retain baseline tier-I Tom prices and identify the actual buyback owner.
 const command=(w,p,action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:ownerOf(item),...extra});
-function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source,items:raidLoot(source,roll)});w.command(p.id,{c:'search',id});return id;}
+function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source,items:raidLoot(source,roll)});searchAndTake(w,p,id);return id;}
 test('QA PC-001: partial carpenter source survives JSON serialization into a NEW World, then extracts once',()=>{
   const w=new World(options),p=w.join(legacySloop());
   command(w,p,'load','repair',{qty:2});command(w,p,'load','boost');w.command(p.id,{c:'exit'});
@@ -19,7 +20,7 @@ test('QA PC-001: partial carpenter source survives JSON serialization into a NEW
   const fresh=new World({...options,chart:w.chart,saved:worldSaved}),q=fresh.join(saved);
   assert.deepEqual(q.profile.inventory.cargo,{repair:4,boost:1,fruit:2,upgrade_carpenter:1});
   assert.deepEqual(fresh.crates.get(id).items,{upgrade_carpenter:1});
-  fresh.command(q.id,{c:'search',id});assert.deepEqual(fresh.crates.get(id).items,{upgrade_carpenter:1});
+  searchAndTake(fresh,q,id);assert.deepEqual(fresh.crates.get(id).items,{upgrade_carpenter:1});
   fresh.tick();fresh.command(q.id,{c:'enter'});assert.ok(q.inside);
   command(fresh,q,'unload','upgrade_carpenter');const gold=q.profile.gold;
   command(fresh,q,'sell','upgrade_carpenter');command(fresh,q,'sell','upgrade_carpenter');assert.equal(q.profile.gold,gold+300);

@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag, LOOT_REACH, SEARCH_TIME, lootBlocked, searchedBy } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -319,6 +319,16 @@ export class World {
    * Debug: put an enemy ship to sea a little way off a captain's ship, already
    * coming for her. A pirate captain gets a navy frigate; anyone else a pirate brig, schooner or brigantine.
    */
+  /** Debug: a pirate ship's cargo set adrift beside her, as if she had just sunk one, to search and take from. */
+  debugLoot(p, say) {
+    const s = p.ship;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!s || s.sinking || p.inside) return say('You need a ship at sea');
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship') } };
+    this.crates.set(c.id, c);
+    say('Loot set adrift alongside');
+  }
+
   spawnEnemy(p, say) {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
@@ -731,6 +741,7 @@ export class World {
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
     if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
     if (msg.c === 'debugWind') return this.debugWind(p, say);
+    if (msg.c === 'debugLoot') return this.debugLoot(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
@@ -1588,6 +1599,7 @@ export class World {
     this.updateJettison(dt);
     this.updatePrizes(dt);
     this.updateCrates(dt);
+    this.updateSearches(dt);
     this.updateForts(dt);
 
     for (const p of this.players.values()) {
@@ -1654,20 +1666,30 @@ export class World {
     return { coves, ports: Object.fromEntries(this.ports.map((p) => [p.id, Math.round(p.control)])) };
   }
 
+  /**
+   * Begin searching loot adrift. It takes SEARCH_TIME, hove to beside it (updateSearches); then she knows what is in it,
+   * and each thing is taken aboard into a cell of her hold by the inventory's 'take'. Nothing comes aboard by itself.
+   */
   searchLoot(p, id, say) {
-    const c = this.crates.get(id), s = p.ship;
-    if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > 140) return say('No searchable wreck or ship cargo within reach');
-    if (Math.abs(s.speed) > 14) return say('Slow down to search');
-    const bag = p.profile.inventory.cargo;
-    let room = s.holdMax - s.cargo - weight(bag), taken = 0;
-    for (const [itemId, n] of Object.entries(c.items)) {
-      const unit = weight({ [itemId]: 1 });
-      let count = Math.min(n, Math.floor(room / unit));
-      while (count > 0 && !canPack({...bag,[itemId]:(bag[itemId] || 0)+count},s.holdMax-s.cargo,s)) count--;
-      if (count > 0) { add(bag, itemId, count); add(c.items, itemId, -count); room -= count * unit; taken += count; }
+    const c = this.crates.get(id), why = lootBlocked(p, c);
+    if (why) return say(why);
+    if (searchedBy(c, p)) return say(`The ${c.source.toLowerCase()} is searched: drag what you want into the hold`);
+    if (p.search?.id === id) return;
+    p.search = { id, left: SEARCH_TIME };
+    say(`Searching the ${c.source.toLowerCase()}…`);
+  }
+
+  /** Searches under way: one that sails off or makes way is given up; one that has had its time is done. */
+  updateSearches(dt) {
+    for (const p of this.players.values()) {
+      const q = p.search; if (!q) continue;
+      const c = this.crates.get(q.id), why = lootBlocked(p, c);
+      if (why) { p.search = null; this.emit({ t: 'toast', to: p.ship.owner, text: why === 'Slow down to search' ? 'Search given up: she made way' : 'Search given up' }); continue; }
+      if ((q.left -= dt) > 0) continue;
+      p.search = null; (c.searched ||= []).push(p.profile.uid);
+      const n = Object.values(c.items).reduce((a, b) => a + b, 0);
+      this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${n} ${n === 1 ? 'thing' : 'things'} to take aboard` });
     }
-    if (!Object.keys(c.items).length) this.crates.delete(id);
-    say(taken ? `Searched ${c.source.toLowerCase()}: ${taken} items recovered` : 'Cargo hold is full');
   }
 
   checkpoint(p) {
@@ -1695,7 +1717,9 @@ export class World {
       fleet: fleetSummary(p, guns),
       traders: p.profile.traders,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
-      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= 140).map((c) => ({ id: c.id, source: c.source, items: c.items })),
+      // loot adrift within reach, nearest first: what is in it only once she has searched it
+      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= LOOT_REACH).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))
+        .map((c) => ({ id: c.id, source: c.source, searched: searchedBy(c, p), items: searchedBy(c, p) ? c.items : null, left: p.search?.id === c.id ? Math.round(p.search.left * 10) / 10 : null })),
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
       ...boardInfo(this, p),
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,

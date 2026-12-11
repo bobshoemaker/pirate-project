@@ -1,4 +1,5 @@
 import { ownerOf, progress } from '../src/sim/traders.js';
+import { searchAndTake } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -47,8 +48,8 @@ test('search is distance gated, capacity limited, and cannot duplicate; extracti
   const p = make(); w.command(p.id, { c: 'exit' });
   const id = w.nextCrate++;
   w.crates.set(id, { id, x: p.ship.x, y: p.ship.y, value: 50, t0: w.t, source: 'Wreck', items: { treasure: 500, repair: 1 } });
-  w.command(p.id, { c: 'search', id }); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
-  w.command(p.id, { c: 'search', id }); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
+  searchAndTake(w, p, id); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
+  searchAndTake(w, p, id); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
   w.command(p.id, { c: 'enter' }); assert.equal(p.inside, true); assert.equal(p.profile.inventory.raid, null);
   cmd(p, 'unload', 'treasure', 12); const gold = p.profile.gold;
   cmd(p, 'sell', 'treasure', 12); assert.equal(p.profile.gold, gold + 12);

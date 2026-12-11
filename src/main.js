@@ -125,6 +125,7 @@ const actions = {
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
+  debugLoot: () => net?.send({ t: 'cmd', c: 'debugLoot' }),     // debug: a sunk ship's cargo adrift alongside
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
     if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
@@ -800,11 +801,14 @@ function draw(renderer, t) {
   }
   fx.draw(renderer, cam, SUN, batches);
   // floating cargo: little crates bobbing in the water
+  const unsearched = new Set((profile?.nearbyLoot || []).filter((q) => !q.searched).map((q) => q.id));
   for (const c of crates) {
     const bob = Math.sin(t * 2 + c.id) * 0.4;
     const [x, y] = renderer.project(cam, c.x, c.y, 1 + bob);
     batches.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 0.55, 0.36, 0.2, 1);
     batches.air.add(Math.round(x) + 0.5, Math.round(y) - 0.5, 1.4, 0.8, 0.78, 0.6, 0.36, 1);
+    // loot within reach that she has yet to search catches the light now and then
+    if (unsearched.has(c.id)) { const g = Math.max(0, Math.sin(t * 3 + c.id)); if (g > 0.6) batches.air.add(Math.round(x) + 0.5, Math.round(y) - 2.5, 1, 1, 1, 0.95, 0.7, 1); }
     batches.foam.add(...renderer.project(cam, c.x, c.y), 3.5, 3.5 * SQUASH, 0, 0.35 + 0.15 * Math.sin(t * 3 + c.id), 0, 1);
   }
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
@@ -1558,6 +1562,22 @@ function drawBoard(renderer, now) {
   }
   el.innerHTML = html;
 }
+/**
+ * Loot adrift within reach, while the ledger is shut and no boarding card is up: a card to say so, and to open the
+ * ledger, where it is searched and its things dragged into the hold (src/client/inventory.js, lootPane).
+ */
+let lootState = '';
+const lootCard = document.getElementById('lootCard');
+function drawLoot() {
+  const list = !profile || profile.inside || inventory?.open || !hud.board.hidden ? [] : profile.nearbyLoot || [];
+  const c = list[0], key = JSON.stringify(c ? [c.id, c.source, c.searched, c.left != null, list.length] : null);
+  if (key === lootState) return;
+  lootState = key; lootCard.hidden = !c;
+  if (!c) return;
+  const what = esc(c.source.toLowerCase()), more = list.length > 1 ? ` (and ${list.length - 1} more)` : '';
+  lootCard.innerHTML = `<h2>The ${what}’s cargo is adrift${more}</h2><p class="hint">${c.searched ? 'Searched: take what you want into your hold.' : c.left != null ? 'Searching it…' : 'Heave to beside it and search it.'}</p><button data-loot>Open the ledger (I)</button>`;
+}
+lootCard.addEventListener('click', (e) => { if (e.target.closest('button[data-loot]') && !inventory?.open) inventory?.toggle(); });
 hud.board.addEventListener('pointerenter', () => { overBoard = true; });
 hud.board.addEventListener('pointerleave', () => { overBoard = false; });
 const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
@@ -1943,6 +1963,7 @@ async function boot() {
     drawHover(renderer);
     drawHarbour();
     drawBoard(renderer, now);
+    drawLoot();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

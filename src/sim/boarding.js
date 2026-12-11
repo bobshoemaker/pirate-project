@@ -1,4 +1,4 @@
-import { weight } from './inventory.js';
+import { weight, ITEMS } from './inventory.js';
 /**
  * Boarding and prizes.
  *
@@ -90,7 +90,9 @@ export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.i
 /** What she is worth taken: her hold, and her stores and fittings. */
 export const plunderOf = (d) => Math.round(d.cargo + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
 /** What a prize fetches sold, with what she carries. */
-export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
+// (and a treasure galleon's treasure, src/sim/voyage.js, sold with her)
+export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0)
+  + Object.entries(s.treasure || {}).reduce((a, [id, n]) => a + (ITEMS[id]?.price || 0) * n, 0));
 
 /** The hull `a` must batter a ship down to before she can board her: 50% for every attacker. */
 export const boardHull = (a) => BOARD_HULL;

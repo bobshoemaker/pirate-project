@@ -132,6 +132,8 @@ export function flee(ship, foe, env, world, ai) {
  */
 export function beaten(ship, foe) {
   if (ship.ai.spared) return ship.hull < 25;
+  // a treasure galleon is no shorthanded merchantman: she fights till she is badly knocked about
+  if (ship.ai.treasure) return ship.hull < 40 || ship.crew < ship.crewMax * 0.45;
   const d = Math.hypot(foe.x - ship.x, foe.y - ship.y);
   // an armed pursuer she can't shake off, hanging on her quarter within gunshot, wears her down too
   ship.ai.pressed = d < 170 ? (ship.ai.pressed || 0) + DT : Math.max(0, (ship.ai.pressed || 0) - DT * 0.5);

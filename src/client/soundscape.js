@@ -139,6 +139,11 @@ export class Soundscape {
         break;
       }
       case 'boardEnd': { const f = this.fights.get(ev.ship); if (f) f.over = true; break; }
+      case 'rising':
+        // the prisoners rise on a prize: a roar below decks, and pistols fired
+        a.play('board_charge', { x, y, range: 360, vol: 0.8, rate: 1.1, voices: 2, spread: 0.05 });
+        for (let i = 0; i < 4; i++) a.play(Math.random() < 0.6 ? 'pistol_shot' : 'musket_shot', { x: x + rand(-8, 8), y: y + rand(-8, 8), range: 300, vol: 0.6, delay: 0.4 + rand(0, 1.4), voices: 6, spread: 0.08 });
+        break;
       case 'fell': a.play('mast_fall', { x, y, range: 420, voices: 2, spread: 0.03 }); if (own) this.say('vo_mast', { prio: 2, delay: 0.4 }); break;
       case 'boom': a.play('explosion', { x, y, range: 700, voices: 3, spread: 0.04 }); break;
       case 'sinking': a.play('sinking', { x, y, range: own ? 600 : 360, voices: 3, spread: 0.03 }); if (own) this.say('vo_abandon', { prio: 3, delay: 0.5 }); break;

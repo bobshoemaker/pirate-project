@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, weight, add, exchange, syncLayout, raidLoot, canPack } from './inventory.js';
+import { initInventory, inventoryCommand, weight, add, exchange, syncLayout, crateLoot, canPack } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, SERVICE_PRICE } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -25,7 +25,7 @@ import { Nav } from './nav.js';
 import { launch, cleanAim } from './guns.js';
 import { think } from './ai.js';
 import { collide, blowHarm } from './collide.js';
-import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue } from './boarding.js';
+import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
@@ -731,6 +731,7 @@ export class World {
     if (msg.c === 'debugWind') return this.debugWind(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
+    if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);
@@ -820,7 +821,7 @@ export class World {
     const next = new Ship(selected.loadout,0,0,0,old.id);
     const b = this.bases.get(p.profile.base);
     if (selected.condition) next.setState(selected.condition);
-    Object.assign(next,{x:b.x,y:b.y,heading:b.heading,speed:0,slip:0,spin:0,rudder:0,helm:0,sail:0,set:[0,0],anchored:false,drop:0,cableOut:0,anchorAt:null,bower:null,club:null,taut:0,boostLeft:0,owner:p.id,name:p.profile.name,faction:p.profile.faction});
+    Object.assign(next,{x:b.x,y:b.y,heading:b.heading,speed:0,slip:0,spin:0,rudder:0,helm:0,sail:0,set:[0,0],anchored:false,drop:0,cableOut:0,anchorAt:null,bower:null,club:null,taut:0,boostLeft:0,powderLeft:0,dousedLeft:0,owner:p.id,name:p.profile.name,faction:p.profile.faction});
     this.ships.delete(old.id);
     this.pending = this.pending.filter(v=>v.ship!==old);
     bindVessel(p.profile,selected); p.ship=next;
@@ -1070,7 +1071,7 @@ export class World {
         const x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r;
         if (this.chart.dist(x, y) > 25) {
           const id = this.nextCrate++;
-          this.crates.set(id, { id, x, y, value: 50, t0: this.t, source: 'Wreck', items: raidLoot('Wreck') });
+          this.crates.set(id, { id, x, y, value: 50, t0: this.t, source: 'Wreck', items: crateLoot('Wreck') });
         }
       }
       p.inputs.length = 0;
@@ -1208,7 +1209,7 @@ export class World {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
         vz: Math.max(0, vz), g,
-        from: ship, ammo, kind: ship.ammo, power: gun.power * (ship.weak || 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly
+        from: ship, ammo, kind: ship.ammo, power: gun.power * (ship.weak || 1) * (ship.powderLeft > 0 ? 1.2 : 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly; fine powder hits harder
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
@@ -1392,7 +1393,7 @@ export class World {
     for (let i = 0; i < n && salvage > 0; i++) {
       const a = rand(0, TAU), r = rand(8, 40);
       const c = { id: this.nextCrate++, x: ship.x + Math.cos(a) * r, y: ship.y + Math.sin(a) * r, value: Math.round(salvage / n), t0: this.t };
-      if (!ship.owner) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = raidLoot(c.source); }
+      if (!ship.owner) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = crateLoot(c.source); }
       this.crates.set(c.id, c);
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
@@ -1583,7 +1584,7 @@ export class World {
       const s = p.ship;
       if (p.inside) {
         s.repairCooldown = Math.max(0, (s.repairCooldown || 0) - dt);
-        s.boostLeft = 0;
+        s.boostLeft = 0; s.powderLeft = 0; s.dousedLeft = 0;
         const b = this.bases.get(p.profile.base);
         p.atPort = null; p.atBase = b ? b.id : null;
         if (b) b.lastSeen = Date.now();

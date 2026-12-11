@@ -129,17 +129,25 @@ export class MapView extends Opening {
       text(pix, e.name.toUpperCase(), x, y + r + 6, { col: C.green });
     }
     for (const q of sites) {
-      const [x, y] = P(q.fx, q.fy), bare = q.loot < 10 && q.people <= 0;
-      if (q.kind === 'village') pix.sprite('town', x - 2, y - 2);
+      const [x, y] = P(q.fx, q.fy), bare = q.sacked || (q.loot < 10 && q.people <= 0), settled = q.kind === 'village' || q.kind === 'town';
+      if (q.kind === 'town') { pix.sprite('town', x - 4, y - 3); pix.sprite('town', x + 1, y - 1); }
+      else if (settled) pix.sprite('town', x - 2, y - 2);
       else {
         pix.sprite('castle', x - 3, y - 6);
         const col = q.hp > 0 ? C.red : C.faded;
         for (const [dx, dy] of [[-1, -6], [-1, -5], [0, -5]]) pix.plot(x + dx, y + dy, col);
       }
       if (bare) for (let i = -3; i <= 3; i++) { pix.plot(x + i, y + i, C.ink); pix.plot(x + i, y - i, C.ink); }
-      const state = bare ? 'SACKED' : q.kind === 'village' ? '' : q.hp > 0 ? `${Math.ceil(q.hp / q.hpMax * 100)}%` : 'SILENCED';
-      text(pix, q.name.toUpperCase(), x + 7, y, { align: 'left', col: q.kind === 'village' ? C.ink : C.red });
+      const state = bare ? 'SACKED' : q.kind === 'town' ? 'TOWN' : settled ? '' : q.hp > 0 ? `${Math.ceil(q.hp / q.hpMax * 100)}%` : 'SILENCED';
+      text(pix, q.name.toUpperCase(), x + 7, y, { align: 'left', col: settled ? C.ink : C.red });
       if (state) text(pix, state, x + 7, y + 9, { align: 'left', col: C.faded });
+    }
+    // the derelicts a captain has heard of: a cross where she lies
+    for (const w of this.world.wrecks || []) {
+      if (w.emptied) continue;
+      const [x, y] = P(w.x, w.y);
+      for (let i = -2; i <= 2; i++) { pix.plot(x + i, y + i, C.red); pix.plot(x + i, y - i, C.red); }
+      text(pix, `WRECK OF THE ${w.name.toUpperCase()}`, x + 6, y, { align: 'left', col: C.faded });
     }
     if (me) {
       const [x, y] = P(me.x, me.y);

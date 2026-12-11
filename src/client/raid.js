@@ -9,6 +9,10 @@
  * and when men of the party fall ('skirmish'); the fight is staged around that
  * and paced so the last defender goes down as the place is carried.
  *
+ * A party sent ashore in peace (site.visitor: to look about a village or a
+ * town, src/sim/settlements.js) comes in the same boats, but walks up among
+ * the houses and back, and the people there go about their business.
+ *
  * The boats are voxel stacks drawn among the ships (src/client/rowboat.js), with
  * their crews at the oars. The people ashore are little pixel figures on a
  * see-through canvas over the game's, on its art-pixel grid; the smoke and the
@@ -26,6 +30,7 @@ const LEGS = '#3a2c22';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const settled = (q) => q.kind === 'village' || q.kind === 'town';
 
 export class Raids {
   /**
@@ -46,9 +51,9 @@ export class Raids {
 
   /** A site's state came from the server (or the voyage began): start, or end, the fight there. */
   site(q, views) {
-    const r = this.list.get(q.id);
-    if (q.raider && (!r || r.over)) this.list.set(q.id, this.start(q, views));
-    else if (!q.raider && r && !r.over) this.end(r, q.raidEnd || 'back');
+    const r = this.list.get(q.id), peaceful = !q.raider && !!q.visitor;
+    if ((q.raider || q.visitor) && (!r || r.over || (r.peaceful && !peaceful))) this.list.set(q.id, this.start(q, views, peaceful));
+    else if (!q.raider && !q.visitor && r && !r.over) this.end(r, r.peaceful ? 'back' : q.raidEnd || 'back');
   }
 
   /** Men of the party at this site fell. */
@@ -68,7 +73,7 @@ export class Raids {
   near(x, y) {
     let best = 0;
     for (const r of this.list.values()) {
-      if (r.phase === 'row' && !r.over) continue;
+      if ((r.phase === 'row' && !r.over) || r.peaceful) continue;
       const d = Math.hypot(r.beach[0] - x, r.beach[1] - y);
       best = Math.max(best, 1 / (1 + (d / 420) ** 2));
     }
@@ -76,14 +81,14 @@ export class Raids {
   }
 
   // -------------------------------------------------------------------------
-  start(q, views) {
+  start(q, views, peaceful = false) {
     const coast = this.coast;
-    const ship = views.get(q.raider);
+    const ship = views.get(peaceful ? q.visitor : q.raider);
     const sx = ship ? ship.x : q.x, sy = ship ? ship.y : q.y;
     const { bx, by, wx, wy, ux, uy } = this.landing(q, sx, sy);
     const px = -uy, py = ux;                                        // along the shore
     const r = {
-      q, ship: q.raider, phase: 'row', t: 0, fightT: 0, total: q.storm || 30, over: false, how: null,
+      q, ship: peaceful ? q.visitor : q.raider, peaceful, phase: 'row', t: 0, fightT: 0, total: q.storm || 30, over: false, how: null,
       beach: [bx, by], inland: [-ux, -uy], shore: [px, py], pirates: [], defenders: [], fleeing: [], boats: [],
       clashAt: 0, criedAt: 0, smokeAt: 0, burning: [],
     };
@@ -100,8 +105,8 @@ export class Raids {
       const off = [px * side * 12 - ux * 4, py * side * 12 - uy * 4];   // where she lies off the ship's side
       const from = [sx + off[0], sy + off[1]];
       const boat = { x: from[0], y: from[1], from, to, off, heading: Math.atan2(to[1] - from[1], to[0] - from[0]), state: 'out', oar: Math.random() * 6, men: [] };
-      for (let i = 0; i < 4; i++) {
-        const m = this.man('pirate');
+      for (let i = 0; i < (peaceful ? 3 : 4); i++) {
+        const m = this.man('pirate', peaceful);
         m.state = 'boat'; m.boat = boat; m.seat = i;
         m.gunner = i === 3;                                        // one in four carries a musket and keeps his distance
         boat.men.push(m); r.pirates.push(m);
@@ -109,18 +114,19 @@ export class Raids {
       r.boats.push(boat);
     }
     // who stands against them: armed villagers among the houses, or what's left of a garrison
-    const homes = q.kind === 'village' ? (this.homes(q) || [[q.fx, q.fy]]) : null;
-    const nDef = q.kind === 'village' ? 5 : q.kind === 'castle' ? 7 : q.kind === 'fort' ? 6 : 4;
+    // (in peace: the people of the place, going about their business)
+    const homes = settled(q) ? (this.homes(q) || [[q.fx, q.fy]]) : null;
+    const nDef = q.kind === 'town' ? 7 : q.kind === 'village' ? 5 : q.kind === 'castle' ? 7 : q.kind === 'fort' ? 6 : 4;
     for (let i = 0; i < nDef; i++) {
       const [hx, hy] = homes ? homes[i % homes.length] : [q.fx + rand(-0.4, 0.4) * q.radius, q.fy + rand(-0.4, 0.4) * q.radius];
-      const m = this.man(q.kind === 'village' ? 'villager' : 'soldier');
+      const m = this.man(settled(q) ? 'villager' : 'soldier', peaceful);
       m.x = hx + rand(-6, 6) - ux * 4; m.y = hy + rand(-6, 6) - uy * 4;
       m.home = [m.x, m.y];
-      m.gunner = q.kind !== 'village' || i % 2 === 0;
+      m.gunner = !peaceful && (!settled(q) || i % 2 === 0);
       m.shootAt = rand(1, 4);
       r.defenders.push(m);
     }
-    if (homes) {
+    if (homes && !peaceful) {
       // the rest of the village runs for it
       for (let i = 0; i < 4; i++) {
         const [hx, hy] = homes[(i + 1) % homes.length];
@@ -185,7 +191,7 @@ export class Raids {
       if (m.state === 'dead' || m.state === 'boat') continue;
       m.state = 'back'; m.target = null; m.loot = how === 'carried' && Math.random() < 0.7;
     }
-    if (how === 'carried') {
+    if (how === 'carried' && !r.peaceful) {
       for (const m of r.defenders) if (m.state !== 'dead') { m.state = 'flee'; m.fleeT = 0; }
       this.audio.play('cheer', { x: r.beach[0], y: r.beach[1], range: 300, vol: 0.9, voices: 2 });
     }
@@ -322,7 +328,10 @@ export class Raids {
       m.state = 'run';
       m.x = b.x + r.inland[0] * 5 + px * (i - 1.5) * 3; m.y = b.y + r.inland[1] * 5 + py * (i - 1.5) * 3;
     });
-    if (r.phase === 'row') {
+    if (r.phase === 'row' && r.peaceful) {
+      r.phase = 'visit';
+      this.audio.play('boat_beach', { x: b.x, y: b.y, range: 200, vol: 0.7, voices: 2 });
+    } else if (r.phase === 'row') {
       r.phase = 'fight';
       this.audio.play('boat_beach', { x: b.x, y: b.y, range: 200, vol: 0.8, voices: 2 });
       this.audio.play('battle_cry', { x: b.x, y: b.y, range: 260, vol: 0.9, voices: 1, delay: 0.3 });
@@ -374,6 +383,8 @@ export class Raids {
       if (this.move(m, b.x + r.inland[0] * 3, b.y + r.inland[1] * 3, RUN * 1.1, dt)) m.state = 'boat';
       return;
     }
+    // in peace: a stroll up among the houses, stopping now and then to talk
+    if (r.peaceful) { this.stroll(r, m, dt, RUN * 0.45); return; }
     // a foe: the one he is on, or the nearest still standing
     if (!m.target || m.target.state === 'dead') {
       m.target = this.closest(r, m, r.defenders, (o) => o.state !== 'dead' && o.state !== 'flee').o;
@@ -395,6 +406,7 @@ export class Raids {
     m.flash = Math.max(0, m.flash - dt);
     if (m.state === 'dead') { m.dead += dt; return; }
     if (m.state === 'flee') { this.flee(r, m, dt); return; }
+    if (r.peaceful) { this.stroll(r, m, dt, RUN * 0.3); return; }
     if (r.phase === 'row') {
       // they've seen the boats: muskets for those who have them, at the water's edge
       if (m.gunner && r.t > 2) this.volleyAtBoats(r, m, dt);
@@ -453,6 +465,15 @@ export class Raids {
     }
   }
 
+  /** Walk from house to house, and stand a while at each. */
+  stroll(r, m, dt, speed) {
+    if (m.wait > 0) { m.wait -= dt; m.state = 'idle'; return; }
+    const homes = this.homes(r.q) || [[r.q.fx, r.q.fy]];
+    m.goal ||= (() => { const [hx, hy] = pick(homes); return [hx + rand(-7, 7) - r.inland[0] * 5, hy + rand(-7, 7) - r.inland[1] * 5]; })();
+    m.state = 'run';
+    if (this.move(m, m.goal[0], m.goal[1], speed, dt)) { m.goal = null; m.wait = rand(1.5, 4); }
+  }
+
   flee(r, m, dt) {
     if (m.state === 'hide') return;
     m.fleeT = (m.fleeT || 0) + dt;
@@ -467,7 +488,7 @@ export class Raids {
     if (r.phase !== 'fight' || r.t - (r.smokeAt || 0) < 0.25) return;
     r.smokeAt = r.t;
     if (!r.burning.length) {
-      const homes = r.q.kind === 'village' ? (this.homes(r.q) || []) : [[r.q.fx, r.q.fy]];
+      const homes = settled(r.q) ? (this.homes(r.q) || []) : [[r.q.fx, r.q.fy]];
       r.burning = homes.slice(0, Math.min(2, homes.length)).map(([x, y]) => [x + rand(-3, 3), y + rand(-3, 3)]);
     }
     for (const [x, y] of r.burning) {

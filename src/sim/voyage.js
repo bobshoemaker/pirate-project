@@ -8,7 +8,9 @@ import { weight, syncLayout } from './inventory.js';
  * empty hold, and the clock starts. Ashore stand castles, forts and outposts
  * whose guns must be silenced (their walls take round shot) before a landing
  * party can storm them for their stores and set their prisoners free, and
- * villages a party can land at for plunder and for men who'll sign on.
+ * villages and towns that deal in peace (trade, and parties sent to explore
+ * inland: src/sim/settlements.js) or can be raided for plunder and men. Wrecks
+ * drift off the lanes to salvage, and castaways to pick up (src/sim/salvage.js).
  * Merchantmen sail the lanes, some with an escort; the garrison's warships
  * patrol round the forts; pirates cruise for the same prizes. A captain keeps
  * what's in her hold only if she gets out by one of the ways out before the
@@ -28,6 +30,8 @@ import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
+import { MARKETS, refusal, deal, exploreFind, stow } from './settlements.js';
+import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
 const EXIT_TIME = 10;          // seconds she must hold inside it to get clear away
@@ -180,6 +184,7 @@ export class Voyage extends World {
   // -------------------------------------------------------------------------
   populate() {
     for (const [role, n] of Object.entries(this.npcCounts)) for (let i = 0; i < n; i++) this.spawnNpc(role, true);
+    seedSea(this);
   }
 
   spawnNpc(role, anywhere = false) {
@@ -357,7 +362,7 @@ export class Voyage extends World {
     }
     prof.inventory.raid = null;
     v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
-    this.endLanding(p, 'back'); v.exit = null;
+    this.endLanding(p, 'back'); this.endTask(p); v.exit = null;
     if (!s.sinking) this.ships.delete(s.id);
     p.inputs.length = 0;
     this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
@@ -371,8 +376,10 @@ export class Voyage extends World {
     if (!p || !msg) return;
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
-    if (msg.c === 'inventory' || msg.c === 'search') return super.command(id, msg);
+    if (msg.c === 'inventory' || msg.c === 'search' || msg.c === 'prize') return super.command(id, msg);
     if (msg.c === 'land') return this.land(p, say);
+    if (msg.c === 'deal' || msg.c === 'explore') return this.dealings(p, msg, say);
+    if (msg.c === 'salvage') return this.salvage(p, msg, say);
     if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
@@ -389,11 +396,87 @@ export class Voyage extends World {
     if (site.hp > 0) return say(`Silence the guns of ${site.name} before you land`);
     if (s.speed > LAND_SPEED) return say('Heave to or let go the anchor before you put the boats over');
     if (s.crew < s.crewMax * 0.3) return say('Too few hands to spare for a landing party');
+    if (v.task) this.endTask(p);
     v.landing = { site: site.id, t: 0, clock: 0 };
+    if (SITE_KINDS[site.kind].settled) (site.foes ||= new Set()).add(p.profile.uid);     // they won't deal with her again
     site.raider = s.id; site.raidEnd = null;     // everyone in sight sees the boats go in and the fight (src/client/raid.js)
     this.siteChanged(site);
     this.alarm(site, s);
-    say(site.kind === 'village' ? `Your party goes ashore at ${site.name}` : `Your party storms ${site.name}`);
+    say(SITE_KINDS[site.kind].settled ? `Your party goes ashore at ${site.name}, armed` : `Your party storms ${site.name}`);
+  }
+
+  /** The settlement she lies off, near enough and slow enough to deal with, or null and why not. */
+  settlementFor(p, id) {
+    const s = p.ship, q = this.points.get(id);
+    if (!q || !SITE_KINDS[q.kind]?.settled) return [null, 'There is nobody there to deal with'];
+    if (Math.hypot(q.x - s.x, q.y - s.y) > LAND_RANGE) return [null, `Bring her in within hail of ${q.name}`];
+    if (s.speed > LAND_SPEED) return [null, 'Heave to or let go the anchor first'];
+    const why = refusal(q, p);
+    return why ? [null, why] : [q, null];
+  }
+
+  /** Peaceable dealings at a village or town: a trade (src/sim/settlements.js), or a party sent to explore inland. */
+  dealings(p, msg, say) {
+    const s = p.ship, v = p.voyage;
+    if (s.sinking) return;
+    const [q, why] = this.settlementFor(p, msg.site);
+    if (!q) return say(why);
+    if (msg.c === 'deal') return deal(this, p, q, msg, say);
+    if (v.landing || v.task) return say('Your boats are already away');
+    if ((q.explored ||= new Set()).has(p.profile.uid)) return say(`Your people have seen all there is to see at ${q.name}`);
+    if (s.crew < 6) return say('Too few hands to spare a party');
+    v.task = { kind: 'explore', id: q.id, t: 0, need: MARKETS[q.kind].explore };
+    q.visitor = s.id; q.visitEnd = null;
+    this.siteChanged(q);
+    say(`A party goes ashore at ${q.name} in peace, to look about`);
+  }
+
+  /** Send the boats across to a wreck she lies alongside. */
+  salvage(p, msg, say) {
+    const s = p.ship, v = p.voyage, wr = this.wrecks.get(Number(msg.id));
+    if (s.sinking) return;
+    if (!wr || wr.emptied) return say('There is nothing left aboard her');
+    if (Math.hypot(wr.x - s.x, wr.y - s.y) > WRECK_REACH) return say(`Bring her alongside the ${wr.name} first`);
+    if (s.speed > WRECK_SPEED) return say('Heave to before you put the boats over');
+    if (v.landing || v.task) return say('Your boats are already away');
+    if (wr.busy && wr.busy !== s.id) return say('Another crew is already picking her over');
+    v.task = { kind: 'salvage', id: wr.id, t: 0, need: SALVAGE_TIME };
+    wr.busy = s.id;
+    say(`The boats pull across to the ${wr.name}`);
+  }
+
+  /** A party exploring or salvaging: done, or broken off if she drifts away or gets under way. */
+  updateTask(p) {
+    const v = p.voyage, s = p.ship, T = v.task;
+    if (!T) return;
+    const at = T.kind === 'explore' ? this.points.get(T.id) : this.wrecks.get(T.id);
+    const reach = T.kind === 'explore' ? BREAK_RANGE : WRECK_REACH + 60;
+    if (!at || Math.hypot(at.x - s.x, at.y - s.y) > reach || s.speed > LAND_SPEED + 6) {
+      this.endTask(p);
+      this.emit({ t: 'toast', to: p.id, text: 'She got under way: your boats come back empty-handed' });
+      return;
+    }
+    T.t += DT;
+    if (T.t < T.need) return;
+    this.endTask(p);
+    if (T.kind === 'salvage') { this.emit({ t: 'toast', to: p.id, text: salvaged(this, p, at) }); return; }
+    // home from exploring: what they found
+    at.explored.add(p.profile.uid);
+    const f = exploreFind(at, s);
+    if (f.items) { const got = stow(p, f.items); if (!got) f.text += ', but there was no room for it in the hold'; }
+    if (f.men) s.crew = Math.min(s.crewMax, s.crew + f.men);
+    if (f.heal) { s.crew = Math.min(s.crewMax, s.crew + s.wounded); s.wounded = 0; }
+    if (f.gold) p.profile.gold += f.gold;
+    this.emit({ t: 'toast', to: p.id, text: f.text });
+    if (f.rumour) rumour(this, p, 'The');
+  }
+
+  endTask(p) {
+    const T = p.voyage.task;
+    if (!T) return;
+    p.voyage.task = null;
+    if (T.kind === 'explore') { const q = this.points.get(T.id); if (q && q.visitor === p.ship.id) { q.visitor = 0; q.visitEnd = 'back'; this.siteChanged(q); } }
+    else { const wr = this.wrecks.get(T.id); if (wr && wr.busy === p.ship.id) wr.busy = 0; }
   }
 
   /** Word of an attack goes round: the nearest patrol that isn't already fighting comes, one at a time. */
@@ -472,10 +555,12 @@ export class Voyage extends World {
     for (const p of this.players.values()) {
       const v = p.voyage, s = p.ship;
       if (!v || v.done) continue;
-      if (s.sinking) { this.endLanding(p, 'driven'); v.exit = null; continue; }
+      if (s.sinking) { this.endLanding(p, 'driven'); this.endTask(p); v.exit = null; continue; }
       this.updateLanding(p);
+      this.updateTask(p);
       this.updateExit(p);
     }
+    updateSea(this, DT);
     // the sunk captains' wrecks go down and are gone
     for (const p of this.players.values()) if (p.voyage?.done && p.ship.sinking && this.t - p.ship.sunkTime > 30) this.ships.delete(p.ship.id);
     const left = this.endsAt - this.t;
@@ -504,10 +589,10 @@ export class Voyage extends World {
     // the garrison's survivors, or the villagers, fight back
     if ((L.clock -= DT) <= 0) {
       L.clock = 4;
-      const n = loseCrew(s, poisson(q.kind === 'village' ? 0.5 : q.kind === 'castle' ? 1.3 : 0.8));
+      const n = loseCrew(s, poisson(q.kind === 'village' ? 0.5 : q.kind === 'town' ? 0.9 : q.kind === 'castle' ? 1.3 : 0.8));
       if (n) {
         this.emit({ t: 'skirmish', all: true, site: q.id, lost: n });   // that many of the party fall, for everyone watching
-        this.feed(s, null, q.kind === 'village' ? 'Musket fire from the houses' : 'The garrison fights back');
+        this.feed(s, null, SITE_KINDS[q.kind].settled ? 'Musket fire from the houses' : 'The garrison fights back');
         this.feed(s, null, 'crew down', false, n);
       }
       if (s.crew < s.crewMax * 0.2) {
@@ -524,7 +609,8 @@ export class Voyage extends World {
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
     s.crew += join; q.people -= join;
     v.taken.push(q.id);
-    const who = q.kind === 'village' ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
+    if (SITE_KINDS[q.kind].settled) q.sacked = true;
+    const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
     this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
@@ -562,6 +648,7 @@ export class Voyage extends World {
     const kp = killer?.owner && this.players.get(killer.owner);
     if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
     super.onSinking(ship);
+    survivors(this, ship);
   }
 
   // -------------------------------------------------------------------------
@@ -570,7 +657,8 @@ export class Voyage extends World {
   siteChanged(q) { this.emit({ t: 'site', all: true, site: this.siteState(q) }); }
 
   siteState(q) {
-    return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people, raider: q.raider || 0, raidEnd: q.raidEnd || null, storm: q.storm };
+    return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people, raider: q.raider || 0, raidEnd: q.raidEnd || null, storm: q.storm,
+      sacked: !!q.sacked, visitor: q.visitor || 0, visitEnd: q.visitEnd || null };
   }
 
   /** The voyage as a captain first needs it: the map, its sites and ways out. */
@@ -582,6 +670,7 @@ export class Voyage extends World {
         walls: q.walls, houses: q.houses, hpMax: q.hpMax, range: q.range, radius: q.radius, seed: q.seed, ...this.siteState(q),
       })),
       edges: this.edges.map((e) => ({ id: e.id, name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS })),
+      sea: seaState(this),
     };
   }
 
@@ -601,6 +690,10 @@ export class Voyage extends World {
       left: Math.max(0, Math.ceil(this.endsAt - this.t)),
       landing: site ? { name: site.name, left: Math.ceil(site.storm - v.landing.t), total: site.storm } : null,
       exit: v.exit ? { name: this.points.get(v.exit.id).name, left: Math.ceil(EXIT_TIME - v.exit.t) } : null,
+      task: v.task ? { kind: v.task.kind, id: v.task.id, left: Math.ceil(v.task.need - v.task.t), total: v.task.need } : null,
+      // the places that won't deal with her, and those her people have explored
+      unwelcome: this.places.filter((q) => q.foes?.has(p.profile.uid)).map((q) => q.id),
+      explored: this.places.filter((q) => q.explored?.has(p.profile.uid)).map((q) => q.id),
       done: v.done,
     };
     return out;
@@ -621,4 +714,4 @@ export class Voyage extends World {
   finished() { return this.over && ![...this.players.values()].some((p) => !p.voyage?.done); }
 }
 
-export { EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED, CELL };
+export { EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED, CELL, WRECK_REACH, WRECK_SPEED };

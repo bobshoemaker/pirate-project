@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, COMPOSITE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -7,6 +7,8 @@ import { WIND_BASE } from './sim/ship.js';
 const SWELL = { x: Math.cos(WIND_BASE), y: Math.sin(WIND_BASE) };
 // how fast the sea's own motion runs against the clock: below 1 it rolls more lazily
 const WATER_PACE = 0.6;
+const FIELD_DENSITY = 1;     // the wave field's texels per art px (src/shaders.js WATER_FIELD_FS)
+const FIELD_MARGIN = 6;      // art px the wave field reaches past each edge of the view: the screen shakes up to about 5
 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
@@ -107,6 +109,16 @@ export class Renderer {
     this.box = program(gl, BOX_VS, BOX_FS);
     this.spray = program(gl, SPRAY_VS, SPRAY_FS);
     this.water = program(gl, FULL_VS, WATER_FS);
+    // The wave field: where float targets can be drawn into, the swell is worked out once per texel of a
+    // small texture (a texel or two per art px) and the water reads it, instead of once per screen pixel
+    this.field = null;
+    this.fieldProg = null;
+    if (gl.getExtension('EXT_color_buffer_float')) {
+      try {
+        this.fieldProg = program(gl, FULL_VS, WATER_FIELD_FS);
+        this.waterField = program(gl, FULL_VS, WATER_FIELD_MAIN_FS);
+      } catch (e) { console.warn('No wave field, the water is worked out per pixel:', e.message); this.fieldProg = null; }
+    }
     this.composite = program(gl, FULL_VS, COMPOSITE_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
@@ -198,11 +210,11 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // opts.clime: the land's climate [lush, palms, cliffs] and opts.sea the sea's tint (src/sim/maps.js); the Caribbean's by default
-    // opts.sites: a voyage's forts and villages, [x, y, radius] each (24 at most), kept clear of rivers and woods
-    const sites = new Float32Array(24 * 4);
-    (opts.sites || []).slice(0, 24).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
+    // opts.sites: a voyage's forts and villages, [x, y, radius] each (48 at most: its hamlets too), kept clear of rivers and woods
+    const sites = new Float32Array(48 * 4);
+    (opts.sites || []).slice(0, 48).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
     return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain, clime: opts.clime || [0, 1, 0], sea: opts.sea || [1, 1, 1],
-      sites, siteCount: Math.min(24, opts.sites?.length || 0) };
+      sites, siteCount: Math.min(48, opts.sites?.length || 0) };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
@@ -883,6 +895,56 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
+  /**
+   * The wave field: the swell's slope and height, how far its crests lift the
+   * surface towards the camera, and the broad patterns under and over it (how
+   * lively the sea is, the seabed, the clouds' shadows), worked out for each
+   * texel of a small float texture over the view, fd texels per art px. These
+   * are all smooth over an art px or more, so the water, shading each screen
+   * pixel, reads them blended between texels and spends its time only on what
+   * is finer: ripples, glitter, foam, the shallows.
+   */
+  _waveField(scene, fd) {
+    const gl = this.gl, { cam } = scene;
+    const fw = Math.ceil((this.w + 2 * FIELD_MARGIN) * fd), fh = Math.ceil((this.h + 2 * FIELD_MARGIN) * fd);
+    let F = this.field;
+    if (!F || F.w !== fw || F.h !== fh) {
+      if (F) { gl.deleteTexture(F.a); gl.deleteTexture(F.b); gl.deleteFramebuffer(F.fbo); }
+      const tex = () => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, fw, fh);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return t;
+      };
+      const a = tex(), b = tex(), fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, b, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      F = this.field = { w: fw, h: fh, a, b, fbo };
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F.fbo);
+    gl.viewport(0, 0, fw, fh);
+    gl.useProgram(this.fieldProg.p);
+    gl.bindVertexArray(this.quadVao);
+    const u = this.fieldProg.u;
+    gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uTime, scene.time * WATER_PACE);
+    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
+    gl.uniform1i(u.uDetail, scene.waterDetail || 14);
+    gl.uniform2f(u.uField, fw, fh);
+    gl.uniform1f(u.uFD, fd);
+    gl.uniform1f(u.uFM, FIELD_MARGIN);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
   /** The ocean, shaded per screen pixel at the canvas's full resolution. */
   _water(scene, visible, shake) {
     const gl = this.gl, { cam, sun } = scene, W = this.w, H = this.h;
@@ -911,15 +973,16 @@ export class Renderer {
         this.wbuf = { w: bw, h: bh, t: this._target(bw, bh, gl.LINEAR) };
       }
       wb = this.wbuf;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, wb.t.fbo);
-      gl.viewport(0, 0, wb.w, wb.h);
-    } else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, cw, ch);
     }
-    gl.useProgram(this.water.p);
+    // the wave field first, where this machine can draw one: the swell, a texel or two per art px
+    const fd = this.fieldProg && scene.waterField !== 0 ? (scene.waterField || FIELD_DENSITY) : 0;
+    if (fd) this._waveField(scene, fd);
+    if (wb) { gl.bindFramebuffer(gl.FRAMEBUFFER, wb.t.fbo); gl.viewport(0, 0, wb.w, wb.h); }
+    else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cw, ch); }
+    const prog = fd ? this.waterField : this.water;
+    gl.useProgram(prog.p);
     gl.bindVertexArray(this.quadVao);
-    const u = this.water.u;
+    const u = prog.u;
     gl.uniform1f(u.uWRes, wb ? wb.w / cw : 1);
     gl.uniform2f(u.uRes, W, H);
     gl.uniform2f(u.uBuf, this.buf.w, this.buf.h);
@@ -942,6 +1005,14 @@ export class Renderer {
     bind(0, this.targets.mask.tex, u.uMask);
     bind(1, this.hi.tex, u.uSprites);
     bind(2, this.targets.mirror.tex, u.uRefl);
+    if (fd) {
+      const F = this.field;
+      bind(3, F.a, u.uFieldA);
+      bind(4, F.b, u.uFieldB);
+      gl.uniform2f(u.uField, F.w, F.h);
+      gl.uniform1f(u.uFD, fd);
+      gl.uniform1f(u.uFM, FIELD_MARGIN);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (wb) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);

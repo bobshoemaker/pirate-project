@@ -1,25 +1,34 @@
 # Notes for Claude sessions
 
-## Always merge when a change is done
+## Work on a branch of your own, then merge it into `master`
 
-Standing instruction from the repo owner: **upon completing changes, always merge.**
+Standing instructions from the repo owner:
+
+- **`master` is the default branch.** It used to be called
+  `claude/sweet-mccarthy-xoef6b`; that name is gone, so don't push to it or
+  recreate it, even if your session's setup names it as your branch.
+- **Never commit straight onto `master`.** Every change is made on a separate
+  branch of its own, started from the latest `master`, for example
+  `claude/<short-topic>` (or the working branch your session was given, if it
+  is not `master` or the old name).
+- **Upon completing changes, always merge that branch into `master`.**
 
 When a piece of work is finished and tested:
 
-1. Commit it on your working branch and push that branch.
-2. Fetch the default branch (check which it is with
-   `gh api repos/bobshoemaker/pirate-project --jq .default_branch`; it was
-   `claude/sweet-mccarthy-xoef6b` when this was written) and merge it into your
-   working branch. Resolve conflicts so that both sides' features keep working,
-   then test again.
-3. Merge your working branch into the default branch and push the default
-   branch. The owner has given standing permission for this push. If the push
-   is rejected because the default branch moved, fetch, merge again, re-test
-   and retry. Never force-push it.
+1. Commit it on your own branch and push that branch.
+2. Fetch `master` and merge it into your branch. Resolve conflicts so that both
+   sides' features keep working, then test again (`npm test`, and the game in a
+   browser if you changed what it looks like).
+3. Merge your branch into `master` and push `master`. The owner has given
+   standing permission for this push. If the push is rejected because `master`
+   moved, fetch, merge again, re-test and retry. Never force-push `master`.
 4. Tell the user what was merged.
 
+For the next piece of work, start a new branch from the latest `master` rather
+than going on with an old one.
+
 More than one Claude session works on this repository at the same time, so
-expect the default branch to have moved since you started.
+expect `master` to have moved since you started.
 
 ## The project
 

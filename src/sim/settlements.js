@@ -16,7 +16,7 @@
  *
  * The rules are here; the Voyage (src/sim/voyage.js) runs them and the parties.
  */
-import { ITEMS, add, syncLayout, weight, canPack } from './inventory.js';
+import { ITEMS, add, syncLayout, weight, canPack, takeLots, entryLeft } from './inventory.js';
 
 export const MARKETS = {
   //          sell: share of an item's price paid; hire: gold a man; patch: gold a point of hull, up to patchTo%;
@@ -52,11 +52,15 @@ export function deal(world, p, q, msg, say) {
     const price = salePrice(q.kind, id);
     if (!have) return say('You have none of that aboard');
     if (!price) return say(`Nobody in ${q.name} will buy that`);
-    add(prof.inventory.cargo, id, -n);
+    // the lots themselves, each fetching its share of a full one's price if some of it has been used
     syncLayout(prof.inventory, s);
-    prof.gold += price * n;
+    const lots = takeLots(prof.inventory, 'cargo', id, n), full = ITEMS[id].count || 1;
+    if (lots.length < n) add(prof.inventory.cargo, id, lots.length - n);
+    const value = lots.reduce((v, e) => v + Math.max(1, Math.floor(price * entryLeft(e) / full)), 0) + price * (n - lots.length);
+    syncLayout(prof.inventory, s);
+    prof.gold += value;
     world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
-    return say(`Sold ${n} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${price * n} gold`);
+    return say(`Sold ${n} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${value} gold`);
   }
   if (msg.act === 'hire') {
     const want = Math.max(1, Math.floor(Number(msg.n) || 1));

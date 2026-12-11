@@ -13,16 +13,17 @@ export const ITEMS = Object.freeze({
   silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
   iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
   // Supplies for a voyage, each in three sizes of stock (sprite stacks and icons: tools/build_supplies.py); count is how
-  // many are in the lot (shown on its cell), unit what they are
-  round_shot_1: { count: 4, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 15, icon: 'round_shot_1', description: 'A few loose iron balls for holing hulls.' },
-  round_shot_2: { count: 14, unit: 'balls', name: 'Tray of round shot', kind: 'supply', size: [2,2], weight: 30, price: 45, icon: 'round_shot_2', description: 'Fourteen iron balls piled in courses on a tray, for holing hulls.' },
-  round_shot_3: { count: 30, unit: 'balls', name: 'Full tray of round shot', kind: 'supply', size: [3,2], weight: 60, price: 90, icon: 'round_shot_3', description: 'Thirty iron balls piled high on a broad tray. Heavy, and enough for a long fight.' },
-  chain_shot_1: { count: 2, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [2,1], weight: 8, price: 25, icon: 'chain_shot_1', description: 'A pair of balls on a slack chain, for cutting rigging and bringing down canvas.' },
-  chain_shot_2: { count: 5, unit: 'shot', name: 'Heap of chain shot', kind: 'supply', size: [2,2], weight: 20, price: 70, icon: 'chain_shot_2', description: 'Five chain shot in a tangle, for cutting rigging and bringing down canvas.' },
-  chain_shot_3: { count: 8, unit: 'shot', name: 'Crate of chain shot', kind: 'supply', size: [3,2], weight: 40, price: 140, icon: 'chain_shot_3', description: 'Eight chain shot packed in an open crate, enough to strip a ship of her sails.' },
-  grapeshot_1: { count: 1, unit: 'stand', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 20, icon: 'grapeshot_1', description: 'One stand of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
-  grapeshot_2: { count: 3, unit: 'stands', name: 'Stands of grapeshot', kind: 'supply', size: [2,2], weight: 18, price: 60, icon: 'grapeshot_2', description: 'Three stands of grape, for sweeping a deck before boarding.' },
-  grapeshot_3: { count: 7, unit: 'stands', name: 'Pallet of grapeshot', kind: 'supply', size: [3,2], weight: 40, price: 130, icon: 'grapeshot_3', description: 'Seven stands of grape lashed to a pallet, for clearing deck after deck.' },
+  // many a full lot holds (shown on its cell), unit what they are. Shot is used up as the guns fire (spendAmmo): the
+  // picture says how big a lot is, the count how much is left in it
+  round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Two dozen loose iron balls for holing hulls: one for each gun each time it fires.' },
+  round_shot_2: { count: 60, unit: 'balls', name: 'Tray of round shot', kind: 'supply', size: [2,2], weight: 30, price: 28, icon: 'round_shot_2', description: 'Five dozen iron balls piled in courses on a tray, for holing hulls.' },
+  round_shot_3: { count: 120, unit: 'balls', name: 'Full tray of round shot', kind: 'supply', size: [3,2], weight: 60, price: 50, icon: 'round_shot_3', description: 'Ten dozen iron balls piled high on a broad tray. Heavy, and enough for a long fight.' },
+  chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [2,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'A few pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
+  chain_shot_2: { count: 20, unit: 'shot', name: 'Heap of chain shot', kind: 'supply', size: [2,2], weight: 20, price: 45, icon: 'chain_shot_2', description: 'Twenty chain shot in a tangle, for cutting rigging and bringing down canvas.' },
+  chain_shot_3: { count: 40, unit: 'shot', name: 'Crate of chain shot', kind: 'supply', size: [3,2], weight: 40, price: 85, icon: 'chain_shot_3', description: 'Forty chain shot packed in an open crate, enough to strip a ship of her sails.' },
+  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck. Swivel guns fire it too.' },
+  grapeshot_2: { count: 15, unit: 'stands', name: 'Stands of grapeshot', kind: 'supply', size: [2,2], weight: 18, price: 36, icon: 'grapeshot_2', description: 'Fifteen stands of grape, for sweeping a deck before boarding.' },
+  grapeshot_3: { count: 30, unit: 'stands', name: 'Pallet of grapeshot', kind: 'supply', size: [3,2], weight: 40, price: 65, icon: 'grapeshot_3', description: 'Thirty stands of grape lashed to a pallet, for clearing deck after deck.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
@@ -37,8 +38,19 @@ export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
  * are always kept by plain id.
  */
 export const TURNED = '~';
-export const entryId = (e) => typeof e === 'string' && e.endsWith(TURNED) ? e.slice(0, -1) : e;
-export const isTurned = (e) => typeof e === 'string' && e.endsWith(TURNED);
+/** A lot partly used (shot fired from it) carries what is left in it after this: 'round_shot_2@37', 'planks_1~@2'. */
+export const LEFT = '@';
+const base = (e) => { const i = typeof e === 'string' ? e.indexOf(LEFT) : -1; return i < 0 ? e : e.slice(0, i); };
+export const entryId = (e) => { const b = base(e); return typeof b === 'string' && b.endsWith(TURNED) ? b.slice(0, -1) : b; };
+export const isTurned = (e) => { const b = base(e); return typeof b === 'string' && b.endsWith(TURNED); };
+/** How many are left in a lot: what a partly used one says, else a full lot's count (1 for a thing that has none). */
+export function entryLeft(e) {
+  const full = item(entryId(e))?.count ?? 1, i = typeof e === 'string' ? e.indexOf(LEFT) : -1;
+  const n = i < 0 ? full : Number(e.slice(i + 1));
+  return Number.isSafeInteger(n) && n >= 0 ? Math.min(n, full) : full;
+}
+/** The entry with n left in it: a full lot is written without the count. */
+export function withLeft(e, n) { const b = base(e), full = item(entryId(e))?.count ?? 1; return n >= full ? b : b + LEFT + n; }
 // Dimensions are in grid cells. Equipment stations remain typed, single fittings.
 export function footprint(entry) {
   const id = entryId(entry), d = item(id);
@@ -50,7 +62,51 @@ export function footprint(entry) {
 /** The entry for an item stowed turned or not: a square item is never marked turned. */
 export function turnEntry(entry, turned) {
   const id = entryId(entry), [w, h] = footprint(id);
-  return turned && w !== h ? id + TURNED : id;
+  return withLeft(turned && w !== h ? id + TURNED : id, entryLeft(entry));
+}
+/** Shot for the guns, by kind: the supplies each kind is drawn from. */
+export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1', 'round_shot_2', 'round_shot_3'], chain: ['chain_shot_1', 'chain_shot_2', 'chain_shot_3'], grape: ['grapeshot_1', 'grapeshot_2', 'grapeshot_3'] });
+const ammoKindOf = (id) => Object.keys(AMMO_SUPPLIES).find((k) => AMMO_SUPPLIES[k].includes(id));
+/** How much shot of a kind is in the hold: what is left in every lot of it. */
+export function ammoLeft(inv, kind) {
+  return (inv?.layout?.cargo || []).reduce((n, e) => n + (e && ammoKindOf(entryId(e)) === kind ? entryLeft(e) : 0), 0);
+}
+/**
+ * The guns take n of a kind of shot from the hold, or as many as there are: from the lot with least left first, so
+ * one lot is finished before the next is broached. A lot used up is gone, and its cells are clear. Returns how many
+ * were taken.
+ */
+export function spendAmmo(inv, kind, n) {
+  const cells = inv?.layout?.cargo;
+  let taken = 0;
+  while (cells && taken < n) {
+    let at = -1;
+    cells.forEach((e, i) => { if (e && ammoKindOf(entryId(e)) === kind && (at < 0 || entryLeft(e) < entryLeft(cells[at]))) at = i; });
+    if (at < 0) break;
+    const left = entryLeft(cells[at]), use = Math.min(left, n - taken);
+    taken += use;
+    if (use < left) cells[at] = withLeft(cells[at], left - use);
+    else { add(inv.cargo, entryId(cells[at]), -1); cells[at] = null; }
+  }
+  return taken;
+}
+/**
+ * Take qty lots of an item out of a bag (the last of them in its grid, as a smaller bag's layout would lose them),
+ * keeping what is left in each: the entries are returned, to be put elsewhere with putLot.
+ */
+export function takeLots(inv, bag, id, qty) {
+  const cells = inv.layout[bag], out = [];
+  for (let i = cells.length - 1; i >= 0 && out.length < qty; i--) if (cells[i] && entryId(cells[i]) === id) { out.push(cells[i]); cells[i] = null; }
+  add(inv[bag], id, -out.length);
+  return out;
+}
+/** Put a lot (an entry, with what is left in it) in the first clear space of a bag's grid that takes it, turned if only that fits. */
+export function putLot(inv, bag, entry, limit = Infinity, hold = limit) {
+  const cells = inv.layout[bag], end = bag === 'cargo' ? (planOf(hold)?.end ?? cells.length + 30) : Math.max(30, cells.length + 30);
+  for (const e of [turnEntry(entry, isTurned(entry)), turnEntry(entry, !isTurned(entry))]) {
+    for (let i = 0; i < end; i++) if (fits(cells, e, i, bag, limit, hold)) { cells[i] = e; add(inv[bag], entryId(e), 1); return true; }
+  }
+  return false;
 }
 export const occupiedSlots = (bag) => Object.entries(bag).reduce((n, [id, count]) => { const [w,h] = footprint(id); return n + count*w*h; }, 0);
 /**
@@ -160,9 +216,12 @@ export function add(bag, id, n) { bag[id] = (bag[id] || 0) + n; if (!bag[id]) de
 export function initInventory(profile) {
   if (!profile.inventory) {
     profile.loadout ||= defaultLoadout('sloop');
-    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1 }, cargo: {}, ships: [profile.loadout.cls], raid: null };
+    // a new captain starts with shot aboard for the first voyage, and as much again at home (STARTING_SHOT)
+    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_2: 1, grapeshot_1: 1 }, cargo: { round_shot_2: 1 }, ships: [profile.loadout.cls], raid: null, shotGiven: true };
   }
   const inv = profile.inventory;
+  // a captain from before shot was counted (when the guns never ran dry) is given a stock to start from, once
+  if (!inv.shotGiven) { inv.stash ||= {}; add(inv.stash, 'round_shot_2', 2); inv.shotGiven = true; }
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);
@@ -240,14 +299,19 @@ function performCommand(world, p, msg, say) {
     if (msg.action === 'take') {
       // one thing aboard: into the cell it was dropped on (turned as it was carried), or wherever it first fits
       if (!def || !c.items[msg.item]) return say('That is not in the loot');
-      const cells = [...inv.layout.cargo], room = ship.holdMax - ship.cargo, entry = turnEntry(msg.item, msg.turned === true);
+      // the lot as it lies in the box (with what is left in it), turned as it was carried
+      const box = lootBox(c);
+      const from = Number.isInteger(msg.from) && entryId(box.layout[msg.from]) === msg.item ? msg.from : box.layout.findLastIndex((e) => entryId(e) === msg.item);
+      const cells = [...inv.layout.cargo], room = ship.holdMax - ship.cargo, entry = turnEntry(box.layout[from] ?? msg.item, msg.turned === true);
       if (msg.to !== undefined) {
         if (!Number.isInteger(msg.to) || msg.to < 0 || !fits(cells, entry, msg.to, 'cargo', room, ship)) return say('Item needs a clear rectangle of cargo slots');
         cells[msg.to] = entry;
-      } else if (!canPack({ ...inv.cargo, [msg.item]: (inv.cargo[msg.item] || 0) + 1 }, room, ship)) return say('No room in the hold for it');
+      } else {
+        // into the first clear space, turned if only that fits
+        const scratch = { cargo: { ...inv.cargo }, layout: { cargo: cells } };
+        if (!putLot(scratch, 'cargo', entry, room, ship)) return say('No room in the hold for it');
+      }
       // it leaves its own cells of the box empty, and nothing else in the box moves
-      const box = lootBox(c);
-      const from = Number.isInteger(msg.from) && entryId(box.layout[msg.from]) === msg.item ? msg.from : box.layout.findLastIndex((e) => entryId(e) === msg.item);
       if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
       if (!Object.keys(c.items).length) world.crates.delete(c.id);
@@ -352,7 +416,12 @@ function performCommand(world, p, msg, say) {
     const [from, to] = msg.action === 'load' ? [inv.stash, inv.cargo] : [inv.cargo, inv.stash];
     if ((from[msg.item] || 0) < qty) return say('Not enough items');
     if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo, ship))) return say('Not enough cargo space');
-    add(from, msg.item, -qty); add(to, msg.item, qty);
+    // the lots themselves go across, each with what is left in it: the one picked (index) first
+    const [src, dst] = msg.action === 'load' ? ['stash', 'cargo'] : ['cargo', 'stash'], cells = inv.layout[src];
+    const lots = Number.isInteger(msg.index) && entryId(cells[msg.index]) === msg.item ? [cells[msg.index]] : [];
+    if (lots.length) { cells[msg.index] = null; add(inv[src], msg.item, -1); }
+    lots.push(...takeLots(inv, src, msg.item, qty - lots.length));
+    for (const e of lots) if (!putLot(inv, dst, e, dst === 'cargo' ? ship.holdMax - ship.cargo : Infinity, dst === 'cargo' ? ship : Infinity)) add(inv[dst], msg.item, 1);
   } else return say('Unknown inventory action');
   say('Inventory updated');
 }

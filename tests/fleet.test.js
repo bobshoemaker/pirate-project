@@ -49,7 +49,7 @@ test('beginner own repeated loss grants no gear/cargo and reserve vessels remain
 
 test('legacy migration preserves active gear once, reserve hulls get only free guns, repeat join stable',()=>{
  const profile={loadout:{cls:'brig',battery:'medium',upgrades:['carpenter']},inventory:{version:3,ships:['brig','sloop','frigate','brig'],stash:{upgrade_hold:1},cargo:{pearls:1},layout:{stash:['upgrade_hold'],cargo:['pearls']}}};
- const {w,p}=setup(profile);assert.equal(p.profile.fleet.owned.length,3);assert.equal(p.ship.cls,'brig');assert.deepEqual(p.ship.loadout.upgrades,['carpenter']);assert.deepEqual(p.profile.inventory.stash,{upgrade_hold:1});
+ const {w,p}=setup(profile);assert.equal(p.profile.fleet.owned.length,3);assert.equal(p.ship.cls,'brig');assert.deepEqual(p.ship.loadout.upgrades,['carpenter']);assert.deepEqual(p.profile.inventory.stash,{upgrade_hold:1,round_shot_2:2},'and, once, a stock of shot');
  for(const v of p.profile.fleet.owned.slice(1)){assert.equal(v.loadout.battery,'light');assert.deepEqual(v.loadout.upgrades,[]);}
  w.checkpoint(p);const saved=JSON.parse(JSON.stringify(p.profile));const {p:q}=setup(saved);const expected=structuredClone(p.profile.fleet.owned); expected[0].condition.id=q.profile.fleet.owned[0].condition.id; assert.deepEqual(q.profile.fleet.owned,expected);assert.deepEqual(q.profile.inventory.cargo,{pearls:1});
 });

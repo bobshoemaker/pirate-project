@@ -86,6 +86,8 @@
   .reloads { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   #advice { margin: 6px 0 0; font-size: 9px; line-height: 1.5; color: var(--red); background: rgba(166, 48, 30, 0.1); border-left: 3px solid var(--red); padding: 3px 6px; }
   #advice.warn { color: var(--val); background: rgba(122, 60, 20, 0.08); border-color: var(--val); }
+  /* how much of the chosen shot is left in her hold: amber when it runs low, red when it is gone */
+  #ammo.low { color: var(--val); } #ammo.out { color: var(--red); }
   #advice[hidden] { display: none; }
   #feed { top: 204px; right: 12px; text-align: right; line-height: 1.6; }
   #feed[hidden] { display: none; }
@@ -411,7 +413,7 @@
   <div class="facts">
     <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
     <span>Reload</span><div class="reloads"><div class="bar reload" title="Port broadside"><i id="reloadPort"></i></div><div class="bar reload" title="Starboard broadside"><i id="reloadStbd"></i></div></div>
-    <span>Shot <em>C</em></span><b id="ammo">Round shot</b>
+    <span>Shot <em>C</em></span><b id="ammo" title="The shot the guns fire, and how much of it is left in the hold">Round shot</b>
     <span>Anchors</span><b id="anchors">⚓⚓</b>
   </div>
   <p id="advice" hidden></p>

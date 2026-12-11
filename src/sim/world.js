@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -1202,22 +1202,42 @@ export class World {
     if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
     const ready = loaded.filter((s) => ship.gunsReady(s));
     if (!ready.length) return 'No guns left on that side';
+    // each gun that fires takes a ball (a chain shot, a stand of grape) from her hold; with too few, only so many fire
+    let fired = 0;
     for (const side of ready) {
+      const guns = ship.guns.map((along, i) => [along, i]).filter(([, i]) => ship.gunsUp[side][i]);
+      const n = this.takeShot(ship, ship.ammo, guns.length);
+      if (!n) continue;
+      fired += n;
       ship.setReload(side, ship.reloadTime);
-      ship.guns.forEach((along, i) => {
-        if (ship.gunsUp[side][i]) this.pending.push({ ship, side, along, aim, ammoKind: ship.ammo, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
-      });
+      for (const [along, i] of guns.slice(0, n)) this.pending.push({ ship, side, along, aim, ammoKind: ship.ammo, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
     }
-    return null;
+    return fired ? null : this.outOf(ship.ammo);
   }
+
+  /**
+   * A captain's own ship draws her shot from her hold: n of a kind are taken, or as many as are left, and how many is
+   * returned. Every other ship (and a prize sailed by a scratch crew) has all the shot she wants.
+   */
+  takeShot(ship, kind, n) {
+    const p = ship.owner && this.players.get(ship.owner);
+    if (!p || p.ship !== ship) return n;
+    const k = spendAmmo(p.profile.inventory, kind, n);
+    if (k) ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
+    return k;
+  }
+  outOf(kind) { return `No ${AMMO[kind].name.toLowerCase()} left in the hold`; }
 
   /** The bow and stern chasers (an upgrade): one long gun firing ahead and one astern. */
   fireChasers(ship) {
     if (!ship.stats.chasers) return 'No chase guns fitted (the shipyard can fit them)';
     if (ship.reloadChase > 0 || ship.sinking) return null;
-    ship.reloadChase = CHASE_RELOAD;
     const ammoKind = allowedAmmo('long').includes(ship.ammo) ? ship.ammo : 'round';
-    this.pending.push({ ship, ammoKind, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, ammoKind, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 });
+    // the same shot as the broadside guns, from the same hold: the bow gun first if there is only one left
+    const n = this.takeShot(ship, ammoKind, 2);
+    if (!n) return this.outOf(ammoKind);
+    ship.reloadChase = CHASE_RELOAD;
+    this.pending.push(...[{ ship, ammoKind, side: 0, end: 1, along: ship.info.bow - 3, t: 0 }, { ship, ammoKind, side: 0, end: -1, along: ship.info.stern + 3, t: 0.15 }].slice(0, n));
     return null;
   }
 
@@ -1285,9 +1305,10 @@ export class World {
         const k = loseCrew(foe, n);
         if (k) { this.report(foe, s, { killed: k, events: [{ text }] }); this.struck(foe, { from: s }); }
       };
+      // a swivel volley takes a stand of grape from her hold, or round shot when the grape is gone; with neither, it is silent
       if (st.swivels && d < SWIVEL_RANGE && s.swivelT <= 0) {
         s.swivelT = 3 / s.hands;
-        volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3);
+        if (this.takeShot(s, 'grape', 1) || this.takeShot(s, 'round', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3);
       }
       if (st.marines && d < MUSKET_RANGE && s.musketT <= 0) {
         s.musketT = 2.5;

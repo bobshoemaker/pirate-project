@@ -1,5 +1,5 @@
 import { ownerOf, progress } from '../src/sim/traders.js';
-import { searchAndTake } from './loot-helper.js';
+import { searchAndTake, emptyHold } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -7,7 +7,7 @@ import { ITEMS, weight, columns, cellsFor, fits, canPack, syncLayout, holdPlan }
 import { CLASSES, PLAYABLE, computeStats, defaultLoadout } from '../src/ships.js';
 const w = new World({ freeRoam:true,npcs: { trader: 0, navy: 0, raider: 0 } });
 // Existing 12-cell scenarios exercise migrated sloop owners; fresh beginner is covered in fleet tests.
-const make = () => w.join({loadout:defaultLoadout('sloop')});
+const make = () => emptyHold(w.join({loadout:defaultLoadout('sloop')}));
 const cmd = (p, action, item, qty = 1) => w.command(p.id, { c: 'inventory', action, item, qty, trader:action==='ship'?'elias':ownerOf(item) });
 test('new profile starts safe with a sloop; transfers reject invalid quantities and overflow', () => {
   const p = make(), inv = p.profile.inventory;

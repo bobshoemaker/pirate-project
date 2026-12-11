@@ -1,5 +1,5 @@
 import {ownerOf, progress} from '../src/sim/traders.js';
-import { searchAndTake } from './loot-helper.js';
+import { searchAndTake, emptyHold } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
@@ -11,7 +11,7 @@ const legacySloop=()=>({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
 const command=(w,p,action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:ownerOf(item),...extra});
 function crate(w,p,source,roll){const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source,items:raidLoot(source,roll)});searchAndTake(w,p,id);return id;}
 test('QA PC-001: partial carpenter source survives JSON serialization into a NEW World, then extracts once',()=>{
-  const w=new World(options),p=w.join(legacySloop());
+  const w=new World(options),p=emptyHold(w.join(legacySloop()));
   command(w,p,'load','repair',{qty:2});command(w,p,'load','boost');w.command(p.id,{c:'exit'});
   crate(w,p,'Wreck',.16);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
   const id=crate(w,p,'Wreck',.16);assert.equal(occupiedSlots(p.profile.inventory.cargo),11);
@@ -26,7 +26,7 @@ test('QA PC-001: partial carpenter source survives JSON serialization into a NEW
   command(fresh,q,'sell','upgrade_carpenter');command(fresh,q,'sell','upgrade_carpenter');assert.equal(q.profile.gold,gold+300);
 });
 test('QA PC-001: newly sourced canvas and hold apply real fitted stats and are lost on sinking',()=>{
-  const w=new World(options),p=w.join(legacySloop());w.command(p.id,{c:'exit'});
+  const w=new World(options),p=emptyHold(w.join(legacySloop()));w.command(p.id,{c:'exit'});
   crate(w,p,'Merchant ship',.16);crate(w,p,'Wreck',.26);
   assert.equal(p.profile.inventory.cargo.upgrade_canvas,1);assert.equal(p.profile.inventory.cargo.upgrade_hold,1);
   w.command(p.id,{c:'enter'});assert.ok(p.inside);const baseSpeed=p.ship.maxSpeed;

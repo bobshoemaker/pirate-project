@@ -12,7 +12,7 @@ const snapshot=(w,p)=>{w.me(p);return clone(p.profile);};
 const unlock=(w,p,id)=>{for(let i=0;i<2;i++){for(const [key,n]of Object.entries(TRADERS[id].deliveries[i]))p.profile.inventory.stash[key]=(p.profile.inventory.stash[key]||0)+n;cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});}};
 const expected={
  mara:[['battery_light','battery_medium','battery_falconet','upgrade_stern','upgrade_canvas','upgrade_swivels'],['battery_heavy','battery_carronade','battery_culverin','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks','upgrade_maneuvering','upgrade_sprinter','upgrade_ribs'],['battery_long','upgrade_copper','upgrade_chasers','upgrade_racing','upgrade_ironbands']],
- inez:[['repair','round_shot_1','chain_shot_1','grapeshot_1','planks_1'],['boost','round_shot_2','chain_shot_2','grapeshot_2','planks_2'],['repair_large','round_shot_3','chain_shot_3','grapeshot_3','planks_3']],elias:[['sloop'],['brig'],['frigate']],
+ inez:[['repair','round_shot_1','round_shot_2','chain_shot_1','grapeshot_1','planks_1'],['boost','chain_shot_2','grapeshot_2','planks_2'],['repair_large','round_shot_3','chain_shot_3','grapeshot_3','planks_3']],elias:[['sloop'],['brig'],['frigate']],
  nessa:[['upgrade_quarters','upgrade_carpenter'],['upgrade_gunners','upgrade_sailmaker','upgrade_surgeon','upgrade_bosun'],['upgrade_marines']],
  tom:[['upgrade_hold'],['upgrade_spars','upgrade_studding'],['upgrade_tight']]
 };

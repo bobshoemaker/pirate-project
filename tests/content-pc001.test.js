@@ -1,5 +1,5 @@
 import { ownerOf, progress } from '../src/sim/traders.js';
-import { searchAndTake } from './loot-helper.js';
+import { searchAndTake, emptyHold } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
@@ -10,7 +10,7 @@ const sale = bag => Object.entries(bag).reduce((sum,[id,n]) => {
   return sum+n*(ITEMS[id].kind==='loot' ? ITEMS[id].price : Math.floor(ITEMS[id].price/2));
 },0);
 const setup = () => {
-  const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}), p=w.join({loadout:{cls:'sloop',battery:'light',upgrades:[]}});
+  const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}), p=emptyHold(w.join({loadout:{cls:'sloop',battery:'light',upgrades:[]}}));
   const cmd=(action,item,extra={})=>w.command(p.id,{c:'inventory',action,item,trader:action==='ship'?'elias':ownerOf(item),...extra});
   return {w,p,cmd};
 };

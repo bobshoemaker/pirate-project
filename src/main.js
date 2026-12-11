@@ -14,7 +14,7 @@
  * ashore, ways out on the edge, and the clock running. Captains pick one at their cove (V);
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
-import { weight, SEARCH_TIME } from './sim/inventory.js';
+import { weight, SEARCH_TIME, ammoLeft } from './sim/inventory.js';
 import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
@@ -1074,7 +1074,7 @@ function drawDamage(t) {
   const p = me;
   if (!p) return;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
-  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
+  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ammoLeft(profile?.inventory, wantAmmo), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
@@ -1098,7 +1098,10 @@ function drawDamage(t) {
   bar(hud.reloadPort, p.reloadPort > 0 ? 100 * (1 - p.reloadPort / p.reloadTime) : 100);
   bar(hud.reloadStbd, p.reloadStbd > 0 ? 100 * (1 - p.reloadStbd / p.reloadTime) : 100);
   hud.shipName.textContent = p.stats.name;
-  hud.ammo.textContent = AMMO[wantAmmo].name;
+  // the shot chosen and how much of it is in the hold (the guns are silent with none)
+  const shot = ammoLeft(profile?.inventory, wantAmmo), fired = p.guns.length;
+  hud.ammo.textContent = `${AMMO[wantAmmo].name} · ${shot}`;
+  hud.ammo.className = shot === 0 ? 'out' : shot < fired * 4 ? 'low' : '';
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
   drawShipPlan(hud.shipPlan, p, t);
 }

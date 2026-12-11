@@ -1,12 +1,12 @@
 /** One catalog for server validation and merchant menus. */
-import { ITEMS, add } from './inventory.js';
+import { ITEMS, add, entryId, entryLeft, takeLots } from './inventory.js';
 import { CLASSES } from '../ships.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
 export const TIERS = [0,100,300];
 export const TRADERS = {
  mara:{name:'Mara Vane',role:'Shipwright',greeting:'A sound hull. True guns. Come home in one piece.',offers:[...stock(1,'battery_light battery_medium battery_falconet'),...fittings(1,'stern canvas swivels'),...stock(2,'battery_heavy battery_carronade battery_culverin'),...fittings(2,'oak bulkheads pumps magazine slings locks maneuvering sprinter ribs'),...stock(3,'battery_long'),...fittings(3,'copper chasers racing ironbands')],deliveries:[{fruit:4,pearls:1},{fruit:6,jewels:2}],tasks:['Workshop provisions','A commission in emerald']},
- inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair round_shot_1 chain_shot_1 grapeshot_1 planks_1'),...stock(2,'boost round_shot_2 chain_shot_2 grapeshot_2 planks_2'),...stock(3,'repair_large round_shot_3 chain_shot_3 grapeshot_3 planks_3')],deliveries:[{fruit:3},{fruit:6,pearls:2}],tasks:['Fresh provisions','A captain’s reserve']},
+ inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair round_shot_1 round_shot_2 chain_shot_1 grapeshot_1 planks_1'),...stock(2,'boost chain_shot_2 grapeshot_2 planks_2'),...stock(3,'repair_large round_shot_3 chain_shot_3 grapeshot_3 planks_3')],deliveries:[{fruit:3},{fruit:6,pearls:2}],tasks:['Fresh provisions','A captain’s reserve']},
  elias:{name:'Elias Rook',role:'Fleet broker',greeting:'Every hull has a future. Choose yours.',offers:[...stock(1,'sloop'),...stock(2,'brig'),...stock(3,'frigate')],deliveries:[{fruit:6,pearls:2},{fruit:8,jewels:3}],tasks:['Provision the dockyard','The admiral’s commission']},
  nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines')],deliveries:[{fruit:4,pearls:1},{fruit:6,pearls:2,jewels:1}],tasks:['Feed the dockhands','Win the veterans’ trust']},
  tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight')],deliveries:[{fruit:4,pearls:2},{fruit:6,jewels:2}],tasks:['A modest introduction','A valuable acquaintance']},
@@ -52,9 +52,12 @@ export function traderCommand(world,p,msg,say) {
  if(msg.action==='sell') {
   if(ownerOf(msg.item)!==msg.trader || !ITEMS[msg.item])return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
-  const value=sellPrice(msg.item,profile.traders)*qty;
+  // a lot partly used (shot fired from it) fetches its share: the last lots in the stash go, as takeLots takes them
+  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders), full=ITEMS[msg.item].count||1;
+  const value=lots.length===qty?lots.reduce((v,e)=>v+Math.floor(each*entryLeft(e)/full),0):each*qty;
   if(!Number.isSafeInteger(profile.gold+value))return say('Gold limit reached');
-  add(inv.stash,msg.item,-qty);profile.gold+=value;return say(`Sold to ${t.name} for ${value} gold`);
+  if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);
+  profile.gold+=value;return say(`Sold to ${t.name} for ${value} gold`);
  }
  const offer=t.offers.find(o=>o.item===msg.item);
  if(!offer || (msg.action==='ship')!==(msg.trader==='elias'))return say('That offer is not sold here');

@@ -15,3 +15,9 @@ export function searchAndTake(w, p, id) {
     }
   }
 }
+
+/** A new captain starts with shot aboard (initInventory); a test about packing the hold starts from an empty one. */
+export function emptyHold(p) {
+  p.profile.inventory.cargo = {}; p.profile.inventory.layout.cargo = [];
+  return p;
+}

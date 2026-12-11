@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
 import { SEARCH_TIME, LOOT_REACH } from '../src/sim/inventory.js';
+import { emptyHold } from './loot-helper.js';
 
 const w = new World({ freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } });
 // a sloop at sea, hove to, her hold empty: .##. / #### / #### / .##.
-const atSea = () => { const p = w.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } }); w.command(p.id, { c: 'exit' }); return p; };
+const atSea = () => { const p = emptyHold(w.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } })); w.command(p.id, { c: 'exit' }); return p; };
 const crate = (p, items, dx = 0) => { const id = w.nextCrate++; w.crates.set(id, { id, x: p.ship.x + dx, y: p.ship.y, value: 0, t0: w.t, source: 'Pirate ship', items }); return id; };
 const ticks = (s) => { for (let i = 0; i < Math.ceil(s / DT); i++) w.tick(); };
 const loot = (p, id) => w.me(p).nearbyLoot.find((c) => c.id === id);

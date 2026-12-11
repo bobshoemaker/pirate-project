@@ -187,6 +187,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
+  if (map?.open && e.code === 'Escape') { actions.map(); e.preventDefault(); return; }   // Esc closes the chart, at sea or ashore
   if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
   if (e.code === 'Space') { if (!e.repeat) startAim(); e.preventDefault(); return; }

@@ -10,7 +10,9 @@ game lights them in the same flat steps as everything else at sea.
     python3 tools/build_supplies.py [out_dir]     # default assets/supplies
     python3 tools/build_supplies.py --icons       # bake the inventory icons from them
 
-Writes <name>.png, <name>_n.png and manifest.json. --icons reads those back and
+Each is drawn in units and modeled RES (2) voxels to a unit, twice as fine as the ships' art pixels, so balls come out
+round, chain links and grape cords show, and boards have a grain; res in the manifest says so. Writes <name>.png,
+<name>_n.png and manifest.json. --icons reads those back and
 bakes one inventory icon for each, assets/inventory/<name>.png: the stack drawn
 at a fixed turn with the game's five flat light steps and a dark outline, the
 way it looks at sea. Needs Pillow and NumPy.
@@ -47,13 +49,25 @@ def h3(x, y, z, s=0):
     return ((h >> 8) & 1023).astype(np.float32) / 1023.0
 
 
+RES = 2                            # voxels to a unit of the drawings below: each thing is modeled RES times finer
+
+
 class Model:
-    """A voxel volume, x across, y along, z up, filled by masks over the whole grid."""
+    """A voxel volume, x across, y along, z up, filled by masks over the whole grid. The drawing is in units, each RES
+    voxels on a side: X, Y, Z are where each voxel starts, in units (voxel k of unit n starts at n + k / RES), and
+    IX, IY, IZ its index, for texture that should be as fine as the voxels."""
 
     def __init__(self, W, L, H):
-        self.W, self.L, self.H = W, L, H
-        self.a = np.zeros((H, L, W, 4), np.uint8)
-        self.Z, self.Y, self.X = np.indices((H, L, W)).astype(np.float32)
+        self.W, self.L, self.H = W * RES, L * RES, H * RES
+        self.a = np.zeros((self.H, self.L, self.W, 4), np.uint8)
+        self.IZ, self.IY, self.IX = np.indices((self.H, self.L, self.W))
+        self.Z, self.Y, self.X = (v.astype(np.float32) / RES for v in (self.IZ, self.IY, self.IX))
+        # the voxel's middle, offset so that a round thing drawn about (cx, cy, cz) sits where it did at one voxel a unit
+        self.CX, self.CY, self.CZ = (v + 0.5 / RES - 0.5 for v in (self.X, self.Y, self.Z))
+
+    def cell(self, v):
+        """The unit a coordinate lies in, for walls and seams one unit thick."""
+        return np.floor(v)
 
     def paint(self, mask, col):
         """col: one '#hex', a list of them picked per voxel by hash, or an (N,3) array for the mask's voxels."""
@@ -64,7 +78,7 @@ class Model:
             rgb = np.tile(np.array(hexc(col), np.float32), (n, 1))
         elif isinstance(col, list):
             pal = np.array([hexc(c) for c in col], np.float32)
-            idx = (h3(self.X[mask], self.Y[mask], self.Z[mask]) * len(col)).astype(int) % len(col)
+            idx = (h3(self.IX[mask], self.IY[mask], self.IZ[mask]) * len(col)).astype(int) % len(col)
             rgb = pal[idx]
         else:
             rgb = col
@@ -73,64 +87,73 @@ class Model:
 
     def ball(self, cx, cy, cz, r, seed=0):
         """A cast iron ball, each one its own shade, with a fleck or two of rust."""
-        m = (self.X - cx) ** 2 + (self.Y - cy) ** 2 + (self.Z - cz) ** 2 <= r * r
+        m = (self.CX - cx) ** 2 + (self.CY - cy) ** 2 + (self.CZ - cz) ** 2 <= r * r
         base = np.array(hexc(IRON[seed % 3]), np.float32)
-        n = h3(self.X[m], self.Y[m], self.Z[m], seed)
-        rgb = base[None, :] * (0.92 + 0.14 * n[:, None])
-        rust = h3(self.X[m], self.Y[m], self.Z[m], seed + 7) < 0.025
+        n = h3(self.IX[m], self.IY[m], self.IZ[m], seed)
+        rgb = base[None, :] * (0.95 + 0.07 * n[:, None])
+        rust = h3(self.IX[m] // 2, self.IY[m] // 2, self.IZ[m] // 2, seed + 7) < 0.03
         rgb[rust] = np.array(hexc(RUST[seed % 2]), np.float32)
         self.paint(m, rgb)
 
     def board(self, x0, y0, z0, length, width, thick, ang=0.0, seed=0, pal=PLANK, ends=True):
         """A sawn plank lying flat: grain along its length, a darker seam at its edges, end grain pale."""
         ca, sa = math.cos(ang), math.sin(ang)
-        dx, dy = self.X + 0.5 - x0, self.Y + 0.5 - y0
+        dx, dy = self.X + 0.5 / RES - x0, self.Y + 0.5 / RES - y0
         u, v = dx * ca + dy * sa, -dx * sa + dy * ca           # along and across the board
         m = (u >= 0) & (u < length) & (np.abs(v) < width / 2) & (self.Z >= z0) & (self.Z < z0 + thick)
         if not m.any():
             return
         base = np.array(hexc(pal[seed % len(pal)]), np.float32)
         um, vm = u[m], v[m]
-        grain = h3(np.zeros_like(um), np.floor(vm * 2), self.Z[m], seed)           # streaks run the board's length
-        knot = h3(np.floor(um / 3), np.floor(vm), np.zeros_like(um), seed + 3) < 0.04
+        # streaks run the board's length, a voxel wide, broken now and then along it
+        grain = h3(np.floor(um / 7), np.floor(vm * RES * 1.5), self.IZ[m], seed)
+        knot = (np.floor(um / 3) % 5 == seed % 5) & (np.abs(vm - (h3(seed, 1, 2) - 0.5) * (width - 2)) < 0.6)
         f = 0.9 + 0.16 * grain
-        f[np.abs(vm) > width / 2 - 0.9] *= 0.86
-        f[knot] *= 0.72
+        f[np.abs(vm) > width / 2 - 0.6] *= 0.84
+        f[knot] *= 0.7
+        f[self.Z[m] < z0 + 1 / RES] *= 0.82                     # its underside: a dark line between courses
         rgb = base[None, :] * f[:, None]
         if ends:
-            end = (um < 1) | (um >= length - 1)
+            end = (um < 0.5) | (um >= length - 0.5)
             rgb[end] = np.array(hexc(RAW[seed % 2]), np.float32) * (0.95 + 0.08 * grain[end, None])
         self.paint(m, rgb)
 
     def box(self, x0, x1, y0, y1, z0, z1, col):
-        m = (self.X >= x0) & (self.X <= x1) & (self.Y >= y0) & (self.Y <= y1) & (self.Z >= z0) & (self.Z <= z1)
+        """The units x0..x1, y0..y1, z0..z1, ends included."""
+        m = (self.X >= x0) & (self.X < x1 + 1) & (self.Y >= y0) & (self.Y < y1 + 1) & (self.Z >= z0) & (self.Z < z1 + 1)
         self.paint(m, col)
 
     def crate(self, x0, x1, y0, y1, h, seed=0, floor=True):
         """An open crate: boarded sides with dark corner posts, boards along x on the walls."""
-        X, Y, Z = self.X, self.Y, self.Z
+        X, Y, Z = self.cell(self.X), self.cell(self.Y), self.cell(self.Z)
         inside = (X >= x0) & (X <= x1) & (Y >= y0) & (Y <= y1)
         wall = inside & ((X == x0) | (X == x1) | (Y == y0) | (Y == y1)) & (Z >= 0) & (Z <= h)
         if floor:
             wall |= inside & (Z == 0)
         course = (Z // 2).astype(int)
         shade = 0.9 + 0.16 * h3(course, np.where((X == x0) | (X == x1), X, Y) // 9, seed)
+        grain = h3(self.IX, self.IY, self.IZ // 2, seed + 5)[wall]
         base = np.array(hexc(PLANK[0]), np.float32)
-        rgb = base[None, :] * shade[wall][:, None]
-        seam = (Z[wall] % 2 == 1) & (Z[wall] < h)
-        rgb[seam] *= 0.82
+        rgb = base[None, :] * (shade[wall] * (0.95 + 0.08 * grain))[:, None]
+        seam = (self.Z[wall] % 2 >= 2 - 1 / RES) & (Z[wall] < h)          # the top voxel of each board, darker
+        rgb[seam] *= 0.8
         self.paint(wall, rgb)
         post = inside & (((X == x0) | (X == x1)) & ((Y == y0) | (Y == y1))) & (Z <= h + 1)
         self.paint(post, DARK)
         rim = wall & (Z == h)
         self.paint(rim, PLANK[1])
+        # a nail head in each board near each corner post
+        nail = wall & ~rim & ((self.Z % 2) >= 0.5) & ((self.Z % 2) < 0.5 + 1 / RES) & (
+            ((np.abs(self.X - x0 - 1.25) < 0.5 / RES) | (np.abs(self.X - x1 + 0.25) < 0.5 / RES)) & ((Y == y0) | (Y == y1))
+            | ((np.abs(self.Y - y0 - 1.25) < 0.5 / RES) | (np.abs(self.Y - y1 + 0.25) < 0.5 / RES)) & ((X == x0) | (X == x1)))
+        self.paint(nail, "#2a2622")
 
     def lashing(self, x, y0, y1, zlo, zhi, w=1.0):
         """A rope band round a bundle, across y at x, from zlo up to zhi."""
-        X, Y, Z = self.X, self.Y, self.Z
+        X, Y, Z = self.CX, self.cell(self.Y), self.cell(self.Z)
         band = (np.abs(X - x) <= w) & (Y >= y0) & (Y <= y1) & (Z >= zlo) & (Z <= zhi)
         shell = band & ((Y <= y0 + 0) | (Y >= y1 - 0) | (Z >= zhi) | (Z <= zlo))
-        twist = ((X + Y + Z) % 3 == 0)
+        twist = (self.IX + self.IY + self.IZ) % 4 < 2          # the strands, laid diagonally a voxel or two wide
         self.paint(shell & twist, ROPE[1])
         self.paint(shell & ~twist, ROPE[0])
 
@@ -205,17 +228,19 @@ def chain_shot(M: Model, cx, cy, z, ang, seed=0, sag=0.0, lift=0.0, bow=1.5):
     for i, d in enumerate((-1, 1)):
         M.ball(cx + ca * half * d, cy + sa * half * d, z + R_CHAIN + (lift if d > 0 else 0), R_CHAIN, seed + i)
     # the chain: links one after another, alternately light and dark so each reads
-    n = 40
+    n = 40 * RES
     for k in range(n + 1):
         t = k / n
         u = (t - 0.5) * CHAIN_LEN
         side = bow * math.sin(math.pi * t)
         x, y = cx + ca * u - sa * side, cy + sa * u + ca * side
         zz = z + 1.3 + lift * t + (R_CHAIN - 1.3) * (abs(t - 0.5) * 2) ** 3 - sag * math.sin(math.pi * t)
-        link = int(t * CHAIN_LEN / 2.2)
+        phase = t * CHAIN_LEN / 2.2
+        link, part = int(phase), phase % 1
         col = CHAIN[link % 2]
-        m = (M.X - x) ** 2 + (M.Y - y) ** 2 <= 0.85 + (0.4 if link % 2 else 0)
-        m &= np.abs(M.Z - zz) <= (0.6 if link % 2 else 1.1)
+        pinch = 0.45 if part < 0.18 or part > 0.82 else 1.0            # narrow where one link passes through the next
+        m = (M.CX - x) ** 2 + (M.CY - y) ** 2 <= (0.55 + (0.45 if link % 2 else 0)) * pinch
+        m &= np.abs(M.CZ - zz) <= (0.5 if link % 2 else 0.95) * (0.7 if pinch < 1 else 1)
         m &= M.a[..., 3] == 0
         M.paint(m, col)
 
@@ -245,8 +270,10 @@ def chain_shots(tier: int) -> BA.Vol:
     chain_shot(M, 21.5, 18.5, 13, 0.15, seed=30, sag=1.0)
     # over the rim: the chain over the edge, the ball hanging outside
     M.ball(43.5, 22, 4, R_CHAIN, 33)
-    for k, z in enumerate((6, 7, 8, 9)):
-        M.box(42 if z < 8 else 41, 42 if z < 8 else 41, 22, 22, z, z, CHAIN[k % 2])
+    for k in range(5 * RES):
+        z = 6 + k / RES
+        x = 42 if z < 8 else 41.5 if z < 9 else 41
+        M.paint((np.abs(M.CX - x) < 0.6) & (np.abs(M.CY - 22) < 0.6) & (M.Z >= z) & (M.Z < z + 1 / RES), CHAIN[(k // 2) % 2])
     return M.done()
 
 
@@ -258,35 +285,43 @@ def chain_shots(tier: int) -> BA.Vol:
 def grape_stand(M: Model, cx, cy, z0, seed=0, lying=False):
     if lying:
         return grape_lying(M, cx, cy, z0, seed)
-    base_r, body_r, rb, h = 4.2, 3.4, 1.9, 10
-    disc = ((M.X - cx) ** 2 + (M.Y - cy) ** 2 <= base_r ** 2) & (M.Z >= z0) & (M.Z <= z0 + 1)
+    base_r, body_r, rb, h = 4.2, 3.5, 2.05, 10
+    r2 = (M.CX - cx) ** 2 + (M.CY - cy) ** 2
+    disc = (r2 <= base_r ** 2) & (M.Z >= z0) & (M.Z < z0 + 2)
     M.paint(disc, PLANK[seed % 2])
-    M.paint(disc & (M.Z == z0 + 1) & ((M.X - cx) ** 2 + (M.Y - cy) ** 2 > (base_r - 1) ** 2), DARK)
-    # the balls, in courses of six round the spindle, each course turned a little
+    M.paint(disc & (M.Z >= z0 + 1.5) & (r2 > (base_r - 0.6) ** 2), DARK)
+    # the balls, in three courses of six round the spindle, one above another so the cords can run up between them
     canvas = np.array(hexc(CANVAS[seed % 3]), np.float32)
-    courses = int((h - 2) // (rb * 1.6)) + 1
-    for c in range(courses):
-        zc = z0 + 2 + rb + c * rb * 1.6
-        top = c == courses - 1
-        for k in range(5 if top else 6):
-            a = k * math.tau / (5 if top else 6) + c * 0.5 + seed
-            rr = body_r - rb + 0.7 if not top else body_r - rb
+    courses, gap = 3, 2.75
+    zs = [z0 + 2 + rb + c * gap for c in range(courses)]
+    turn = seed * 0.7
+    for c, zc in enumerate(zs):
+        for k in range(6):
+            a = k * math.tau / 6 + turn
+            rr = body_r - rb + 0.9
             bx, by = cx + math.cos(a) * rr, cy + math.sin(a) * rr
-            m = (M.X - bx) ** 2 + (M.Y - by) ** 2 + (M.Z - zc) ** 2 <= rb * rb
-            f = 0.9 + 0.14 * h3(M.X[m], M.Y[m], M.Z[m], seed)
+            d2 = (M.CX - bx) ** 2 + (M.CY - by) ** 2 + (M.CZ - zc) ** 2
+            m = (d2 <= rb * rb) & (M.a[..., 3] == 0)
+            # each ball shows through the canvas: lighter at its crown, darker where it meets its neighbors
+            f = 1.12 - 0.3 * np.sqrt(d2[m]) / rb + 0.04 * h3(M.IX[m], M.IY[m], M.IZ[m], seed)
             M.paint(m, canvas[None, :] * f[:, None])
-    core = ((M.X - cx) ** 2 + (M.Y - cy) ** 2 <= (body_r - 1.2) ** 2) & (M.Z >= z0 + 2) & (M.Z <= z0 + h - 1)
-    M.paint(core, [CANVAS[1]])
-    # the cord quilting: a spiral each way over the bag
+    top = zs[-1] + rb * 0.6
+    core = (r2 <= (body_r - 0.6) ** 2) & (M.Z >= z0 + 2) & (M.CZ <= top)
+    M.paint(core & (M.a[..., 3] == 0), canvas * 0.62)
+    # the cord: a ring between each course and round the top and foot, and six cords up between the columns of balls
     occ = M.a[..., 3] > 0
-    rel = np.arctan2(M.Y - cy, M.X - cx)
-    near = ((M.X - cx) ** 2 + (M.Y - cy) ** 2 <= (body_r + 1.2) ** 2) & (M.Z >= z0 + 2) & (M.Z <= z0 + h) & occ & ~disc
-    tz = (M.Z - z0) * 0.75
-    cord = near & ((np.abs(((rel * 3 / math.pi + tz) % 2) - 1) < 0.16) | (np.abs(((rel * 3 / math.pi - tz) % 2) - 1) < 0.16))
-    M.paint(cord, CORD)
+    rel = np.arctan2(M.CY - cy, M.CX - cx)
+    bag = occ & ~disc & (M.Z >= z0 + 2) & (r2 >= (body_r - 1.4) ** 2)
+    rings = [z0 + 2.15] + [zc + gap / 2 for zc in zs[:-1]] + [top - 0.2]
+    ring = np.zeros_like(bag)
+    for zr in rings:
+        ring |= np.abs(M.CZ - zr) < 0.5 / RES + 0.01
+    upright = np.abs(((rel - turn - math.tau / 12) % (math.tau / 6)) - math.tau / 12) > math.tau / 12 - 0.09
+    M.paint(bag & (ring | upright) & (M.CZ <= top + 0.3), ["#5e4428", "#523a22"])
     # a spindle head and the tie at the top
-    M.box(cx - 0.5, cx + 0.5, cy - 0.5, cy + 0.5, z0 + h - 1, z0 + h + 1, PLANK[2])
-    M.box(cx, cx, cy, cy, z0 + h + 2, z0 + h + 2, CORD[0])
+    head = (r2 <= 0.8) & (M.Z >= z0 + h - 1) & (M.Z < z0 + h + 2)
+    M.paint(head, PLANK[2])
+    M.paint((r2 <= 0.35) & (M.Z >= z0 + h + 2) & (M.Z < z0 + h + 2.5), CORD[0])
 
 
 def grape_lying(M: Model, cx, cy, z0, seed):
@@ -295,8 +330,9 @@ def grape_lying(M: Model, cx, cy, z0, seed):
     grape_stand(S, 6, 6, 0, seed)
     occ = S.a[..., 3] > 0
     zz, yy, xx = np.nonzero(occ)
+    ox, oy, oz = round((cx - 6) * RES), round((cy - 6) * RES), round((z0 - 2) * RES)
     for z, y, x in zip(zz, yy, xx):
-        nx, ny, nz = cx - 6 + z, cy - 6 + y, z0 + (x - 2)
+        nx, ny, nz = ox + z, oy + y, oz + x
         if 0 <= nx < M.W and 0 <= ny < M.L and 0 <= nz < M.H:
             M.a[int(nz), int(ny), int(nx)] = S.a[z, y, x]
 
@@ -376,7 +412,7 @@ INK = (24, 30, 42, 255)            # the outline round everything at sea
 SHADOW = (14, 22, 30, 92)          # what the stack throws on the boards under it, down and to the right
 
 
-def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float):
+def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float, res: int = 1):
     """One stack (strips of n slices, each w x h) seen as the camera sees it at sea but square on, turned deg degrees
     (0: as it lies in the strips, its top and its front face to the viewer; 90: a quarter turn), lit in the game's five
     flat steps, outlined, over the shadow it throws down and to the right. Every pixel is one voxel, as in the strips.
@@ -402,7 +438,7 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
 
     for z in range(n):                                  # the shadow: each slice laid on the boards, pushed from the light
         ok, _, _ = sample(z, 0)
-        sh = np.roll(np.roll(ok, int(round(z * 0.25)) + 1, 0), int(round(z * 0.55)) + 1, 1)
+        sh = np.roll(np.roll(ok, int(round(z * 0.25)) + res, 0), int(round(z * 0.55)) + res, 1)
         shadow |= sh
     for z in range(n):
         ok, syc, sxc = sample(z, z)
@@ -412,7 +448,7 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
         k = np.select([d > 0.86, d > 0.5, d > 0.12, d > -0.25], [1.14, 1.05, 0.95, 0.85], 0.75)
         band = np.select([d > 0.86, d > 0.5, d > 0.12, d > -0.25], [0, 1, 2, 3], 4)
         tint = np.array([[1.04, 1.02, 0.95], [1, 1, 1], [1, 1, 1], [0.95, 0.96, 1.04], [0.91, 0.93, 1.07]])[band]
-        k = k * (0.74 + 0.26 * min(1, z / 4))
+        k = k * (0.74 + 0.26 * min(1, z / (4 * res)))          # the bottom few units in the shade of what stands on them
         rgb = np.clip(c[..., :3] * k[..., None] * tint, 0, 255)
         obj[ok, :3] = rgb[ok].astype(np.uint8); obj[ok, 3] = 255
     solid = obj[..., 3] > 0
@@ -445,7 +481,7 @@ def icons():
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
         views[name] = {}
         for key, deg, file in (("flat", 0, name), ("turned", 90, name + "-turned")):
-            img, foot, own = bake_icon(col, nrm, e["w"], e["h"], e["count"], deg)
+            img, foot, own = bake_icon(col, nrm, e["w"], e["h"], e["count"], deg, e.get("res", 1))
             img.save(dest / f"{file}.png")
             views[name][key] = [img.width, img.height, foot, *own]
         print(f"{name}: {views[name]}")
@@ -466,7 +502,7 @@ def main():
         vol = make()
         vol.strip().save(out / f"{name}.png")
         BA.normals_strip(vol).save(out / f"{name}_n.png")
-        manifest[name] = {"file": f"{name}.png", "normals": f"{name}_n.png", "w": vol.W, "h": vol.L, "count": vol.H}
+        manifest[name] = {"file": f"{name}.png", "normals": f"{name}_n.png", "w": vol.W, "h": vol.L, "count": vol.H, "res": RES}
         print(f"{name}: {vol.W}x{vol.L}x{vol.H}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

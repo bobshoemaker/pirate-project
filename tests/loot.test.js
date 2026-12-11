@@ -98,7 +98,7 @@ test('the box is a fixed size: taking things out leaves gaps where they lay, and
   layout.forEach((e, i) => { if (e && e !== 'jewels') assert.equal(after.layout[i], e, `${e} stays at ${i}`); });
 });
 
-test('what is left in the box goes where it is dropped, or the first clear space; a full box takes nothing more', () => {
+test('what is left in the box goes where it is dropped (refused there if it does not fit), or the first clear space; a full box takes nothing more', () => {
   const p = atSea(), id = crate(p, { repair: 1 }), inv = p.profile.inventory;
   w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
   inv.cargo = { boost: 1 }; inv.layout.cargo = [null, 'boost'];
@@ -106,6 +106,15 @@ test('what is left in the box goes where it is dropped, or the first clear space
   w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 7 });
   assert.equal(inv.cargo.boost, undefined); assert.equal(loot(p, id).box.layout[7], 'boost', 'where it was dropped');
   assert.equal(loot(p, id).box.layout[repairAt], 'repair', 'nothing else moved');
+  // dropped where it does not fit, it stays in the hold rather than turning up somewhere else in the box
+  inv.cargo = { fruit: 1 }; inv.layout.cargo = [null, 'fruit'];
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 6 });
+  assert.equal(inv.cargo.fruit, 1, 'fruit is two wide: cells 6 and 7, and 7 is taken');
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 4 });
+  assert.equal(inv.cargo.fruit, 1, 'nor over the edge of the box');
+  const lay = loot(p, id).box.layout, two = [0, 1, 2, 3, 5, 6, 7, 8].find((i) => !lay[i] && !lay[i + 1]);
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: two });
+  assert.equal(loot(p, id).box.layout[two], 'fruit', 'two clear cells: in it goes');
   // fill every other cell of the box: then nothing more goes in
   const c = w.crates.get(id);
   c.items = { repair: 1, boost: 1, pearls: 8 }; c.box.layout = [];

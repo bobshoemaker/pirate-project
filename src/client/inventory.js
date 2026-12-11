@@ -13,6 +13,13 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
 const FITTED = ['battery', ...SLOTS];
+/** A grid's cells as laid out: column and row pitch (a cell and the gap after it), the gap, and its columns. */
+function gridPitch(grid) {
+  const cs = getComputedStyle(grid), gap = parseFloat(cs.columnGap) || 0;
+  const cols = cs.gridTemplateColumns.split(' ').filter((v) => v.endsWith('px')), rows = cs.gridTemplateRows.split(' ').filter((v) => v.endsWith('px'));
+  const cw = parseFloat(cols[0]) || 46, rh = parseFloat(rows[0]) || parseFloat(cs.gridAutoRows) || cw;
+  return { col: cw + gap, row: rh + (parseFloat(cs.rowGap) || 0), gap, cols: cols.length || 1 };
+}
 /**
  * An item's picture. A thing with a model of its own (VIEWS: tools/build_supplies.py --icons) is drawn square on, its
  * top and its front face to you, as stowed or turned a quarter, and stood in its cells by standItems(); anything else is
@@ -32,7 +39,7 @@ const image = (entry) => {
  * Only something too big for its cells at that size is drawn smaller: in the stash's top row, which has the tabs above
  * it, nothing rises. A later row comes later in the grid, so what stands in front is drawn over what it hides.
  */
-const VOX_PER_CELL = 18;
+const VOX_PER_CELL = 36;          // the models are drawn at two voxels to a unit (tools/build_supplies.py RES), 18 units to a cell
 function standItems(root) {
   for (const img of root.querySelectorAll('img.stood')) {
     const box = img.parentElement, BW = box.clientWidth, BH = box.clientHeight;
@@ -226,8 +233,8 @@ export class Inventory {
     const finishPointer = (e) => {
       if (!this.pointerItem || this.pointerItem.id !== e.pointerId) return;
       if (this.dragSource) {
-        const target = this.targetAt(e.clientX, e.clientY);
-        if (e.type === 'pointerup' && target) this.drop(this.dragSource, target.dataset);
+        const target = this.dropAt(e.clientX, e.clientY);
+        if (e.type === 'pointerup' && target) this.drop(this.dragSource, target);
         this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
         setTimeout(() => { this.suppressClick = false; }, 0);
       }
@@ -274,10 +281,13 @@ export class Inventory {
   }
   /** The entry the dragged item would land as: turned or not, as R last left it. */
   dragEntry() { return turnEntry(this.dragSource.item, this.dragTurned); }
-  sizeGhost() {
+  /** The carried thing is drawn as big as it would be in the grid it is over (or the hold's), centered on the pointer. */
+  sizeGhost(grid = this.ghostGrid) {
     if (!this.ghost || !this.dragSource) return;
-    const entry = this.dragEntry(), [w, h] = footprint(entry);
-    this.ghost.style.width = 64 * w + 'px'; this.ghost.style.height = 64 * h + 'px';
+    grid ||= this.root.querySelector('.hold-pane .item-grid, .loot-box .item-grid, .item-grid');
+    this.ghostGrid = grid;
+    const entry = this.dragEntry(), [w, h] = footprint(entry), g = grid && gridPitch(grid), cw = g ? g.col : 64, ch = g ? g.row : 64;
+    this.ghost.style.width = (cw * w - (g ? g.gap : 0)) + 'px'; this.ghost.style.height = (ch * h - (g ? g.gap : 0)) + 'px';
     this.ghost.innerHTML = image(entry);           // a modeled thing shows its turned side as R turns it
     standItems(this.ghost);
   }
@@ -308,32 +318,54 @@ export class Inventory {
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
   targetAt(x, y) {
     const under = document.elementFromPoint(x, y), hit = under?.closest('[data-target]');
-    if (hit || !under?.classList.contains('item-grid')) return hit && this.root.contains(hit) ? hit : null;
+    // on the rule between cells the point is on the grid, or on the box round it (itself a place to drop on): the nearest cell
+    const grid = under?.classList.contains('item-grid') ? under : hit && hit.dataset.index === undefined ? hit.querySelector('.item-grid') : null;
+    if (!grid) return hit && this.root.contains(hit) ? hit : null;
     let best = null, near = 12;
-    for (const cell of under.querySelectorAll(':scope > [data-target]')) {
+    for (const cell of grid.querySelectorAll(':scope > [data-target]')) {
       const r = cell.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
       if (d < near) { near = d; best = cell; }
     }
-    return best;
+    return best || (hit && this.root.contains(hit) ? hit : null);
   }
-  /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold the cells the item would take are marked. */
+  /**
+   * Where a dragged thing would be put down at a point: what targetAt finds there, but over a grid the cell under the
+   * top left corner of the thing as it is drawn, centered on the pointer (kept within the grid's columns), so it lands
+   * where it is seen. A cell covered by something else gives that cell's index and no item of its own: it would not fit.
+   * Returns the target's data (target, index, item...) or null.
+   */
+  dropAt(x, y) {
+    const hit = this.targetAt(x, y), grid = hit?.parentElement;
+    if (!hit || !this.dragSource || hit.dataset.index === undefined || !grid?.classList.contains('item-grid')) return hit ? { ...hit.dataset } : null;
+    if (grid !== this.ghostGrid) this.sizeGhost(grid);
+    // the grid's first cell, found from the one under the pointer
+    const [w, h] = footprint(this.dragEntry()), g = gridPitch(grid), r = hit.getBoundingClientRect(), at = Number(hit.dataset.index);
+    const left = r.left - (at % g.cols) * g.col, top = r.top - Math.floor(at / g.cols) * g.row;
+    const col = Math.max(0, Math.min(g.cols - w, Math.floor((x - (w * g.col - g.gap) / 2 + (g.col - g.gap) / 2 - left) / g.col + 0.5 * g.gap / g.col)));
+    const row = Math.max(0, Math.floor((y - (h * g.row - g.gap) / 2 + (g.row - g.gap) / 2 - top) / g.row + 0.5 * g.gap / g.row));
+    const index = row * g.cols + col, el = grid.querySelector(`:scope > [data-index="${index}"]`);
+    if (el) return { ...el.dataset };
+    const { item, turned, ...rest } = hit.dataset;
+    return { ...rest, index: String(index) };
+  }
+  /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold or the loot box the cells the item would take are marked. */
   previewDrop() {
     const src = this.dragSource, at = this.lastPointer;
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
-    const hit = under && this.targetAt(at[0], at[1]);
-    // over the loot box, from the box itself: where it would go among the rest
-    const inBox = src?.source === 'loot' && hit?.closest('.loot-box [data-target="loot"][data-index]');
-    if (inBox) {
-      const box = this.openLoot()?.box, slots = [...(box?.layout || [])], index = Number(inBox.dataset.index), entry = this.dragEntry(), there = slots[index];
+    const t = under && this.dropAt(at[0], at[1]);
+    // over the loot box: where it would go among the rest, moved about in it or left in it from the hold
+    if (t?.target === 'loot' && t.index !== undefined && this.accepts(src, t)) {
+      const box = this.openLoot()?.box, slots = [...(box?.layout || [])], index = Number(t.index), entry = this.dragEntry();
+      if (src.source !== 'loot') return this.mark(entry, index, !!box && fits(slots, entry, index, 'loot', box.size), true);
+      const there = slots[index];
       slots[src.index] = null; slots[index] = null;
       let ok = !!box && fits(slots, entry, index, 'loot', box.size);
       if (ok && there && index !== src.index) { slots[index] = entry; ok = fits(slots, there, src.index, 'loot', box.size); }
       return this.mark(entry, index, ok, true);
     }
-    const cell = hit?.closest('.hold-pane [data-target="cargo"]');
-    if (!cell || !this.accepts(src, cell.dataset)) return this.mark(null);
-    const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(cell.dataset.index), entry = this.dragEntry();
+    if (t?.target !== 'cargo' || t.index === undefined || !this.accepts(src, t)) return this.mark(null);
+    const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(t.index), entry = this.dragEntry();
     if (src.source === 'cargo') layout[src.index] = null;
     else if (src.source !== 'loot' && layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from (loot is never swapped)
     this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax - (src.source === 'loot' ? p.ship.cargo : 0), p.ship));
@@ -363,7 +395,7 @@ export class Inventory {
   }
   hidePop() { clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove(); }
   endDrag() {
-    this.ghost?.remove(); this.ghost = null; this.lastPointer = null;
+    this.ghost?.remove(); this.ghost = null; this.ghostGrid = null; this.lastPointer = null;
     this.mark(null);
     this.dragSource = null; this.root.classList.remove('dragging');
     for (const el of this.root.querySelectorAll('.compatible')) el.classList.remove('compatible');

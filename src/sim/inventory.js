@@ -257,9 +257,11 @@ function performCommand(world, p, msg, say) {
     const held = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = held && entryId(held);
     if (!id || !inv.cargo[id]) return say('Invalid item slot');
     const entry = typeof msg.turned === 'boolean' ? turnEntry(held, msg.turned) : held;     // turned as it was carried
-    // into the cell it was dropped on, or the first clear space; the box is no bigger for it
+    // into the cells it was dropped on, and nowhere else if they are taken; dropped on the box but no cell of it, the
+    // first clear space. The box is no bigger for it
     const box = lootBox(c), slots = [...box.layout];
-    let to = Number.isInteger(msg.to) && msg.to >= 0 && fits(slots, entry, msg.to, 'loot', box.size) ? msg.to : -1;
+    if (msg.to !== undefined && !(Number.isInteger(msg.to) && msg.to >= 0 && fits(slots, entry, msg.to, 'loot', box.size))) return say('It needs a clear space in the box');
+    let to = msg.to ?? -1;
     for (let i = 0; to < 0 && i < box.size; i++) if (fits(slots, entry, i, 'loot', box.size)) to = i;
     if (to < 0) return say(`No room left in the ${c.source.toLowerCase()}`);
     slots[to] = entry; box.layout = slots;

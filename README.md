@@ -89,7 +89,7 @@ python3 -m http.server 8000
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
 | M | The chart (Esc closes it too): the same old chart the game opens on, with a flag over each port in the colours of whoever holds it now (red for the Crown, black for the Brethren, ochre for a free port), the captains' coves, your own cove ringed, and your ship as a red pointer in a blinking ring |
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
-| X | Fire the bow and stern chase guns, if fitted |
+| X | Fire the chase gun at the end of her the pointer is nearer, bow or stern, if fitted. Holding Space with the pointer within about 15° of dead ahead or astern lays that chase gun instead of a broadside, with its own aim line; anywhere else Space trains the broadside as before |
 | J | Dump cargo over the side to run faster; J again to stop and keep the rest |
 | T | Board a crippled ship alongside (see [Boarding and prizes](#boarding-and-prizes)); T again cuts the lashings and calls the boarders back |
 | Y | Shipyard: change class, guns and upgrades (in a port that will have you, or at your cove) |
@@ -353,7 +353,7 @@ Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded 
 
 - Hull: doubled oak planking (+30% hull, 25% damage reduction before penetration, heavy), copper sheathing (8% faster, -4% turning), a reinforced stern (halves the extra harm of raking), reinforced bulkheads (+10% hull, 15% damage reduction), internal bracing (+15% hull, -1% speed), a lined magazine (fewer fires, slower to spread).
 - Rigging: heavy canvas (sails take 30% less), studding sails (12% faster off the wind, slower to set), spare spars (rig a jury mast at sea once the wreck of a fallen one is cut away), chain slings (yards rarely shot away, masts stand a quarter more), tight rigging (points 5° higher).
-- Guns: chase guns (X fires a long gun ahead and one astern), swivel guns (fire on their own into an enemy's crew within about 60 px), gunlocks (15% faster, tighter broadsides).
+- Deck guns: chase guns (a long gun in the bow and one in the stern: Space with the pointer just ahead or astern lays one, X fires the nearer end; the HUD's Deck row shows their reload), swivel guns (fire on their own into an enemy's crew within about 60 px; the Deck row's lamp is amber with a foe in reach and flashes as they fire), gunlocks (15% faster, tighter broadsides).
 - Crew: extra quarters (+25% crew), a master gunner (reload 18% faster), a carpenter's crew (remounts guns and fitted sail repairs 70% faster), a sailmaker (patches canvas to 70% at sea), a surgeon (two in five casualties are only wounded and come back to duty), marines (musket fire into an enemy's crew within about 75 px), a bosun (sails and capstan a third faster).
 - Hold: an extra hold (half as much cargo again) and a strongbox (when she sinks, a fifth of her cargo is saved and turns up in your cove's warehouse).
 

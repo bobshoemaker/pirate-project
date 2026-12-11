@@ -90,6 +90,19 @@
   /* how much of the chosen shot is left in her hold: amber when it runs low, red when it is gone */
   #ammo.low { color: var(--val); } #ammo.out { color: var(--red); }
   #advice[hidden] { display: none; }
+  /* the deck guns, when she has any fitted: the chase guns' reload (aimed with Space ahead or astern, or X), and a lamp
+     for the swivels, amber with a foe in their reach, bright as they fire */
+  .deck { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .deck[hidden], #deckLabel[hidden], .dg[hidden] { display: none; }
+  .dg { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px; font-size: 9px; color: var(--val); }
+  .dg .bar { height: 7px; }
+  .dg.chase .bar i { background-color: var(--faded); }
+  .dg.chase.ready .bar i { background-color: var(--ok); }
+  .dg.chase.out { color: var(--red); } .dg.chase.out .bar { display: none; }
+  .dg small { opacity: 0.8; }
+  .dg .lamp { width: 7px; height: 7px; border: 2px solid var(--ink); background: rgba(56, 38, 22, 0.15); justify-self: end; }
+  .dg.range .lamp { background: var(--ochre); }
+  .dg.fire .lamp { background: #fff1b8; box-shadow: 0 0 0 2px var(--ochre), 0 0 6px 2px #ffd36b; }
   #feed { top: 204px; right: 12px; text-align: right; line-height: 1.6; }
   #feed[hidden] { display: none; }
   #feed .foe { color: var(--val); }
@@ -427,6 +440,7 @@
     <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
     <span>Reload</span><div class="reloads"><div class="bar reload" title="Port broadside"><i id="reloadPort"></i></div><div class="bar reload" title="Starboard broadside"><i id="reloadStbd"></i></div></div>
     <span>Shot <em>C</em></span><b id="ammo" title="The shot the guns fire, and how much of it is left in the hold">Round shot</b>
+    <span id="deckLabel" hidden>Deck <em>X</em></span><div id="deck" class="deck" hidden><div class="dg chase" id="dgChase" title="Chase guns: hold Space with the pointer ahead or astern to lay one, or press X"><b>Chase</b><div class="bar"><i id="chaseBar"></i></div><small hidden>no shot</small></div><div class="dg swivel" id="dgSwivel" title="Swivel guns fire on their own at a foe close aboard"><b>Swivels</b><span class="lamp"></span></div></div>
     <span>Anchors</span><b id="anchors">⚓⚓</b>
   </div>
   <p id="advice" hidden></p>
@@ -510,7 +524,7 @@
   <div><b>F</b>drop or weigh anchor</div>
   <div><b>R</b>anchor turn (hold A or D for the side)</div>
   <div><b>C / 1-3</b>round, chain or grape shot</div>
-  <div><b>X</b>chase guns, if fitted</div>
+  <div><b>X</b>chase gun nearer the pointer, if fitted (or Space with the pointer just ahead or astern)</div>
   <div><b>T</b>board a crippled ship alongside; again to call the boarders back</div>
   <div><b>J</b>dump cargo over the side to run faster (J again to stop)</div>
   <div><b>Y</b>shipyard: class, guns, upgrades</div>

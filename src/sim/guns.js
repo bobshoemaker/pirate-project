@@ -54,6 +54,11 @@ export function aimAt(ship, ammo, tx, ty) {
 
 /** Make a captain's aim safe to use: a known side, range and training within what the guns can do. */
 export function cleanAim(aim) {
+  if (aim && (aim.end === 1 || aim.end === -1)) {        // a chase gun's
+    const range = Number(aim.range), trav = Number(aim.trav);
+    if (!Number.isFinite(range) || !Number.isFinite(trav)) return null;
+    return { end: aim.end, range: clamp(range, 0, 2000), trav: clamp(trav, -CHASE_ARC, CHASE_ARC) };
+  }
   if (!aim || (aim.side !== 1 && aim.side !== -1)) return null;
   const range = Number(aim.range), trav = Number(aim.trav);
   if (!Number.isFinite(range) || !Number.isFinite(trav)) return null;
@@ -76,5 +81,51 @@ export function launch(ship, side, along, ammo, aim) {
     x: ship.x + fx * along + rx * side * off, y: ship.y + fy * along + ry * side * off, z: MUZZLE_Z,
     dx, dy, out: ammo.speed * gs * range, vz: vz * gs, g: GRAVITY * gs * gs,
     vx: fx * ship.speed + dx * ammo.speed * gs * range, vy: fy * ship.speed + dy * ammo.speed * gs * range,
+  };
+}
+
+/**
+ * The chase guns (an upgrade): a long gun in the bow and one in the stern. Each is laid like a broadside, from where
+ * the captain points, but only within CHASE_ARC of dead ahead or dead astern: a narrow arc, so anywhere else the
+ * pointer still trains the broadside as far round as it goes. CHASER: what they are, as guns.
+ */
+export const CHASE_ARC = 0.26;              // radians either side of the keel's line (about 15 degrees)
+export const CHASER = { power: 0.9, falloff: 0.6, speed: 1.2, spread: 0.6 };
+export const CHASE_RELOAD = 6;             // seconds for a full crew to reload the chase guns
+export const SWIVEL_RANGE = 60;            // art px: swivel guns (an upgrade) fire on their own at a foe this close
+/** Where along her a chase gun stands: end +1 the bow gun, -1 the stern gun. */
+export const chaseAlong = (ship, end) => (end > 0 ? ship.info.bow - 3 : ship.info.stern + 3);
+
+/**
+ * The chase aim that drops this shot on (tx, ty), { end, range, trav }, or null when the point is not within
+ * CHASE_ARC of ahead or astern. trav is how far the gun is trained towards port (negative: starboard). As aimAt, it
+ * allows for her running on while the ball flies.
+ */
+export function chaseAim(ship, ammo, tx, ty) {
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
+  const d0x = tx - ship.x, d0y = ty - ship.y, end = d0x * fx + d0y * fy >= 0 ? 1 : -1;
+  if (Math.abs(Math.atan2(-d0x * fy + d0y * fx, end * (d0x * fx + d0y * fy))) > CHASE_ARC) return null;
+  const along = chaseAlong(ship, end), mx = ship.x + fx * along, my = ship.y + fy * along;
+  let px = tx, py = ty, aim = null;
+  for (let i = 0; i < 3; i++) {
+    const dx = px - mx, dy = py - my, al = (dx * fx + dy * fy) * end, ac = -dx * fy + dy * fx;
+    aim = { end, range: Math.max(0, Math.hypot(dx, dy)), trav: clamp(Math.atan2(ac, Math.max(0.01, al)), -CHASE_ARC, CHASE_ARC) };
+    const t = airTime(vzFor(ammo, aim.range)) / CHASER.speed;
+    px = tx - fx * ship.speed * t; py = ty - fy * ship.speed * t;
+  }
+  return aim;
+}
+
+/** Where a chase gun's ball starts and how it sets off, before its scatter: as launch() does for a broadside gun. aim null: straight along her keel, at the shot's usual elevation. */
+export function chaseLaunch(ship, end, ammo, aim) {
+  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), rx = -fy, ry = fx;
+  const trav = aim ? aim.trav : 0, c = Math.cos(trav), s = Math.sin(trav);
+  const dx = fx * end * c + rx * s, dy = fy * end * c + ry * s;
+  const along = chaseAlong(ship, end), gs = CHASER.speed;
+  const vz = aim ? vzFor(ammo, aim.range) : (ammo.vz[0] + ammo.vz[1]) / 2;
+  return {
+    x: ship.x + fx * along, y: ship.y + fy * along, z: MUZZLE_Z,
+    dx, dy, out: ammo.speed * gs, vz: vz * gs, g: GRAVITY * gs * gs,
+    vx: fx * ship.speed + dx * ammo.speed * gs, vy: fy * ship.speed + dy * ammo.speed * gs,
   };
 }

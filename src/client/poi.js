@@ -196,27 +196,32 @@ export class Flotsam {
     }
     for (const c of this.castaways.values()) {
       if (Math.abs(c.x - cam.x) > 1200 || Math.abs(c.y - cam.y) > 1200) continue;
-      const bob = Math.sin(t * 1.9 + c.phase) * 0.35, a = c.phase;
-      const fx = Math.cos(a), fy = Math.sin(a), nx = -fy, ny = fx;
       foam(c.x, c.y, 9, 0.3 + 0.12 * Math.sin(t * 2.4 + c.phase));
-      // the planks, lashed side by side
-      for (let i = -4; i <= 4; i++) {
-        for (let j = -3; j <= 3; j++) {
-          const u = i * 0.9, v = j * 1.1;
-          dot(c.x + fx * u + nx * v, c.y + fy * u + ny * v, 0.4 + bob, j % 2 ? PLANK_DARK : PLANK, 0.62);
-        }
+      this.raft(c, dot, t);
+    }
+  }
+
+  /** One raft and its people, as dots. */
+  raft(c, dot, t) {
+    const bob = Math.sin(t * 1.9 + c.phase) * 0.35, a = c.phase;
+    const fx = Math.cos(a), fy = Math.sin(a), nx = -fy, ny = fx;
+    // the planks, lashed side by side
+    for (let i = -4; i <= 4; i++) {
+      for (let j = -3; j <= 3; j++) {
+        const u = i * 0.9, v = j * 1.1;
+        dot(c.x + fx * u + nx * v, c.y + fy * u + ny * v, 0.4 + bob, j % 2 ? PLANK_DARK : PLANK, 0.62);
       }
-      // her people: sitting huddled, and one standing who waves an arm
-      const n = Math.min(6, c.n);
-      for (let k = 0; k < n; k++) {
-        const u = (k - (n - 1) / 2) * 1.3, v = k % 2 ? 1.2 : -1.2;
-        const x = c.x + fx * u + nx * v, y = c.y + fy * u + ny * v, z = 0.9 + bob, shirt = SHIRTS[(c.id + k) % SHIRTS.length];
-        if (k === 0) {
-          dot(x, y, z, LEGS); dot(x, y, z + 0.9, shirt); dot(x, y, z + 1.7, shirt); dot(x, y, z + 2.6, SKIN);
-          const wave = Math.sin(t * 7 + c.phase) * 0.8;
-          dot(x + nx * wave, y + ny * wave, z + 3.4, SKIN, 0.4);
-        } else { dot(x, y, z, shirt); dot(x, y, z + 0.9, SKIN); }
-      }
+    }
+    // her people: sitting huddled, and one standing who waves an arm
+    const n = Math.min(6, c.n);
+    for (let k = 0; k < n; k++) {
+      const u = (k - (n - 1) / 2) * 1.3, v = k % 2 ? 1.2 : -1.2;
+      const x = c.x + fx * u + nx * v, y = c.y + fy * u + ny * v, z = 0.9 + bob, shirt = SHIRTS[(c.id + k) % SHIRTS.length];
+      if (k === 0) {
+        dot(x, y, z, LEGS); dot(x, y, z + 0.9, shirt); dot(x, y, z + 1.7, shirt); dot(x, y, z + 2.6, SKIN);
+        const wave = Math.sin(t * 7 + c.phase) * 0.8;
+        dot(x + nx * wave, y + ny * wave, z + 3.4, SKIN, 0.4);
+      } else { dot(x, y, z, shirt); dot(x, y, z + 0.9, SKIN); }
     }
   }
 }
@@ -227,7 +232,7 @@ export class Flotsam {
 /**
  * What lies under a point on the sea (wx, wy): the nearest of the sites, ways
  * out, hamlets, wrecks and rafts that it falls within, or null. Returns
- * { kind, ref, x, y, z, r }: where to ring it, and how big.
+ * { kind, ref, x, y, z, r }: where it is, and about how big.
  */
 export function pickPoi(wx, wy, { sites = [], edges = [], hamlets = [], flotsam = null }) {
   let best = null, bd = Infinity;

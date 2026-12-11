@@ -1,13 +1,16 @@
+import { AMMO, HULL_HARM } from '../damage.js';
+import { performance } from '../sim/performance.js';
 import { traderMenu } from './traders.js';
 import { ownerOf, TRADERS } from '../sim/traders.js';
-import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
+import { ITEMS, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, entryId, isTurned, turnEntry, fits, useBlocked, CONSUMABLES } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
-import { prizeSection, prizeKey } from './prizes.js';
-import { SERVICE_PRICE } from '../sim/fleet.js';
-import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { servicePrice } from '../sim/fleet.js';
+import { CLASSES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
+// The parts of her that take fittings, in the order of their rows in the ledger.
+const FITTED = ['battery', ...SLOTS];
 const image = (id) => `<img src="assets/inventory/${iconFor(entryId(id))}.png" alt="" draggable="false">`;
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
 
@@ -18,6 +21,69 @@ function paintArt(el) {
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
 }
 
+
+// little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
+const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877' };
+function pixelIcon(rows) {
+  let rects = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
+    const c = row[x]; let n = 1; while (row[x + n] === c) n++;
+    if (PIXEL_INK[c]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PIXEL_INK[c]}"/>`;
+    x += n;
+  } });
+  return `<svg viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+const CONDITION_ICONS = {
+  hull: pixelIcon([   // her hull side on: planking, a gunwale and a raised stern
+    '..........',
+    '.......kkk',
+    '.......klk',
+    'k......kwk',
+    'kkkkkkkkwk',
+    'klllllllwk',
+    'kwwwwwwwwk',
+    '.klllllllk',
+    '..kwwwwwk.',
+    '...kkkkk..',
+  ]),
+  sails: pixelIcon([  // a square sail bellied out on its yards, a pennant at the masthead
+    '....kr....',
+    '....krr...',
+    'kwwwwwwwwk',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '.ksssssSk.',
+    '..ksssSk..',
+    'kwwwwwwwwk',
+    '....kw....',
+    '....kw....',
+  ]),
+  crew: pixelIcon([   // a hand in a red bandana and a striped shirt, one eye under a patch
+    '...kkkk...',
+    '..krrrrk..',
+    '.krrrrrrkr',
+    '.kffffffk.',
+    '.kfkffkkk.',
+    '.kffffffk.',
+    '..kffffk..',
+    '.kkkffkkk.',
+    '.ksrsrsrk.',
+    '.ksrsrsrk.',
+  ]),
+  weight: pixelIcon([ // a cargo crate, cross-braced
+    '..........',
+    'kkkkkkkkkk',
+    'kllllllllk',
+    'kwlwwwwlwk',
+    'kwwlwwlwwk',
+    'kwwwllwwwk',
+    'kwwlwwlwwk',
+    'kwlwwwwlwk',
+    'kllllllllk',
+    'kkkkkkkkkk',
+  ]),
+};
+
 export class Inventory {
   constructor(send, guns) {
     this.send = send; this.guns = guns; this.open = false; this.key = '';
@@ -27,7 +93,7 @@ export class Inventory {
     // the ledger is laid on parchment in a gilt frame: the frame is a canvas of its own, the pages are redrawn inside it
     this.content = document.createElement('div'); this.content.className = 'inventory-pages';
     this.root.append(this.content);
-    // the ship and her hold, in 3D: one stage kept for good, so its camera can glide between them
+    // the ship's portrait: one stage kept for good, so its camera can glide between its views
     this.vessel = new ShipView();
     document.body.append(this.root);
     paintArt(this.root);
@@ -39,6 +105,17 @@ export class Inventory {
       if (this.suppressClick) { this.suppressClick = false; return; }
       this.click(e);
     });
+    // The portrait looks at whatever part of her the pointer is over in the ledger: a row of equipment slots.
+    // Over the portrait itself it stays where it is, so the part can be turned about; anywhere else it draws back.
+    const look = (e) => {
+      if (this.dragSource || this.pointerItem) return;
+      const el = e.target.closest?.('[data-part], .vessel-stage');
+      if (!el?.classList.contains('vessel-stage')) this.lookAt(el?.dataset.part || null);
+      else clearTimeout(this.looking);
+    };
+    this.root.addEventListener('pointerover', look);
+    this.root.addEventListener('focusin', look);
+    this.root.addEventListener('pointerleave', () => this.lookAt(null));
     // Pointer dragging works for both mouse and touch, without browser-native drag quirks.
     this.root.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('[data-item][data-source]');
@@ -53,6 +130,7 @@ export class Inventory {
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
         this.dragSource = p.source; this.selected = p.source;
+        if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
         this.ghost = document.createElement('div'); this.ghost.className = 'inventory-drag-ghost';
@@ -65,9 +143,10 @@ export class Inventory {
     const finishPointer = (e) => {
       if (!this.pointerItem || this.pointerItem.id !== e.pointerId) return;
       if (this.dragSource) {
-        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-target]');
-        if (e.type === 'pointerup' && target && this.root.contains(target)) this.drop(this.dragSource, target.dataset);
-        this.suppressClick = true;
+        const target = this.targetAt(e.clientX, e.clientY);
+        if (e.type === 'pointerup' && target) this.drop(this.dragSource, target.dataset);
+        this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
+        setTimeout(() => { this.suppressClick = false; }, 0);
       }
       if (this.root.hasPointerCapture(e.pointerId)) this.root.releasePointerCapture(e.pointerId); this.pointerItem = null; this.endDrag();
     };
@@ -78,6 +157,7 @@ export class Inventory {
       const el = e.target.closest('[data-item][data-source]');
       if (!el || !this.allowedSource(el.dataset)) { e.preventDefault(); return; }
       this.dragSource = this.source(el.dataset); this.selected = this.dragSource;
+      if (this.parts) this.parts.inspector.hidden = true;
       e.dataTransfer.setData('text/plain', this.dragSource.item); e.dataTransfer.effectAllowed = 'move';
       this.root.classList.add('dragging');
       for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(this.dragSource, target.dataset));
@@ -99,6 +179,9 @@ export class Inventory {
       e.preventDefault();
       if (this.allowedSource(el.dataset)) this.command({ action: 'rotate', bag: el.dataset.source, index: Number(el.dataset.index) });
     });
+    // the item's card stays by its item when the page moves under it
+    window.addEventListener('resize', () => this.open && this.placeCard());
+    this.root.addEventListener('scroll', () => this.placeCard(), true);
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
       e.preventDefault();
@@ -113,20 +196,45 @@ export class Inventory {
     const [w, h] = footprint(this.dragEntry());
     this.ghost.style.width = 64 * w + 'px'; this.ghost.style.height = 64 * h + 'px';
   }
-  /** While dragging over the hold, stand a ghost crate where the item would go, green if it fits. */
+  /** Turn the portrait to a part of her (the slot kinds), or back to the whole of her: after a moment, so that a pointer passing over does not send it off. */
+  lookAt(part) {
+    clearTimeout(this.looking);
+    this.looking = setTimeout(() => this.vessel.setView(part || 'ship'), part ? 90 : 260);
+  }
+  /** Mark where a dragged item would land in the hold's grid: `entry` at cell `index`, green if it fits. Null clears it. */
+  mark(entry, index, ok) {
+    const grid = this.root.querySelector('.hold-pane .item-grid');
+    grid?.querySelector('.drop-ghost')?.remove();
+    if (entry == null || !grid) return;
+    const cols = holdPlan(this.profile.ship.cls, this.profile.ship.holdMax).cols, [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
+    grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
+  }
+  /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
+  targetAt(x, y) {
+    const under = document.elementFromPoint(x, y), hit = under?.closest('[data-target]');
+    if (hit || !under?.classList.contains('item-grid')) return hit && this.root.contains(hit) ? hit : null;
+    let best = null, near = 12;
+    for (const cell of under.querySelectorAll(':scope > [data-target]')) {
+      const r = cell.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < near) { near = d; best = cell; }
+    }
+    return best;
+  }
+  /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold the cells the item would take are marked. */
   previewDrop() {
     const src = this.dragSource, at = this.lastPointer;
-    const cell = src && at && document.elementFromPoint(at[0], at[1])?.closest('.hold-cell[data-target="cargo"]');
-    this.ghost?.classList.toggle('over-hold', !!cell);
-    if (!cell || !this.accepts(src, cell.dataset)) return this.vessel.preview(null);
+    const under = src && at && document.elementFromPoint(at[0], at[1]);
+    if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
+    const cell = under && this.targetAt(at[0], at[1])?.closest('.hold-pane [data-target="cargo"]');
+    if (!cell || !this.accepts(src, cell.dataset)) return this.mark(null);
     const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(cell.dataset.index), entry = this.dragEntry();
     if (src.source === 'cargo') layout[src.index] = null;
     else if (layout[index]) layout[index] = null;   // a swap: what's there goes back where this came from
-    this.vessel.preview(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax));
+    this.mark(entry, index, fits(layout, entry, index, 'cargo', p.ship.holdMax, p.ship));
   }
   endDrag() {
     this.ghost?.remove(); this.ghost = null; this.lastPointer = null;
-    this.vessel.preview(null);
+    this.mark(null);
     this.dragSource = null; this.root.classList.remove('dragging');
     for (const el of this.root.querySelectorAll('.compatible')) el.classList.remove('compatible');
     this.key = '';
@@ -157,11 +265,12 @@ export class Inventory {
   }
   command(cmd) { this.send({ c: 'inventory', ...cmd }); }
   click(e) {
+    const sheet = this.root.querySelector('.equipment-performance[open]');
+    if (sheet && !sheet.contains(e.target)) sheet.open = false;
     const el = e.target.closest('button'); if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.action) {
       if (d.action === 'close') return this.toggle();
-      if (d.action === 'view') { this.vessel.setView(d.view); return; }
       if (d.action === 'tab') { this.tab = d.tab; this.selected = null; }
       else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.traderSection='stock'; this.selected=null; }
       else if (d.action === 'traderSection') this.traderSection=d.section;
@@ -186,29 +295,31 @@ export class Inventory {
       }
       this.key = ''; this.update(this.profile); return;
     }
-    // on the whole ship, a click on the hold goes down into it
-    if (this.vessel.view === 'ship' && el.closest('.vs-hold') && !this.selected) { this.vessel.setView('hold'); return; }
     if (this.selected && d.target && this.accepts(this.selected, d)) {
       if (this.selected.source !== d.source || this.selected.index !== Number(d.index)) { this.drop(this.selected, d); return; }
     }
-    this.selected = d.item ? this.source(d) : null; this.notice = ''; this.key = ''; this.update(this.profile);
+    const again = this.selected && d.item === this.selected.item && d.source === this.selected.source && (d.source === 'equipped' || Number(d.index) === this.selected.index);
+    this.selected = d.item && !again ? this.source(d) : null; this.notice = ''; this.key = ''; this.update(this.profile);
   }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null;
     if (this.open && !this.frame) this.frame = frameElement(this.root);
     if (this.open) { this.update(this.profile); this.root.querySelector('button')?.focus(); } else this.button.focus();
   }
-  cell(entry, source, index, extra = '') {
+  cell(entry, source, index, extra = '', no = index + 1) {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${index + 1}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(index + 1).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${no}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
-    const cols = columns(bag);
+    // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
+    const ship = this.profile.ship, plan = bag === 'cargo' ? holdPlan(ship.cls, ship.holdMax) : null, cols = plan ? plan.cols : columns(bag);
     const position = (index,w=1,h=1) => `style="grid-column:${index%cols+1} / span ${w};grid-row:${Math.floor(index/cols)+1} / span ${h}"`;
-    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag) || [] : []));
-    const empty = Array.from({length:count},(_,i)=>occupied.has(start+i) ? '' : this.cell(null,bag,start+i,position(i))).join('');
+    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag,Infinity,plan || Infinity) || [] : []));
+    const open = plan ? plan.open : Array.from({length:count},(_,i)=>start+i);
+    const boards = plan ? ['edge', 'plank'].map((k) => plan.open.map((c) => `<i class="hold-board ${k}" ${position(c)}></i>`).join('')).join('') : '';
+    const empty = boards + open.map((c,n)=>occupied.has(c) ? '' : this.cell(null,bag,c,position(c-start),plan ? n+1 : c+1)).join('');
     const items = slots.slice(start,start+count).map((id,i)=> {
       if (!id) return '';
       const [w,h] = footprint(id);
@@ -216,35 +327,52 @@ export class Inventory {
     }).join('');
     return `<div class="item-grid" aria-label="${bag} slots">${empty}${items}</div>`;
   }
-  /** The fittings' sockets, by kind, for the ship's stage to hang round her edge. */
-  sockets(s, home) {
-    const out = {};
-    for (const kind of ['battery', ...SLOTS]) {
-      const fitted = kind === 'battery' ? ['battery_' + s.loadout.battery] : s.loadout.upgrades.filter((id) => ITEMS['upgrade_' + id].slot === kind).map((id) => 'upgrade_' + id);
+  /**
+   * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and, in a line under them, what is in them.
+   * A row carries data-part: the portrait goes in on that part while the pointer is over it (see the constructor).
+   * The hold's row is the exception: there is nothing of it to see on deck, so the hold's grid lights up instead (inventory.css).
+   */
+  slots(s, home) {
+    return FITTED.map((kind) => {
       const n = kind === 'battery' ? 1 : CLASSES[s.cls].slots[kind] || 0;
-      if (!n) continue;
-      out[kind] = `<span class="fitting-label">${kind === 'battery' ? 'CANNONS' : SLOT_NAMES[kind].toUpperCase()}</span><div>${Array.from({ length: n }, (_, i) => {
+      if (!n) return '';
+      const fitted = kind === 'battery' ? ['battery_' + s.loadout.battery] : s.loadout.upgrades.filter((id) => ITEMS['upgrade_' + id].slot === kind).map((id) => 'upgrade_' + id);
+      const label = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
+      const sockets = Array.from({ length: n }, (_, i) => {
         const id = fitted[i];
-        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && home && kind !== 'battery')}" aria-label="${kind} equipment slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + kind + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
-      }).join('')}</div>`;
-    }
-    return out;
+        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && home && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
+      }).join('');
+      // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
+      const names = fitted.map((id) => ITEMS[id].name).join(', ');
+      return `<div class="slot-row ${n > 4 ? 'many' : ''}" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
+    }).join('');
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item];
-    if (!d) return `<div class="item-inspector"><strong>${this.notice || 'Choose your next move'}</strong><p>Drag items between boxes, or select an item and click a destination. Matching equipment slots light up when dragging.</p></div>`;
+    if (!d) return '';
     const home = p.inside, sale = d.kind === 'loot' ? d.price : Math.floor(d.price / 2);
-    return `<div class="item-inspector">${image(s.item)}<div><small>${d.kind.toUpperCase()} · ${footprint(s.item).join(" × ")} SLOTS</small><strong>${esc(d.name)}</strong><p>${esc(d.description)}</p><div class="inspector-actions">${s.source === 'equipped' ? button('Unequip', 'unequip', '', !home || d.kind === 'battery') : `${button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer', '', !home)}${d.kind === 'consumable' && s.source === 'cargo' ? button('Use', 'use', `title="${esc(useBlocked(s.item, p.ship, home) || 'Use it now')}"`, !!useBlocked(s.item, p.ship, home)) : ''}${s.source === 'stash' ? button('Visit ' + TRADERS[ownerOf(s.item)]?.name + ' to sell', 'visitSeller', '', !home) : ''}`}${button('Cancel selection', 'clear')}</div></div></div>`;
+    return `<div class="item-inspector">${image(s.item)}<div><small>${d.kind.toUpperCase()} · ${footprint(s.item).join(" × ")} SLOTS</small><strong>${esc(d.name)}</strong><p>${esc(d.description)}</p><div class="inspector-actions">${s.source === 'equipped' ? button('Unequip', 'unequip', '', !home || d.kind === 'battery') : `${button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer', '', !home)}${d.kind === 'consumable' && s.source === 'cargo' ? button('Use', 'use', `title="${esc(useBlocked(s.item, p.ship, home) || 'Use it now')}"`, !!useBlocked(s.item, p.ship, home)) : ''}${s.source === 'stash' ? button('Visit ' + TRADERS[ownerOf(s.item)]?.name + ' to sell', 'visitSeller', '', !home) : ''}`}</div></div>${button('×', 'clear', 'class="card-close" aria-label="Close this card"')}</div>`;
   }
   performance(s) {
     const st = computeStats(s.loadout, this.guns(s.cls));
     const stock = computeStats(defaultLoadout(s.cls), this.guns(s.cls));
     const pct = n => Math.round(n * 100) + '%';
-    return `<details class="equipment-performance"><summary>Ship performance · equipment effects</summary>
-      <p>Hull strength ${st.hullMax} · Direct armor ${pct(1-st.armor)} · Penetration resistance ${pct(1-st.pen)}</p>
-      <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Helm response ${pct(st.helmResponse)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
+    const health = (s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1;
+    const perf = performance(s.sailHealth ?? health, s.crew/s.crewMax, ((s.itemCargoWeight || 0)+(s.cargo || 0))/st.cargoWeightMax);
+    const ammo = AMMO[s.ammo] || AMMO.round;
+    return `<details class="equipment-performance"><summary>Detailed ship stats</summary><div class="performance-sheet"><h4>Detailed ship stats</h4>
+      <p>${ammo.name} · Base hull damage per projectile ${(ammo.hull*HULL_HARM*st.power).toFixed(2)} · Armor penetration ${Math.round(ammo.pen*100)} points</p>
+      <p>Usable ammo: ${allowedAmmo(s.loadout.battery).map(id=>AMMO[id].name).join(' · ')}. Chase guns use round or chain shot.</p>
+      <p>Damage shown before distance, impact angle and target armor.</p>
+      <p>Hull strength ${st.hullMax} · Hull damage reduction ${pct(1-st.armor)} (before ammo penetration)</p>
+      <p>Speed ${pct(st.speed/stock.speed)} · Turn rate ${pct(st.turn/stock.turn)} · Acceleration ${pct(st.acceleration/stock.acceleration)} · Sail handling ${pct(st.handling/st.sailTime)}</p>
       <p>Broadside reload ${st.reload.toFixed(2)}s · Shot power ${pct(st.power)} · Reach ${pct(st.range)} · Scatter ${pct(st.spread)}</p>
-      <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></details>`;
+      <p>Current efficiency: speed ${pct(perf.speed)} · turning ${pct(perf.turn)} · acceleration ${pct(perf.acceleration)} · reload ${pct(perf.reload)} (${(st.reload/perf.reload).toFixed(2)}s) · current scatter ${pct(st.spread*perf.spread)}</p>
+      <p>Broken sails cost 50% speed and turning; depleted crew costs another 25%. Crew alone slows reload and widens scatter by up to 50%.</p>
+      <p>Ammo: round shot penetrates 10 armor points; chain 2; grape 0. Chain targets sails, grape targets crew.</p>
+      <p>Fitted weight ${st.weight.toFixed(1)} / ${st.tonnage} tons · The guns and fittings she carries. The more of her tonnage is used, the slower she sails (up to 8%) and turns (up to 11%); she cannot be fitted past it.</p>
+      <p>Cargo weight ${Math.round((s.itemCargoWeight || 0)+(s.cargo || 0))} / ${st.cargoWeightMax} · Full hold weight costs at most 15% speed. Damage and cargo combined cannot reduce speed below 25%.</p>
+      <p>Speed and turn compare with your ship’s standard fit. Gun percentages compare with medium guns. Lower scatter is better. Equipment reload and handling assume a healthy full crew; cargo, wind and damage affect performance at sea.</p></div></details>`;
   }
   fleetCards(p) {
     const f=p.fleet;
@@ -255,18 +383,20 @@ export class Inventory {
     this.profile = p; if (!p?.inventory || !this.open || this.dragSource || this.pointerItem) return;
     const { inventory: inv, ship: s } = p, home = p.inside;
     if (this.selected && this.selected.source !== 'equipped' && entryId(inv.layout?.[this.selected.source]?.[this.selected.index]) !== this.selected.item) this.selected = null;
-    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Math.ceil(s.powderLeft || 0), Math.ceil(s.dousedLeft || 0), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, p.nearbyLoot, home ? '' : prizeKey(p), this.confirmPrize, this.tab, this.page, this.selected, this.notice]);
+    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice]);
     if (key === this.key) return; this.key = key;
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');
     const st = computeStats(s.loadout, this.guns(s.cls)), cargo = inv.layout?.cargo || [], stash = inv.layout?.stash || [];
     const pages = Math.max(1, Math.ceil((stash.length + 1) / PAGE)); this.page = Math.min(this.page, pages - 1);
     const used = occupiedSlots(inv.cargo);
     this.root.classList.toggle('trading',home && this.tab==='merchant');
-    // the page is laid out once; its parts are refilled, and the ship's stage is never rebuilt, so its camera keeps moving
+    // The page is laid out once; its parts are refilled, and the ship's stage is never rebuilt, so its camera keeps moving.
+    // Across the vessel's pane: her portrait, her equipment slots in a column, and the hold's grid. The slots lie
+    // next to the hold so that a fitting has only a short way to be dragged between them.
     if (!this.parts) {
-      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><i class="stage-slot"></i><div class="vessel-info"></div></section><section class="storage-pane"></section></div><div class="inspector-slot"></div></div><footer></footer>`;
+      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><div class="vessel-row"><i class="stage-slot"></i><div class="slot-list"></div><div class="hold-pane"></div></div><div class="vessel-info"></div></section><section class="storage-pane"></section></div></div><footer></footer><div class="item-card" hidden></div>`;
       const q = (sel) => this.content.querySelector(sel);
-      this.parts = { header: q('header'), ribbon: q('.inventory-ribbon'), title: q('.vessel-pane > .pane-title'), info: q('.vessel-info'), storage: q('.storage-pane'), inspector: q('.inspector-slot'), footer: q('footer') };
+      this.parts = { header: q('header'), ribbon: q('.inventory-ribbon'), layout: q('.loadout-layout'), title: q('.vessel-pane > .pane-title'), slots: q('.slot-list'), hold: q('.hold-pane'), info: q('.vessel-info'), storage: q('.storage-pane'), inspector: q('.item-card'), footer: q('footer') };
       q('.stage-slot').replaceWith(this.vessel.el);
     }
     if (this.home !== home) { this.vessel.setView('ship'); this.content.querySelector('.inventory-body').scrollTop = 0; }
@@ -275,14 +405,52 @@ export class Inventory {
     P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools"><span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>PIECES OF EIGHT</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
     P.ribbon.innerHTML = `<span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'ON A VOYAGE · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The voyage goes on while inventory is open.'}</span>`;
     P.title.innerHTML = `<div><small>I · YOUR VESSEL · ${home ? 'FITTINGS AND HOLD' : 'THE HOLD AT SEA'}</small><h3>${esc(CLASSES[s.cls].name)}${p.fleet?.activeId ? ' · ' + esc(p.fleet.activeId) : ''}</h3></div><span>${Math.ceil(s.hull)}% HULL · ${used} <em>/ ${s.holdMax} CELLS</em></span>`;
-    this.vessel.update(s, cargo, this.sockets(s, home), { selected: this.selected, used, home });
-    P.info.innerHTML = `<div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div>
-      <div class="vessel-notes"><div><p>Crew ${Math.floor(s.crew)} / ${s.crewMax} · Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</p><div class="ship-stats"><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span></div>${s.boostLeft > 0 ? `<p class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</p>` : ''}${s.repairCooldown > 0 ? `<p class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</p>` : ''}${s.powderLeft > 0 ? `<p class="buff">Fine powder · ${Math.ceil(s.powderLeft)}s</p>` : ''}${s.dousedLeft > 0 ? `<p class="buff">Fire buckets ready · ${Math.ceil(s.dousedLeft)}s</p>` : ''}</div>
-      <div>${home ? button('Recrew & provision · '+SERVICE_PRICE+' gold','service','',p.gold<SERVICE_PRICE || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">${home ? 'Drag fittings onto the ship’s sockets; the old one goes to storage. In the hold, items need a clear rectangle: turn them with R or a right-click. Leave room for loot.' : 'Equipment is locked until you return home. The hold can still be rearranged: drag, and turn with R or a right-click.'}</p></div></div>${this.performance(s)}`;
-    P.storage.innerHTML = `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : `<div class="nearby-loot">${(p.nearbyLoot || []).map((c) => `<article><h4>${esc(c.source)}</h4><div class="loot-preview">${Object.entries(c.items).map(([id,n]) => `<span title="${esc(ITEMS[id].name)}">${image(id)}<b>×${n}</b></span>`).join('')}</div>${button('Search cargo', 'search', `data-id="${c.id}"`)}</article>`).join('') || '<p class="pane-hint">Slow down near wrecks or defeated ships, then search their cargo here.</p>'}</div>${prizeSection(p, this.confirmPrize, () => { this.key = ''; this.update(this.profile); })}<div class="locked-stash">Hideout stash is safe<br><small>Return to unload and refit.</small></div>`}`;
+    const labels = { ship: 'Your ship' };
+    for (const kind of FITTED) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
+    this.vessel.update(s, labels, { home });
+    P.layout.classList.toggle('at-sea', !home);
+    P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}`;
+    // the hold's grid is never scrolled: its cells are sized so that all of them fit the pane (inventory.css), from how many across and down she has
+    const plan = holdPlan(s.cls, s.holdMax);
+    P.hold.style.setProperty('--cols', plan.cols); P.hold.style.setProperty('--rows', plan.rows);
+    P.hold.classList.toggle('dense', plan.cols > 5);
+    P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
+    let condition = this.vessel.el.querySelector('.vessel-condition');
+    if (!condition) { condition = document.createElement('div'); condition.className = 'vessel-condition'; this.vessel.el.append(condition); }
+    const sailHealth = s.sailHealth ?? ((s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1);
+    // her condition, and how laden she is: the weight of what is in her hold against what she can carry (a full hold costs her some speed)
+    const worn = (h) => h <= 0.25 ? 'critical' : h <= 0.5 ? 'worn' : '';
+    const load = Math.round((s.itemCargoWeight || 0) + (s.cargo || 0)), laden = load / st.cargoWeightMax;
+    condition.innerHTML = `<div class="condition-badges">${[
+      ['hull','Hull',`${Math.ceil(st.hullMax*Math.max(0,s.hull)/100)} / ${st.hullMax}`,s.hull/100,worn(s.hull/100)],
+      ['sails','Sails',`${Math.round(sailHealth*100)}%`,sailHealth,worn(sailHealth)],
+      ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax,worn(s.crew/s.crewMax)],
+      ['weight','Weight',`${load} / ${st.cargoWeightMax}`,laden,laden >= 1 ? 'critical' : laden > 0.75 ? 'worn' : '']
+    ].map(([id,label,value,fill,cls])=>`<div class="condition-badge ${cls}" aria-label="${label}: ${value}">${CONDITION_ICONS[id]}<span><small>${label}</small><strong>${value}</strong></span><i style="--health:${Math.max(0,Math.min(1,fill))*100}%"></i></div>`).join('')}</div>`;
+    // her notes are one line under the row, so the page is one screen (her hull, sails and crew are on her portrait): the figures on the left; on the right her detailed stats
+    // (a sheet that opens over the page) and, at home, the yard's service
+    const sheet = P.info.querySelector('details')?.open;
+    P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${this.performance(s)}${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
+    if (sheet) P.info.querySelector('details').open = true;
+    // At sea there is nothing on the right for now: searching wrecks and ordering prizes (src/client/prizes.js) are out of the ledger.
+    P.storage.innerHTML = !home ? '' : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);
-    P.footer.innerHTML = `<span>${home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
+    P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
     if (this.selected) for (const el of this.root.querySelectorAll('[data-target]')) el.classList.toggle('compatible', this.accepts(this.selected, el.dataset));
+    this.placeCard();
+  }
+  /** The chosen item's card is a note pinned by it: under it where there is room, else over it, else beside it, and always on the page. */
+  placeCard() {
+    const card = this.parts?.inspector, s = this.selected; if (!card) return;
+    const at = s && card.innerHTML && this.root.querySelector(s.source === 'equipped' ? `.fitting[data-item="${s.item}"]` : `.item-cell[data-source="${s.source}"][data-index="${s.index}"]`);
+    card.hidden = !at; if (!at) return;
+    const page = this.content.getBoundingClientRect(), a = at.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, gap = 8;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let x = a.left + a.width / 2 - w / 2, y = a.bottom + gap;
+    if (y + h > page.bottom) y = a.top - gap - h;
+    if (y < page.top) { y = a.top; x = a.right + gap + w <= page.right ? a.right + gap : a.left - gap - w; }
+    card.style.left = Math.round(clamp(x, page.left, page.right - w) - page.left) + 'px';
+    card.style.top = Math.round(clamp(y, page.top, page.bottom - h) - page.top) + 'px';
   }
 }

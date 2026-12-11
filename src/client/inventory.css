@@ -57,99 +57,121 @@
 @keyframes inv-blink { 50% { opacity: 0.35; } }
 #inventory .ribbon-right { margin-left: auto; color: var(--faded); letter-spacing: 0.04em; }
 
-/* ---- the body: the ship on the left, the storehouse on the right, ruled apart ----------- */
+/* ---- the body: the ship on the left, the storehouse on the right (at home), ruled apart -- */
 #inventory .inventory-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 4px 8px; scrollbar-color: var(--faded) transparent; }
-#inventory .loadout-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 20px; }
+#inventory .loadout-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); gap: 20px; }
+/* at sea there is no storehouse: the vessel's page has the whole sheet */
+#inventory .loadout-layout.at-sea { grid-template-columns: 1fr; }
+#inventory .at-sea .storage-pane { display: none; }
+#inventory .at-sea .vessel-pane { border-right: 0; padding-right: 0; }
 #inventory .vessel-pane { min-width: 0; border-right: 3px double var(--rule); padding-right: 20px; }
 #inventory .pane-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid var(--ink); }
 #inventory .pane-title > span { font-size: 10px; color: var(--val); white-space: nowrap; }
 #inventory .pane-title em { font-style: normal; color: var(--faded); }
 #inventory .pane-hint { font-size: 9px; line-height: 1.6; color: var(--faded); margin: 8px 0; }
 #inventory .buff { font-size: 10px; color: var(--red); }
-#inventory .vessel-info .capacity-track { margin-top: 10px; }
-#inventory .vessel-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-#inventory .vessel-notes p { font-size: 10px; }
-#inventory .vessel-notes .pane-hint { font-size: 9px; }
 
-/* ---- the ship (src/client/shipview.js): her model stacked on two canvases, the hold's grid on a plane between them, and a camera over it all -- */
-#inventory .vessel-stage { position: relative; height: clamp(380px, 54vh, 560px); overflow: hidden; user-select: none;
-  background: radial-gradient(ellipse at 45% 55%, #8fb8c4 0%, #5e8fa3 60%, #3f6f84 100%); }
-/* its ruled edge lies over the picture, which runs out past it when the camera is down in the hold */
+/* ---- across the vessel's pane: her portrait, her equipment slots in a column, the hold's grid beside them ----
+   Nothing here scrolls. The row is a container, so that the hold's cells can be sized from the room there is:
+   the portrait gives way to a big hold, down to --stage, and after that the cells get smaller. */
+#inventory .vessel-row { --stage: 220px; --slots: 172px; container: vessel / size; display: grid; grid-template-columns: minmax(var(--stage), var(--stage-max, 420px)) var(--slots) auto; justify-content: start; gap: 12px; height: clamp(400px, 58vh, 620px); margin-bottom: 12px; }
+#inventory .vessel-row h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-bottom: 4px; font-size: 11px; letter-spacing: 0.1em; color: var(--red); border-bottom: 2px solid var(--ink); }
+#inventory .vessel-row h4 em { font-style: normal; font-size: 10px; color: var(--val); }
+#inventory .slot-list, #inventory .hold-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#inventory .slot-list { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+/* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it.
+   Its sockets go four to a line (five, smaller, where a part has more than four) and wrap after that. */
+#inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
+#inventory .slot-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--rule); transition: background 0.15s; }
+#inventory .slot-row:hover, #inventory .slot-row:focus-within { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .slot-row:hover::before, #inventory .slot-row:focus-within::before { background: var(--red); }
+#inventory .slot-row small { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+#inventory .slot-row small em { font-style: normal; color: var(--val); }
+#inventory .slot-sockets { display: flex; flex-wrap: wrap; gap: 4px; }
+#inventory .slot-row .fitting { width: 36px; height: 36px; border-width: 6px; }
+#inventory .slot-row.many .fitting { width: 28px; height: 28px; border-width: 4px; }
+#inventory .slot-row .slot-names { margin: 2px 0 0; font-size: 8px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--val); }
+#inventory .slot-row .slot-names.empty { color: var(--faded); }
+/* in a short window the names go (they are on each socket's tip, and in the note below when one is chosen) and the sockets are smaller */
+@container vessel (max-height: 480px) {
+  #inventory .slot-row .slot-names { display: none; }
+  #inventory .slot-row .fitting { width: 30px; height: 30px; border-width: 5px; }
+  #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+}
+/* shorter still: a part is one line, its name on the left and its sockets on the right, and the hold's hint goes */
+@container vessel (max-height: 360px) {
+  #inventory .slot-list h4 { margin-bottom: 3px; }
+  #inventory .slot-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 2px 10px; margin-bottom: 2px; }
+  #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
+  #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
+  #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+  #inventory .hold-pane { --chrome: 60px; }
+  #inventory .hold-pane .pane-hint { display: none; }
+}
+/* the hold: the ledger's own boxes on a board of her planking, all of it in view. --cols and --rows are hers (inventory.js);
+   a cell is as big as the pane's height and the row's width allow, up to --cap */
+#inventory .hold-pane { --cap: 58px; --cell: min(var(--cap), (100cqw - var(--stage) - var(--slots) - 24px - 14px) / var(--cols, 4), (100cqh - var(--chrome, 88px)) / var(--rows, 6)); width: max(236px, calc(var(--cols, 4) * var(--cell) + 10px)); }
+#inventory .hold-pane.dense { --cap: 48px; }
+#inventory .hold-scroll { flex: none; align-self: center; padding: 6px; }
+/* her hold is the shape of her plan: a board of planking under each cell that is hers. The boards are drawn twice, first
+   with an ink edge and then, over all of those, a little oversize in plank, so the ink is left only round the outside */
+#inventory .hold-board { pointer-events: none; transition: box-shadow 0.15s; }
+#inventory .hold-board.edge { box-shadow: 0 0 0 3px var(--ink); }
+#inventory .hold-board.plank { margin: -1px; background: repeating-linear-gradient(90deg, #6a4526 0 14px, #5a3a20 14px 16px); }
+#inventory .hold-pane .item-grid { grid-template-columns: repeat(var(--cols, 4), calc(var(--cell) - 2px)); grid-auto-rows: calc(var(--cell) - 2px); gap: 2px; }
+#inventory .hold-pane .item-cell { padding: 3px 2px 12px; }
+/* small cells keep the picture and drop the name (it is on the tip, and in the note below when the item is chosen) */
+#inventory .hold-pane.dense .item-cell { padding: 2px; }
+#inventory .hold-pane.dense .item-cell > span, #inventory .hold-pane.dense .item-cell .item-size { display: none; }
+#inventory .hold-pane.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
+#inventory .hold-pane .item-cell.empty { background: rgba(238, 224, 182, 0.14); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.4); }
+#inventory .hold-pane .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
+#inventory .hold-pane .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.3); }
+#inventory .hold-pane .pane-hint { flex: none; margin: 6px 0 0; font-size: 8px; }
+/* pointing at the hold's row of slots lights the hold's grid: that is the part of her it fits out */
+#inventory .hold-pane h4 { transition: color 0.15s; }
+#inventory .vessel-row:has(.slot-row[data-part="hold"]:hover) .hold-board.edge, #inventory .vessel-row:has(.slot-row[data-part="hold"]:focus-within) .hold-board.edge { box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px var(--paperHi), 0 0 0 7px var(--red); }
+/* where a dragged item would land: green if it fits */
+#inventory .drop-ghost { position: relative; z-index: 3; pointer-events: none; background: rgba(120, 190, 90, 0.4); box-shadow: inset 0 0 0 2px #cfe8a8; }
+#inventory .drop-ghost.blocked { background: rgba(190, 60, 40, 0.45); box-shadow: inset 0 0 0 2px #f0b0a0; }
+/* her notes: one line under the row */
+#inventory .vessel-info { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
+#inventory .vessel-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 9px; color: var(--val); }
+#inventory .vessel-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+/* ---- her portrait (src/client/shipview.js): her model on water, in one canvas ---- */
+#inventory .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
+/* its ruled edge lies over the picture */
 #inventory .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
-#inventory .vs-camera { position: absolute; inset: 0; transition: transform 0.9s cubic-bezier(.6, 0, .2, 1); }
-#inventory .vs-origin { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#inventory .vs-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
-#inventory .vs-layer canvas { position: absolute; display: block; max-width: none; }
-#inventory .hold-view .vs-layer canvas { image-rendering: pixelated; }
-#inventory .vs-over { transition: opacity 0.5s; }
-#inventory .hold-view .vs-over { opacity: 0; }
-#inventory .vs-plane, #inventory .vs-hold { transform-style: preserve-3d; }
-#inventory .vs-plane { position: absolute; transform-origin: 50% 50% 0; pointer-events: none; }
-#inventory .vs-plane > * { pointer-events: auto; }
-#inventory .crate .pic img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(20, 12, 6, 0.5)); }
-#inventory .loading .vs-sockets, #inventory .loading .vs-leaders { visibility: hidden; }
+#inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; image-rendering: auto; }
+#inventory .turning, #inventory .turning .vs-gl { cursor: grabbing; }
 
-/* the hold: a cell is a button the ledger drops on, a crate a button it drags */
-#inventory .vs-hold { position: absolute; }
-#inventory .ship-view .vs-hold { box-shadow: 0 0 0 5px var(--ochre); cursor: zoom-in; }
-#inventory .vessel-stage button.hold-cell, #inventory .hold-cell { position: absolute; width: 64px; height: 64px; padding: 0; background: transparent; box-shadow: none; border: 1px dashed rgba(238, 224, 182, 0.28); transform: none; }
-#inventory .ship-view .hold-cell { border-color: transparent; }
-#inventory .vessel-stage button.hold-cell:hover:enabled { background: rgba(238, 224, 182, 0.18); }
-#inventory .hold-cell.closed { background: repeating-linear-gradient(45deg, #2d1c10 0 6px, #24160c 6px 12px); border: 0; }
-#inventory .vessel-stage .hold-cell.compatible { box-shadow: none !important; }
-#inventory .vessel-stage .crate { position: absolute; padding: 0; background: none; box-shadow: none; transform-style: preserve-3d; cursor: grab; }
-#inventory .vessel-stage button.crate:active:enabled { transform: none; }
-#inventory .crate > i { position: absolute; display: block; }
-#inventory .crate .near { top: 0; transform-origin: left; transform: rotateY(-90deg); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .aft { left: 0; transform-origin: bottom; transform: rotateX(-90deg); background: repeating-linear-gradient(90deg, #6a4226 0 14px, #5a3820 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .lid { inset: 0; background: repeating-linear-gradient(90deg, #b8844e 0 14px, #a6743f 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .lid b { position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; box-shadow: 0 0 0 2px #2a1a0c; }
-#inventory .crate .pic { transform-origin: 50% 100%; pointer-events: none; }
-#inventory .crate.selected .lid { box-shadow: inset 0 0 0 2px #2a1a0c, inset 0 0 0 5px var(--red); }
-#inventory .crate:hover .lid { filter: brightness(1.1); }
-#inventory .crate.ghost { pointer-events: none; }
-#inventory .crate.ghost.fits > i:not(.pic) { background: rgba(150, 176, 98, 0.75); }
-#inventory .crate.ghost.blocked > i:not(.pic) { background: rgba(204, 104, 72, 0.8); }
-#inventory .crate.ghost > .pic { opacity: 0.8; }
-#inventory.dragging .crate { pointer-events: none; }
-#inventory.dragging .crate:not(.ghost) > i { opacity: 0.55; }
 
-/* round the edge: the fittings in brass sockets, a dashed line to each one's place aboard */
-#inventory .vs-sockets, #inventory .vs-leaders { transition: opacity 0.4s; }
-#inventory .vs-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#inventory .vs-leaders path { fill: none; stroke: #2a1a0c; stroke-width: 2; stroke-dasharray: 5 4; }
-#inventory .vs-leaders circle { fill: #f2d27a; stroke: #2a1a0c; stroke-width: 2; }
-#inventory .vs-socket { position: absolute; z-index: 1; }
-#inventory .hold-view .vs-sockets, #inventory .hold-view .vs-leaders { opacity: 0; pointer-events: none; }
-#inventory .hold-view .vs-sockets * { pointer-events: none; }
+
+
+/* over the stage: what is being looked at, and the way back */
 #inventory .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
 #inventory .vs-title { padding: 2px 8px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
-#inventory .hold-view .vs-title { background: #f2d27a; }
-#inventory .vs-views { display: flex; gap: 3px; padding: 3px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); pointer-events: auto; }
-#inventory .vs-views button { padding: 3px 9px; font-size: 9px; color: var(--faded); background: transparent; box-shadow: none; }
-#inventory .vs-views button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .vs-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 16px; padding: 4px 10px; white-space: nowrap; font-size: 8px; letter-spacing: 0.1em; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); pointer-events: none; opacity: 0; transition: opacity 0.4s; }
-#inventory .hold-view .vs-hint { opacity: 1; }
+#inventory .part-view .vs-title { background: #f2d27a; }
 
-#inventory .fitting-label { display: block; width: max-content; margin: 0 0 3px; padding: 0 4px; font-size: 8px; letter-spacing: 0.12em; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .vs-socket > div { display: flex; gap: 4px; }
-#inventory .vs-socket.right .fitting-label { margin-left: auto; }
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
 #inventory .fitting.filled { background: var(--paperHi); }
 #inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 #inventory .fitting > span { font-size: 16px; line-height: 1; color: var(--ochre); }
-#inventory .ship-stats { display: flex; justify-content: space-between; margin-top: 8px; font-size: 9px; color: var(--val); }
 
 /* ship performance: a fold-out note */
-#inventory .equipment-performance { margin: 10px 0; padding: 6px 8px; background: rgba(238, 224, 182, 0.6); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .equipment-performance summary { cursor: pointer; color: var(--red); font-size: 10px; letter-spacing: 0.06em; }
-#inventory .equipment-performance p { font-size: 9px; line-height: 1.6; margin: 6px 0 0; }
-#inventory .equipment-performance p:last-child { color: var(--faded); }
+/* her performance is a sheet that opens over the page, above its button */
+#inventory .vessel-info { position: relative; }      /* the sheet is as wide as her notes allow, and opens above them */
+#inventory .equipment-performance summary { cursor: pointer; list-style: none; padding: 4px 10px; color: var(--red); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .equipment-performance summary::-webkit-details-marker { display: none; }
+#inventory .equipment-performance[open] summary { background: var(--ochre); color: var(--ink); }
+#inventory .performance-sheet { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(600px, 100%); max-height: min(72vh, 520px); overflow: auto; padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.3); }
+#inventory .performance-sheet h4 { margin: 0 0 2px; color: var(--red); font-size: 10px; letter-spacing: 0.08em; }
+#inventory .performance-sheet p { font-size: 9px; line-height: 1.6; margin: 6px 0 0; }
+#inventory .performance-sheet p:last-child { color: var(--faded); }
 
 /* ---- the hold and the storehouse: boxes ruled in ink ------------------------------------ */
-#inventory .capacity-track { height: 8px; margin: 0 0 10px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); padding: 2px; }
-#inventory .capacity-track i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
 #inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #inventory [data-item] { touch-action: none; }
@@ -171,7 +193,6 @@
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
 #inventory.dragging .compatible:hover { background: rgba(150, 176, 98, 0.5); }
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; background: rgba(238, 224, 182, 0.92); box-shadow: inset 0 0 0 2px var(--ink), 3px 4px 0 rgba(20, 12, 6, 0.4); image-rendering: pixelated; }
-.inventory-drag-ghost.over-hold { opacity: 0.35; }
 .inventory-drag-ghost img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 
 /* tabs, as on the build bar */
@@ -183,12 +204,16 @@
 #inventory .page-controls button { padding: 2px 12px; background: var(--paperHi); }
 
 /* the item picked out: a slip of paper with a ruled edge, like the chart's cartouche */
-#inventory .item-inspector { display: flex; gap: 14px; align-items: center; min-height: 84px; margin-top: 14px; padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 2px 3px 0 rgba(56, 38, 22, 0.25); }
-#inventory .item-inspector > img { width: 64px; height: 64px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
+/* the chosen item's card: a note pinned by the item (inventory.js places it), over the page */
+#inventory .item-card { position: absolute; z-index: 7; width: min(330px, 86vw); }
+#inventory .item-inspector { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px 10px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
+#inventory .item-inspector > img { flex: none; width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .item-inspector strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
 #inventory .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+#inventory .item-inspector { position: relative; padding-right: 30px; }
+#inventory .item-inspector .card-close { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; line-height: 18px; }
 
 /* at sea: what can be searched */
 #inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 1px solid var(--rule); }
@@ -212,6 +237,7 @@
 /* ---- the foot of the page ---------------------------------------------------------------- */
 #inventory footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px 0; border-top: 3px double var(--ink); }
 #inventory footer > span { font-size: 9px; color: var(--faded); letter-spacing: 0.06em; }
+#inventory footer > span.notice { color: var(--red); }
 
 /* ---- the traders: their portraits hang in gilt frames ----------------------------------- */
 #inventory.trading .loadout-layout { display: block; }
@@ -259,8 +285,25 @@
 #inventory .trader-contract ul { padding: 0; margin: 0; list-style: none; }
 #inventory .trader-contract li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; border-bottom: 1px solid var(--rule); }
 
+/* ---- a wide window is one screen: the ship's row and the storehouse's chest take the height there is and their
+   contents are sized to it (above), so the page does not scroll. Only in a window too short for the row's least height does it ---- */
+@media (min-width: 1101px) {
+  #inventory:not(.trading) .inventory-body { display: flex; flex-direction: column; }
+  #inventory:not(.trading) .loadout-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  #inventory .vessel-pane { display: flex; flex-direction: column; min-height: 0; }
+  #inventory .vessel-pane > * { flex: none; }
+  #inventory .vessel-pane > .vessel-row { flex: 1 1 0; height: auto; min-height: 240px; margin-bottom: 8px; }
+  #inventory:not(.trading) .loadout-layout:not(.at-sea) .storage-pane { display: flex; flex-direction: column; min-height: 0; }
+  #inventory:not(.trading) .storage-pane > * { flex: none; }
+  /* the chest keeps its thirty boxes and lets them grow shorter; a long fleet list scrolls in its own pane */
+  #inventory:not(.trading) .storage-pane > .item-grid { flex: 1 1 0; min-height: 190px; max-height: 464px; grid-auto-rows: auto; grid-template-rows: repeat(6, minmax(0, 1fr)); }
+  #inventory:not(.trading) .storage-pane > .fleet-list { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+  #inventory .storage-pane > .page-controls { margin: 8px 0 0; }
+}
+
 /* ---- narrower windows -------------------------------------------------------------------- */
 @media (max-width: 1100px) {
+  #inventory .vessel-row { --stage: 200px; --slots: 160px; }
   #inventory .loadout-layout { grid-template-columns: 1fr; gap: 18px; }
   #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 3px double var(--rule); padding-bottom: 14px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -269,12 +312,13 @@
   #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
+  #inventory .vessel-row { grid-template-columns: 1fr; height: auto; container-type: inline-size; }
+  #inventory .hold-pane { --cell: min(var(--cap), (100cqw - 14px) / var(--cols, 4)); width: auto; }
+  #inventory .vessel-stage { height: 340px; }
   #inventory { inset: 1vh 2vw; padding: 50px 46px 46px; }
   #inventory h2 { font-size: 14px; }
   #inventory .gold-count { font-size: 14px; }
   #inventory .gold-count small, #inventory .ribbon-right { display: none; }
-  #inventory .vessel-notes { grid-template-columns: 1fr; }
-  #inventory .vs-hint { display: none; }
   #inventory .trader-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #inventory .trader-room { grid-template-columns: 1fr; }
   #inventory .trader-room aside > .trader-portrait { width: 140px; float: left; margin: 10px 14px 10px 0; }
@@ -306,3 +350,20 @@
 #inventory .prize-orders button { padding: 4px 7px; font-size: 9px; }
 #inventory .prize-orders button.danger { color: var(--paperHi); background: var(--red); }
 #inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* Condition stays with the boat portrait: a small ledger card in its lower left corner, ruled like the hold's capacity bar. */
+#inventory .vessel-condition { position: absolute; left: 14px; bottom: 14px; z-index: 2; width: 164px; color: var(--ink); touch-action: pan-y; }
+#inventory .condition-badges { display: grid; gap: 5px; padding: 6px 8px 7px; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
+#inventory .condition-badge { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; column-gap: 6px; row-gap: 3px; }
+#inventory .condition-badge svg { grid-row: span 2; width: 20px; height: 20px; image-rendering: pixelated; }
+#inventory .condition-badge span { display: contents; }
+#inventory .condition-badge small { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; }
+#inventory .condition-badge strong { font-size: 9px; font-weight: normal; color: var(--val); white-space: nowrap; }
+#inventory .condition-badge i { grid-column: 2 / -1; display: block; height: 6px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .condition-badge i::after { content: ''; display: block; width: var(--health); height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
+#inventory .condition-badge.worn i::after { background-color: #c07a2c; }
+#inventory .condition-badge.critical i::after { background-color: var(--red); }
+#inventory .condition-badge.critical strong { color: var(--red); }
+
+/* the detailed stats are a sheet over the page (above, with her notes); its lines are in a plain face to be read */
+#inventory .vessel-info .equipment-performance p { font-family:system-ui,sans-serif; font-size:12px; letter-spacing:0; line-height:1.5; }

@@ -33,7 +33,7 @@ import { CLASSES } from '../ships.js';
 import { loseCrew, poisson } from '../damage.js';
 import { clamp, wrap, TAU, SAIL_SPEED } from './ship.js';
 
-export const BOARD_HULL = 40;        // hull (of 100) at or below which she can be boarded
+export const BOARD_HULL = 50;        // hull (of 100) at or below which she can be boarded
 export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
 export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
 const ROUND = 1;                     // seconds a round of the fight takes
@@ -92,11 +92,11 @@ export const plunderOf = (d) => Math.round(d.cargo + (d.plundered ? 0 : STORES *
 /** What a prize fetches sold, with what she carries. */
 export const prizeValue = (s) => Math.round(s.cargo + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
 
-/** The hull `a` must batter a ship down to before she can board her: any, for a boarder. */
-export const boardHull = (a) => (a?.stats?.boarder ? 100 : BOARD_HULL);
+/** The hull `a` must batter a ship down to before she can board her: 50% for every attacker. */
+export const boardHull = (a) => BOARD_HULL;
 
 /** Can `a` board this ship at all? (Not how near she is.) */
-export const boardable = (d, a) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull <= boardHull(a) && d.crew > 0;
+export const boardable = (d, a) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull > 0 && d.hull <= boardHull(a);
 
 /** Why `a` can't board `d` just now, or null if she can. */
 export function boardBlock(world, a, d) {
@@ -304,7 +304,7 @@ function makePrize(world, d, p) {
   d.outlawUntil = 0;
   d.aggro = null; d.lastHit = null;
   d.hull = Math.min(d.hull, PRIZE_HULL);
-  d.leak = 0; d.water = Math.min(d.water, 15); d.fire = 0; d.wreck = null;
+  d.fire = 0; d.wreck = null;
   d.crew = Math.max(3, Math.round(d.crewMax * PRIZE_CREW)); d.wounded = 0;
   d.weak = PRIZE_WEAK;
   d.held = true;

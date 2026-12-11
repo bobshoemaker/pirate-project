@@ -2,6 +2,12 @@
 import { defaultLoadout, CLASSES, PLAYABLE, computeStats } from '../ships.js';
 export const FLEET_CAP = 5;
 export const SERVICE_PRICE = 35;
+export const CREW_PRICE = 8;
+export function servicePrice(s, stats = s.stats) {
+  const missing = Math.max(0, s.crewMax - s.crew);
+  const spares = Math.max(0, (stats?.jury || 0) - (s.spares || 0));
+  return missing || spares ? Math.max(SERVICE_PRICE, Math.ceil(missing * CREW_PRICE + spares * SERVICE_PRICE)) : 0;
+}
 export const OWNED_CLASSES = ['sloop', 'brig', 'frigate'];
 export const vessel = (profile, id = profile.fleet.activeId) => id === 'starter' ? profile.fleet.starter : profile.fleet.owned.find(v => v.id === id);
 const record = (id, cls, loadout = defaultLoadout(cls)) => ({ id, cls, loadout: structuredClone(loadout), cargo: {}, layout: [], condition: null });

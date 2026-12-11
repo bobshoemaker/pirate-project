@@ -1,27 +1,20 @@
 import { traderCommand } from './traders.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
+const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 export const ITEMS = Object.freeze({
-  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull and seal half the leaks. 15-second cooldown.' },
-  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull and seal half the leaks. Shares the 15-second repair cooldown. No crew or mast repair.' },
+  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
+  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
   boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: '25% more sailing speed for 20 seconds. Does not stack.' },
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
-  // PC-005: supplies with one sharp job each, and valuables to make a hold worth defending.
-  // Their icons borrow the placeholder art until each item has its own.
-  oakum: { name: 'Tar & oakum', kind: 'consumable', weight: 10, price: 30, icon: 'repair', description: 'Caulk every shot hole: all leaks stop at once. No hull repair, no cooldown.' },
-  sailcloth: { name: 'Sailcloth bundle', kind: 'consumable', weight: 10, price: 50, icon: 'hull', size: [2, 1], description: 'Patch shot-through canvas: every standing sail back to at least 60%. Cannot raise a fallen mast.' },
-  buckets: { name: 'Sand & fire buckets', kind: 'consumable', weight: 10, price: 40, icon: 'repair', description: 'Smother any fire at once, and for 30 seconds fires start a quarter as often. Does not stack.' },
-  medicine: { name: 'Surgeon’s chest', kind: 'consumable', weight: 10, price: 70, icon: 'crew', description: 'Patch up the injured: up to 15% of her complement back at their stations. Only at sea.' },
-  powder: { name: 'Fine corned powder', kind: 'consumable', weight: 10, price: 60, icon: 'cannon', description: 'Her guns hit 20% harder for 45 seconds, broadside and chasers alike. Does not stack.' },
-  doubloons: { name: 'Pouch of doubloons', kind: 'loot', price: 110, icon: 'jewels', description: 'Spanish gold, struck in Mexico. Small, heavy and worth a great deal.' },
-  silver: { name: 'Silver ingots', kind: 'loot', price: 190, icon: 'jewels', size: [2, 1], description: 'Three bars of Potosí silver, stamped with the assayer’s mark.' },
-  rum: { name: 'Cask of rum', kind: 'loot', price: 90, icon: 'fruit', size: [2, 2], description: 'Barbados rum by the hogshead. Bulky for what it fetches: worth it only with room to spare.' },
-  idol: { name: 'Golden idol', kind: 'loot', price: 450, icon: 'jewels', size: [1, 2], description: 'A gold figure from the mainland, carried off by someone else first. A rare prize.' },
+  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Sealed pepper and cinnamon. Compact merchant cargo worth selling to Old Tom.' },
+  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
+  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
-  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc }])),
-  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc }])),
+  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id] }])),
+  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id] }])),
 });
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
 /**
@@ -46,23 +39,54 @@ export function turnEntry(entry, turned) {
   return turned && w !== h ? id + TURNED : id;
 }
 export const occupiedSlots = (bag) => Object.entries(bag).reduce((n, [id, count]) => { const [w,h] = footprint(id); return n + count*w*h; }, 0);
-export const columns = (bag) => bag === 'cargo' ? 4 : 5;
-export function cellsFor(id, index, bag, limit = Infinity) {
-  const [w,h] = footprint(id), cols = columns(bag);
+/**
+ * How many cells across a plain grid is. The stash is five. A hold with no plan of its own is four until that would be
+ * more than seven rows (28 cells); a bigger one is as near square as it comes. `size` is the hold's size in cells.
+ */
+export const columns = (bag, size = 0) => bag !== 'cargo' ? 5 : Number.isFinite(size) && size > 28 ? Math.ceil(Math.sqrt(size)) : 4;
+/**
+ * The plan of a ship's hold: which cells of a grid are hers. Each class draws its own, one for every size its hold can
+ * be (CLASSES[cls].holds: rows from the bow aft, '#' a cell), so a sloop's hold and a fluyt's are different shapes and
+ * take different things. A hold of a size nobody has drawn is a plain grid, by the rule in columns().
+ *   { cols, rows, size, end (cols x rows), open: the grid indices of her cells in order, ord: index -> which of them it is }
+ */
+const plans = new Map();
+export function holdPlan(cls, size) {
+  const key = cls + ':' + size;
+  if (!plans.has(key)) {
+    const drawn = CLASSES[cls]?.holds?.[size], cols = drawn ? drawn[0].length : columns('cargo', size), open = [];
+    if (drawn) drawn.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') open.push(y * cols + x); }));
+    else for (let i = 0; i < (Number.isFinite(size) ? size : 0); i++) open.push(i);
+    const rows = open.length ? Math.floor(open.at(-1) / cols) + 1 : 0;
+    plans.set(key, { cols, rows, size: open.length, end: cols * rows, open, ord: new Map(open.map((c, i) => [c, i])) });
+  }
+  return plans.get(key);
+}
+/** A hold given as its ship ({ cls, holdMax }) or as a plan is that plan; a bare number of cells is a plain grid (null). */
+const planOf = (hold) => (hold && typeof hold === 'object' ? (hold.open ? hold : holdPlan(hold.cls, hold.holdMax)) : null);
+/**
+ * The cells an item takes with its corner at index, or null if it does not lie in the grid. limit is how many cells may
+ * be used (the first that many of a hold's own). hold says what grid a cargo is in: the ship or her plan, or the
+ * number of cells of a plain one.
+ */
+export function cellsFor(id, index, bag, limit = Infinity, hold = limit) {
+  const plan = bag === 'cargo' ? planOf(hold) : null;
+  const [w,h] = footprint(id), cols = plan ? plan.cols : columns(bag, hold);
   if (index < 0 || index % cols + w > cols) return null;
   const cells = Array.from({length:h}, (_,y) => Array.from({length:w}, (_,x) => index+y*cols+x)).flat();
+  if (plan) return cells.every(c => plan.ord.get(c) < limit) ? cells : null;      // a cell that is not hers has no place in the order
   if (cells.at(-1) >= limit || (bag === 'stash' && Math.floor(index/30) !== Math.floor(cells.at(-1)/30))) return null;
   return cells;
 }
-export function fits(layout, id, index, bag, limit = Infinity) {
-  const cells = cellsFor(id,index,bag,limit); if (!cells) return false;
-  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag) || [] : []));
+export function fits(layout, id, index, bag, limit = Infinity, hold = limit) {
+  const cells = cellsFor(id,index,bag,limit,hold); if (!cells) return false;
+  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag,Infinity,hold) || [] : []));
   return cells.every(i => !used.has(i));
 }
-export function pack(bag, name, limit = Infinity, previous = []) {
-  const remaining = {...bag}, result = [], used = new Set();
+export function pack(bag, name, limit = Infinity, previous = [], hold = limit) {
+  const remaining = {...bag}, result = [], used = new Set(), plan = name === 'cargo' ? planOf(hold) : null;
   const place = (id,i) => {
-    const cells = cellsFor(id,i,name,limit);
+    const cells = cellsFor(id,i,name,limit,hold);
     if (!cells || cells.some(c=>used.has(c))) return false;
     cells.forEach(c=>used.add(c)); result[i]=id; return true;
   };
@@ -71,7 +95,7 @@ export function pack(bag, name, limit = Infinity, previous = []) {
   for (const id of ids) {
     let i=0;
     for (let n=0;n<remaining[id];n++) {
-      const end = Number.isFinite(limit) ? limit : result.length+30;
+      const end = plan ? plan.end : Number.isFinite(limit) ? limit : result.length+30;
       while (i<end && !place(id,i)) i++;
       if (i===end) return null;
       i++;
@@ -79,8 +103,10 @@ export function pack(bag, name, limit = Infinity, previous = []) {
   }
   return Array.from(result, id => id || null);
 }
-export const canPack = (bag, capacity) => !!pack(bag, 'cargo', capacity);
+/** Whether a hold with `capacity` of its cells free for items takes the bag. hold: the ship or her plan, or the size of a plain grid. */
+export const canPack = (bag, capacity, hold = capacity) => !!pack(bag, 'cargo', capacity, [], hold);
 
+export const cargoWeight = bag => Object.entries(bag || {}).reduce((total, [id, n]) => total + n * (item(id)?.weight ?? (footprint(id)[0] * footprint(id)[1] * 10)), 0);
 export const weight = occupiedSlots; // Compatibility for existing HUD consumers.
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
@@ -109,9 +135,6 @@ export function exchange(stash, oldLoadout, nextLoadout) {
   }
   return next;
 }
-const SAIL_PATCH = 60, CREW_TREAT = 0.15;
-/** A ship's canvas as hit points of the sails still standing; works on a live Ship or on its state() snapshot. */
-const standingSails = (s) => s.rigs ? s.rigs.filter((r) => !r.felled).map((r) => r.hp) : (s.rigHp || []);
 /**
  * What each consumable does. blocked(ship, home) says why it can't be used now
  * (or nothing): the server refuses with it, the inventory greys out the button.
@@ -119,36 +142,16 @@ const standingSails = (s) => s.rigs ? s.rigs.filter((r) => !r.felled).map((r) =>
  */
 export const CONSUMABLES = {
   repair: {
-    blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 && s.leak <= 0 ? 'No hull repairs needed' : null,
-    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.leak *= 0.5; s.repairCooldown = 15; },
+    blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 ? 'No hull repairs needed' : null,
+    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.repairCooldown = 15; },
   },
   repair_large: {
     blocked: (s) => CONSUMABLES.repair.blocked(s),
-    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.leak *= 0.5; s.repairCooldown = 15; },
+    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.repairCooldown = 15; },
   },
   boost: {
     blocked: (s, home) => home ? 'Use the speed boost during a raid' : s.boostLeft > 0 ? 'Speed boost is already active' : null,
     apply: (s) => { s.boostLeft = 20; },
-  },
-  oakum: {
-    blocked: (s) => s.leak > 0 ? null : 'She is not leaking',
-    apply: (s) => { s.leak = 0; },
-  },
-  sailcloth: {
-    blocked: (s) => standingSails(s).some((hp) => hp < SAIL_PATCH) ? null : 'Her standing canvas is sound enough',
-    apply: (s) => { for (const r of s.rigs) if (!r.felled) r.hp = Math.max(r.hp, SAIL_PATCH); },
-  },
-  buckets: {
-    blocked: (s, home) => home ? 'Keep the buckets for a voyage' : s.dousedLeft > 0 ? 'The buckets are already standing by' : null,
-    apply: (s) => { s.fire = 0; s.dousedLeft = 30; },
-  },
-  medicine: {
-    blocked: (s, home) => home ? 'Recrew at home instead' : s.crew >= s.crewMax ? 'No hands need the surgeon' : null,
-    apply: (s) => { s.crew = Math.min(s.crewMax, s.crew + Math.ceil(s.crewMax * CREW_TREAT)); },
-  },
-  powder: {
-    blocked: (s, home) => home ? 'Save the powder for a fight' : s.powderLeft > 0 ? 'Fine powder is already in the guns' : null,
-    apply: (s) => { s.powderLeft = 45; },
   },
 };
 /** Why this consumable can't be used now on this ship, or null when it can. */
@@ -174,13 +177,14 @@ function performCommand(world, p, msg, say) {
     if (![source,destination].every(b => ['cargo','stash'].includes(b)) || (!p.inside && (source !== 'cargo' || destination !== 'cargo'))) return say('Return home to access storage');
     const a = [...inv.layout[source]], b = source === destination ? a : [...inv.layout[destination]];
     const limit = name => name === 'cargo' ? ship.holdMax : Math.max(30,inv.layout[name].length+30);
-    if (!Number.isInteger(from) || !Number.isInteger(to) || !a[from] || from<0 || to<0 || to>=limit(destination)) return say('Invalid item slot');
+    const end = name => name === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : limit(name);      // a hold's grid has cells that are not hers
+    if (!Number.isInteger(from) || !Number.isInteger(to) || !a[from] || from<0 || to<0 || to>=end(destination)) return say('Invalid item slot');
     const moving=typeof msg.turned === 'boolean' ? turnEntry(a[from], msg.turned) : a[from], displaced=b[to] || null;
     if (source === destination && from === to && moving === a[from]) return;
     a[from]=null; b[to]=null;
-    if (!fits(b,moving,to,destination,limit(destination))) return say('Item needs a clear rectangle of cargo slots');
+    if (!fits(b,moving,to,destination,limit(destination),ship)) return say('Item needs a clear rectangle of cargo slots');
     b[to]=moving;
-    if (displaced && !fits(a,displaced,from,source,limit(source))) return say('The swapped item does not fit');
+    if (displaced && !fits(a,displaced,from,source,limit(source),ship)) return say('The swapped item does not fit');
     if (displaced) a[from]=displaced;
     if (source !== destination) {
       add(inv[source],entryId(moving),-1); add(inv[destination],entryId(moving),1);
@@ -198,7 +202,7 @@ function performCommand(world, p, msg, say) {
     const turned = turnEntry(cells[at], !isTurned(cells[at]));
     if (turned === cells[at]) return;
     cells[at] = null;
-    if (!fits(cells, turned, at, name, limit)) return say('No room to turn it there');
+    if (!fits(cells, turned, at, name, limit, ship)) return say('No room to turn it there');
     cells[at] = turned; inv.layout[name] = cells;
     return say('Item turned');
   }
@@ -225,7 +229,7 @@ function performCommand(world, p, msg, say) {
     if (!def || def.kind !== 'equipment' || !ship.loadout.upgrades.includes(msg.item.slice(8)) || !['stash', 'cargo'].includes(msg.destination)) return say('That item cannot be removed');
     if (msg.destination === 'cargo' && occupiedSlots(inv.cargo) + occupiedSlots({[msg.item]:1}) > ship.holdMax) return say('Cargo slots are full');
     const slots = inv.layout[msg.destination];
-    if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? ship.holdMax : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity))) return say('Choose an empty item slot');
+    if (msg.to !== undefined && (!Number.isInteger(msg.to) || msg.to < 0 || msg.to >= (msg.destination === 'cargo' ? holdPlan(ship.cls, ship.holdMax).end : Math.max(30, slots.length + 30)) || !fits(slots,msg.item,msg.to,msg.destination,msg.destination === 'cargo' ? ship.holdMax : Infinity,ship))) return say('Choose an empty item slot');
     const oldStash = { ...inv.stash }, oldCargo = { ...inv.cargo };
     // Reserve the destination cell before checking a smaller hold after removal.
     if (msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
@@ -233,10 +237,12 @@ function performCommand(world, p, msg, say) {
     if (!world.shipyard(p, next, say)) { inv.stash = oldStash; inv.cargo = oldCargo; }
     else {
       if (msg.destination === 'cargo') add(inv.stash, msg.item, -1);
-      syncLayout(inv, ship.holdMax);
-      if (msg.to !== undefined && msg.to < (msg.destination === 'cargo' ? ship.holdMax : Infinity)) {
-        const cells = inv.layout[msg.destination], from = cells.lastIndexOf(msg.item);
-        if (from >= 0 && !cells[msg.to]) { cells[from] = null; while (cells.length <= msg.to) cells.push(null); cells[msg.to] = msg.item; }
+      syncLayout(inv, p.ship);
+      if (msg.to !== undefined) {
+        // put it where it was dropped, if it still lies there in the hold she has now (taking a hold fitting out changes its plan)
+        const cells = inv.layout[msg.destination], from = cells.lastIndexOf(msg.item), rest = [...cells];
+        if (from >= 0) rest[from] = null;
+        if (from >= 0 && fits(rest, msg.item, msg.to, msg.destination, msg.destination === 'cargo' ? p.ship.holdMax : Infinity, p.ship)) { cells[from] = null; while (cells.length <= msg.to) cells.push(null); cells[msg.to] = msg.item; }
       }
     }
     return;
@@ -249,24 +255,37 @@ function performCommand(world, p, msg, say) {
   if (msg.action === 'load' || msg.action === 'unload') {
     const [from, to] = msg.action === 'load' ? [inv.stash, inv.cargo] : [inv.cargo, inv.stash];
     if ((from[msg.item] || 0) < qty) return say('Not enough items');
-    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo))) return say('Not enough cargo space');
+    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo, ship))) return say('Not enough cargo space');
     add(from, msg.item, -qty); add(to, msg.item, qty);
   } else return say('Unknown inventory action');
   say('Inventory updated');
 }
 
-/** Retain grid positions while reconciling quantities changed by looting or equipment. */
-export function syncLayout(inv, capacity = Infinity) {
+/** A bag that does not fit its grid at all is laid out past the grid's end rather than lost: in rows after a hold's own. */
+function overflow(bag, name, hold) {
+  const plan = name === 'cargo' ? planOf(hold) : null;
+  if (!plan) return pack(bag, name);
+  const open = [...plan.open];
+  for (let i = plan.end; i < plan.end + plan.cols * (occupiedSlots(bag) + 2); i++) open.push(i);
+  return pack(bag, name, Infinity, [], { cols: plan.cols, rows: Math.floor(open.at(-1) / plan.cols) + 1, size: open.length, end: open.at(-1) + 1, open, ord: new Map(open.map((c, i) => [c, i])) });
+}
+/**
+ * Retain grid positions while reconciling quantities changed by looting or equipment. hold is the ship whose hold the
+ * cargo is in ({ cls, holdMax }: its plan is used), or the number of cells of a plain one.
+ */
+export function syncLayout(inv, hold = Infinity) {
   inv.layout ||= {cargo:[],stash:[]};
+  const capacity = hold && typeof hold === 'object' ? hold.holdMax : hold;
   for (const name of ['cargo','stash']) {
-    const limit = name === 'cargo' ? capacity : Infinity;
-    inv.layout[name] = pack(inv[name],name,limit,inv.layout[name]) || pack(inv[name],name,limit) || pack(inv[name],name);
+    const limit = name === 'cargo' ? capacity : Infinity, grid = name === 'cargo' ? hold : Infinity;
+    inv.layout[name] = pack(inv[name],name,limit,inv.layout[name],grid) || pack(inv[name],name,limit,[],grid) || overflow(inv[name],name,grid);
   }
 }
 export function inventoryCommand(world, p, msg, say) {
-  syncLayout(p.profile.inventory, p.ship.holdMax);
+  syncLayout(p.profile.inventory, p.ship);
   const result = performCommand(world, p, msg, say);
-  syncLayout(p.profile.inventory, p.ship.holdMax);
+  syncLayout(p.profile.inventory, p.ship);
+  p.ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
   return result;
 }
 export function iconFor(id) {
@@ -278,31 +297,31 @@ export function iconFor(id) {
   if (d.slot === 'hull' || d.slot === 'rig' || d.slot === 'hold') return 'hull';
   return d.kind === 'loot' ? 'jewels' : 'repair';
 }
-/**
- * What else a crate may hold besides its raidLoot: one roll for one extra find
- * (or none). Kept apart from raidLoot so its odds stand as they were.
- */
-export function bonusLoot(source, roll = Math.random()) {
-  const table = {
-    'Merchant ship': [[0.18, 'rum'], [0.30, 'silver'], [0.38, 'doubloons'], [0.52, 'oakum'], [0.62, 'sailcloth']],
-    'Pirate ship': [[0.22, 'doubloons'], [0.34, 'powder'], [0.44, 'buckets'], [0.52, 'medicine'], [0.56, 'idol'], [0.64, 'rum']],
-    Wreck: [[0.10, 'doubloons'], [0.22, 'oakum'], [0.30, 'sailcloth']],
-  }[source] || [];
-  const hit = table.find(([p]) => roll < p);
-  return hit ? { [hit[1]]: 1 } : {};
-}
-/**
- * A crate's whole contents. A search takes items in order while they fit, so a
- * dense valuable (80 gold a cell or more) goes first, not behind the fruit.
- */
-export function crateLoot(source, roll = Math.random(), bonus = Math.random()) {
-  const extra = bonusLoot(source, bonus), base = raidLoot(source, roll);
-  const valuable = Object.keys(extra).some((id) => ITEMS[id].kind === 'loot' && ITEMS[id].price / occupiedSlots({ [id]: 1 }) >= 80);
-  return valuable ? { ...extra, ...base } : { ...base, ...extra };
-}
+/** One bonus per container; weights total 100 and are percentages. Basics keep delivery goods obtainable. */
+export const LOOT_TABLES = Object.freeze({
+  'Merchant ship': {base:{fruit:2,pearls:1}, bonus:[
+    ['battery_medium',12],['upgrade_canvas',8],['repair',24],['spices',20],['silk',12],
+    ['upgrade_maneuvering',5],['upgrade_sprinter',4],['upgrade_bulkheads',3],['battery_falconet',8],
+    ['upgrade_racing',2],['upgrade_copper',2],
+  ]},
+  'Pirate ship': {base:{jewels:1,boost:1}, bonus:[
+    ['upgrade_swivels',15],['battery_falconet',12],['battery_carronade',12],['battery_heavy',10],
+    ['battery_culverin',10],['upgrade_maneuvering',7],['upgrade_sprinter',7],['upgrade_ribs',7],
+    ['upgrade_ironbands',4],['battery_long',4],['upgrade_gunners',10],['upgrade_racing',2],
+  ]},
+  Wreck: {base:{fruit:1,repair:1}, bonus:[
+    ['upgrade_stern',12],['upgrade_carpenter',10],['upgrade_hold',10],['iron',20],['spices',10],
+    ['pearls',8],['upgrade_pumps',8],['battery_medium',6],['upgrade_ribs',5],['upgrade_sprinter',4],
+    ['upgrade_ironbands',2],['battery_long',2],['jewels',3],
+  ]},
+});
 export function raidLoot(source, roll = Math.random()) {
-  if (source === 'Merchant ship') return { fruit: 2, pearls: 1, ...(roll < 0.20 ? { battery_medium: 1 } : roll < 0.35 ? { upgrade_canvas: 1 } : { repair: 1 }) };
-  if (source === 'Pirate ship') return { jewels: 1, boost: 1, [roll < 0.5 ? 'upgrade_swivels' : 'upgrade_gunners']: 1 };
-  const bonus = roll < 0.20 ? 'upgrade_stern' : roll < 0.40 ? 'upgrade_carpenter' : roll < 0.60 ? 'upgrade_hold' : roll < 0.80 ? 'jewels' : null;
-  return { fruit: 1, repair: 1, ...(bonus ? { [bonus]: 1 } : {}) };
+  const table = Object.hasOwn(LOOT_TABLES,source) ? LOOT_TABLES[source] : LOOT_TABLES.Wreck;
+  let pick = Math.max(0,Math.min(1-Number.EPSILON,Number.isFinite(roll)?roll:0))*100;
+  const result = {...table.base};
+  for (const [id,weight] of table.bonus) {
+    if (pick < weight) { add(result,id,1); return result; }
+    pick -= weight;
+  }
+  return result;
 }

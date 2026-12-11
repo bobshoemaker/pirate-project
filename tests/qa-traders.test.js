@@ -11,8 +11,8 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const snapshot=(w,p)=>{w.me(p);return clone(p.profile);};
 const unlock=(w,p,id)=>{for(let i=0;i<2;i++){for(const [key,n]of Object.entries(TRADERS[id].deliveries[i]))p.profile.inventory.stash[key]=(p.profile.inventory.stash[key]||0)+n;cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});}};
 const expected={
- mara:[['battery_light','battery_medium','upgrade_stern','upgrade_canvas','upgrade_swivels'],['battery_heavy','battery_carronade','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks'],['battery_long','upgrade_copper','upgrade_chasers']],
- inez:[['repair','oakum','sailcloth'],['boost','buckets','medicine'],['repair_large','powder']],elias:[['sloop'],['brig'],['frigate']],
+ mara:[['battery_light','battery_medium','battery_falconet','upgrade_stern','upgrade_canvas','upgrade_swivels'],['battery_heavy','battery_carronade','battery_culverin','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks','upgrade_maneuvering','upgrade_sprinter','upgrade_ribs'],['battery_long','upgrade_copper','upgrade_chasers','upgrade_racing','upgrade_ironbands']],
+ inez:[['repair'],['boost'],['repair_large']],elias:[['sloop'],['brig'],['frigate']],
  nessa:[['upgrade_quarters','upgrade_carpenter'],['upgrade_gunners','upgrade_sailmaker','upgrade_surgeon','upgrade_bosun'],['upgrade_marines']],
  tom:[['upgrade_hold'],['upgrade_spars','upgrade_studding'],['upgrade_tight']]
 };
@@ -107,13 +107,13 @@ test('QA traders: completion normalization and legacy ownership remain safe; Hos
  next.receive(JSON.stringify({t:'cmd',c:'inventory',action:'deliver',trader:'inez',contract:'inez_1'}));assert.equal(next.player.profile.traders.inez.rep,100);next.close();
 });
 
-test('QA large repair kit:55 hull cap, leak halving, shared cooldown BOTH orders, no rejected consumption',()=>{
+test('QA large repair kit:55 hull cap, removed flooding is inert, shared cooldown BOTH orders, no rejected consumption',()=>{
  assert.deepEqual(footprint('repair_large'),[1,1]);
  for(const [first,second]of [['repair','repair_large'],['repair_large','repair']]){
   const {w,p}=setup();p.profile.inventory.cargo={repair:2,repair_large:2};w.command(p.id,{c:'exit'});p.ship.hull=20;p.ship.leak=8;
-  cmd(w,p,{action:'use',item:first});assert.equal(p.ship.hull,first==='repair'?50:75);assert.equal(p.ship.leak,4);assert.equal(p.ship.repairCooldown,15);
+  cmd(w,p,{action:'use',item:first});assert.equal(p.ship.hull,first==='repair'?50:75);assert.equal(p.ship.leak,8);assert.equal(p.ship.repairCooldown,15);
   const before=clone(p.profile.inventory.cargo);cmd(w,p,{action:'use',item:second});assert.deepEqual(p.profile.inventory.cargo,before);
-  p.ship.repairCooldown=0;p.ship.hull=80;cmd(w,p,{action:'use',item:second});assert.equal(p.ship.hull,100);assert.equal(p.ship.leak,2);
+  p.ship.repairCooldown=0;p.ship.hull=80;cmd(w,p,{action:'use',item:second});assert.equal(p.ship.hull,100);assert.equal(p.ship.leak,8);
   p.ship.repairCooldown=0;p.ship.leak=0;const healthy=clone(p.profile.inventory.cargo);cmd(w,p,{action:'use',item:'repair_large'});assert.deepEqual(p.profile.inventory.cargo,healthy);
   p.ship.hull=40;p.ship.sinking=true;cmd(w,p,{action:'use',item:'repair_large'});assert.deepEqual(p.profile.inventory.cargo,healthy);assert.equal(p.ship.hull,40);
  }

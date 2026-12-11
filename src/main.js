@@ -19,7 +19,7 @@ import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
-import { AMMO, AMMO_ORDER } from './damage.js';
+import { AMMO } from './damage.js';
 import { aimAt, launch } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
@@ -44,7 +44,7 @@ import { askOrigin } from './client/hail.js';
 import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
 import { captainKey } from './client/audio.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
-import { CLASSES } from './ships.js';
+import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
@@ -65,6 +65,9 @@ const DEBUG = params.has('debug');                          // a session launche
 const MENU = !VOYAGE && !['home', 'sea', 'name', 'at', 'region', 'voyage'].some((k) => params.has(k));
 
 const $ = (id) => document.getElementById(id);
+// No browser menu on a right-click anywhere in the page (the sea, the panels, the inventory, the menu screens,
+// text boxes too): the right button is the game's, for its own actions (the inventory's turns an item).
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const canvas = $('game');
 const hud = {
@@ -98,6 +101,10 @@ let waterField = null;                  // the wave field's texels per art px (n
 let landDouble = true;                  // the land at the ships' double density; shed before the water's resolution
 let wantSail = 0;
 let wantAmmo = 'round';
+function selectAmmo(kind) {
+  if (allowedAmmo(me?.loadout.battery).includes(kind)) wantAmmo = kind;
+  else toast('These guns cannot use ' + AMMO[kind].name.toLowerCase());
+}
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
@@ -111,10 +118,10 @@ const actions = {
   fire: () => orders.push({ act: 'fire' }),
   anchor: () => orders.push({ act: 'anchor' }),
   anchorTurn: () => orders.push({ act: 'turn', dir: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) || 1 }),
-  ammo: () => { wantAmmo = AMMO_ORDER[(AMMO_ORDER.indexOf(wantAmmo) + 1) % AMMO_ORDER.length]; },
-  ammo1: () => { wantAmmo = 'round'; },
-  ammo2: () => { wantAmmo = 'chain'; },
-  ammo3: () => { wantAmmo = 'grape'; },
+  ammo: () => { const types = allowedAmmo(me?.loadout.battery); wantAmmo = types[(types.indexOf(wantAmmo) + 1) % types.length]; },
+  ammo1: () => selectAmmo('round'),
+  ammo2: () => selectAmmo('chain'),
+  ammo3: () => selectAmmo('grape'),
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase' }),
   jettison: () => orders.push({ act: 'jettison' }),
@@ -227,6 +234,8 @@ function zoomRange(want) {
 // drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
+  // at sea only the left button drags the camera round; a right (or middle) click does nothing
+  if (!inside?.active && e.pointerType === 'mouse' && e.button !== 0) return;
   // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
   canvas.setPointerCapture(e.pointerId);
@@ -236,6 +245,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
   mouseOnSea = e.pointerType === 'mouse';
   if (!drag || drag.id !== e.pointerId) return;
+  // the button came up somewhere we never heard of it (a menu, another window): the drag is over
+  if (e.pointerType === 'mouse' && e.buttons === 0) { endDrag(e); return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.moved += Math.abs(dx) + Math.abs(dy);
   if (drag.turn) { inside.pressMove(e.clientX, e.clientY, cam, e.shiftKey); return; }
@@ -248,16 +259,16 @@ canvas.addEventListener('pointermove', (e) => {
   else if (Math.abs(dx) > 0) cam.angle -= dx * 0.006;
   drag.x = e.clientX; drag.y = e.clientY;
 });
-const endDrag = (e) => {
+function endDrag(e) {
   if (!drag || drag.id !== e.pointerId) return;
   if (drag.turn) { if (e.type === 'pointerup') inside.pressUp(); else inside.pressCancel(); }
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && inside?.active) inside.click(e.clientX, e.clientY, cam);
   drag = null;
-};
+}
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointerleave', () => { mouseOnSea = false; });
-canvas.addEventListener('contextmenu', (e) => { if (inside?.active) e.preventDefault(); });
 canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('lostpointercapture', endDrag);
 
 for (const b of document.querySelectorAll('[data-hold]')) {
   const name = b.dataset.hold;
@@ -400,6 +411,7 @@ function onMe(m) {
     meView = makeView(st.loadout || st.cls, st.id);
     me = meView.ship;
     me.setState(st);
+    if (!allowedAmmo(me.loadout.battery).includes(wantAmmo)) wantAmmo = 'round';
     views.set(st.id, meView);
     shipId = st.id;
   }
@@ -407,6 +419,7 @@ function onMe(m) {
   for (const k of sentAt.keys()) if (k <= m.ack) sentAt.delete(k);
   const bx = me.x, by = me.y, bh = me.heading;
   me.setState(st);
+  if (!allowedAmmo(me.loadout.battery).includes(wantAmmo)) wantAmmo = 'round';
   pending = pending.filter((i) => i.seq > m.ack);
   if (!st.sinking && !m.inside) { const near = hullsNear(); for (const inp of pending) { applyLocal(inp); me.step(DT, predEnv, true); keepClear(me, near); } }
   meView.correct(bx - me.x, by - me.y, wrap(bh - me.heading));
@@ -420,7 +433,7 @@ function applyLocal(inp) {
   me.sail = inp.sail;
   if (inp.act === 'anchor') me.toggleAnchor();
   else if (inp.act === 'turn') me.anchorTurn(inp.dir);
-  me.ammo = inp.ammo;
+  me.ammo = allowedAmmo(me.loadout.battery).includes(inp.ammo) ? inp.ammo : 'round';
 }
 
 const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd', 'rising']);
@@ -625,6 +638,7 @@ function update(dt, t) {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
+const outlineDots = new DiscBatch(256);   // castaways the pointer rests on, for their outline
 const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1;
@@ -820,6 +834,7 @@ function draw(renderer, t) {
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
+    outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
@@ -1002,8 +1017,8 @@ function drawDamage(t) {
   const p = me;
   if (!p) return;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
-  const st = [p.hull, p.rigging * 100, p.water, p.leak * 100, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
-    p.rudderHp, p.pumpsHp, p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
+  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, p.anchors.starboard.lost, p.anchors.port.lost,
+    p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
@@ -1166,7 +1181,7 @@ function drawLabels(renderer) {
     const risen = profile?.fleetInfo?.risen?.includes(id);              // one of ours, her prisoners risen and running
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
-    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me) && s.crew > 0;
+    const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
     const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
@@ -1239,27 +1254,39 @@ function drawLabels(renderer) {
 }
 
 /**
- * On a voyage, whatever the pointer rests on (a site, a way out, a hamlet, a
- * wreck, castaways) gets a soft ring of light round it and a card saying what
- * it is and what can be done there (src/client/poi.js).
+ * On a voyage, whatever the pointer rests on (a site, a hamlet, a wreck,
+ * castaways, a way out) is outlined in gold where it is drawn, and a card
+ * says what it is and what can be done there (src/client/poi.js).
  */
-const poiRing = $('poiRing'), poiCardEl = $('poiCard');
-let hoverHtml = '';
-function drawHover(renderer) {
+const poiCardEl = $('poiCard');
+let hoverHtml = '', hovered = null;
+function findHover() {
   const busy = !VOYAGE || !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
-  let hit = null;
-  if (!busy) {
-    const [wx, wy] = toWorld(mouse.x, mouse.y);
-    hit = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam });
+  hovered = null;
+  if (busy) return;
+  const [wx, wy] = toWorld(mouse.x, mouse.y);
+  hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam });
+}
+/** What to draw a line round: the stacks of what is hovered, or a raft's dots. */
+function hoverOutline(renderer, t) {
+  const h = hovered;
+  if (!h) return null;
+  if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
+  if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
+  if (h.kind === 'wreck') return h.ref.stack ? { stacks: [h.ref.stack] } : null;
+  if (h.kind === 'castaways') {
+    outlineDots.clear();
+    flotsam.raft(h.ref, (x, y, z, c, r = 0.48) => { const [sx, sy] = renderer.project(cam, x, y, z); outlineDots.add(sx, sy, r, r, 1, 1, 1, z); }, t);
+    return { dots: outlineDots };
   }
-  const card = hit && describePoi(hit, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
-  if (!card) { poiRing.hidden = true; poiCardEl.hidden = true; hoverHtml = ''; return; }
+  return null;     // a way out is open water: the card is enough
+}
+function drawHover(renderer) {
+  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
+  if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
-  const [x, y] = renderer.project(cam, hit.x, hit.y, hit.z);
-  const rx = hit.r * k, ry = rx * SQUASH;
-  poiRing.hidden = false;
-  poiRing.style.width = `${Math.round(rx * 2)}px`; poiRing.style.height = `${Math.round(ry * 2)}px`;
-  poiRing.style.transform = `translate(${Math.round(x * k - rx)}px, ${Math.round(y * k - ry)}px)`;
+  const [x, y] = renderer.project(cam, hovered.x, hovered.y, hovered.z);
+  const rx = hovered.r * k;
   const html = poiCard(card, esc);
   if (html !== hoverHtml) { hoverHtml = html; poiCardEl.innerHTML = html; }
   poiCardEl.hidden = false;
@@ -1502,9 +1529,16 @@ function voyageEnd(ev) {
  * with the odds as the fight's sums see them; or the fight itself, our men
  * against hers. The rules are in src/sim/boarding.js.
  */
-let boardState = '';
-function drawBoard() {
-  const b = profile?.boarding, t = !b && profile?.target;
+let boardState = '', boardSeen = -1e9, overBoard = false;
+function drawBoard(renderer, now) {
+  const b = profile?.boarding;
+  let t = !b && profile?.target;
+  // the card for a ship that can be boarded shows while the pointer is on her (and a moment after, or
+  // while it is on the card, to reach its button); without a mouse, a touch screen, it always shows
+  if (t && mouse) {
+    if (overBoard || pointerOnShip(renderer, t.id)) boardSeen = now;
+    else if (now - boardSeen > BOARD_LINGER) t = null;
+  }
   const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
   if (key === boardState) return;
   boardState = key;
@@ -1525,6 +1559,26 @@ function drawBoard() {
       + `<button data-board${t.block ? ' disabled' : ''}>${t.block ? esc(t.block) : 'Board her (T)'}</button>`;
   }
   el.innerHTML = html;
+}
+hud.board.addEventListener('pointerenter', () => { overBoard = true; });
+hud.board.addEventListener('pointerleave', () => { overBoard = false; });
+const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
+/**
+ * Whether the mouse is over a ship as drawn: her hull's outline on the water,
+ * stretched up the screen to her mastheads.
+ */
+function pointerOnShip(renderer, id) {
+  const v = views.get(id);
+  if (!v || !mouse || !mouseOnSea || !renderer) return false;
+  const s = v.ship, r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const mx = (mouse.x - r.left) * dpr / renderer.scale, my = (mouse.y - r.top) * dpr / renderer.scale;
+  const fx = Math.cos(s.heading), fy = Math.sin(s.heading), hb = s.info.beam + 3, hl = s.half + 3;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [a, c, z] of [[hl, hb, 0], [hl, -hb, 0], [-hl, hb, 0], [-hl, -hb, 0], [0, 0, s.half * 1.1]]) {
+    const [x, y] = renderer.project(cam, s.x + fx * a - fy * c, s.y + fy * a + fx * c, z);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
 }
 hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
 
@@ -1879,6 +1933,7 @@ async function boot() {
     renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
+    findHover();
     draw(renderer, t);
     drawRaids(renderer);
     drawAim(renderer);
@@ -1889,7 +1944,7 @@ async function boot() {
     drawLabels(renderer);
     drawHover(renderer);
     drawHarbour();
-    drawBoard();
+    drawBoard(renderer, now);
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

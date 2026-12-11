@@ -30,6 +30,7 @@ const HEAVE = 8;                         // art px a second the capstan brings i
 const BRAKE = 14;                        // the drag of the cable running out round the bitts, and of the anchor biting
 const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
 const SHIP_INERTIA = 280;                // the frigate's resistance to being swung round, against a mass of 1
+const SPRING_TURN = 0.3;                // radians a second the helm swings her round her anchor, hard over, full crew, turn 1
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
 export const SAIL_TIME = 2.2;            // seconds to set or take in a group of sails, every mast included
 export const CARGO_PER_HOLD = 24;        // gold's worth of cargo per unit of a class's hold (ships.js)
@@ -223,8 +224,7 @@ export class Ship {
    * The cable pulls on the bow like a damped spring whenever it is taut, so a
    * ship that lets go under way runs on until the cable fetches up and surges
    * a little before settling. The wind pushes her back on the cable meanwhile.
-   * She lies the way she was heading when the anchor went down: neither the
-   * cable nor the wind swings her round, and the helm does nothing.
+   * Neither the cable nor the wind swings her round; only the helm does (springTurn).
    */
   rideToAnchor(dt, wind) {
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
@@ -252,6 +252,21 @@ export class Ship {
     // once she has lost her way, the cable lying along the bottom drags on her, so the wind only eases her back slowly
     if (Math.hypot(this.speed, this.slip) < CREEP) { const k = Math.exp(-dt * GROUND_DRAG); this.speed *= k; this.slip *= k; }
     this.spin = 0;
+  }
+
+  /**
+   * At anchor the helm swings her round it, as her people would heave her round
+   * with a spring on the cable: the bow stays where the cable holds it and the
+   * stern swings, so she can bring her broadside to bear without weighing.
+   * Slower than steering under way, and slower still short of hands.
+   */
+  springTurn(dt) {
+    const turn = this.rudder * SPRING_TURN * Math.sqrt(this.stats.turn) * this.hands * dt;
+    if (!turn) return;
+    const [bx, by] = this.catheadPoint();
+    this.heading = wrap(this.heading + turn);
+    const [ax, ay] = this.catheadPoint();
+    this.x += bx - ax; this.y += by - ay;
   }
 
   /** The end of an anchor turn: cut the cable and leave the anchor on the bottom. */
@@ -405,8 +420,8 @@ export class Ship {
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
     const way = clamp(this.speed / (SAIL_SPEED[2] * this.performance.speed), 0, 1);
-    // from letting go till the anchor is up again (not an anchor turn) the helm does nothing: she lies as she was
-    if (!this.held && !((this.anchored || moored) && !this.club)) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
+    // the rudder steers her while she has way and nothing holds her; once the anchor is down the helm swings her round it instead (below)
+    if (!this.held && !(moored && !this.club)) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
     this.speed *= 1 - 0.1 * Math.abs(this.rudder) * this.steering * dt;
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);
@@ -423,7 +438,7 @@ export class Ship {
       this.x += (bx - ax2) * 0.85; this.y += (by - ay2) * 0.85;
       if (club.turned >= club.target || club.t > 3.5) this.cutCable(env);
     } else {
-      if (moored) this.rideToAnchor(dt, wind);
+      if (moored) { this.rideToAnchor(dt, wind); if (!this.held && !this.sinking) this.springTurn(dt); }
       this.heading += this.spin * dt;
     }
     this.heading = wrap(this.heading);

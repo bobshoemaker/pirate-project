@@ -20,7 +20,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
 import { AMMO } from './damage.js';
-import { aimAt, launch } from './sim/guns.js';
+import { aimAt, launch, chaseAim, chaseLaunch, CHASE_RELOAD, SWIVEL_RANGE } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
@@ -78,7 +78,7 @@ const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
-  shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
+  shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'), treasureMark: $('treasureMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
@@ -127,7 +127,7 @@ const actions = {
   ammo2: () => selectAmmo('chain'),
   ammo3: () => selectAmmo('grape'),
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
-  chase: () => orders.push({ act: 'chase' }),
+  chase: () => orders.push({ act: 'chase', ...(pointerEnd() ? { end: pointerEnd() } : {}) }),
   jettison: () => orders.push({ act: 'jettison' }),
   yard: () => toggleShipyard(),
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
@@ -176,11 +176,22 @@ function stopAim(fire) {
   const aim = fire && currentAim();
   if (aim) orders.push({ act: 'fire', aim });
 }
-/** The aim the guns would take on the pointer now, or null. */
+/**
+ * The aim the guns would take on the pointer now, or null: a chase gun's, with the pointer within their narrow arc of
+ * ahead or astern (and chase guns fitted), else the broadside on the side it is off, trained as far round as it goes.
+ */
 function currentAim() {
   if (!me || !mouse || !toWorld) return null;
   const [x, y] = toWorld(mouse.x, mouse.y);
-  return aimAt(me, AMMO[wantAmmo], x, y);
+  return (me.stats.chasers && chaseAim(me, AMMO[chaseShot()], x, y)) || aimAt(me, AMMO[wantAmmo], x, y);
+}
+/** The chase guns are long guns: round or chain shot, as the broadside has loaded; round when it has grape. */
+const chaseShot = () => (allowedAmmo('long').includes(wantAmmo) ? wantAmmo : 'round');
+/** Which end of her the pointer is nearer, ahead (+1) or astern (-1), for X; 0 without a pointer. */
+function pointerEnd() {
+  if (!me || !mouse || !toWorld) return 0;
+  const [x, y] = toWorld(mouse.x, mouse.y);
+  return (x - me.x) * Math.cos(me.heading) + (y - me.y) * Math.sin(me.heading) >= 0 ? 1 : -1;
 }
 
 function setFreeCam(on) {
@@ -534,6 +545,7 @@ function playEvent(ev) {
   if (ev.t === 'volley') {
     const foe = views.get(ev.at);
     if (v && foe) { fx.volley(v, foe, ev.n, wind); sound.event(ev, v.x, v.y); }
+    if (ev.ship === shipId && ev.kind === 'swivels') swivelFlash = performance.now() + 450;     // the HUD's swivel lamp
   } else if (ev.t === 'shot') {
     const [dx, dy] = shiftFor(ev.ship, ev.time);
     let rx = 0, ry = 0;
@@ -944,6 +956,7 @@ function drawAim(renderer) {
   const c = aimCtx, k = renderer.scale;                   // art px to the layer's px
   c.clearRect(0, 0, W, H);
   aimDrawn = true;
+  if (aim.end) { drawChaseAim(renderer, aim, dpr); return; }
   const ammo = AMMO[wantAmmo], side = aim.side;
   const ready = me.reloadOf(side) <= 0 && me.gunsReady(side) > 0;
   const ox = meView.x - me.x, oy = meView.y - me.y;       // drawn where the ship is drawn
@@ -998,6 +1011,39 @@ function drawAim(renderer) {
   c.save();
   c.shadowColor = `rgba(${rgb}, 0.8)`; c.shadowBlur = 6 * dpr;
   c.beginPath(); c.moveTo(fore[n][0], fore[n][1]); c.lineTo(aft[n][0], aft[n][1]);
+  c.strokeStyle = `rgba(${rgb}, 0.9)`; c.lineWidth = 1.5 * dpr; c.stroke();
+  c.restore();
+}
+
+/**
+ * A chase gun laid on the pointer: the ball's arc from the bow or the stern out to where it comes down, brightening
+ * towards its fall, with a mark where it lands. White when loaded, tinged red with an enemy under it, grey while loading.
+ */
+function drawChaseAim(renderer, aim, dpr) {
+  const c = aimCtx, k = renderer.scale, ammo = AMMO[chaseShot()];
+  const ox = meView.x - me.x, oy = meView.y - me.y;
+  const at = (x, y, z = 0) => { const [sx, sy] = renderer.project(cam, x + ox, y + oy, z); return [sx * k, sy * k]; };
+  const L = chaseLaunch(me, aim.end, ammo, aim), T = (L.vz + Math.sqrt(L.vz * L.vz + 2 * L.g * L.z)) / L.g;
+  const fx = L.x + L.vx * T, fy = L.y + L.vy * T, nx = -L.dy, ny = L.dx, w = 5;
+  // the water it passes over, near its fall, a little either side: is there an enemy in it?
+  const mx = L.x + L.vx * T * 0.6, my = L.y + L.vy * T * 0.6;
+  aimHot = enemyIn([[mx + nx * w + ox, my + ny * w + oy], [fx + nx * w + ox, fy + ny * w + oy], [fx - nx * w + ox, fy - ny * w + oy], [mx - nx * w + ox, my - ny * w + oy]]);
+  const ready = (me.reloadChase || 0) <= 0;
+  const rgb = !ready ? '170, 170, 170' : aimHot ? '255, 140, 125' : '255, 255, 255';
+  const n = 40, pts = [];
+  for (let i = 0; i <= n; i++) { const t = T * i / n; pts.push(at(L.x + L.vx * t, L.y + L.vy * t, ARC_LIFT * Math.max(0, L.z + L.vz * t - 0.5 * L.g * t * t))); }
+  const [x0, y0] = pts[0], [x1, y1] = pts[n];
+  const line = c.createLinearGradient(x0, y0, x1, y1);
+  line.addColorStop(0, `rgba(${rgb}, 0.12)`);
+  line.addColorStop(1, `rgba(${rgb}, 0.75)`);
+  c.lineWidth = 1.5 * dpr; c.lineJoin = 'round';
+  c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.strokeStyle = line; c.stroke();
+  // where it comes down: a short bright bar across its path
+  const [ax, ay] = at(fx + nx * w, fy + ny * w), [bx, by] = at(fx - nx * w, fy - ny * w);
+  c.save();
+  c.shadowColor = `rgba(${rgb}, 0.8)`; c.shadowBlur = 6 * dpr;
+  c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
   c.strokeStyle = `rgba(${rgb}, 0.9)`; c.lineWidth = 1.5 * dpr; c.stroke();
   c.restore();
 }
@@ -1107,13 +1153,29 @@ function showAtSea(msg) {
 const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
 let damageState = '', planT = 0;
 /** The ship's condition: a plan of her, each part in plain words, and the one thing most worth knowing. */
+let swivelFlash = 0;
+/** The swivel lamp: 'fire' just as they fire, 'range' with a foe close enough, else ''. */
+function swivelLamp(p) {
+  if (!p.stats.swivels) return '';
+  if (performance.now() < swivelFlash) return 'fire';
+  for (const [id, v] of views) {
+    const o = v.ship;
+    if (id === shipId || o.gone || o.sinking || o.struck) continue;
+    if ((p.faction === 'crown' || p.faction === 'pirate') && o.faction === p.faction && !o.outlaw) continue;
+    if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE) return 'range';
+  }
+  return '';
+}
 function drawDamage(t) {
   const p = me;
   if (!p) return;
+  // the deck guns: chase guns' reload (and which end is laid, while aiming), the swivels' lamp
+  const chaseEnd = aiming ? currentAim()?.end || 0 : 0, lamp = swivelLamp(p), chaseOut = p.stats.chasers && ammoLeft(profile?.inventory, chaseShot()) === 0;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
   const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ammoLeft(profile?.inventory, wantAmmo), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
-    p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4]
+    p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
+    p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
   if (st === damageState) return;
@@ -1139,6 +1201,16 @@ function drawDamage(t) {
   const shot = ammoLeft(profile?.inventory, wantAmmo), fired = p.guns.length;
   hud.ammo.textContent = `${AMMO[wantAmmo].name} · ${shot}`;
   hud.ammo.className = shot === 0 ? 'out' : shot < fired * 4 ? 'low' : '';
+  const deck = p.stats.chasers || p.stats.swivels;
+  hud.deck.hidden = hud.deckLabel.hidden = !deck;
+  if (deck) {
+    hud.dgChase.hidden = !p.stats.chasers; hud.dgSwivel.hidden = !p.stats.swivels;
+    hud.dgChase.className = 'dg chase' + (chaseOut ? ' out' : (p.reloadChase || 0) <= 0 ? ' ready' : '');
+    hud.dgChase.firstChild.textContent = chaseEnd > 0 ? 'Bow' : chaseEnd < 0 ? 'Stern' : 'Chase';
+    hud.dgChase.lastChild.hidden = !chaseOut;
+    bar(hud.chaseBar, (p.reloadChase || 0) > 0 ? 100 * (1 - p.reloadChase / CHASE_RELOAD) : 100);
+    hud.dgSwivel.className = 'dg swivel ' + lamp;
+  }
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
   drawShipPlan(hud.shipPlan, p, t);
 }
@@ -1161,6 +1233,31 @@ let hudState = '';
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);
+/**
+ * The count at a way out, big at the top of the screen while she holds inside the ring: the seconds till she is
+ * clear of the chart, and a bar running out; or, in a fight with another captain, that the count waits.
+ */
+const exitEl = $('exitCount');
+let exitKey = '', exitLeft = 0, exitSince = 0;
+function drawExitCount() {
+  const x = VOYAGE && !inside?.active ? profile?.voyage?.exit : null;
+  document.body.classList.toggle('exiting', !!x);
+  if (!x) { exitEl.hidden = true; exitKey = ''; return; }
+  const now = performance.now();
+  if (x.left !== exitLeft) { exitLeft = x.left; exitSince = now; }
+  // the server counts in whole seconds: run the bar down smoothly between its words
+  const left = Math.max(0, x.left - Math.min(1, (now - exitSince) / 1000));
+  const key = [x.name, x.blocked, x.left].join(':');
+  if (key !== exitKey) {
+    exitKey = key;
+    exitEl.classList.toggle('blocked', !!x.blocked);
+    exitEl.querySelector('.what').textContent = x.blocked ? `${x.name} · the count waits` : `${x.name} · clear of the chart in`;
+    exitEl.querySelector('b').textContent = x.blocked ? 'Under fire: break it off' : `${x.left} s`;
+  }
+  exitEl.querySelector('.bar i').style.width = `${Math.round(100 * (1 - left / EXIT_TIME))}%`;
+  exitEl.hidden = false;
+}
+
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
@@ -2100,6 +2197,7 @@ async function boot() {
     drawRaids(renderer);
     drawAim(renderer);
     drawHud();
+    drawExitCount();
     drawDamage(t);
     drawHomeMark(renderer);
     drawFeed();

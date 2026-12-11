@@ -325,6 +325,24 @@ function performCommand(world, p, msg, say) {
     CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
   }
+  if (msg.action === 'overboard') {
+    // something in the hold thrown over the side at sea: it floats beside her in a crate of her jetsam (World.jetsamFor),
+    // as it was (turned as it was carried, with what is left in a lot), for her or anyone to search and take again
+    if (p.inside || !world.jetsamFor) return say('Things go over the side at sea');
+    if (ship.sinking) return say('She is going down');
+    const held = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = held && entryId(held);
+    if (!id || !inv.cargo[id]) return say('Invalid item slot');
+    const entry = typeof msg.turned === 'boolean' ? turnEntry(held, msg.turned) : held;
+    const c = world.jetsamFor(p), box = lootBox(c), slots = [...box.layout];
+    let to = -1;
+    while (to < 0) {
+      for (let i = 0; to < 0 && i < box.size; i++) if (fits(slots, entry, i, 'loot', box.size)) to = i;
+      if (to < 0) box.size += 5;      // a crate takes whatever is thrown in: it is only a box drawn round it
+    }
+    slots[to] = entry; box.layout = slots;
+    add(inv.cargo, id, -1); add(c.items, id, 1); inv.layout.cargo[msg.from] = null;
+    return say(`${ITEMS[id].name} thrown overboard`);
+  }
   if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange' || (msg.action === 'split' && msg.bag === 'loot')) {
     const c = world.crates?.get(Number(msg.crate)), why = lootBlocked(p, c);
     if (why) return say(why);

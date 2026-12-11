@@ -40,6 +40,7 @@ const TIP = `rotateX(${deg(PHI)}) scaleZ(${KZ.toFixed(4)})`, UNTIP = `scaleZ(${(
 const PARTS = ['rig', 'battery', 'guns', 'crew', 'hull', 'hold'];
 const TURNED = { battery: rad(118), guns: rad(-28), crew: rad(158), hull: rad(96), rig: rad(128), hold: YAW };
 const GLIDE = 850;                        // ms the camera takes between views
+const APART = 34;                         // px between two marks' centres, at the least
 
 const HEIGHT = { cannon: 34, hull: 24, crew: 30, fruit: 26, repair: 22, jewels: 18 };
 const BAND = { loot: '#d9a52a', consumable: '#6a8a3a', equipment: '#4f7f94', battery: '#4f7f94' };
@@ -155,6 +156,7 @@ export class ShipView {
     this.args = [ship, cargo, cards, opts];
     const art = (CLASSES[ship.cls] || CLASSES.sloop).art, rows = Math.max(2, Math.ceil(ship.holdMax / COLS));
     const key = art + ',' + rows;
+    const was = this.home;
     this.cargo = cargo; this.holdMax = ship.holdMax; this.used = opts.used ?? 0; this.home = !!opts.home; this.cards = cards;
     this.kinds = PARTS.filter((k) => cards[k]);
     if (this.view !== 'ship' && !cards[this.view]) this.setView('ship');
@@ -165,7 +167,7 @@ export class ShipView {
     this.marks.innerHTML = this.kinds.map((k) => `<button class="vs-mark" data-action="view" data-view="${k}" aria-label="${esc(cards[k].label)}"><i>!</i><span>${esc(cards[k].label)}${cards[k].note ? ` <em>${esc(cards[k].note)}</em>` : ''}</span></button>`).join('');
     this.hold.innerHTML = this.cells(rows, ship.holdMax, cargo, opts.selected) + (this.previewHtml || '');
     this.placed = '';
-    this.run();
+    if (was !== this.home && this.cam) this.aim(); else this.run();      // her sails are set at sea and furled at home
   }
 
   /** Bring the ship up: from those already fitted out, or by loading her slices. */
@@ -257,7 +259,7 @@ export class ShipView {
 
   /**
    * Where the camera should be for the view: the point of her it keeps still (`look`, units), where on the
-   * stage that point sits (`at`, px), px to the unit, her yaw, and how far the hold is open and the rigging gone.
+   * stage that point sits (`at`, px), px to the unit, her yaw, and how far the hold is open, the rigging gone and her sails set.
    */
   shot() {
     const { anchors, gu, gv, U, V, c, reach, tall } = this.scene, [W, H] = this.size, v = this.view;
@@ -265,15 +267,15 @@ export class ShipView {
       // room for the grid whichever way she is turned, and the height of a cell above it for the crates and her side
       const r = Math.hypot(U, V) / 2, card = Math.min(250, W * 0.3);
       const s = Math.min((W - card - 40) / (2 * r), (H - 110) / (2 * r * SQUASH + c * 1.1), 1.7 * CELL / c);
-      return { look: [gu + U / 2, gv + V / 2, FLOOR_Z + 1], at: [(W - card) / 2 + 6, H / 2 + c * 0.45 * s + 4], s, yaw: TURNED.hold, cut: 1, fade: 1 };
+      return { look: [gu + U / 2, gv + V / 2, FLOOR_Z + 1], at: [(W - card) / 2 + 6, H / 2 + c * 0.45 * s + 4], s, yaw: TURNED.hold, cut: 1, fade: 1, set: 0 };
     }
     if (v !== 'ship') {
       const card = Math.min(290, W * 0.36), s = Math.max(4.5, Math.min(9, (W - card) / 62, H / 44));
-      return { look: anchors[v], at: [(W - card) / 2, H * (v === 'rig' ? 0.5 : 0.56)], s, yaw: TURNED[v], cut: 0, fade: 0 };
+      return { look: anchors[v], at: [(W - card) / 2, H * (v === 'rig' ? 0.5 : 0.56)], s, yaw: TURNED[v], cut: 0, fade: 0, set: 0 };      // her sails come in, to show what is under them
     }
     // the whole of her, with room to turn: her masts stand over her middle, so she is as tall as they are and half her length below
     const s = Math.min((W - 40) / (2 * reach), (H - 64) / (tall + reach * SQUASH));
-    return { look: [0, 0, 0], at: [W / 2, 46 + tall * s + (H - 64 - (tall + reach * SQUASH) * s) / 2], s, yaw: this.yaw, cut: 0, fade: 0 };
+    return { look: [0, 0, 0], at: [W / 2, 46 + tall * s + (H - 64 - (tall + reach * SQUASH) * s) / 2], s, yaw: this.yaw, cut: 0, fade: 0, set: this.home ? 0 : 1 };
   }
 
   /** Send the camera to the view's shot: gliding, or at once. */
@@ -308,25 +310,27 @@ export class ShipView {
   frame(now) {
     this.running = false;
     if (!this.el.isConnected || !this.el.offsetParent || !this.scene || !this.cam) return;      // put away: stop until wanted again
+    // with the camera still there is only the water to move, and that at half pace: the game is drawing too
+    if (!this.glide && !this.turning && this.placed && now - this.last < 30) return this.run();
     const dt = Math.min(0.1, (now - (this.last || now)) / 1000);
     this.last = now;
     if (this.glide) {
       const { from, to, t0 } = this.glide, k = Math.min(1, (now - t0) / GLIDE), e = ease(k), mix = (a, b) => a + (b - a) * e;
       this.cam = {
         look: from.look.map((a, i) => mix(a, to.look[i])), at: from.at.map((a, i) => mix(a, to.at[i])),
-        s: Math.exp(mix(Math.log(from.s), Math.log(to.s))), yaw: mix(from.yaw, to.yaw), cut: mix(from.cut, to.cut), fade: mix(from.fade, to.fade),
+        s: Math.exp(mix(Math.log(from.s), Math.log(to.s))), yaw: mix(from.yaw, to.yaw), cut: mix(from.cut, to.cut), fade: mix(from.fade, to.fade), set: mix(from.set, to.set),
       };
       this.yaw = this.cam.yaw;
       if (k >= 1) { this.cam = to; this.glide = null; }
     } else this.cam.yaw = this.yaw;
-    const { look, at, s, yaw, cut, fade } = this.cam, [W, H] = this.size;
+    const { look, at, s, yaw, cut, fade, set } = this.cam, [W, H] = this.size;
     const [lx, ly] = screen(look, yaw), x = at[0] - lx * s, y = at[1] - ly * s;      // where the hull's centre is on the stage
     // at sea she is under way: the water slides aft
     if (!this.home) { this.drift[0] += -Math.sin(yaw) * 7 * dt; this.drift[1] += Math.cos(yaw) * 7 * dt; }
     if (this.gl) {
       const dpr = Math.min(2, window.devicePixelRatio || 1), { gu, gv, U, V } = this.scene;
       this.gl.resize(Math.round(W * dpr), Math.round(H * dpr));
-      this.gl.draw({ cam: [x * dpr, y * dpr, s * dpr], yaw, set: !this.home, fade, cut, px: dpr, hold: [gu, gv, gu + U, gv + V], time: now / 1000, drift: this.drift, lively: this.home ? 0 : 1 });
+      this.gl.draw({ cam: [x * dpr, y * dpr, s * dpr], yaw, set, fade, cut, px: dpr, hold: [gu, gv, gu + U, gv + V], time: now / 1000, drift: this.drift, lively: this.home ? 0 : 1 });
     }
     this.place(x, y, s, yaw, cut);
     this.run();
@@ -348,11 +352,18 @@ export class ShipView {
     }
     this.el.classList.toggle('hold-open', cut > 0.6);
     const whole = this.view === 'ship';
-    for (const b of this.marks.children) {
-      const [mx, my] = screen(this.scene.anchors[b.dataset.view], yaw);
-      b.style.transform = `translate(${px(x + mx * s)},${px(y + my * s)})`;
-      b.classList.toggle('flip', x + mx * s > this.size[0] - 170);
-      b.tabIndex = whole ? 0 : -1;
+    // each mark stands on its part of her; where she is small or end on, they shoulder apart rather than stack
+    const marks = [...this.marks.children], at = marks.map((b) => { const [mx, my] = screen(this.scene.anchors[b.dataset.view], yaw); return [x + mx * s, y + my * s]; });
+    for (let pass = 0; pass < 6; pass++) for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
+      const dx = at[j][0] - at[i][0], dy = at[j][1] - at[i][1], d = Math.hypot(dx, dy);
+      if (d >= APART) continue;
+      const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4), uy = d > 0.01 ? dy / d : Math.sin(i * 2.4), push = (APART - d) / 2;
+      at[i][0] -= ux * push; at[i][1] -= uy * push; at[j][0] += ux * push; at[j][1] += uy * push;
     }
+    marks.forEach((b, i) => {
+      b.style.transform = `translate(${px(at[i][0])},${px(at[i][1])})`;
+      b.classList.toggle('flip', at[i][0] > this.size[0] - 170);
+      b.tabIndex = whole ? 0 : -1;
+    });
   }
 }

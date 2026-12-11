@@ -128,6 +128,8 @@ SAIL_A, SAIL_B = 1, 2      # sail groups; furled bundles are tagged group + 2
 ANCHOR_S, ANCHOR_P = 5, 7  # the starboard and port bowers on their catheads (the game draws their cables)
 MAST = 6                   # a mast or its shrouds; G is which mast (1 fore, 2 main, 3 mizzen), so one can be shot away
 MAST_IDS = dict(fore=1, main=2, mizzen=3)
+# what a voxel of a hull's bare shell is: her planking outside, the deck, the inside of her bulwarks, the cap rail
+SHELL_SIDE, SHELL_DECK, SHELL_INNER, SHELL_CAP = 1, 2, 3, 4
 
 PLAYER = dict(
     tar="#2b2422", hull_a="#4c3122", hull_b="#573926", wale="#2a1f1a",
@@ -734,6 +736,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         return col
 
     inner_wall = shade(C["accent_b"], 0.78)
+    # What each voxel of the bare shell is (see SHELL), and which strake each row of her side lies in.
+    # fine() draws her planking in closer from these.
+    mat = np.zeros((H, L, W), np.uint8)
+    strake = np.zeros((H, L), np.int16)
     for z in range(HZ):
         m = mask[z]
         e1 = erode(m)
@@ -746,17 +752,23 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             top = rail(s)
             xr = np.nonzero(m[y])[0]
             hw_deck = max(1.0, (xr[-1] - xr[0]) / 2)
+            strake[z, y] = z - int(round(sh(s) * min(1.0, (z - 3) / max(1, top - 3)))) if z > 3 else -1
             for x in xr:
                 if not e1[y, x]:
                     v.set(x, y, z, hull_col(z, y, s))
+                    mat[z, y, x] = SHELL_CAP if z >= top else SHELL_SIDE if z < top - 1 else 0
                 elif not e2[y, x]:
                     if z >= top:
                         v.set(x, y, z, C["cap"])
+                        mat[z, y, x] = SHELL_CAP
                     elif z > dh:
                         v.set(x, y, z, inner_wall)
+                        mat[z, y, x] = SHELL_INNER
                     else:
                         v.set(x, y, z, hull_col(z, y, s))
+                        mat[z, y, x] = SHELL_SIDE
                 elif z == dh:
+                    mat[z, y, x] = SHELL_DECK
                     px = int(math.floor(x - cx + 0.5 + 300))
                     plank = px // 3
                     # holystoned pale where feet go, grey and grimy along the waterways
@@ -771,6 +783,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                     v.set(x, y, z, col)
                 elif z < dh:
                     v.set(x, y, z, C["fill"])
+
+    bare = v.a.copy()
 
     def edge_x(y, z):
         if z >= HZ:
@@ -1522,6 +1536,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         bow=round((bow - L / 2) / R, 2), stern=round((y0 - L / 2) / R, 2),
         masthead=max(m[2] for m in K["masts"]),
     )
+    # the shell where nothing has since been built on it or cut out of it
+    hull.shell = dict(mat=np.where((hull.a == bare).all(-1), mat, 0), strake=strake)
     return hull, rigs
 
 
@@ -2734,6 +2750,223 @@ def cove_hd_items(items: dict[str, Vol]) -> dict[str, Vol]:
 
 
 # --------------------------------------------------------------------------
+# The ships seen close, for the inventory (src/client/shipstack.js), where a
+# ship fills the screen and can be turned about and looked into. The same
+# ship as the game sails, voxel for voxel, made twice as fine: her edges and
+# the steps of her curves rounded off, and her timber drawn in at that grain.
+# Her side is strakes with a seam between each, butts and trenails; her deck
+# is planks with a line of pitch between them and nails at their ends; the
+# bulwarks have their stanchions, the masts their hoops, the sails their
+# cloths. Cloth keeps its shape exactly, so sails set and furl as at sea.
+# --------------------------------------------------------------------------
+
+FINE = 2
+
+
+def _blur(occ: np.ndarray) -> np.ndarray:
+    """How much of the space about each voxel is filled: 1 deep inside, 3/4 on a flat face, less on an edge."""
+    o = np.pad(occ.astype(np.float32), 1)
+    o[0] = o[1]                                              # what stands in the water goes on down into it
+    for axis in range(3):
+        o = (np.roll(o, 1, axis) + 2 * o + np.roll(o, -1, axis)) * 0.25
+    return o[1:-1, 1:-1, 1:-1]
+
+
+def fine(vol: Vol, shell: dict | None = None, kind: str | None = None, K: int = FINE) -> Vol:
+    """vol made K times finer. shell is build_ship's note of what the hull's own voxels are;
+    kind is a rig's kind ('square', 'foreaft', 'flag'), which says which way its cloths run."""
+    up = lambda m: m.repeat(K, 0).repeat(K, 1).repeat(K, 2)
+    H, L, W = vol.a.shape[:3]
+    a, t = up(vol.a), up(vol.t)
+    cloth = (vol.t[..., 0] >= 1) & (vol.t[..., 0] <= 4)
+    body = (vol.a[..., 3] > 0) & ~cloth
+    # what is thick enough to round: whatever is part of a solid block two voxels each way
+    p = np.pad(body, 1)
+    blk = np.ones((H + 1, L + 1, W + 1), bool)
+    for dz, dy, dx in np.ndindex(2, 2, 2):
+        blk &= p[dz:dz + H + 1, dy:dy + L + 1, dx:dx + W + 1]
+    thick = np.zeros_like(body)
+    for dz, dy, dx in np.ndindex(2, 2, 2):
+        thick |= blk[dz:dz + H, dy:dy + L, dx:dx + W]
+    occ, thickF, clothF = up(body), up(thick), up(cloth)
+    del p, blk
+    # round her off: an edge or a corner of something thick goes, and the inside of a step is filled
+    f = _blur(occ)
+    gone = thickF & (f < 0.6)
+    occ &= ~gone
+    a[gone] = 0
+    t[gone] = 0
+    near = np.zeros_like(occ)
+    solid = occ & thickF
+    for axis in range(3):
+        for d in (1, -1):
+            near |= np.roll(solid, d, axis)
+    fill = ~occ & ~clothF & ~gone & (f > 0.42) & near
+    fill[0] = fill[-1] = False; fill[:, 0] = fill[:, -1] = False; fill[:, :, 0] = fill[:, :, -1] = False
+    todo = fill.copy()
+    for axis, d in ((2, 1), (2, -1), (1, 1), (1, -1), (0, 1), (0, -1)):   # it is made of what stands beside it, or failing that under it
+        src = np.roll(occ, d, axis) & todo
+        a[src] = np.roll(a, d, axis)[src]
+        t[src] = np.roll(t, d, axis)[src]
+        todo &= ~src
+    fill &= ~todo
+    occ |= fill
+    del near, solid, todo, f
+
+    Z, Y, X = np.ogrid[:H * K, :L * K, :W * K]
+    z, y, x = Z // K, Y // K, X // K                         # the voxel of the ship as built that each came from
+    k = np.ones(occ.shape, np.float32)
+    rgb = a[..., :3]
+    lit = (rgb[..., 0] >= 238) & (rgb[..., 1] >= 204) & (rgb[..., 2] < 191)     # lantern and window glass: left as it is
+    # light on what stands proud and shadow in the creases
+    fb = _blur(occ | clothF)
+    k *= np.clip(1 + 0.55 * (0.72 - fb), 0.88, 1.12)
+    deep = fb > 0.999                                        # never seen: left plain, which packs smaller
+    del fb
+    noise = _hash3(X, Y, Z)
+    mat = np.zeros(occ.shape, np.uint8)
+    if shell is not None:
+        mat = up(shell["mat"][:H])
+        mat[fill | gone] = 0
+        strake = shell["strake"][:H].repeat(K, 0).repeat(K, 1)[:, :, None]          # per row and frame
+        # her side: strakes two voxels deep, so four rows of this grain, the lowest of them the seam
+        m = (mat == SHELL_SIDE) & (strake >= 0)
+        row = strake // 2
+        pos = (strake % 2) * K + Z % K
+        run = y + row * 13
+        k[m] *= (0.955 + 0.09 * _hash3(Y // 6 + row * 7, Z, X * 0))[m]
+        k[m & (pos == 0)] *= 0.76
+        k[m & (pos == 2 * K - 1)] *= 1.05
+        butt = m & (run % 15 == 0)
+        k[butt & (Y % K == 0)] *= 0.85                       # the butt is a line, not a voxel
+        k[butt & (Y % K != 0)] *= 1 / 0.86
+        nail = m & (run % 5 == 2)
+        k[nail & (Y % K == 0) & (pos == 1)] *= 0.7           # trenails, two to a frame
+        k[nail & (Y % K == K - 1) & (pos == 2)] *= 0.7
+        m = (mat == SHELL_SIDE) & (strake < 0)               # tarred below the waterline
+        k[m] *= (0.95 + 0.1 * _hash3(Y // 4, Z, X * 0 + 5))[m]
+        # the deck: planks three voxels wide with a seam voxel between; the seam becomes a line of pitch
+        m = mat == SHELL_DECK
+        px = np.floor(x - (W - 1) / 2 + 300.5).astype(np.int64)
+        plank, rem = px // 3, (y + (px // 3) * 11) % 19
+        seam = m & (px % 3 == 0)
+        half = seam & (X % K != 0) & np.roll(m, -1, 2)
+        rgb[half] = np.roll(rgb, -1, 2)[half]                # the rest of the seam's voxel is the plank beside it
+        k[half] = np.roll(k, -1, 2)[half] * 1.06
+        k[seam & (X % K == 0)] *= 0.66
+        board = m & ~(seam & (X % K == 0))
+        k[board] *= (0.96 + 0.08 * _hash3(X, Y // 7 + plank * 5, Z * 0 + 2))[board]
+        butt = board & (rem == 0) & ~seam
+        end = butt & (Y % K != 0) & np.roll(m, -1, 1)
+        rgb[end] = np.roll(rgb, -1, 1)[end]
+        k[butt & (Y % K == 0)] *= 0.78
+        col = (px % 3) * K + X % K                           # across the plank: 0 the pitch, then the wood
+        nail = board & ((col == 2) | (col == 3 * K - 2)) & (((rem == 1) & (Y % K == K - 1)) | ((rem == 18) & (Y % K == 0)))
+        k[nail] *= 0.6
+        # inside the bulwarks: boards, and a stanchion every three art px
+        m = mat == SHELL_INNER
+        k[m & (Z % (2 * K) == 0)] *= 0.86
+        k[m & (y % 6 == 0) & (Y % K == 0)] *= 1.16
+        k[m & (y % 6 == 0) & (Y % K != 0)] *= 0.84
+        # the cap rail: lengths scarphed end to end
+        m = mat == SHELL_CAP
+        k[m] *= (0.96 + 0.08 * _hash3(Y // 5, X, Z * 0 + 9))[m]
+        k[m & (y % 14 == 0) & (Y % K == 0)] *= 0.8
+    kindt = t[..., 0]
+    # masts: a grain up and down, and hoops
+    m = (kindt == MAST) & thickF
+    k[m] *= (0.94 + 0.12 * _hash3(X, Y, Z // 7))[m]
+    k[m & (Z % 16 == 0)] *= 0.78
+    # sails: cloths sewn edge to edge; a furled one is lashed with gaskets
+    across = X if kind == "square" else Y
+    m = (kindt == SAIL_A) | (kindt == SAIL_B)
+    k[m] *= (0.985 + 0.03 * noise)[m]
+    k[m & (across % 8 == 0)] *= 0.9
+    m = (kindt == SAIL_A + 2) | (kindt == SAIL_B + 2)
+    k[m & (across % 12 == 0)] *= 0.72
+    # everything else: a little grain
+    m = (mat == 0) & (kindt == 0)
+    k[m] *= (0.97 + 0.06 * noise)[m]
+    k[lit | deep] = 1
+    a[..., :3] = np.clip(rgb.astype(np.float32) * k[..., None], 0, 255).astype(np.uint8)
+    a[~(occ | clothF)] = 0
+    out = Vol(W * K, L * K, H * K)
+    out.a, out.t, out.res = a, t, vol.res * K
+    return out
+
+
+def pack_slices(vol: Vol):
+    """Lay a volume's slices out close: each slice's box of what is set in it, packed in rows.
+    Returns the boxes, [atlas x, atlas y, x, y, w, h] for each slice or None for an empty one,
+    and a function that lays out an array of slices (z, y, x, 4) the same way."""
+    alpha = vol.a[..., 3] > 0
+    boxes = []
+    for z in range(vol.H):
+        ys, xs = alpha[z].any(1), alpha[z].any(0)
+        if not ys.any():
+            boxes.append(None)
+            continue
+        y0, y1 = int(np.argmax(ys)), vol.L - int(np.argmax(ys[::-1]))
+        x0, x1 = int(np.argmax(xs)), vol.W - int(np.argmax(xs[::-1]))
+        boxes.append((x0, y0, x1 - x0, y1 - y0))
+    live = [z for z in range(vol.H) if boxes[z]]
+    area = sum((boxes[z][2] + 1) * (boxes[z][3] + 1) for z in live)
+    aw = min(MAX_ATLAS, max(max(boxes[z][2] for z in live), int(math.sqrt(area) * 1.1)))
+    rects = [None] * vol.H
+    ax = ay = shelf = 0
+    for z in sorted(live, key=lambda z: -boxes[z][3]):      # tallest first, on shelves
+        bx, by, bw, bh = boxes[z]
+        if ax + bw > aw:
+            ax, ay, shelf = 0, ay + shelf + 1, 0
+        rects[z] = [ax, ay, bx, by, bw, bh]
+        ax += bw + 1
+        shelf = max(shelf, bh)
+    ah = ay + shelf
+    assert ah <= MAX_ATLAS, "a fine atlas is too tall"
+
+    def lay(arr: np.ndarray) -> Image.Image:
+        out = np.zeros((ah, aw, 4), np.uint8)
+        for z, r in enumerate(rects):
+            if r:
+                out[r[1]:r[1] + r[5], r[0]:r[0] + r[4]] = arr[z, r[3]:r[3] + r[5], r[2]:r[2] + r[4]]
+        return Image.fromarray(out, "RGBA")
+    return rects, lay
+
+
+def write_fine(name: str, parts: list[tuple[str, Vol, dict]], out: Path) -> int:
+    """Write a ship's fine model: packed strips for the hull and each rig, and out/<name>.js saying where
+    everything is. parts is [(file name, volume, what the game's manifest says of it)], hull first."""
+    out.mkdir(exist_ok=True)
+    entries, size = [], 0
+    for stem, vol, meta in parts:
+        rects, lay = pack_slices(vol)
+        solid = vol.a[..., 3] > 0
+        n = np.asarray(normals_strip(vol)).reshape(vol.L, vol.H, vol.W, 4).transpose(1, 0, 2, 3).copy()
+        n[..., :3] = (n[..., :3] & 0xF8) | 4                 # the light has five steps: the low bits are only weight
+        n[~solid] = 0
+        e = dict(file=f"assets/hd/{stem}.png", normals=f"assets/hd/{stem}_n.png", w=vol.W, h=vol.L, count=vol.H,
+                 res=vol.res, **meta)
+        strips = [(e["file"], vol.a), (e["normals"], n)]
+        if vol.has_tags():
+            tags = np.zeros(vol.t.shape[:3] + (4,), np.uint8)
+            tags[..., :2] = vol.t
+            tags[..., 3] = 255
+            e["tags"] = f"assets/hd/{stem}_t.png"
+            strips.append((e["tags"], tags))
+        for f, arr in strips:
+            lay(arr).save(ROOT / f, optimize=True)
+            size += (ROOT / f).stat().st_size
+        e["rects"] = rects
+        entries.append(e)
+    (out / f"{name}.js").write_text(
+        f"// Generated by tools/build_assets.py: the {name} at {entries[0]['res']} voxels to the art pixel, for the inventory\n"
+        "// (src/client/shipstack.js). As assets/manifest.js, but the slices are packed close: rects gives, for each slice\n"
+        "// from the water up, [x and y in the strip, x and y in the slice, width, height] of what is set in it, or null.\n"
+        "export default " + json.dumps(dict(hull=entries[0], rigs=entries[1:]), separators=(",", ":")) + ";\n")
+    return size
+
+
+# --------------------------------------------------------------------------
 # Normals: a matching strip the game lights at run time, so the sun stays
 # fixed in the world while the object turns. (The sprite-stacking tool's
 # --normals flag writes the same kind of strip.)
@@ -2812,8 +3045,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", type=Path, default=None, nargs="?", const=ROOT / "check.png")
     ap.add_argument("--only", default=None)
+    ap.add_argument("--fine", default=None, nargs="?", const="",
+                    help="build only the ships' fine models (assets/hd), all of them or those named, comma separated")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
+    want_fine = lambda name: args.fine is None or not args.fine or name in args.fine.split(",")
 
     items: dict[str, Vol] = {}
     extra: dict[str, dict] = {}
@@ -2825,10 +3061,19 @@ def main():
             hull, rigs = build_ship(dict(PLAYER, **TIMBER[name]), CLASSES[name])
         items[name] = hull.trimmed()
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
+        parts = [(name, fine(items[name], hull.shell), {})] if want_fine(name) else None
         for rig in rigs:
             vol, meta = crop_rig(rig, hull.L)
             items[f"{name}_{rig['name']}"] = vol
             extra[f"{name}_{rig['name']}"] = dict(meta, parent=name)
+            if parts:
+                parts.append((f"{name}_{rig['name']}", fine(vol, kind=meta["kind"]),
+                              dict(kind=meta["kind"], along=meta["along"], zBase=meta["zBase"] * FINE)))
+        if parts:
+            size = write_fine(name, parts, OUT / "hd")
+            print(f"{name:16s} fine: {parts[0][1].W}x{parts[0][1].L} x{parts[0][1].H} slices, {size / 1e6:.2f} MB")
+    if args.fine:
+        return
     items["island_a"] = build_island(7, 121, 26, True)
     items["island_b"] = build_island(23, 91, 20, False)
     items["island_c"] = build_island(41, 67, 16, False)

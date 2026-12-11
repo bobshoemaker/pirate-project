@@ -67,7 +67,8 @@ export class Inventory {
       if (this.dragSource) {
         const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-target]');
         if (e.type === 'pointerup' && target && this.root.contains(target)) this.drop(this.dragSource, target.dataset);
-        this.suppressClick = true;
+        this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
+        setTimeout(() => { this.suppressClick = false; }, 0);
       }
       if (this.root.hasPointerCapture(e.pointerId)) this.root.releasePointerCapture(e.pointerId); this.pointerItem = null; this.endDrag();
     };

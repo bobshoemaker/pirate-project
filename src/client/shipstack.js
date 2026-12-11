@@ -60,8 +60,7 @@ function pixels(img) {
 const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
 
 /** One stack: its images, and for every slice the box of what is set in it and where that box is in the atlas. */
-async function loadStack(name, keep) {
-  const m = manifest[name];
+async function loadStack(name, m, keep) {
   const [img, nrm, tag] = await Promise.all([m.file, m.normals, m.tags].map((f) => (f ? loadImage(f) : null)));
   const s = { name, m, w: m.w, h: m.h, count: m.count, cols: m.cols, aw: img.width, ah: img.height, img, nrm, tag, vs: UNIT / (m.res || 1) };
   if (m.rects) s.rects = m.rects;      // a packed atlas says where its slices are: [ax, ay, x, y, w, h] each, or null
@@ -80,15 +79,17 @@ async function loadStack(name, keep) {
 const ships = new Map();
 /**
  * A class's hull and rigs: { art, hull, rigs, fine }. `hull` and `rigs` are the game's own
- * model, which the hold is fitted to; `fine`, where the class has one (manifest[art].fine),
- * is the same ship sculpted at a finer grain, { hull, rigs }, and is what gets drawn.
+ * model, which the hold is fitted to; `fine`, where the class has one (assets/hd, made by
+ * tools/build_assets.py), is the same ship at twice the grain, { hull, rigs }, and is what gets drawn.
  */
 export function loadShip(art) {
   if (!ships.has(art)) {
-    const rigsOf = (a) => Object.keys(manifest).filter((k) => manifest[k].parent === a);
-    const base = Promise.all([loadStack(art, true), ...rigsOf(art).map((r) => loadStack(r))]);
-    const fineName = manifest[art].fine;
-    const fine = fineName ? Promise.all([loadStack(fineName), ...rigsOf(fineName).map((r) => loadStack(r))]).catch(() => null) : null;
+    const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
+    const base = Promise.all([loadStack(art, manifest[art], true), ...rigs.map((r) => loadStack(r, manifest[r]))]);
+    // the fine model is a module of its own (assets/hd/<art>.js), fetched only when her ledger is opened
+    const fine = import(`../../assets/hd/${art}.js`)
+      .then(({ default: f }) => Promise.all([loadStack(art, f.hull), ...f.rigs.map((r, i) => loadStack(art + ':' + i, r))]))
+      .catch(() => null);
     ships.set(art, Promise.all([base, fine]).then(([[hull, ...rigs], f]) => ({ art, hull, rigs, fine: f && { hull: f[0], rigs: f.slice(1) } })));
   }
   return ships.get(art);
@@ -158,7 +159,7 @@ in vec3 vPos;
 uniform sampler2D uCol, uNrm, uTag;
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
 uniform float uVs, uSub;
-uniform float uSet;           // 1: sails set; 0: furled on their yards
+uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
 uniform float uFade;          // how far the masts, sails and rigging have thinned away: 0..1
 uniform float uCut;           // how far the hold has been opened: 0..1
 uniform float uDither;        // px to a cell of the dither
@@ -225,9 +226,9 @@ void main() {
   vec4 c = texelFetch(uCol, t, 0);
   if (c.a < 0.5) discard;
   int kind = int(texelFetch(uTag, t, 0).r * 255.0 + 0.5);
-  if (uSet > 0.5 ? (kind == 3 || kind == 4) : (kind == 1 || kind == 2)) discard;
   ivec2 dc = ivec2(mod(floor(gl_FragCoord.xy / uDither), 4.0));
   float dth = (float(BAYER[dc.y * 4 + dc.x]) + 0.5) / 16.0;
+  if (uSet > dth ? (kind == 3 || kind == 4) : (kind == 1 || kind == 2)) discard;
   bool aloft = uRig == 1 || kind == 6 || (kind >= 1 && kind <= 4) || vPos.z >= uAloft;
   if (aloft && uFade > dth) discard;
 
@@ -489,7 +490,7 @@ export class ShipGL {
     // the light is fixed on the screen and the camera looks from below it: both turned into the slice's axes
     gl.uniform2f(u.uLight, SUN[0] * cs + SUN[1] * sn, -SUN[0] * sn + SUN[1] * cs);
     gl.uniform2f(u.uEye, sn, cs);
-    gl.uniform1f(u.uSet, st.set ? 1 : 0); gl.uniform1f(u.uFade, st.fade * 1.07); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
+    gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uFade, st.fade * 1.07); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
     const hold = st.hold;      // the floor's corners, with a unit's margin all round
     gl.uniform1f(u.uCut, hold ? st.cut * 1.07 : 0);
     if (hold) gl.uniform4f(u.uHold, hold[0] - 1, hold[1] - 1, hold[2] + 1, hold[3] + 1);
@@ -515,7 +516,7 @@ export class ShipGL {
   draw(st) {
     const gl = this.gl;
     if (this.lost || !this.parts.length || !this.size[0]) return;
-    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set, st.fade.toFixed(3), st.cut.toFixed(3), st.hold].join();
+    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set.toFixed(3), st.fade.toFixed(3), st.cut.toFixed(3), st.hold].join();
     if (key !== this.key) { this.key = key; this.drawShip(st); }
     const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
     gl.viewport(0, 0, w, h);

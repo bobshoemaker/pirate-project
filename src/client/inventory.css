@@ -133,7 +133,6 @@
 /* her notes: one line under the row */
 #inventory .vessel-info { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
 #inventory .vessel-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 9px; color: var(--val); }
-#inventory .vessel-facts span:first-child { color: var(--ink); }
 #inventory .vessel-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* ---- her portrait (src/client/shipview.js): her model on water, in one canvas ---- */
@@ -163,7 +162,7 @@
 #inventory .equipment-performance summary { cursor: pointer; list-style: none; padding: 4px 10px; color: var(--red); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .equipment-performance summary::-webkit-details-marker { display: none; }
 #inventory .equipment-performance[open] summary { background: var(--ochre); color: var(--ink); }
-#inventory .performance-sheet { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(560px, 100%); padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.3); }
+#inventory .performance-sheet { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(600px, 100%); max-height: min(72vh, 520px); overflow: auto; padding: 10px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.3); }
 #inventory .performance-sheet h4 { margin: 0 0 2px; color: var(--red); font-size: 10px; letter-spacing: 0.08em; }
 #inventory .performance-sheet p { font-size: 9px; line-height: 1.6; margin: 6px 0 0; }
 #inventory .performance-sheet p:last-child { color: var(--faded); }
@@ -349,3 +348,24 @@
 #inventory .prize-orders button { padding: 4px 7px; font-size: 9px; }
 #inventory .prize-orders button.danger { color: var(--paperHi); background: var(--red); }
 #inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* Condition stays with the boat portrait. */
+#inventory .vessel-condition { position:absolute; bottom:12px; left:12px; right:12px; z-index:2; color:var(--ink); touch-action:pan-y; }
+#inventory .condition-badges { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+#inventory .condition-badge { position:relative; display:flex; align-items:center; gap:5px; padding:8px 5px 11px; background:#f3e6c9ed; border:1px solid #43321f; }
+#inventory .condition-badge svg { width:20px; height:20px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#inventory .condition-badge small { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.06em; }
+#inventory .condition-badge strong { display:block; font-size:11px; white-space:nowrap; }
+#inventory .condition-badge i { position:absolute; bottom:3px; left:5px; right:5px; height:3px; background:#483a2633; }
+#inventory .condition-badge i::after { content:''; display:block; width:var(--health); height:100%; background:#3b7669; }
+#inventory .condition-badge.worn i::after { background:#a47124; }
+#inventory .condition-badge.critical i::after { background:#a1372d; }
+#inventory .condition-badge { gap:3px; padding-left:4px; padding-right:4px; }
+#inventory .condition-badge svg { width:16px; height:16px; }
+#inventory .condition-badge span { min-width:0; }
+#inventory .condition-badge small, #inventory .condition-badge strong { font-family:system-ui,sans-serif; letter-spacing:0; }
+#inventory .condition-badge small { font-size:9px; }
+#inventory .condition-badge strong { font-size:11px; }
+
+/* the detailed stats are a sheet over the page (above, with her notes); its lines are in a plain face to be read */
+#inventory .vessel-info .equipment-performance p { font-family:system-ui,sans-serif; font-size:12px; letter-spacing:0; line-height:1.5; }

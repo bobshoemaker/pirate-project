@@ -291,9 +291,9 @@ export class Inventory {
     if (!this.accepts(source, target)) { this.notice = 'That item does not fit here.'; this.key = ''; return; }
     if (source.source === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
-      this.command({ action: 'take', crate: this.crate, item: source.item, to: Number(target.index), turned: !!turned });
+      this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
     } else if (target.target === 'loot') {
-      this.command({ action: 'leave', crate: this.crate, from: source.index });
+      this.command({ action: 'leave', crate: this.crate, from: source.index, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
     } else if (target.target === 'equipment') {
       this.command({ action: 'equip', item: source.item, source: source.source, slot: target.slot, index: Number(target.index) });
     } else if (source.source === 'equipped') {
@@ -362,7 +362,8 @@ export class Inventory {
     const open = plan ? plan.open : Array.from({length:count},(_,i)=>start+i);
     const boards = plan ? ['edge', 'plank'].map((k) => plan.open.map((c) => `<i class="hold-board ${k}" ${position(c)}></i>`).join('')).join('') : '';
     const empty = boards + open.map((c,n)=>occupied.has(c) ? '' : this.cell(null,bag,c,position(c-start),plan ? n+1 : c+1)).join('');
-    const items = slots.slice(start,start+count).map((id,i)=> {
+    // a hold's items lie anywhere in its plan's whole grid, which runs past its count of cells where the plan is not square
+    const items = slots.slice(start,start+(plan ? Math.max(count, plan.end) : count)).map((id,i)=> {
       if (!id) return '';
       const [w,h] = footprint(id);
       return this.cell(id,bag,start+i,position(i,w,h));
@@ -408,8 +409,9 @@ export class Inventory {
     if (!c) return head + `<div class="loot-note"><p>Nothing adrift within reach.</p><p class="pane-hint">A ship you sink leaves what she carried floating where she went down. Sail up to it, heave to, and search it here; then drag what you want into your hold.</p></div>`;
     const tabs = list.length > 1 ? `<nav class="inventory-tabs loot-tabs">${list.map((q) => button(esc(q.source) + (q.searched ? ' ✓' : ''), 'crate', `data-crate="${q.id}" class="${q.id === c.id ? 'active' : ''}"`)).join('')}</nav>` : '';
     if (c.searched) {
-      const layout = pack(c.items, 'loot') || [];
-      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p><div class="loot-box" data-target="loot">${this.grid('loot', layout, 0, Math.max(10, Math.ceil(layout.length / 5) * 5))}</div>`
+      // the box is the size it was when first searched: taking things out leaves gaps, and nothing else moves
+      const box = c.box || { layout: pack(c.items, 'loot') || [], size: 10 }, size = Math.max(box.size, Math.ceil(box.layout.length / 5) * 5);
+      return head + tabs + `<p class="loot-lead">The ${what}’s cargo</p><div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
         + '<p class="pane-hint">Drag what you want into a clear space in your hold; R turns it as you carry it. Drag something from the hold back into the box to leave it and make room.</p>';
     }
     if (c.left != null) {

@@ -14,14 +14,16 @@ const take = (p, crate, item, extra = {}) => w.command(p.id, { c: 'inventory', a
 
 test('loot is searched, hove to beside it, before anything in it can be seen or taken; nothing comes aboard by itself', () => {
   const p = atSea(), id = crate(p, { jewels: 1, repair: 1 });
-  assert.deepEqual(loot(p, id), { id, source: 'Pirate ship', searched: false, items: null, left: null });
+  assert.deepEqual(loot(p, id), { id, source: 'Pirate ship', searched: false, items: null, box: null, left: null });
   take(p, id, 'repair'); assert.deepEqual(p.profile.inventory.cargo, {}, 'not before it is searched');
   ticks(2); assert.deepEqual(p.profile.inventory.cargo, {}, 'lying beside it does not bring it aboard');
   w.command(p.id, { c: 'search', id });
   assert.equal(loot(p, id).left, SEARCH_TIME);
   ticks(SEARCH_TIME / 2); assert.equal(loot(p, id).searched, false); assert.ok(loot(p, id).left > 0 && loot(p, id).left < SEARCH_TIME);
   ticks(SEARCH_TIME / 2 + 0.2);
-  assert.deepEqual(loot(p, id), { id, source: 'Pirate ship', searched: true, items: { jewels: 1, repair: 1 }, left: null });
+  const { box, ...seen } = loot(p, id);
+  assert.deepEqual(seen, { id, source: 'Pirate ship', searched: true, items: { jewels: 1, repair: 1 }, left: null });
+  assert.equal(box.size, 10, 'its box: two rows of five');
   assert.deepEqual(p.profile.inventory.cargo, {}, 'searching takes nothing');
 });
 
@@ -79,4 +81,36 @@ test('loot to search is held alongside a ship hove to within reach; out of reach
   assert.deepEqual([w.crates.get(near).x, w.crates.get(near).y], n0, 'held alongside');
   assert.ok(w.crates.get(far).x - f0 > 1, 'drifts off when nobody holds it');
   w.chart = chart; w.wind = wind; w.crates = before;
+});
+
+test('the box is a fixed size: taking things out leaves gaps where they lay, and nothing else moves or shrinks', () => {
+  const p = atSea(), id = crate(p, { jewels: 1, battery_heavy: 1, fruit: 2, boost: 1, pearls: 1, upgrade_copper: 1 }), inv = p.profile.inventory;
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  const first = loot(p, id).box, size = first.size, layout = [...first.layout];
+  assert.ok(size >= 10 && size % 5 === 0, 'whole rows of five');
+  // take the necklace from where it lies, into the hold
+  const at = layout.indexOf('jewels');
+  take(p, id, 'jewels', { from: at });
+  assert.equal(inv.cargo.jewels, 1);
+  const after = loot(p, id).box;
+  assert.equal(after.size, size, 'the box is no smaller');
+  assert.equal(after.layout[at] ?? null, null, 'its cells are empty');
+  layout.forEach((e, i) => { if (e && e !== 'jewels') assert.equal(after.layout[i], e, `${e} stays at ${i}`); });
+});
+
+test('what is left in the box goes where it is dropped, or the first clear space; a full box takes nothing more', () => {
+  const p = atSea(), id = crate(p, { repair: 1 }), inv = p.profile.inventory;
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  inv.cargo = { boost: 1 }; inv.layout.cargo = [null, 'boost'];
+  const repairAt = loot(p, id).box.layout.indexOf('repair');
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 7 });
+  assert.equal(inv.cargo.boost, undefined); assert.equal(loot(p, id).box.layout[7], 'boost', 'where it was dropped');
+  assert.equal(loot(p, id).box.layout[repairAt], 'repair', 'nothing else moved');
+  // fill every other cell of the box: then nothing more goes in
+  const c = w.crates.get(id);
+  c.items = { repair: 1, boost: 1, pearls: 8 }; c.box.layout = [];
+  for (let i = 0; i < 10; i++) c.box.layout[i] = i === repairAt ? 'repair' : i === 7 ? 'boost' : 'pearls';
+  inv.cargo = { pearls: 1 }; inv.layout.cargo = ['pearls'];
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 0 });
+  assert.equal(inv.cargo.pearls, 1, 'no room left in the box'); assert.equal(loot(p, id).box.size, 10);
 });

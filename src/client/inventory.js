@@ -28,7 +28,11 @@ function gridPitch(grid) {
  */
 const image = (entry) => {
   const id = entryId(entry), v = VIEWS[id];
-  if (!v) return `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
+  if (!v) {
+    // a square thing with no model of its own turned: its picture a quarter round, so the turn shows
+    const [w, h] = footprint(id), quarter = isTurned(entry) && w === h ? ' class="quarter"' : '';
+    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">`;
+  }
   const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
   return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
 };

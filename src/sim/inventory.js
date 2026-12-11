@@ -59,10 +59,9 @@ export function footprint(entry) {
     : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
   return isTurned(entry) ? [wh[1], wh[0]] : wh;
 }
-/** The entry for an item stowed turned or not: a square item is never marked turned. */
+/** The entry for an item stowed turned or not. A square one turned takes the same cells, but shows another side. */
 export function turnEntry(entry, turned) {
-  const id = entryId(entry), [w, h] = footprint(id);
-  return withLeft(turned && w !== h ? id + TURNED : id, entryLeft(entry));
+  return withLeft(turned ? entryId(entry) + TURNED : entryId(entry), entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
 export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1', 'round_shot_2', 'round_shot_3'], chain: ['chain_shot_1', 'chain_shot_2', 'chain_shot_3'], grape: ['grapeshot_1', 'grapeshot_2', 'grapeshot_3'] });

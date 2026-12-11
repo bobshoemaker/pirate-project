@@ -66,7 +66,7 @@ export class ShipView {
     try { this.gl = new ShipGL(this.canvas); } catch (e) { console.error(e); this.el.classList.add('no-gl'); }
     // dragging the water or the ship turns her
     this.el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('.vessel-condition')) return;
+      if (e.button !== 0 || e.target.closest('.vessel-condition, .vessel-stats')) return;
       this.turning = { id: e.pointerId, x: e.clientX, yaw: this.yaw, moved: false };
     });
     this.el.addEventListener('pointermove', (e) => {

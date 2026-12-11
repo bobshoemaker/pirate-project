@@ -1154,9 +1154,10 @@ const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
 let damageState = '', planT = 0;
 /** The ship's condition: a plan of her, each part in plain words, and the one thing most worth knowing. */
 let swivelFlash = 0;
-/** The swivel lamp: 'fire' just as they fire, 'range' with a foe close enough, else ''. */
+/** The swivel lamp: 'out' with no swivel shot aboard, 'fire' just as they fire, 'range' with a foe close enough, else ''. */
 function swivelLamp(p) {
   if (!p.stats.swivels) return '';
+  if (ammoLeft(profile?.inventory, 'swivel') === 0) return 'out';
   if (performance.now() < swivelFlash) return 'fire';
   for (const [id, v] of views) {
     const o = v.ship;

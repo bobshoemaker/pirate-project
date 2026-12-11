@@ -72,7 +72,8 @@ sfx('tack', 2, 3.0, 'The wooden yards of a sailing ship swing round as she tacks
 sfx('grind', 2, 3.0, 'A wooden ship runs aground: the hull grinding and scraping over rocks and sand, timbers groaning under the strain')
 sfx('creak', 6, 2.0, 'A single long deep creak of old wooden ship timbers straining at sea', infl=0.6)
 sfx('slap', 5, 1.5, 'A single wave slaps against the wooden side of a ship, water splashing', infl=0.6)
-sfx('crates', 2, 2.5, "Wet wooden crates and barrels hauled out of the sea and dropped onto a ship's deck, heavy thumps, a rope and pulley")
+# (No rope and pulley here, and no crowbar, nails or creaking for crate_pry below: they came out as an elephant and a screech.)
+sfx('crates', 2, 2.5, "Wet wooden crates and barrels dropped one after another onto a ship's wooden deck: heavy hollow thumps and knocks, water splashing off them")
 # (No "roar" in the crowds' prompts: it brought an elephant trumpeting into the cheering.)
 sfx('cheer', 2, 3.0, "A crowd of rough sailors on a ship's deck cheer and shout hooray in victory, many men's voices whooping and yelling together")
 sfx('oars', 1, 5.0, 'A rowing boat pulling through calm water: oars dipping and splashing, wooden oarlocks creaking')
@@ -104,7 +105,7 @@ sfx('coins', 3, 1.5, 'A handful of gold coins poured onto a wooden table, bright
 sfx('bell', 2, 3.0, "A brass ship's bell struck twice, clear ringing tone")
 # --- loot (src/client/lootsound.js): searching a box adrift, and things moved in and out of the hold ------
 # Each thing put down sounds of what it is made of. punch: squeezed so a short knock is as loud as its first click.
-sfx('crate_pry', 2, 2.5, 'A crowbar prying open the nailed lid of a wet wooden crate: iron nails squealing as they are wrenched out, the wood creaking and cracking', infl=0.6, punch=True)
+sfx('crate_pry', 2, 2.5, 'The nailed wooden lid of an old crate torn open by hand: dry boards cracking and splintering, wood knocking on wood', infl=0.6, punch=True)
 sfx('loot_rummage', 3, 2.0, 'Hands rummaging quickly through the contents of an open wooden crate: things shifted and knocked about, wood and metal clinking, straw rustling', infl=0.6, punch=True)
 sfx('crate_open', 3, 1.0, 'The heavy wooden lid of a crate thrown open and dropped back against its side: one loud, solid wooden clank and a short rattle', infl=0.7, punch=True)
 sfx('loot_lift', 3, 0.6, 'Picking something up off a wooden shelf: a short soft scrape of wood on wood', infl=0.7, punch=True)

@@ -102,6 +102,9 @@
 #inventory .hold-pane .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.3); }
 #inventory .hold-pane .capacity-track { flex: none; margin: 8px 0 0; }
 #inventory .hold-pane .pane-hint { flex: none; margin: 6px 0 0; font-size: 8px; }
+/* pointing at the hold's row of slots lights the hold's grid: that is the part of her it fits out */
+#inventory .hold-pane h4, #inventory .hold-scroll { transition: box-shadow 0.15s, color 0.15s; }
+#inventory .vessel-row:has(.slot-row[data-part="hold"]:hover) .hold-scroll, #inventory .vessel-row:has(.slot-row[data-part="hold"]:focus-within) .hold-scroll { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #7a5230, 0 0 0 3px var(--paperHi), 0 0 0 5px var(--red); }
 /* where a dragged item would land: green if it fits */
 #inventory .drop-ghost { position: relative; z-index: 3; pointer-events: none; background: rgba(120, 190, 90, 0.4); box-shadow: inset 0 0 0 2px #cfe8a8; }
 #inventory .drop-ghost.blocked { background: rgba(190, 60, 40, 0.45); box-shadow: inset 0 0 0 2px #f0b0a0; }

@@ -7,8 +7,8 @@ import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } fr
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
-// The parts of her that take fittings in the ledger. The hold is not one of them: it is the grid beside her portrait.
-const FITTED = ['battery', ...SLOTS.filter((k) => k !== 'hold')];
+// The parts of her that take fittings, in the order of their rows in the ledger.
+const FITTED = ['battery', ...SLOTS];
 const image = (id) => `<img src="assets/inventory/${iconFor(entryId(id))}.png" alt="" draggable="false">`;
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
 
@@ -243,6 +243,7 @@ export class Inventory {
   /**
    * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and what is in them.
    * A row carries data-part: the portrait goes in on that part while the pointer is over it (see the constructor).
+   * The hold's row is the exception: there is nothing of it to see on deck, so the hold's grid lights up instead (inventory.css).
    */
   slots(s, home) {
     return FITTED.map((kind) => {

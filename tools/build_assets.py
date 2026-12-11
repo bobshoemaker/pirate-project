@@ -129,6 +129,11 @@ SAIL_A, SAIL_B = 1, 2      # sail groups; furled bundles are tagged group + 2
 ANCHOR_S, ANCHOR_P = 5, 7  # the starboard and port bowers on their catheads (the game draws their cables)
 MAST = 6                   # a mast or its shrouds; G is which mast (1 fore, 2 main, 3 mizzen), so one can be shot away
 MAST_IDS = dict(fore=1, main=2, mizzen=3)
+# What fittings may change on her (the game recolors these by what she has fitted, src/client/fitlook.js): her
+# bottom below the waterline (copper sheathing), her side's planking (iron bands, doubled oak) and her guns' barrels,
+# G how far in from the muzzle a barrel's voxel is (1 at the muzzle to 11 at the breech, 12 the knob), so a short
+# battery can be drawn without the part that stands out of the port
+BOTTOM, SIDE, GUN = 8, 9, 10
 # what a voxel of a hull's bare shell is: her planking outside, the deck, the inside of her bulwarks, the cap rail
 SHELL_SIDE, SHELL_DECK, SHELL_INNER, SHELL_CAP = 1, 2, 3, 4
 
@@ -736,6 +741,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             col = tuple(int(lerp(c, w, 0.45)) for c, w in zip(col, WEED))   # weed and salt along the waterline
         return col
 
+    def hull_tag(z, top):
+        """Her bottom, tarred below the waterline, or her side's planking up to the moulding under her rail."""
+        return (BOTTOM, 0) if z <= 5 else (SIDE, 0) if z < top - 1 else (0, 0)
+
     inner_wall = shade(C["accent_b"], 0.78)
     # What each voxel of the bare shell is (see SHELL), and which strake each row of her side lies in.
     # fine() draws her planking in closer from these.
@@ -756,7 +765,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             strake[z, y] = z - int(round(sh(s) * min(1.0, (z - 3) / max(1, top - 3)))) if z > 3 else -1
             for x in xr:
                 if not e1[y, x]:
-                    v.set(x, y, z, hull_col(z, y, s))
+                    v.set(x, y, z, hull_col(z, y, s), hull_tag(z, top))
                     mat[z, y, x] = SHELL_CAP if z >= top else SHELL_SIDE if z < top - 1 else 0
                 elif not e2[y, x]:
                     if z >= top:
@@ -766,7 +775,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                         v.set(x, y, z, inner_wall)
                         mat[z, y, x] = SHELL_INNER
                     else:
-                        v.set(x, y, z, hull_col(z, y, s))
+                        v.set(x, y, z, hull_col(z, y, s), hull_tag(z, top))
                         mat[z, y, x] = SHELL_SIDE
                 elif z == dh:
                     mat[z, y, x] = SHELL_DECK
@@ -863,9 +872,9 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 col = C["iron_b"] if k > -3 else C["iron"]
                 for yy in (y + 1, y + 2):
                     for z in (dw + 2, dw + 3):
-                        v.set(x, yy, z, shade(col, 1.15) if z == dw + 3 and k > -3 else col)
-            v.set(wall - side * 8, y + 1, dw + 3, C["iron"])   # breech knob
-            v.set(wall - side * 8, y + 2, dw + 3, C["iron"])
+                        v.set(x, yy, z, shade(col, 1.15) if z == dw + 3 and k > -3 else col, (GUN, k + 4))
+            v.set(wall - side * 8, y + 1, dw + 3, C["iron"], (GUN, 12))   # breech knob
+            v.set(wall - side * 8, y + 2, dw + 3, C["iron"], (GUN, 12))
 
     # ---- stern: two rows of gallery windows, carved trim, lanterns, rudder
     def stern_y(z):
@@ -1555,7 +1564,104 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     )
     # the shell where nothing has since been built on it or cut out of it
     hull.shell = dict(mat=np.where((hull.a == bare).all(-1), mat, 0), strake=strake)
+    # where her decks and rail are along her, for the fittings that stand on them (fitting_items)
+    hull.geo = dict(cx=cx, y0=y0, bow=bow, deck=[deck_h(S(y)) for y in range(L)], rail=[rail(S(y)) for y in range(L)])
     return hull, rigs
+
+
+FIT_IRON, FIT_IRON_B = hexc("#2a2c33"), hexc("#3c3f48")
+FIT_SPAR, FIT_SPAR_B = hexc("#7a5230"), hexc("#6a4628")      # tarred spare spars, dark against her pale deck
+FIT_ROPE = hexc("#e2cf9c")
+
+
+def fitting_items(hull: Vol) -> dict[str, tuple[Vol, int]]:
+    """The fittings that show on her, each a stack in the hull's own frame (her slice size and centre, from the slice
+    it starts at up), which the game draws with her when she has it fitted: swivel guns on her rails, a chase gun at
+    her bow and one at her stern, spare spars lashed on her deck. Returns {fitting: (stack, first slice)}."""
+    g, W, L, R = hull.geo, hull.W, hull.L, hull.res
+    occ = hull.a[..., 3] > 0
+    span = g["bow"] - g["y0"]
+    cx = int(round(g["cx"]))
+
+    def across(y, z):
+        xs = np.nonzero(occ[min(z, hull.H - 1), y])[0]
+        return (int(xs[0]), int(xs[-1])) if len(xs) else None
+
+    def along(x, z):
+        ys = np.nonzero(occ[min(z, hull.H - 1), :, x])[0]
+        return (int(ys[0]), int(ys[-1])) if len(ys) else None
+
+    def done(v):
+        zs = np.nonzero(v.a[..., 3].any(axis=(1, 2)))[0]
+        if not len(zs):
+            return None
+        out = Vol(W, L, int(zs[-1] - zs[0] + 1))
+        out.res = R
+        out.a = v.a[zs[0]: zs[-1] + 1].copy()
+        out.t = v.t[zs[0]: zs[-1] + 1].copy()
+        return out, int(zs[0])
+
+    items = {}
+    # swivels: one on each rail forward and aft, its pin stepped in the cap rail, barrel trained out over the side
+    v = Vol(W, L, hull.H)
+    for s in (0.2, 0.8):
+        y = int(round(g["y0"] + s * span))
+        top = g["rail"][y]
+        e = across(y, top)
+        if not e:
+            continue
+        for side, wall in ((-1, e[0]), (1, e[1])):
+            out = lambda k, wall=wall, side=side: wall + side * k                 # k voxels outboard of the rail
+            for z in range(top + 1, top + 3):                                     # the pin
+                v.set(out(0), y, z, FIT_IRON)
+            for yy in (y - 1, y + 1):                                             # the yoke's arms
+                v.set(out(0), yy, top + 3, FIT_IRON)
+            for k in range(-4, 9):                                                # the barrel
+                for yy in (y, y + 1):
+                    v.set(out(k), yy, top + 3, FIT_IRON_B if k < 8 else FIT_IRON)
+                    v.set(out(k), yy, top + 4, shade(FIT_IRON_B, 1.5) if k < 8 else FIT_IRON)
+            for k in range(-9, -4):                                               # the tiller
+                v.set(out(k), y, top + 3 - (k < -7), FIT_IRON)
+    items["swivels"] = done(v)
+    # chase guns: a long gun run out at the bow, one at the stern, either side of her centreline
+    v = Vol(W, L, hull.H)
+    for end, x in ((1, cx + 3), (-1, cx - 3)):
+        y = int(round(g["y0"] + (0.9 if end > 0 else 0.1) * span))
+        z = max(g["deck"][y] + 2, g["rail"][y] - 1)
+        reach = along(x, z)
+        if not reach:
+            continue
+        ye = reach[1] if end > 0 else reach[0]
+        for k in range(-11, 8):                                                    # inboard .. outboard of her end
+            yy = ye + end * k
+            col = FIT_IRON if k in (7, -11) else FIT_IRON_B
+            for xx in (x, x + 1):
+                v.set(xx, yy, z, col)
+                v.set(xx, yy, z + 1, shade(col, 1.5) if k < 7 else col)
+        for k in range(-10, -3):                                                    # the carriage under it
+            for xx in (x - 1, x + 2):
+                v.set(xx, ye + end * k, z - 1, hexc(PLANK[0]))
+    items["chasers"] = done(v)
+    # spare spars: two pale spars along her waist either side of the masts, lashed down at each end
+    v = Vol(W, L, hull.H)
+    ym = int(round(g["y0"] + 0.5 * span))
+    z = g["deck"][ym] + 1
+    e = across(ym, g["rail"][ym])
+    if e:
+        half = (e[1] - e[0]) / 2
+        n = int(round(span * 0.5))
+        for off in (-0.55, 0.55):
+            x = int(round(cx + off * half)) - 1
+            for i in range(n):
+                yy = ym - n // 2 + i
+                lash = i in (3, 4, n - 5, n - 4)
+                for xx, zz in ((x, z), (x + 2, z), (x + 1, z + 2)):              # two spars and a third on top
+                    col = FIT_ROPE if lash else FIT_SPAR if ((i + xx) // 6) % 2 else FIT_SPAR_B
+                    for dx in (0, 1):
+                        v.set(xx + dx, yy, zz, col)
+                        v.set(xx + dx, yy, zz + 1, col if lash else shade(col, 1.25))
+    items["spars"] = done(v)
+    return {k: x for k, x in items.items() if x}
 
 
 def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
@@ -3185,6 +3291,9 @@ def write_manifest(manifest: dict):
         "// the hull's centre in art px, zBase the slice they start at, sails each square\n"
         "// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.\n"
         "// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.\n"
+        "// Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at\n"
+        "// the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),\n"
+        "// in the hull's own frame from slice zBase up, drawn with her when she has it fitted.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"
     )
 
@@ -3238,6 +3347,10 @@ def main():
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
         # the same hull with nobody aboard, for the inventory's portrait: what was under each hand is put back
         bare = bares[name] = items[name].trimmed()
+        if name != "trader":                                    # what she can have fitted that shows on her
+            for fit, (fv, z0) in fitting_items(hull).items():
+                items[f"{name}_fit_{fit}"] = fv
+                extra[f"{name}_fit_{fit}"] = dict(fitting=fit, fitOf=name, zBase=z0)
         for s in hull.sailors:
             x, y, z = s["box"]
             bare.a[z:z + 7, y:y + 2, x:x + 2] = s["under"]

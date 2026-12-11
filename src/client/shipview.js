@@ -10,6 +10,7 @@
  */
 import { CLASSES } from '../ships.js';
 import { loadShip, ShipGL, SQUASH, LIFT } from './shipstack.js';
+import { fitLook } from './fitlook.js';
 
 const TAU = 2 * Math.PI, rad = (d) => d * Math.PI / 180;
 // As first seen she lies bow up and to the left, a third of a turn round from nose-down:
@@ -110,13 +111,17 @@ export class ShipView {
     const art = (CLASSES[ship.cls] || CLASSES.sloop).art, was = this.home;
     this.home = !!opts.home; this.labels = labels;
     if (!labels[this.view]) this.setView('ship');
-    if (art !== this.art) { this.art = art; this.show(art); }
+    // she is drawn as she is fitted (src/client/fitlook.js): a fitting that shows is a stack of its own, loaded with her
+    this.look = fitLook(ship.loadout);
+    const key = [art, ...this.look.fits].join(' ');
+    if (key !== this.art) { this.art = key; this.show(art, this.look.fits); }
     this.chips();
     if (was !== this.home && this.cam) this.aim(); else this.run();      // her sails are set at sea and furled at home
   }
 
   /** Bring the ship up: from those already fitted out, or by loading her slices. */
-  show(art) {
+  show(art, fits = []) {
+    const key = [art, ...fits].join(' ');
     const mount = (scene) => {
       this.scene = scene;
       this.gl?.setShip(scene.model);
@@ -124,12 +129,12 @@ export class ShipView {
       this.cam = null;
       this.layout(true);
     };
-    if (this.scenes.has(art)) return mount(this.scenes.get(art));
+    if (this.scenes.has(key)) return mount(this.scenes.get(key));
     this.el.classList.add('loading');
-    loadShip(art).then((model) => {
+    loadShip(art, fits).then((model) => {
       const scene = { ...sceneFor(model), model };
-      this.scenes.set(art, scene);
-      if (this.art === art) mount(scene);
+      this.scenes.set(key, scene);
+      if (this.art === key) mount(scene);
     }).catch((e) => console.error('The ship could not be drawn:', e));
   }
 
@@ -204,7 +209,7 @@ export class ShipView {
     if (this.gl) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       this.gl.resize(Math.round(W * dpr), Math.round(H * dpr));
-      this.gl.draw({ cam: [x * dpr, y * dpr, s * dpr], yaw, set, px: dpr, time: now / 1000, drift: this.drift, lively: this.home ? 0 : 1 });
+      this.gl.draw({ cam: [x * dpr, y * dpr, s * dpr], yaw, set, px: dpr, time: now / 1000, drift: this.drift, lively: this.home ? 0 : 1, look: this.look });
     }
     this.drawn = true;
     this.run();

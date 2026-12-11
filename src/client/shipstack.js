@@ -29,7 +29,8 @@
  * which is how the game's camera sees a ship (SQUASH and SPACING in src/renderer.js).
  */
 import manifest from '../../assets/manifest.js';
-import { WATER_NOISE, CLOTH_GLSL } from '../shaders.js';
+import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../shaders.js';
+import { PLAIN, lookUniforms } from './fitlook.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
 export const LIFT = 1;           // screen units of lift per unit of height, as at sea
@@ -70,14 +71,18 @@ async function loadStack(name, m) {
   }
   return s;
 }
-const ships = new Map();
-/** A class's hull and rigs, as the game sails them but with nobody on deck (the manifest's bare hull): { art, hull, rigs }. */
-export function loadShip(art) {
+const ships = new Map(), fitted = new Map();
+/**
+ * A class's hull and rigs, as the game sails them but with nobody on deck (the manifest's bare hull), and the stacks of
+ * the fittings named that show on her (src/client/fitlook.js): { art, hull, rigs, fits }.
+ */
+export function loadShip(art, fits = []) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
     ships.set(art, Promise.all([loadStack(art, { ...manifest[art], ...manifest[art].bare }), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
   }
-  return ships.get(art);
+  for (const f of fits) if (!fitted.has(f)) fitted.set(f, loadStack(f, manifest[f]));
+  return Promise.all([ships.get(art), ...fits.map((f) => fitted.get(f))]).then(([ship, ...stacks]) => ({ ...ship, fits: stacks }));
 }
 
 // ---- shaders -------------------------------------------------------------------------------
@@ -120,6 +125,7 @@ flat in vec3 vCell;
 uniform sampler2D uCol, uNrm, uTag;
 uniform ivec2 uSizeI;         // a slice, texels
 ${CLOTH_GLSL}
+${LOOK_GLSL}
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
 uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
 uniform float uDither;        // px to a cell of the dither
@@ -150,7 +156,11 @@ void main() {
   ivec2 t = ivec2(floor(tex));
   vec4 c = texelFetch(uCol, t, 0);
   if (c.a < 0.5) discard;
-  int kind = int(texelFetch(uTag, t, 0).r * 255.0 + 0.5);
+  vec2 tg = texelFetch(uTag, t, 0).rg * 255.0;
+  int kind = int(tg.x + 0.5);
+  vec3 dressed = c.rgb;
+  if (!fitLook(kind, tg.y, ivec2(floor(vTex - vCell.xy)), dressed)) discard;   // what her fittings change on her
+  c.rgb = dressed;
   if (uRipple == 0 && (kind == 1 || kind == 2)) {      // the jibs stay on the hull: travelling bands of light instead
     float b = cos(0.33 * (vTex.y - vCell.y) + 0.27 * vCell.z - (3.0 + 6.0 * uFlap) * uTime);
     sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
@@ -333,8 +343,9 @@ export class ShipGL {
     for (const p of this.parts) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
     const drawn = model;
     this.top = 8;
-    this.parts = [drawn.hull, ...drawn.rigs].map((s, i) => {
-      const off = i ? s.m.along * UNIT : 0, zBase = (i ? s.m.zBase || 0 : 0) * s.vs, data = [];
+    // her fittings that show stand in her own frame, from their first slice up
+    this.parts = [drawn.hull, ...drawn.rigs, ...(drawn.fits || [])].map((s, i) => {
+      const off = i ? (s.m.along || 0) * UNIT : 0, zBase = (i ? s.m.zBase || 0 : 0) * s.vs, data = [];
       // highest first, so that what is hidden is thrown out before it is shaded
       for (let z = s.count - 1; z >= 0; z--) {
         const r = s.rects[z];
@@ -400,6 +411,7 @@ export class ShipGL {
     gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
     gl.uniform1f(u.uTime, st.time || 0); gl.uniform1f(u.uFlap, 0.12 * (st.lively || 0));
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
+    lookUniforms(gl, u, st.look || PLAIN);          // what her fittings change on her
     for (const part of this.parts) {
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       gl.uniform1f(u.uVs, part.s.vs);

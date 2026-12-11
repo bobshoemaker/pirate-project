@@ -7,7 +7,7 @@ import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
-import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
+import { frameElement, giltURL, paperURL, brassURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
@@ -25,22 +25,24 @@ const image = (entry) => {
   return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" alt="" draggable="false">`;
 };
 /**
- * Stand each modeled thing in its cells: as big as it can be with the ground it stands on (its foot) inside them and
- * centered, its height free to rise up to a third of a cell above them (but not out of the grid's top row), as a crate stood on
- * the boards would from where you look. A later row comes later in the grid, so what stands in front is drawn over what it hides.
+ * Stand each modeled thing in its cells, every one at the same size of voxel (VOX_PER_CELL to a cell's width), so a
+ * small thing looks as finely made as a big one beside it: the ground it stands on (its foot) centered in its cells,
+ * its height free to rise up to a third of a cell above them, as a crate stood on the boards would from where you look.
+ * Only something too big for its cells at that size is drawn smaller: in the stash's top row, which has the tabs above
+ * it, nothing rises. A later row comes later in the grid, so what stands in front is drawn over what it hides.
  */
+const VOX_PER_CELL = 18;
 function standItems(root) {
   for (const img of root.querySelectorAll('img.stood')) {
-    const box = img.parentElement, cs = getComputedStyle(box);
-    const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
-    const W = box.clientWidth - pl - pr, H = box.clientHeight - pt - pb;
-    if (W <= 0 || H <= 0) continue;
+    const box = img.parentElement, BW = box.clientWidth, BH = box.clientHeight;
+    if (BW <= 0 || BH <= 0) continue;
     const w = +img.dataset.w, h = +img.dataset.h, foot = +img.dataset.foot;
-    const item = box.dataset.item, rows = item ? footprint(box.dataset.turned === '1' ? item + '~' : item)[1] : 1;
-    const cellH = box.clientHeight / rows, below = box.getBoundingClientRect().top - box.parentElement.getBoundingClientRect().top;
-    const rise = below > cellH / 2 ? 0.35 * cellH : 0;   // in the top row there is nothing behind it to rise over
-    const k = 0.92 * Math.min(W / w, H / foot, (H + rise) / h);   // a little room round it
-    Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: pl + (W - w * k) / 2 + 'px', bottom: pb + (H - foot * k) / 2 + 'px' });
+    const item = box.dataset.item, [cols, rows] = item ? footprint(box.dataset.turned === '1' ? item + '~' : item) : [1, 1];
+    const cell = Math.min(BW / cols, BH / rows);
+    const behind = !box.parentElement || box.getBoundingClientRect().top - box.parentElement.getBoundingClientRect().top > cell / 2;
+    const rise = behind || box.closest('.hold-pane, .loot-box') ? 0.35 * cell : 0;
+    const k = Math.min(cell / VOX_PER_CELL, 1.06 * BW / w, BH / foot, (BH + rise) / h);
+    Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: (BW - w * k) / 2 + 'px', bottom: Math.max(1, (BH - foot * k) / 2) + 'px' });
   }
 }
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
@@ -48,7 +50,9 @@ const button = (text, action, more = '', disabled = false) => `<button data-acti
 let art = null;
 /** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
 function paintArt(el) {
-  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL() };
+  art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(),
+    // four sets of boards for each, laid under the cells in no order, so the planking does not repeat cell by cell
+    ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['boards' + n, boardsURL({ seed: 11 + n * 7 })], ['crate' + n, boardsURL({ ramp: CRATE_WOOD, across: true, seed: 5 + n * 13 })]])) };
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
 }
 
@@ -177,15 +181,16 @@ export class Inventory {
     this.root.addEventListener('pointerover', look);
     this.root.addEventListener('focusin', look);
     this.root.addEventListener('pointerleave', () => this.lookAt(null));
-    // Rest the pointer on a thing for a moment and a card tells you about it (popItem); it goes when the pointer
-    // leaves, presses or starts to drag.
+    // Over a thing, a card tells you about it (popItem), its top left corner at the pointer and following it; it goes
+    // when the pointer leaves, presses or starts to drag.
     this.root.addEventListener('pointerover', (e) => {
       const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item]');
       if (el === this.popFor) return;
       this.hidePop();
       if (!el || this.dragSource || e.pointerType === 'touch') return;
-      this.popFor = el; this.popTimer = setTimeout(() => this.popItem(el), 280);
+      this.popFor = el; this.popAt = [e.clientX, e.clientY]; this.popTimer = setTimeout(() => this.popItem(el), 120);
     });
+    this.root.addEventListener('pointermove', (e) => { if (this.popFor && !this.dragSource) { this.popAt = [e.clientX, e.clientY]; this.placePop(); } });
     this.root.addEventListener('pointerout', (e) => { if (this.popFor && !this.popFor.contains(e.relatedTarget)) this.hidePop(); });
     this.root.addEventListener('pointerdown', () => this.hidePop());
     this.root.addEventListener('wheel', () => this.hidePop(), { passive: true });
@@ -337,9 +342,14 @@ export class Inventory {
     pop.setAttribute('role', 'tooltip');
     pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${d.count} ${esc(d.unit)}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd><dt>Sells for</dt><dd>${sale} gold</dd></dl>`;
     document.body.append(pop);
-    const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 8;
-    let x = r.right + gap; if (x + pw > innerWidth - 4) x = Math.max(4, r.left - gap - pw);
-    const y = Math.max(4, Math.min(innerHeight - ph - 4, r.top));
+    this.placePop();
+  }
+  /** The card's top left corner just below and right of the pointer; turned back from the window's right or bottom edge. */
+  placePop() {
+    const pop = this.pop; if (!pop?.isConnected || !this.popAt) return;
+    const [px, py] = this.popAt, pw = pop.offsetWidth, ph = pop.offsetHeight, off = 14;
+    const x = px + off + pw > innerWidth - 4 ? Math.max(4, px - off - pw) : px + off;
+    const y = py + off + ph > innerHeight - 4 ? Math.max(4, py - off - ph) : py + off;
     pop.style.left = x + 'px'; pop.style.top = y + 'px';
   }
   hidePop() { clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove(); }
@@ -376,7 +386,8 @@ export class Inventory {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
     } else if (target.target === 'loot') {
-      this.command({ action: 'leave', crate: this.crate, from: source.index, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
+      const turned = this.dragSource === source ? this.dragTurned : source.turned;
+      this.command({ action: 'leave', crate: this.crate, from: source.index, turned: !!turned, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
     } else if (target.target === 'equipment') {
       this.command({ action: 'equip', item: source.item, source: source.source, slot: target.slot, index: Number(target.index) });
     } else if (source.source === 'equipped') {
@@ -443,7 +454,10 @@ export class Inventory {
     const position = (index,w=1,h=1) => `style="grid-column:${index%cols+1} / span ${w};grid-row:${Math.floor(index/cols)+1} / span ${h}"`;
     const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag,Infinity,plan || Infinity) || [] : []));
     const open = plan ? plan.open : Array.from({length:count},(_,i)=>start+i);
-    const boards = plan ? ['edge', 'plank'].map((k) => plan.open.map((c) => `<i class="hold-board ${k}" ${position(c)}></i>`).join('')).join('') : '';
+    // the loot box: a board of the crate's under each of its cells
+    const set = (c) => ` b${(c * 7 + (c >> 2) * 3) % 4}`;
+    const boards = plan ? ['edge', 'plank'].map((k) => plan.open.map((c) => `<i class="hold-board ${k}${k === 'plank' ? set(c) : ''}" ${position(c)}></i>`).join('')).join('')
+      : bag === 'loot' ? open.map((c) => `<i class="crate-board${set(c)}" ${position(c - start)}></i>`).join('') : '';
     const empty = boards + open.map((c,n)=>occupied.has(c) ? '' : this.cell(null,bag,c,position(c-start),plan ? n+1 : c+1)).join('');
     // a hold's items lie anywhere in its plan's whole grid, which runs past its count of cells where the plan is not square
     const items = slots.slice(start,start+(plan ? Math.max(count, plan.end) : count)).map((id,i)=> {

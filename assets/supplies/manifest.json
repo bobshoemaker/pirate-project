@@ -2,8 +2,8 @@
   "round_shot_1": {
     "file": "round_shot_1.png",
     "normals": "round_shot_1_n.png",
-    "w": 22,
-    "h": 20,
+    "w": 15,
+    "h": 14,
     "count": 12
   },
   "round_shot_2": {

@@ -17,14 +17,14 @@ export const ITEMS = Object.freeze({
   round_shot_1: { count: 4, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 15, icon: 'round_shot_1', description: 'A few loose iron balls for holing hulls.' },
   round_shot_2: { count: 14, unit: 'balls', name: 'Tray of round shot', kind: 'supply', size: [2,2], weight: 30, price: 45, icon: 'round_shot_2', description: 'Fourteen iron balls piled in courses on a tray, for holing hulls.' },
   round_shot_3: { count: 30, unit: 'balls', name: 'Full tray of round shot', kind: 'supply', size: [3,2], weight: 60, price: 90, icon: 'round_shot_3', description: 'Thirty iron balls piled high on a broad tray. Heavy, and enough for a long fight.' },
-  chain_shot_1: { count: 2, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 25, icon: 'chain_shot_1', description: 'A pair of balls on a slack chain, for cutting rigging and bringing down canvas.' },
+  chain_shot_1: { count: 2, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [2,1], weight: 8, price: 25, icon: 'chain_shot_1', description: 'A pair of balls on a slack chain, for cutting rigging and bringing down canvas.' },
   chain_shot_2: { count: 5, unit: 'shot', name: 'Heap of chain shot', kind: 'supply', size: [2,2], weight: 20, price: 70, icon: 'chain_shot_2', description: 'Five chain shot in a tangle, for cutting rigging and bringing down canvas.' },
   chain_shot_3: { count: 8, unit: 'shot', name: 'Crate of chain shot', kind: 'supply', size: [3,2], weight: 40, price: 140, icon: 'chain_shot_3', description: 'Eight chain shot packed in an open crate, enough to strip a ship of her sails.' },
   grapeshot_1: { count: 1, unit: 'stand', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 20, icon: 'grapeshot_1', description: 'One stand of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
   grapeshot_2: { count: 3, unit: 'stands', name: 'Stands of grapeshot', kind: 'supply', size: [2,2], weight: 18, price: 60, icon: 'grapeshot_2', description: 'Three stands of grape, for sweeping a deck before boarding.' },
   grapeshot_3: { count: 7, unit: 'stands', name: 'Pallet of grapeshot', kind: 'supply', size: [3,2], weight: 40, price: 130, icon: 'grapeshot_3', description: 'Seven stands of grape lashed to a pallet, for clearing deck after deck.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
-  planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [2,2], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
+  planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id] }])),
@@ -254,8 +254,9 @@ function performCommand(world, p, msg, say) {
       return say(`${def.name} taken aboard`);
     }
     // something from the hold left in the loot, to make room for better
-    const entry = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = entry && entryId(entry);
+    const held = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = held && entryId(held);
     if (!id || !inv.cargo[id]) return say('Invalid item slot');
+    const entry = typeof msg.turned === 'boolean' ? turnEntry(held, msg.turned) : held;     // turned as it was carried
     // into the cell it was dropped on, or the first clear space; the box is no bigger for it
     const box = lootBox(c), slots = [...box.layout];
     let to = Number.isInteger(msg.to) && msg.to >= 0 && fits(slots, entry, msg.to, 'loot', box.size) ? msg.to : -1;

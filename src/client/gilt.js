@@ -319,3 +319,25 @@ export function brassURL() {
     }
   });
 }
+
+/** The tarred deal of a ship's hold, and the paler, rougher boards of a crate, darkest to lightest. */
+export const HOLD_WOOD = [[50, 31, 16], [78, 50, 27], [96, 62, 34], [110, 72, 40], [126, 84, 48]];
+export const CRATE_WOOD = [[80, 58, 34], [112, 84, 52], [132, 100, 64], [148, 114, 74], [166, 130, 86]];
+/**
+ * One cell's worth of planking, 18 px square (as many as an item has voxels to a cell, so the boards are drawn at
+ * the same size of pixel as what stands on them), to be laid under each cell: three boards with a dark seam between
+ * and a faint grain along them. Kept quiet, so it does not take the eye from what stands on it. `across` runs the
+ * boards side to side (a crate's), else up and down (a deck's). `seed` gives another set of boards.
+ */
+export function boardsURL({ ramp = HOLD_WOOD, across = false, seed = 1 } = {}) {
+  const N = 18, B = 6, mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  return toURL(N, N, (put) => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const along = across ? x : y, perp = across ? y : x, board = Math.floor(perp / B), p = perp % B;
+      if (p === 0) { put(x, y, ramp[1]); continue; }                                  // the seam
+      const base = mix(ramp[2], ramp[3], hash(board, 0, seed) * 0.6);                    // each board its own flat shade
+      const streak = hash(perp, Math.floor(along / 5), seed + 3) > 0.82;                 // now and then a line of grain
+      put(x, y, p === 1 ? mix(base, ramp[4], 0.35) : streak ? mix(base, ramp[1], 0.3) : base);
+    }
+  });
+}

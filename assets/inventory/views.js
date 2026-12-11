@@ -3,14 +3,14 @@
 export default {
  "round_shot_1": {
   "flat": [
-   24,
-   24,
-   17
+   17,
+   20,
+   13
   ],
   "turned": [
-   24,
-   25,
-   19
+   18,
+   20,
+   14
   ]
  },
  "round_shot_2": {

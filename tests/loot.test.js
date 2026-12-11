@@ -144,3 +144,23 @@ test('things in the box can be moved about in it, turned, and swapped; never ove
   w.command(p.id, { c: 'inventory', action: 'take', crate: id, item: 'fruit', from: 4 });
   assert.equal(p.profile.inventory.cargo.fruit, 1); assert.equal(box().layout[4] ?? null, null);
 });
+
+test('something turned as it is carried back into the box goes in turned, where only the turned shape fits', () => {
+  const p = atSea(), id = crate(p, { pearls: 8 }), inv = p.profile.inventory;
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  // every cell full but the right-hand column: only something one wide and two high goes in
+  const c = w.crates.get(id); c.box = { size: 10, layout: [] };
+  for (let i = 0; i < 10; i++) if (i % 5 !== 4) c.box.layout[i] = 'pearls';
+  inv.cargo = { planks_1: 1 }; inv.layout.cargo = [null, 'planks_1'];
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 4, turned: false });
+  assert.equal(inv.cargo.planks_1, 1, 'lying flat it does not fit');
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 4, turned: true });
+  assert.equal(inv.cargo.planks_1, undefined, 'turned upright it goes in');
+  assert.equal(loot(p, id).box.layout[4], 'planks_1~', 'and stays turned');
+  // a thing stowed turned in the hold and carried back flat goes in flat
+  c.items = { pearls: 8 }; c.box = { size: 10, layout: [] };
+  for (let i = 0; i < 10; i++) if (i < 3 || i >= 5 && i < 10) c.box.layout[i] = 'pearls';
+  inv.cargo = { planks_1: 1 }; inv.layout.cargo = [null, 'planks_1~'];
+  w.command(p.id, { c: 'inventory', action: 'leave', crate: id, from: 1, to: 3, turned: false });
+  assert.equal(loot(p, id).box.layout[3], 'planks_1');
+});

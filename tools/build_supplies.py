@@ -168,13 +168,13 @@ def pyramid(M: Model, ox, oy, n, z0, seed=0):
 
 def round_shot(tier: int) -> BA.Vol:
     if tier == 1:
-        # four loose balls: three in a cluster, one sat in their saddle, and a stray
+        # four balls in a little pile, small enough for one cell at the size everything is drawn: three in a cluster
+        # and one sat in their saddle
         M = Model(30, 30, 16)
         c = [(10, 10), (10 + STEP, 10), (10 + STEP / 2, 10 + STEP * 0.87)]
         for i, (x, y) in enumerate(c):
             M.ball(x, y, R_SHOT, R_SHOT, i)
         M.ball(10 + STEP / 2, 10 + STEP * 0.29, R_SHOT + RISE * 1.15, R_SHOT, 5)
-        M.ball(23.5, 22, R_SHOT, R_SHOT, 8)
         return M.done()
     n = 3 if tier == 2 else 4
     size = int(n * STEP + 10)

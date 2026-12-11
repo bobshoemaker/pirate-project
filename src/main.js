@@ -14,7 +14,7 @@
  * ashore, ways out on the edge, and the clock running. Captains pick one at their cove (V);
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
-import { weight } from './sim/inventory.js';
+import { weight, SEARCH_TIME } from './sim/inventory.js';
 import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
@@ -1298,6 +1298,31 @@ function hoverOutline(renderer, t) {
   }
   return null;     // a way out is open water: the card is enough
 }
+/**
+ * The search under way, if any: which loot, and how far along (0 to 1). The server's figure comes a few times a second,
+ * so it is run on by the clock between them, for a bar that fills smoothly.
+ */
+const searchClock = { id: null, left: 0, at: 0 };
+function searching() {
+  const l = profile?.inside ? null : profile?.nearbyLoot?.find((q) => q.left != null);
+  if (!l) { searchClock.id = null; return null; }
+  const now = Date.now() / 1000;
+  if (l.id !== searchClock.id || l.left !== searchClock.left) Object.assign(searchClock, { id: l.id, left: l.left, at: now });
+  return { id: l.id, done: Math.max(0, Math.min(1, 1 - (searchClock.left - (now - searchClock.at)) / SEARCH_TIME)) };
+}
+/**
+ * A bar over the floating cargo being searched, filling as the search goes on; while its hover card is up, the card's own
+ * bar is the one shown (drawHover runs first).
+ */
+const searchBarEl = $('searchBar');
+function drawSearchBar(renderer) {
+  const q = searching(), c = q && !inside?.active && crates.find((k) => k.id === q.id);
+  if (!c || (!poiCardEl.hidden && poiCardEl.querySelector('.search-bar'))) { searchBarEl.hidden = true; return; }
+  const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2), [x, y] = renderer.project(cam, c.x, c.y, 1);
+  searchBarEl.hidden = false;
+  searchBarEl.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k - 14)}px) translate(-50%, -100%)`;
+  searchBarEl.firstChild.style.width = (q.done * 100).toFixed(1) + '%';
+}
 function drawHover(renderer) {
   const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED });
   if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
@@ -1306,6 +1331,7 @@ function drawHover(renderer) {
   const rx = hovered.r * k;
   const html = poiCard(card, esc);
   if (html !== hoverHtml) { hoverHtml = html; poiCardEl.innerHTML = html; }
+  if (card.progress) { const fill = poiCardEl.querySelector('.search-bar i'), q = searching(); if (fill) fill.style.width = ((q?.done || 0) * 100).toFixed(1) + '%'; }
   poiCardEl.hidden = false;
   const w = poiCardEl.offsetWidth, h = poiCardEl.offsetHeight;
   let cx = x * k + rx + 14, cy = y * k - h / 2;
@@ -1584,22 +1610,6 @@ function drawBoard(renderer, now) {
   }
   el.innerHTML = html;
 }
-/**
- * Loot adrift within reach, while the ledger is shut and no boarding card is up: a card to say so, and to open the
- * ledger, where it is searched and its things dragged into the hold (src/client/inventory.js, lootPane).
- */
-let lootState = '';
-const lootCard = document.getElementById('lootCard');
-function drawLoot() {
-  const list = !profile || profile.inside || inventory?.open || !hud.board.hidden ? [] : profile.nearbyLoot || [];
-  const c = list[0], key = JSON.stringify(c ? [c.id, c.source, c.searched, c.left != null, list.length] : null);
-  if (key === lootState) return;
-  lootState = key; lootCard.hidden = !c;
-  if (!c) return;
-  const what = esc(c.source.toLowerCase()), more = list.length > 1 ? ` (and ${list.length - 1} more)` : '';
-  lootCard.innerHTML = `<h2>The ${what}’s cargo is adrift${more}</h2><p class="hint">${c.searched ? 'Searched: take what you want into your hold.' : c.left != null ? 'Searching it…' : 'Heave to beside it and search it.'}</p><button data-loot>Open the ledger (I)</button>`;
-}
-lootCard.addEventListener('click', (e) => { if (e.target.closest('button[data-loot]') && !inventory?.open) inventory?.toggle(); });
 hud.board.addEventListener('pointerenter', () => { overBoard = true; });
 hud.board.addEventListener('pointerleave', () => { overBoard = false; });
 const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
@@ -1983,9 +1993,9 @@ async function boot() {
     drawFeed();
     drawLabels(renderer);
     drawHover(renderer);
+    drawSearchBar(renderer);
     drawHarbour();
     drawBoard(renderer, now);
-    drawLoot();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

@@ -167,17 +167,26 @@ export function classesIn(water, npc = false) {
  * hit does; falloff how fast it loses punch with range; speed the ball's flight.
  */
 export const BATTERY = {
-  light: { name: 'Light guns', weight: 1.2, power: 0.65, reload: 0.72, speed: 1.05, spread: 1.1, falloff: 1.2, range: 0.85, volleyGap: 0.045, volleyJitter: 0.025, flash: 0.7, smoke: 0.65, recoil: 0.55, value: 100,
+  falconet: { ammoTypes: ['round', 'chain', 'grape'], name: 'Falconets', weight: 0.9, power: 0.4, reload: 0.52, speed: 1.05, spread: 1.35, falloff: 1.5, range: 0.7, volleyGap: 0.025, volleyJitter: 0.015, flash: 0.5, smoke: 0.45, recoil: 0.35, value: 160,
+    desc: 'Skirmisher battery. Very rapid reload and light fittings, but weak individual hits, short reach and loose grouping. Uses round, chain and grape.' },
+  culverin: { ammoTypes: ['round', 'chain'], name: 'Culverins', weight: 2.3, power: 1.05, reload: 1.2, speed: 1.08, spread: 0.72, falloff: 0.8, range: 1.18, volleyGap: 0.095, volleyJitter: 0.02, flash: 1.05, smoke: 1.1, recoil: 1.15, value: 320,
+    desc: 'Escort battery. Accurate mid-to-long range fire and modest extra punch, traded for weight and 20% slower reload. Uses round and chain only.' },
+  light: { ammoTypes: ['round', 'chain', 'grape'], name: 'Light guns', weight: 1.2, power: 0.65, reload: 0.72, speed: 1.05, spread: 1.1, falloff: 1.2, range: 0.85, volleyGap: 0.045, volleyJitter: 0.025, flash: 0.7, smoke: 0.65, recoil: 0.55, value: 100,
     desc: 'Rapid rolling fire. Fast reload and low weight, but short reach and weak hull damage. Good for keeping pressure on while maneuvering.' },
-  medium: { name: 'Medium guns', weight: 2.0, power: 1.0, reload: 1.0, speed: 1.0, spread: 1.0, falloff: 1.0, range: 1.0, volleyGap: 0.075, volleyJitter: 0.035, flash: 1, smoke: 1, recoil: 1, value: 200,
+  medium: { ammoTypes: ['round', 'chain', 'grape'], name: 'Medium guns', weight: 2.0, power: 1.0, reload: 1.0, speed: 1.0, spread: 1.0, falloff: 1.0, range: 1.0, volleyGap: 0.075, volleyJitter: 0.035, flash: 1, smoke: 1, recoil: 1, value: 200,
     desc: 'Balanced rolling broadside. Reliable reach, damage and reload without a specialized weakness.' },
-  heavy: { name: 'Heavy guns', weight: 3.0, power: 1.5, reload: 1.65, speed: 0.95, spread: 1.15, falloff: 0.9, range: 1.1, volleyGap: 0.14, volleyJitter: 0.035, flash: 1.5, smoke: 1.5, recoil: 1.7, value: 350,
+  heavy: { ammoTypes: ['round', 'chain'], name: 'Heavy guns', weight: 3.0, power: 1.5, reload: 1.65, speed: 0.95, spread: 1.15, falloff: 0.9, range: 1.1, volleyGap: 0.14, volleyJitter: 0.035, flash: 1.5, smoke: 1.5, recoil: 1.7, value: 350,
     desc: 'Slow, thunderous rolling fire. 50% more damage per hit, but 65% longer reload and heavy fittings. Commit to a firing pass, then protect the reloading side.' },
-  carronade: { name: 'Carronades', weight: 1.4, power: 1.65, reload: 1.3, speed: 0.9, spread: 1.8, falloff: 2.2, range: 0.55, volleyGap: 0, volleyJitter: 0.025, flash: 1.35, smoke: 1.7, recoil: 1.4, value: 250,
+  carronade: { ammoTypes: ['round', 'grape'], name: 'Carronades', weight: 1.4, power: 1.65, reload: 1.3, speed: 0.9, spread: 1.8, falloff: 2.2, range: 0.55, volleyGap: 0, volleyJitter: 0.025, flash: 1.35, smoke: 1.7, recoil: 1.4, value: 250,
     desc: 'Near-simultaneous close-range burst. 65% more damage, wide scatter and only 55% standard reach. Ambush weapon; vulnerable to ships that keep their distance.' },
-  long: { name: 'Long guns', weight: 2.6, power: 0.85, reload: 1.4, speed: 1.15, spread: 0.5, falloff: 0.6, range: 1.45, volleyGap: 0.11, volleyJitter: 0.015, flash: 0.9, smoke: 0.8, recoil: 0.9, value: 300,
+  long: { ammoTypes: ['round', 'chain'], name: 'Long guns', weight: 2.6, power: 0.85, reload: 1.4, speed: 1.15, spread: 0.5, falloff: 0.6, range: 1.45, volleyGap: 0.11, volleyJitter: 0.015, flash: 0.9, smoke: 0.8, recoil: 0.9, value: 300,
     desc: 'Deliberate precision fire. 45% more reach and half the scatter, but 15% less damage and 40% longer reload. Keep clear of close-range brawls.' },
 };
+
+/** Ammunition supported by the equipped broadside battery. Unknown IDs fail closed to round. */
+export function allowedAmmo(batteryId) {
+  return [...(BATTERY[batteryId]?.ammoTypes || ['round'])];
+}
 
 /**
  * Upgrades by slot. mods multiply the stat of the same name (add, for fields
@@ -185,6 +194,10 @@ export const BATTERY = {
  */
 export const UPGRADES = {
   // hull
+  ribs: { slot: 'hull', name: 'Reinforced ribs', weight: 4, value: 1000,
+    desc: '+40% hull, no damage reduction. -4% speed, -6% turn rate and 10% slower acceleration. A large repairable health reserve against penetrating fire.', mods: { hull: 1.4, speed: 0.96, turn: 0.94, accelerationMod: 0.9 } },
+  ironbands: { slot: 'hull', name: 'Iron hull bands', weight: 4, value: 1300,
+    desc: '40% hull damage reduction before penetration, no added hull health. -5% speed, -8% turn rate and 12% slower acceleration. Strongest against low-penetration shot.', mods: { armor: 0.6, speed: 0.95, turn: 0.92, accelerationMod: 0.88 } },
   oak: { slot: 'hull', name: 'Doubled oak planking', weight: 5, value: 900,
     desc: 'Brawler armor: +30% hull, 25% hull damage reduction before ammo penetration. -6% speed, -12% turn rate, slower acceleration; heavy.', mods: { hull: 1.3, armor: 0.75, speed: 0.94, turn: 0.88, inertia: 1.15 } },
   copper: { slot: 'hull', name: 'Copper sheathing', weight: 1, value: 1200,
@@ -198,6 +211,12 @@ export const UPGRADES = {
   magazine: { slot: 'hull', name: 'Lined magazine', weight: 1, value: 500,
     desc: 'Fires start half as often and spread 40% slower. -2% turn rate. Fire protection, not general armor.', mods: { fireStart: 0.5, fireRate: 0.6, turn: 0.98 } },
   // rig
+  maneuvering: { slot: 'rig', name: 'Handy lateen sails', weight: 1, value: 650,
+    desc: '+20% turn rate and +15% helm response, but -6% speed. Cross an enemy broadside and bring your loaded bank to bear sooner.', mods: { turn: 1.2, helmResponse: 1.15, speed: 0.94 } },
+  sprinter: { slot: 'rig', name: 'Quick-setting sails', weight: 1, value: 750,
+    desc: '+30% acceleration and 20% faster sail changes, but -5% turn rate and 10% more sail damage. Regain speed after stopping to loot.', mods: { accelerationMod: 1.3, sailTime: 0.8, turn: 0.95, rigDamage: 1.1 } },
+  racing: { slot: 'rig', name: 'Racing canvas', weight: 1, value: 1000,
+    desc: '+12% speed, but 15% slower acceleration, -6% turn rate and 20% more sail damage. Best for sustained pursuit with intact sails.', mods: { speed: 1.12, accelerationMod: 0.85, turn: 0.94, rigDamage: 1.2 } },
   canvas: { slot: 'rig', name: 'Heavy canvas', weight: 1, value: 500,
     desc: 'Sails take 30% less shot damage. -3% speed, 20% longer sail changes and 10% slower helm response.', mods: { rigDamage: 0.7, speed: 0.97, sailTime: 1.2, helmResponse: 0.9 } },
   studding: { slot: 'rig', name: 'Studding sails', weight: 1, value: 600,
@@ -293,6 +312,7 @@ export function computeStats(loadout, guns) {
     cls: loadout.cls, name: C.name, rig: C.rig,
     hull: C.hull, crew: C.crew, speed: C.speed, turn: C.turn, inertia: C.inertia,
     reload: C.reload * B.reload, power: B.power, ballSpeed: B.speed, spread: B.spread, falloff: B.falloff,
+    ammoTypes: [...B.ammoTypes], accelerationMod: 1,
     upwind: 0, downwind: 1, sailTime: 1, handling: 1, helmResponse: 1, armor: 1,
     range: B.range, volleyGap: B.volleyGap, volleyJitter: B.volleyJitter, flash: B.flash, smoke: B.smoke, recoil: B.recoil,
     rakeResist: 1, fireRate: 1, fireStart: 1,
@@ -328,7 +348,7 @@ export function computeStats(loadout, guns) {
   st.crewMax = Math.round(st.crew);
   st.armor = Math.max(0.4, st.armor);
   st.cargoWeightMax = st.cargoSlots * 20;
-  st.acceleration = 0.55 * Math.pow(st.inertia, -0.35);
+  st.acceleration = 0.55 * Math.pow(st.inertia, -0.35) * st.accelerationMod;
   st.used = used;
   st.problems = problems;
   st.ok = problems.length === 0;

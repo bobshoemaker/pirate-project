@@ -1,6 +1,7 @@
 import { traderCommand } from './traders.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
+const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 export const ITEMS = Object.freeze({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
   repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
@@ -8,9 +9,12 @@ export const ITEMS = Object.freeze({
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
+  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Sealed pepper and cinnamon. Compact merchant cargo worth selling to Old Tom.' },
+  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
+  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
-  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc }])),
-  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc }])),
+  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id] }])),
+  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id] }])),
 });
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
 /**
@@ -293,9 +297,31 @@ export function iconFor(id) {
   if (d.slot === 'hull' || d.slot === 'rig' || d.slot === 'hold') return 'hull';
   return d.kind === 'loot' ? 'jewels' : 'repair';
 }
+/** One bonus per container; weights total 100 and are percentages. Basics keep delivery goods obtainable. */
+export const LOOT_TABLES = Object.freeze({
+  'Merchant ship': {base:{fruit:2,pearls:1}, bonus:[
+    ['battery_medium',12],['upgrade_canvas',8],['repair',24],['spices',20],['silk',12],
+    ['upgrade_maneuvering',5],['upgrade_sprinter',4],['upgrade_bulkheads',3],['battery_falconet',8],
+    ['upgrade_racing',2],['upgrade_copper',2],
+  ]},
+  'Pirate ship': {base:{jewels:1,boost:1}, bonus:[
+    ['upgrade_swivels',15],['battery_falconet',12],['battery_carronade',12],['battery_heavy',10],
+    ['battery_culverin',10],['upgrade_maneuvering',7],['upgrade_sprinter',7],['upgrade_ribs',7],
+    ['upgrade_ironbands',4],['battery_long',4],['upgrade_gunners',10],['upgrade_racing',2],
+  ]},
+  Wreck: {base:{fruit:1,repair:1}, bonus:[
+    ['upgrade_stern',12],['upgrade_carpenter',10],['upgrade_hold',10],['iron',20],['spices',10],
+    ['pearls',8],['upgrade_pumps',8],['battery_medium',6],['upgrade_ribs',5],['upgrade_sprinter',4],
+    ['upgrade_ironbands',2],['battery_long',2],['jewels',3],
+  ]},
+});
 export function raidLoot(source, roll = Math.random()) {
-  if (source === 'Merchant ship') return { fruit: 2, pearls: 1, ...(roll < 0.20 ? { battery_medium: 1 } : roll < 0.35 ? { upgrade_canvas: 1 } : { repair: 1 }) };
-  if (source === 'Pirate ship') return { jewels: 1, boost: 1, [roll < 0.5 ? 'upgrade_swivels' : 'upgrade_gunners']: 1 };
-  const bonus = roll < 0.20 ? 'upgrade_stern' : roll < 0.40 ? 'upgrade_carpenter' : roll < 0.60 ? 'upgrade_hold' : roll < 0.80 ? 'jewels' : null;
-  return { fruit: 1, repair: 1, ...(bonus ? { [bonus]: 1 } : {}) };
+  const table = Object.hasOwn(LOOT_TABLES,source) ? LOOT_TABLES[source] : LOOT_TABLES.Wreck;
+  let pick = Math.max(0,Math.min(1-Number.EPSILON,Number.isFinite(roll)?roll:0))*100;
+  const result = {...table.base};
+  for (const [id,weight] of table.bonus) {
+    if (pick < weight) { add(result,id,1); return result; }
+    pick -= weight;
+  }
+  return result;
 }

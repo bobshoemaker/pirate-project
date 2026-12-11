@@ -2,7 +2,7 @@ import { ownerOf, progress } from '../src/sim/traders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { ITEMS, raidLoot, occupiedSlots, cellsFor, canPack } from '../src/sim/inventory.js';
+import { ITEMS, LOOT_TABLES, raidLoot, occupiedSlots, cellsFor, canPack } from '../src/sim/inventory.js';
 
 const sale = bag => Object.entries(bag).reduce((sum,[id,n]) => {
   assert.ok(ITEMS[id], `known loot ${id}`);
@@ -14,33 +14,30 @@ const setup = () => {
   return {w,p,cmd};
 };
 
-test('PC-001 approved branch boundaries preserve contents and pickup order',()=>{
-  const cases=[
-    ['Merchant ship',0,{fruit:2,pearls:1,battery_medium:1}],
-    ['Merchant ship',.20-Number.EPSILON,{fruit:2,pearls:1,battery_medium:1}],
-    ['Merchant ship',.20,{fruit:2,pearls:1,upgrade_canvas:1}],
-    ['Merchant ship',.35-Number.EPSILON,{fruit:2,pearls:1,upgrade_canvas:1}],
-    ['Merchant ship',.35,{fruit:2,pearls:1,repair:1}],
-    ['Pirate ship',.50-Number.EPSILON,{jewels:1,boost:1,upgrade_swivels:1}],
-    ['Pirate ship',.50,{jewels:1,boost:1,upgrade_gunners:1}],
-  ];
-  for(const [lo,hi,id] of [[0,.2,'upgrade_stern'],[.2,.4,'upgrade_carpenter'],[.4,.6,'upgrade_hold'],[.6,.8,'jewels'],[.8,1,null]]) {
-    for(const r of [lo,hi-Number.EPSILON]) cases.push(['Wreck',r,{fruit:1,repair:1,...(id?{[id]:1}:{})}]);
+// PC-007 replaces PC-001's probabilities; storage, ownership and loss contracts below remain.
+test('PC-007 weighted branches preserve contents and basics-first pickup order',()=>{
+  for (const [source,table] of Object.entries(LOOT_TABLES)) {
+    let start=0;
+    for (const [id,chance] of table.bonus) {
+      for (const roll of [(start+.00001)/100,(start+chance-.00001)/100]) {
+        const expected={...table.base,[id]:(table.base[id]||0)+1}, actual=raidLoot(source,roll);
+        assert.deepEqual(actual,expected,`${source} ${roll}`);
+        assert.deepEqual(Object.keys(actual),Object.keys(expected));
+        // Culverins and jewelry need a larger hold even when their summed area is below 12.
+        assert.ok(canPack(actual,24));
+      }
+      start+=chance;
+    }
+    assert.equal(start,100);
   }
-  for(const [source,r,expected] of cases) {
-    const actual=raidLoot(source,r);
-    assert.deepEqual(actual,expected,`${source} ${r}`);
-    assert.deepEqual(Object.keys(actual),Object.keys(expected));
-    assert.ok(canPack(actual,12));
-  }
-  assert.deepEqual(raidLoot('Other wreck',.9),{fruit:1,repair:1});
+  assert.deepEqual(raidLoot('Other wreck',.9),raidLoot('Wreck',.9));
 });
 
-test('PC-001 generated average value and area match accepted containment',()=>{
-  for(const [source,value,cells] of [['Merchant ship',204.55,6.75],['Pirate ship',537,7],['Wreck',253,5]]) {
+test('PC-007 generated average value and area match source reward budgets',()=>{
+  for(const [source,value,cells] of [['Merchant ship',296.63,7.14],['Pirate ship',511.1,8.16],['Wreck',252.6,5.28]]) {
     let v=0,c=0;
     for(let i=0;i<100;i++){const bag=raidLoot(source,(i+.5)/100);v+=sale(bag);c+=occupiedSlots(bag);}
-    assert.ok(Math.abs(v/100-value)<1e-9);assert.equal(c/100,cells);
+    assert.ok(Math.abs(v/100-value)<1e-9,source+' value');assert.equal(c/100,cells,source+' cells');
   }
 });
 
@@ -59,7 +56,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
   const {w,p,cmd}=setup();cmd('load','repair',{qty:2});cmd('load','boost');w.command(p.id,{c:'exit'});
   const search=()=>{
     const id=w.nextCrate++;
-    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.3)});
+    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
     w.command(p.id,{c:'search',id});return id;
   };
   const first=search();assert.equal(w.crates.has(first),false);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
@@ -82,7 +79,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
 
 test('PC-001 recovered carpenter requires home and correct station; deployed fitting is lost',()=>{
   const {w,p}=setup();w.command(p.id,{c:'exit'});
-  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.3)});
+  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:50,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
   w.command(p.id,{c:'search',id});
   const equip=slot=>w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_carpenter',source:'cargo',slot,index:0});
   equip('crew');assert.deepEqual(p.ship.loadout.upgrades,[]);

@@ -8,7 +8,7 @@
 import manifest from '../../assets/manifest.js';
 import { performance } from './performance.js';
 import { MASTS } from '../damage.js';
-import { CLASSES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, allowedAmmo, computeStats, defaultLoadout } from '../ships.js';
 
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -401,7 +401,7 @@ export class Ship {
       const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
       const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35) * this.performance.acceleration;
-      this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 : 0.4)));
+      this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 * this.stats.accelerationMod : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
     const way = clamp(this.speed / (SAIL_SPEED[2] * this.performance.speed), 0, 1);
@@ -465,6 +465,7 @@ export class Ship {
     for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
+    if (!allowedAmmo(this.loadout.battery).includes(this.ammo)) this.ammo = 'round';
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };
     this.club = s.club && { ...s.club };

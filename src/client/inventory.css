@@ -349,13 +349,13 @@
 #inventory .condition-badge i::after { content:''; display:block; width:var(--health); height:100%; background:#3b7669; }
 #inventory .condition-badge.worn i::after { background:#a47124; }
 #inventory .condition-badge.critical i::after { background:#a1372d; }
-#inventory .vessel-condition .equipment-performance { margin:5px 0 0; background:#f3e6c9f5; max-height:220px; overflow:auto; overscroll-behavior:contain; }
-#inventory .vessel-condition summary { padding:5px 0; font-size:11px; }
-#inventory .vessel-condition .equipment-performance p { font-size:10px; }
 #inventory .condition-badge { gap:3px; padding-left:4px; padding-right:4px; }
 #inventory .condition-badge svg { width:16px; height:16px; }
 #inventory .condition-badge span { min-width:0; }
 #inventory .condition-badge small, #inventory .condition-badge strong { font-family:system-ui,sans-serif; letter-spacing:0; }
 #inventory .condition-badge small { font-size:9px; }
 #inventory .condition-badge strong { font-size:11px; }
-#inventory .vessel-condition .equipment-performance p { font-family:system-ui,sans-serif; letter-spacing:0; line-height:1.45; }
+
+#inventory .vessel-info .equipment-performance { margin:0 0 12px; padding:10px 12px; }
+#inventory .vessel-info .equipment-performance summary { font-size:11px; padding:3px 0; }
+#inventory .vessel-info .equipment-performance p { font-family:system-ui,sans-serif; font-size:12px; letter-spacing:0; line-height:1.5; }

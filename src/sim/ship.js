@@ -53,8 +53,8 @@ export function rigsOf(art) {
 /**
  * How much of the wind's push a ship gets by how far off the wind she points
  * is her polar (see ships.js): square-riggers make best way to windward about
- * 55 degrees off, a fore-and-aft sloop about 45. Head to wind any of them still
- * makes slow headway, so she can always get home.
+ * 50 degrees off, a fore-and-aft sloop under 40. Head to wind any of them still
+ * makes a little under half her speed, so she can always get home, but tacking is quicker.
  */
 export const BEST_UPWIND = computeStats(defaultLoadout('frigate'), 5).bestUpwind;
 

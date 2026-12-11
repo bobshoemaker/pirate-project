@@ -164,6 +164,7 @@ export class Voyage extends World {
     super({ ...opts, chart: opts.chart || new Chart(polys, frame), map: def });
     this.length = (opts.minutes || SIZES[def.size].minutes) * 60;
     this.endsAt = this.length;
+    this.wreckLife = Infinity;    // every wreck lies where she went down until the voyage is over
     this.warned = new Set();
     this.over = false;
     this.created = Date.now();

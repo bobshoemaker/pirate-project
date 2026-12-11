@@ -67,6 +67,9 @@ test('engage: quitting mid-fight leaves the ship adrift, to be sunk for what she
   assert.equal(b.voyage.sunk, 1);
   run(w, 31);
   assert.ok(!w.ships.has(s.id), 'and she goes down');
+  // her wreck lies there as long as the voyage lasts, however long that is
+  wrecks[0].t0 = w.t - 100000; w.tick();
+  assert.ok(w.crates.has(wrecks[0].id), 'the wreck is still there');
 });
 
 test('engage: left adrift long enough, she is given up and her cargo floats; out of a fight, quitting floats it at once', () => {

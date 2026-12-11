@@ -36,7 +36,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
-const WRECK_LIFE = 1200;                 // and what is left of a sunk ship, to be searched: it lies where she went down
+const WRECK_LIFE = 1200;                 // and what is left of a sunk ship on the open sea, to be searched: it lies where she went down
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
 export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
@@ -124,6 +124,7 @@ export class World {
     this.contacts = new Map();        // ships touching, for one blow per meeting (collide.js)
     this.nextBall = 1;
     this.nextCrate = 1;
+    this.wreckLife = WRECK_LIFE;    // how long a wreck lies to be searched (a voyage keeps them all while it lasts)
     this.nextPlayer = 1;
     this.spawnClock = 0;
     for (const p of this.ports) p.fortClock = Math.random() * 3;
@@ -1492,7 +1493,7 @@ export class World {
 
   /**
    * A wreck to be searched where a ship went down (or what would not go aboard is left): goods to take aboard, and
-   * plunder that comes aboard with the search. It lies where it is, WRECK_LIFE seconds. Nothing in it, no wreck.
+   * plunder that comes aboard with the search. It lies where it is, this.wreckLife seconds. Nothing in it, no wreck.
    */
   wreckAt(x, y, items, value, source = 'Wreck') {
     value = Math.round(value || 0);
@@ -1584,7 +1585,7 @@ export class World {
       // to within reach (her crew have a line on it), so it does not drift off mid-search
       const held = c.wreck || (c.items && this.shipsNear(c.x, c.y, LOOT_REACH).some((s) => !s.sinking && Math.abs(s.speed) <= LOOT_SPEED && Math.hypot(s.x - c.x, s.y - c.y) <= LOOT_REACH));
       if (!held) { c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt; }
-      if (this.t - c.t0 > (c.wreck ? WRECK_LIFE : CRATE_LIFE) || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
+      if (this.t - c.t0 > (c.wreck ? this.wreckLife : CRATE_LIFE) || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
       if (c.items) continue;
       for (const s of this.shipsNear(c.x, c.y, 30)) {
         if (s.sinking || s.jettison || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;

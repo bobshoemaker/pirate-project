@@ -27,11 +27,10 @@ export const ITEMS = Object.freeze({
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
-  // Plunder in coin: pieces of eight in piles, each a lot of one cell whose count is how many pieces are left in it (one
-  // gold each), COIN_PILE at most, as shot is in lots. It looks a handful, a heap or a mound as it fills (coinArt).
+  // Plunder in gold: coins in piles, each a lot of one cell whose count is how much gold is left in it, COIN_PILE at most, as shot is in lots. It looks a handful, a heap or a mound as it fills (coinArt).
   // Coin comes home as gold to the captain's name (takeGold). A chest to carry more in less room is meant to come later,
   // as something a captain brings
-  coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Pieces of eight, doubloons and a few odd silver coins, counted out in stacks on the boards: a hundred gold to a pile at most. Yours once you get it home.' },
+  coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Gold coins and a few silver ones, counted out in stacks on the boards: a hundred gold to a pile at most. Yours once you get it home.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id], ...modeled('battery_'+id) }])),
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id], ...modeled('upgrade_'+id) }])),
@@ -124,7 +123,7 @@ export function entryValue(e) {
 }
 /** How much coin a layout (a list of entries) holds. */
 export const goldIn = (cells) => (cells || []).reduce((n, e) => n + (e && isGold(e) ? entryLeft(e) : 0), 0);
-/** n pieces of eight as piles: as many full piles as it makes, then one of what is left. 270 is two piles and one of 70. */
+/** n gold as piles: as many full piles as it makes, then one of what is left. 270 is two piles and one of 70. */
 export function goldEntries(n) {
   n = Math.max(0, Math.round(n || 0));
   const out = [];

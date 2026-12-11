@@ -221,9 +221,10 @@ export class Ship {
 
   /**
    * The cable pulls on the bow like a damped spring whenever it is taut, so a
-   * ship that lets go under way runs on until the cable fetches up, is snubbed
-   * round by it, and swings and surges a while before settling to lie head to
-   * wind. The wind pushes her back on the cable meanwhile.
+   * ship that lets go under way runs on until the cable fetches up and surges
+   * a little before settling. The wind pushes her back on the cable meanwhile.
+   * She lies the way she was heading when the anchor went down: neither the
+   * cable nor the wind swings her round, and the helm does nothing.
    */
   rideToAnchor(dt, wind) {
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
@@ -245,14 +246,12 @@ export class Ship {
       const tension = running ? (out > 0 ? BRAKE : 0) : Math.max(0, CABLE_K * (d - len) + CABLE_DAMP * out);
       const Fx = -nx * tension, Fy = -ny * tension;
       ax += Fx; ay += Fy;
-      this.spin += (ox * Fy - oy * Fx) / (SHIP_INERTIA * this.stats.inertia) * dt;
     }
     this.speed += (ax * fx + ay * fy) * dt;
     this.slip += (ax * rx + ay * ry) * dt;
     // once she has lost her way, the cable lying along the bottom drags on her, so the wind only eases her back slowly
     if (Math.hypot(this.speed, this.slip) < CREEP) { const k = Math.exp(-dt * GROUND_DRAG); this.speed *= k; this.slip *= k; }
-    // the wind on the mizzen and spanker pushes the stern away, turning her head to wind
-    this.spin -= Math.sin(wrap(wind.angle - this.heading)) * 0.08 * dt;
+    this.spin = 0;
   }
 
   /** The end of an anchor turn: cut the cable and leave the anchor on the bottom. */
@@ -406,7 +405,8 @@ export class Ship {
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
     const way = clamp(this.speed / (SAIL_SPEED[2] * this.performance.speed), 0, 1);
-    if (!this.held) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
+    // from letting go till the anchor is up again (not an anchor turn) the helm does nothing: she lies as she was
+    if (!this.held && !((this.anchored || moored) && !this.club)) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
     this.speed *= 1 - 0.1 * Math.abs(this.rudder) * this.steering * dt;
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);

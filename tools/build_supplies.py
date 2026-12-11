@@ -468,14 +468,16 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     return img.crop(box), int(math.ceil(deep)), own
 
 
-def icons():
+def icons(src=ROOT / "assets/supplies"):
     """Two views of each for the inventory: as stowed, and turned a quarter (<name>-turned.png), with
     assets/inventory/views.js giving each view's size and the depth of its foot, so the inventory can stand it in
-    its cells."""
+    its cells. src is the folder of stacks to bake (tools/build_equipment.py --icons passes assets/equipment); what
+    views.js already holds for other things is kept."""
     from PIL import Image
-    src, dest = ROOT / "assets/supplies", ROOT / "assets/inventory"
+    dest = ROOT / "assets/inventory"
     man = json.loads((src / "manifest.json").read_text())
-    views = {}
+    known = dest / "views.js"
+    views = json.loads(known.read_text().split("export default ", 1)[1].rstrip().rstrip(";")) if known.exists() else {}
     for name, e in man.items():
         col = np.array(Image.open(src / e["file"]).convert("RGBA"))
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
@@ -486,7 +488,7 @@ def icons():
             views[name][key] = [img.width, img.height, foot, *own]
         print(f"{name}: {views[name]}")
     (dest / "views.js").write_text(
-        "// Made by tools/build_supplies.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
+        "// Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
         "// (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without\n"
         "// its shadow: left, top, width, height].\n"
         "export default " + json.dumps(views, indent=1) + ";\n")

@@ -1,4 +1,4 @@
-// Made by tools/build_supplies.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter
+// Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter
 // (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without
 // its shadow: left, top, width, height].
 export default {
@@ -240,6 +240,466 @@ export default {
    0,
    44,
    82
+  ]
+ },
+ "battery_light": {
+  "flat": [
+   70,
+   35,
+   20,
+   0,
+   0,
+   59,
+   31
+  ],
+  "turned": [
+   31,
+   66,
+   47,
+   0,
+   0,
+   24,
+   49
+  ]
+ },
+ "battery_falconet": {
+  "flat": [
+   71,
+   31,
+   16,
+   0,
+   0,
+   61,
+   26
+  ],
+  "turned": [
+   26,
+   67,
+   48,
+   0,
+   0,
+   18,
+   50
+  ]
+ },
+ "battery_medium": {
+  "flat": [
+   77,
+   68,
+   52,
+   0,
+   0,
+   65,
+   64
+  ],
+  "turned": [
+   74,
+   73,
+   51,
+   0,
+   0,
+   66,
+   54
+  ]
+ },
+ "battery_heavy": {
+  "flat": [
+   85,
+   79,
+   53,
+   0,
+   0,
+   68,
+   73
+  ],
+  "turned": [
+   78,
+   84,
+   52,
+   0,
+   0,
+   67,
+   60
+  ]
+ },
+ "battery_long": {
+  "flat": [
+   82,
+   65,
+   49,
+   0,
+   0,
+   71,
+   60
+  ],
+  "turned": [
+   71,
+   75,
+   56,
+   0,
+   0,
+   62,
+   58
+  ]
+ },
+ "battery_carronade": {
+  "flat": [
+   64,
+   61,
+   45,
+   0,
+   0,
+   61,
+   56
+  ],
+  "turned": [
+   64,
+   61,
+   48,
+   0,
+   0,
+   57,
+   57
+  ]
+ },
+ "battery_culverin": {
+  "flat": [
+   116,
+   71,
+   52,
+   0,
+   0,
+   103,
+   67
+  ],
+  "turned": [
+   76,
+   102,
+   80,
+   0,
+   0,
+   66,
+   83
+  ]
+ },
+ "upgrade_ribs": {
+  "flat": [
+   77,
+   79,
+   47,
+   0,
+   0,
+   62,
+   70
+  ],
+  "turned": [
+   74,
+   80,
+   49,
+   0,
+   0,
+   59,
+   54
+  ]
+ },
+ "upgrade_ironbands": {
+  "flat": [
+   74,
+   55,
+   50,
+   0,
+   0,
+   66,
+   52
+  ],
+  "turned": [
+   68,
+   67,
+   52,
+   0,
+   0,
+   64,
+   63
+  ]
+ },
+ "upgrade_oak": {
+  "flat": [
+   67,
+   31,
+   26,
+   0,
+   0,
+   64,
+   28
+  ],
+  "turned": [
+   35,
+   54,
+   50,
+   0,
+   0,
+   32,
+   52
+  ]
+ },
+ "upgrade_copper": {
+  "flat": [
+   66,
+   28,
+   23,
+   0,
+   0,
+   63,
+   26
+  ],
+  "turned": [
+   32,
+   54,
+   50,
+   0,
+   0,
+   28,
+   51
+  ]
+ },
+ "upgrade_stern": {
+  "flat": [
+   70,
+   30,
+   25,
+   0,
+   0,
+   66,
+   28
+  ],
+  "turned": [
+   34,
+   57,
+   52,
+   0,
+   0,
+   30,
+   55
+  ]
+ },
+ "upgrade_bulkheads": {
+  "flat": [
+   68,
+   29,
+   23,
+   0,
+   0,
+   64,
+   26
+  ],
+  "turned": [
+   32,
+   57,
+   50,
+   0,
+   0,
+   28,
+   54
+  ]
+ },
+ "upgrade_pumps": {
+  "flat": [
+   68,
+   30,
+   25,
+   0,
+   0,
+   64,
+   28
+  ],
+  "turned": [
+   34,
+   56,
+   50,
+   0,
+   0,
+   30,
+   54
+  ]
+ },
+ "upgrade_magazine": {
+  "flat": [
+   73,
+   45,
+   26,
+   0,
+   0,
+   66,
+   41
+  ],
+  "turned": [
+   39,
+   63,
+   52,
+   0,
+   0,
+   32,
+   60
+  ]
+ },
+ "upgrade_maneuvering": {
+  "flat": [
+   71,
+   30,
+   25,
+   0,
+   0,
+   68,
+   27
+  ],
+  "turned": [
+   34,
+   57,
+   53,
+   0,
+   0,
+   30,
+   54
+  ]
+ },
+ "upgrade_sprinter": {
+  "flat": [
+   73,
+   29,
+   20,
+   0,
+   0,
+   68,
+   28
+  ],
+  "turned": [
+   29,
+   64,
+   53,
+   0,
+   0,
+   23,
+   55
+  ]
+ },
+ "upgrade_racing": {
+  "flat": [
+   109,
+   28,
+   19,
+   0,
+   0,
+   104,
+   27
+  ],
+  "turned": [
+   29,
+   90,
+   80,
+   0,
+   0,
+   22,
+   81
+  ]
+ },
+ "upgrade_canvas": {
+  "flat": [
+   71,
+   40,
+   25,
+   0,
+   0,
+   64,
+   36
+  ],
+  "turned": [
+   38,
+   64,
+   50,
+   0,
+   0,
+   30,
+   61
+  ]
+ },
+ "upgrade_studding": {
+  "flat": [
+   73,
+   29,
+   25,
+   0,
+   0,
+   70,
+   25
+  ],
+  "turned": [
+   33,
+   61,
+   55,
+   0,
+   0,
+   30,
+   57
+  ]
+ },
+ "upgrade_spars": {
+  "flat": [
+   74,
+   32,
+   20,
+   0,
+   0,
+   68,
+   27
+  ],
+  "turned": [
+   27,
+   65,
+   53,
+   0,
+   0,
+   24,
+   60
+  ]
+ },
+ "upgrade_slings": {
+  "flat": [
+   64,
+   26,
+   22,
+   0,
+   0,
+   61,
+   22
+  ],
+  "turned": [
+   29,
+   52,
+   48,
+   0,
+   0,
+   26,
+   48
+  ]
+ },
+ "upgrade_tight": {
+  "flat": [
+   67,
+   26,
+   26,
+   0,
+   0,
+   65,
+   25
+  ],
+  "turned": [
+   33,
+   52,
+   51,
+   0,
+   0,
+   31,
+   50
   ]
  }
 };

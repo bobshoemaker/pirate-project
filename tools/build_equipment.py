@@ -1,0 +1,748 @@
+#!/usr/bin/env python3
+"""Sprite stacks for the ship's equipment: the gun batteries and the hull and
+rigging fittings, each modeled as a voxel volume the size of its footprint in
+the hold (18 units to a cell, as the supplies are drawn: tools/build_supplies.py).
+
+Built with the supplies' Model and the ships' timber and iron palette, written
+out the same way: a strip of top-down slices (ground slice first) with a
+matching strip of normals.
+
+    python3 tools/build_equipment.py [out_dir]     # default assets/equipment
+    python3 tools/build_equipment.py --icons       # bake the inventory icons from them
+
+--icons bakes assets/inventory/<item>.png and <item>-turned.png for each, as
+tools/build_supplies.py --icons does for the supplies, and adds them to
+assets/inventory/views.js. Each model lies as it is stowed: long things along
+x, the length of the footprint, and the side the viewer sees at +y. Needs
+Pillow and NumPy.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("build_supplies", ROOT / "tools/build_supplies.py")
+BS = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(BS)
+BA, Model, h3, hexc = BS.BA, BS.Model, BS.h3, BS.hexc
+PLANK, RAW, DARK, ROPE, CANVAS, CHAIN = BS.PLANK, BS.RAW, BS.DARK, BS.ROPE, BS.CANVAS, BS.CHAIN
+
+GUN = ["#34373e", "#2e3137", "#3a3d45"]           # cast iron guns, blacked
+BRONZE = ["#a87a3c", "#b88a46", "#97692f"]        # bronze pieces: falconets and culverins
+BRASS = ["#c9a24a", "#b8913e"]
+OAK = ["#5e3f24", "#6a482a", "#543820"]            # seasoned oak, darker than the deck planking
+OAK_LIGHT = ["#7a5634", "#86603a", "#704e2e"]      # the second course, newer
+PINE = ["#c9a46a", "#b8935c", "#d2b078"]           # spars, fresh and pale
+COPPER = ["#b8693a", "#c97a45", "#a85f33"]
+VERDIGRIS = ["#5e9c86", "#4f8c78"]
+LEAD = ["#7d828a", "#8a8f97", "#727780"]
+TAR = ["#4d3c28", "#5a4730", "#43341f"]            # tarred rope
+WHITE_CANVAS = ["#ece4cf", "#e2d9c0", "#f2ebd8"]   # racing canvas, fine and bleached
+HEAVY_CANVAS = ["#8e7752", "#806a47", "#9a835c"]   # heavy canvas, tarred and doubled
+PAINT_RED = ["#9a3226", "#8a2b21"]
+GILT = ["#d2a640", "#c0942f"]
+GLASS = ["#2a3a4a", "#344a5c"]
+CARRIAGE_RED = ["#7e3524", "#8c3d29", "#6e2e20"]   # red-ochre paint on the heavy carriages
+KNEE = ["#b08654", "#a27848"]                     # grown timber, a little weathered
+
+
+# --------------------------------------------------------------------------
+# Shapes
+# --------------------------------------------------------------------------
+
+def seg(M: Model, p0, p1, r, col, keep=False):
+    """A round bar from p0 to p1 (units), flat ended. r: a radius, or a function of t (0 at p0, 1 at p1)."""
+    p0, p1 = np.array(p0, np.float32), np.array(p1, np.float32)
+    d = p1 - p0
+    dd = float(d @ d)
+    t = ((M.CX - p0[0]) * d[0] + (M.CY - p0[1]) * d[1] + (M.CZ - p0[2]) * d[2]) / dd
+    qx, qy, qz = M.CX - (p0[0] + t * d[0]), M.CY - (p0[1] + t * d[1]), M.CZ - (p0[2] + t * d[2])
+    rr = r(np.clip(t, 0, 1)) if callable(r) else r
+    m = (t >= 0) & (t <= 1) & (qx * qx + qy * qy + qz * qz <= rr * rr)
+    if keep:
+        m &= M.a[..., 3] == 0
+    M.paint(m, col)
+    return m
+
+
+def disc_y(M: Model, cx, cy, cz, r, half, col, hub=None):
+    """A wheel standing upright, facing the viewer (its axle along y): a gun carriage's truck."""
+    d2 = (M.CX - cx) ** 2 + (M.CZ - cz) ** 2
+    m = (d2 <= r * r) & (np.abs(M.CY - cy) <= half)
+    M.paint(m, col)
+    M.paint(m & (d2 >= (r - 0.6) ** 2), DARK)                  # the rim, worn dark
+    if hub:
+        M.paint(m & (d2 <= 0.7), hub)
+
+
+def disc_z(M: Model, cx, cy, z0, r, thick, col):
+    """A round thing lying flat."""
+    m = ((M.CX - cx) ** 2 + (M.CY - cy) ** 2 <= r * r) & (M.Z >= z0) & (M.Z < z0 + thick)
+    M.paint(m, col)
+    return m
+
+
+def slab(M: Model, x0, x1, y0, y1, z0, z1, col):
+    """A box by its faces in units (x0 <= x < x1 and so on), finer than Model.box, which takes whole units."""
+    m = (M.X >= x0) & (M.X < x1) & (M.Y >= y0) & (M.Y < y1) & (M.Z >= z0) & (M.Z < z1)
+    M.paint(m, col)
+    return m
+
+
+def dots(M: Model, mask, every, col, seed=0, z_top=True):
+    """Nail or rivet heads: a voxel here and there on the top of a mask, on a grid every `every` units."""
+    occ = mask.copy()
+    top = occ & ~np.roll(occ, -1, 0) if z_top else occ
+    gx = (M.IX % int(every * BS.RES)) == int(every * BS.RES) // 2
+    gy = (M.IY % int(every * BS.RES)) == int(every * BS.RES) // 2
+    M.paint(top & gx & gy, col)
+
+
+# --------------------------------------------------------------------------
+# Guns
+# --------------------------------------------------------------------------
+
+def barrel(M: Model, x0, length, cy, cz, rb, rm, metal, rings=(0.32, 0.58), swell=0.5, cup=0.0, dolphins=False, seed=0):
+    """A gun barrel lying along x, breech at x0, muzzle at x0 + length: base ring, reinforce rings, a muzzle swell (or a
+    carronade's cup), the bore dark at the mouth, a cascabel knob behind and trunnions out to the sides."""
+    def prof(t):
+        r = rb + (rm - rb) * t
+        r = np.where(t < 0.05, rb + 0.35, r)                                   # the base ring
+        for k in rings:
+            r = np.where(np.abs(t - k) < 0.022, r + 0.35, r)
+        sw = np.clip((t - (1 - 1.6 / length)) / (1.6 / length), 0, 1)
+        r = r + np.sin(sw * math.pi * 0.9) * swell + sw ** 2 * cup
+        return r
+    seg(M, (x0, cy, cz), (x0 + length, cy, cz), prof, metal)
+    # the bore
+    bore = ((M.CY - cy) ** 2 + (M.CZ - cz) ** 2 <= (rm * 0.55 + cup * 0.5) ** 2) & (M.CX >= x0 + length - 0.8) & (M.CX <= x0 + length + 0.6)
+    M.paint(bore & (M.a[..., 3] > 0), "#0e0f12")
+    # the cascabel: a neck and a knob behind the breech
+    seg(M, (x0 - 1.3, cy, cz), (x0, cy, cz), rb * 0.35, metal)
+    M.paint((M.CX - (x0 - 1.8)) ** 2 + (M.CY - cy) ** 2 + (M.CZ - cz) ** 2 <= (rb * 0.42) ** 2, metal)
+    # trunnions
+    tx = x0 + length * 0.42
+    seg(M, (tx, cy - rb - 0.8, cz - 0.2), (tx, cy + rb + 0.8, cz - 0.2), 0.75, metal)
+    if dolphins:
+        # the handles cast on a bronze piece's back over the trunnions
+        for dx in (-1.2, 1.2):
+            for k in range(14):
+                a = k / 13 * math.pi
+                M.paint((np.abs(M.CX - (tx + dx)) < 0.45) & ((M.CY - cy - math.cos(a) * 1.3) ** 2 + (M.CZ - cz - rb * 0.9 - math.sin(a) * 1.2) ** 2 < 0.3), metal)
+    return tx
+
+
+def truck_carriage(M: Model, x0, x1, cy, half, z_axle=2.4, wheel=2.4, cheek=4.6, seed=0, pal=PLANK, wheel_pal=None):
+    """A ship's gun carriage: two stepped cheeks with a bed and transoms between them, two axletrees and four trucks.
+    x0 the rear, x1 the front; the barrel's trunnions sit on the cheeks' highest step at the front."""
+    wheel_pal = wheel_pal or [pal[2], pal[0]]
+    L = x1 - x0
+    for side in (-1, 1):
+        y = cy + side * half
+        # the cheek: three steps rising from the rear to the front
+        for k, (a, b) in enumerate(((0.0, 0.42), (0.42, 0.7), (0.7, 1.0))):
+            top = z_axle + 0.6 + cheek * (0.62 + 0.19 * k)
+            slab(M, x0 + a * L, x0 + b * L + 0.01, y - 0.7, y + 0.7, z_axle - 0.6, top, pal[k % 2])
+        # an iron cap square over the trunnion
+        slab(M, x0 + 0.78 * L, x0 + 0.94 * L, y - 0.8, y + 0.8, z_axle + 0.6 + cheek, z_axle + 1.1 + cheek, GUN[0])
+    # the bed and the front transom between the cheeks
+    slab(M, x0 + 0.08 * L, x1 - 0.05 * L, cy - half, cy + half, z_axle - 0.3, z_axle + 0.6, pal[1])
+    slab(M, x1 - 0.18 * L, x1 - 0.04 * L, cy - half, cy + half, z_axle + 0.5, z_axle + cheek * 0.7, pal[2])
+    # a quoin under the breech
+    q = (M.X >= x0 + 0.02 * L) & (M.X < x0 + 0.3 * L) & (np.abs(M.CY - cy) < half - 0.7)
+    q &= (M.Z >= z_axle + 0.6) & (M.Z < z_axle + 0.6 + 1.6 * (1 - (M.X - x0) / (0.3 * L + 1e-3)) + 0.8)
+    M.paint(q, RAW)
+    # axletrees and trucks
+    for ax, r in ((x0 + 0.2 * L, wheel * 0.9), (x1 - 0.2 * L, wheel)):
+        seg(M, (ax, cy - half - 1.6, z_axle), (ax, cy + half + 1.6, z_axle), 0.6, DARK)
+        for side in (-1, 1):
+            disc_y(M, ax, cy + side * (half + 1.3), z_axle, r, 0.6, wheel_pal, hub=GUN[0])
+
+
+def gun_on_carriage(M: Model, x0, cy, length, rb, rm, metal, half=None, seed=0, pal=PLANK, **kw):
+    """A gun on a truck carriage, breech at x0, sized from its barrel."""
+    half = half if half is not None else rb + 1.4
+    cl = length * 0.62
+    z_axle = max(2.2, rb * 0.9)
+    cheek = rb * 1.25 + 1.4
+    truck_carriage(M, x0 + 0.4, x0 + 0.4 + cl, cy, half, z_axle=z_axle, wheel=z_axle, cheek=cheek, seed=seed, pal=pal)
+    cz = z_axle + 0.6 + cheek + 0.4
+    barrel(M, x0, length, cy, cz, rb, rm, metal, seed=seed, **kw)
+
+
+def light_guns() -> BA.Vol:
+    M = Model(36, 18, 12)
+    gun_on_carriage(M, 4, 8.5, 26, 2.1, 1.5, GUN, seed=1)
+    return M.done()
+
+
+def falconets() -> BA.Vol:
+    """A small bronze piece on a light carriage with two tall wheels and a trail, a tiller out behind the breech."""
+    M = Model(36, 18, 12)
+    cy, cz = 8.5, 6.6
+    tx = barrel(M, 9, 22, cy, cz, 1.5, 1.05, BRONZE, rings=(0.3,), swell=0.4, seed=2)
+    # the tiller, an iron bar out of the cascabel that the gunner aims her by
+    seg(M, (2.2, cy, cz + 0.1), (7.5, cy, cz), 0.45, GUN)
+    M.paint((M.CX - 2.0) ** 2 + (M.CY - cy) ** 2 + (M.CZ - cz - 0.1) ** 2 <= 0.6, GUN)
+    # the yoke: an iron fork holding the trunnions
+    for side in (-1, 1):
+        seg(M, (tx, cy + side * 2.2, cz - 0.2), (tx, cy + side * 2.2, 2.5), 0.5, GUN)
+    # a trail of timber back to the deck, an axle and two tall wheels
+    seg(M, (tx + 1, cy, 3.0), (3.5, cy, 0.8), 1.0, PLANK)
+    slab(M, tx - 2, tx + 2, cy - 2.2, cy + 2.2, 2.0, 3.2, PLANK[1])
+    seg(M, (tx, cy - 3.8, 3.2), (tx, cy + 3.8, 3.2), 0.5, DARK)
+    for side in (-1, 1):
+        disc_y(M, tx, cy + side * 3.4, 3.2, 3.2, 0.5, [PLANK[2], PLANK[0]], hub=BRONZE[0])
+    return M.done()
+
+
+def pair(M: Model, ys, fn):
+    """Two guns of a battery, side by side, the far one a little forward of the near one."""
+    for i, y in enumerate(ys):
+        fn(M, y, i)
+
+
+def medium_guns() -> BA.Vol:
+    M = Model(36, 36, 13)
+    pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 3.5 + (1 - i) * 1.5, y, 27, 2.6, 1.9, GUN, seed=i))
+    return M.done()
+
+
+def heavy_guns() -> BA.Vol:
+    M = Model(36, 36, 17)
+    # fat-breeched pieces on heavy carriages painted red, as a ship's great guns were
+    pair(M, (8, 27.5), lambda M, y, i: gun_on_carriage(M, 3.0 + (1 - i) * 1.2, y, 28, 3.9, 2.8, GUN, half=4.6,
+                                                       rings=(0.2, 0.34, 0.5, 0.66), swell=0.8, seed=i, pal=CARRIAGE_RED))
+    return M.done()
+
+
+def long_guns() -> BA.Vol:
+    M = Model(36, 36, 12)
+    pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 2.5 + (1 - i) * 1.0, y, 31, 2.2, 1.45, GUN, half=3.3,
+                                                     rings=(0.25, 0.5, 0.75), swell=0.4, seed=i))
+    return M.done()
+
+
+def carronade(M: Model, x0, cy, seed=0):
+    """A short gun with a cupped mouth on a slide: two long rails and the bed it slides on, a lug under the barrel
+    bolted to the bed instead of trunnions, and small trucks at the rear only."""
+    length, rb, rm = 15, 3.4, 3.0
+    cz = 5.6
+    rails = (x0 + 1, x0 + 29)
+    for side in (-1, 1):
+        slab(M, rails[0], rails[1], cy + side * 2.6 - 0.8, cy + side * 2.6 + 0.8, 0.8, 2.4, PLANK[seed % 2])
+    for xx in (rails[0] + 1, rails[1] - 3):
+        slab(M, xx, xx + 2, cy - 3.6, cy + 3.6, 0.0, 1.0, PLANK[2])
+    slab(M, x0 + 4, x0 + 20, cy - 3.0, cy + 3.0, 2.4, 3.2, PLANK[1])            # the bed on the slide
+    disc_y(M, rails[0] + 2, cy - 4.0, 1.3, 1.3, 0.5, [PLANK[2]], hub=GUN[0])
+    disc_y(M, rails[0] + 2, cy + 4.0, 1.3, 1.3, 0.5, [PLANK[2]], hub=GUN[0])
+    barrel(M, x0 + 5, length, cy, cz, rb, rm, GUN, rings=(0.12,), swell=0.0, cup=1.1, seed=seed)
+    slab(M, x0 + 10, x0 + 13, cy - 0.9, cy + 0.9, 3.0, cz - rb + 0.6, GUN[1])        # the lug
+    # the elevating screw behind the breech
+    seg(M, (x0 + 3.2, cy, 3.0), (x0 + 3.2, cy, cz), 0.5, GUN)
+
+
+def carronades() -> BA.Vol:
+    M = Model(36, 36, 11)
+    carronade(M, 2.5, 8.5, 0)
+    carronade(M, 4.0, 27, 1)
+    return M.done()
+
+
+def culverins() -> BA.Vol:
+    M = Model(54, 36, 13)
+    pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 4 + (1 - i) * 1.5, y, 46, 2.8, 1.8, BRONZE,
+                                                       rings=(0.18, 0.36, 0.55, 0.75), swell=0.5, dolphins=True, seed=i))
+    return M.done()
+
+
+# --------------------------------------------------------------------------
+# Hull fittings
+# --------------------------------------------------------------------------
+
+def reinforced_ribs() -> BA.Vol:
+    """Five frames of a hull, each a U of oak in the x-z plane, standing one behind another on a keel, with a ribband
+    along their heads: the viewer looks into the front one."""
+    M = Model(36, 36, 14)
+    cx, a, h = 18, 14.5, 11.0
+    ys = [5, 11, 17, 23, 29]
+    dx = M.CX - cx
+    u = np.clip(np.abs(dx) / a, 0, 1)
+    zc = 1.6 + h * u ** 1.7
+    slope = h * 1.7 * u ** 0.7 / a
+    near = np.abs(M.CZ - zc) <= 1.1 * np.sqrt(1 + slope * slope)
+    for i, y in enumerate(ys):
+        m = near & (np.abs(dx) <= a) & (np.abs(M.CY - y) <= 1.2)
+        base = np.array(hexc(OAK[i % 3]), np.float32)
+        g = h3(M.IX[m] // 3, M.IY[m], M.IZ[m], i)
+        M.paint(m, base[None, :] * (0.92 + 0.14 * g[:, None]))
+        # a floor timber across the bottom of each frame, bolted to the keel
+        slab(M, cx - 4, cx + 4, y - 1.2, y + 1.2, 0.8, 2.4, OAK[(i + 1) % 3])
+        M.paint((np.abs(M.CX - cx) < 0.5) & (np.abs(M.CY - y) < 0.5) & (M.Z >= 2.4) & (M.Z < 2.9), GUN[0])
+    slab(M, cx - 1.6, cx + 1.6, 3, 31, 0, 1.4, DARK)                                   # the keel
+    for side in (-1, 1):                                                                 # ribbands
+        x = cx + side * (a - 0.6)
+        seg(M, (x, 3, 12.6), (x, 31, 12.6), 0.9, PLANK)
+        x = cx + side * (a * 0.72)
+        seg(M, (x, 3, 1.6 + h * 0.72 ** 1.7), (x, 31, 1.6 + h * 0.72 ** 1.7), 0.7, PLANK)
+    return M.done()
+
+
+def iron_bands() -> BA.Vol:
+    """A curved panel of hull planking with three iron bands strapped across it, their rivets catching the light."""
+    M = Model(36, 36, 10)
+    x0, x1, cy, hw = 2, 34, 18, 15
+    v = (M.CY - cy) / hw
+    surf = 1.5 + 5.0 * (1 - v ** 2)
+    shell = (M.CX >= x0) & (M.CX <= x1) & (np.abs(v) <= 1) & (M.CZ <= surf) & (M.CZ >= surf - 2.0)
+    course = np.floor((M.CY - cy + hw) / 4.4).astype(int)
+    base = np.array(hexc(PLANK[0]), np.float32)
+    f = 0.9 + 0.16 * h3(course, np.floor(M.CX / 9), 0, 3)
+    seam = ((M.CY - cy + hw) % 4.4) < 0.55
+    rgb = base[None, :] * f[shell][:, None]
+    rgb[seam[shell]] *= 0.72
+    M.paint(shell, rgb)
+    for bx in (7, 18, 29):
+        band = (np.abs(M.CX - bx) <= 1.6) & (np.abs(v) <= 1.02) & (M.CZ <= surf + 0.8) & (M.CZ > surf - 0.2)
+        M.paint(band, GUN)
+        rivet = band & (M.CZ > surf + 0.3) & (np.abs(M.CX - bx) < 0.9) & (((M.CY - cy + hw) % 4.4) > 1.6) & (((M.CY - cy + hw) % 4.4) < 2.3)
+        M.paint(rivet, "#6a6f7a")
+        # the band's ends turned down under the panel's edges
+        for side in (-1, 1):
+            slab(M, bx - 1.6, bx + 1.6, cy + side * hw - (1 if side > 0 else 0), cy + side * hw + (0 if side > 0 else 1), 0, 2.2, GUN[1])
+    return M.done()
+
+
+def oak_planking() -> BA.Vol:
+    """Two layers of thick oak boards, the upper course laid half a board over so the seams don't meet, the pair
+    pinned through with treenails."""
+    M = Model(36, 18, 7)
+    for j in range(3):
+        M.board(2, 3.5 + j * 5, 0, 31, 5, 2, 0, seed=j, pal=OAK)
+    for j in range(3):
+        M.board(6.5, 6 + j * 5 - (2.5 if j == 2 else 0), 2, 24, 5, 2, 0, seed=j + 3, pal=OAK_LIGHT)
+    top = M.a[..., 3] > 0
+    nails = top & ~np.roll(top, -1, 0) & (M.Z >= 3.5) & (((M.CX - 6.5) % 4) < 0.5) & (((M.CY - 4.5) % 5) < 0.5)
+    M.paint(nails, RAW[1])
+    return M.done()
+
+
+def copper_sheathing() -> BA.Vol:
+    """A stack of copper sheets, each a little askew, nail holes along their edges and verdigris creeping in."""
+    M = Model(36, 18, 6)
+    for k in range(6):
+        ox, oy = (h3(k, 1, 2) - 0.5) * 1.8, (h3(k, 3, 4) - 0.5) * 1.2
+        m = slab(M, 3 + ox, 32 + ox, 3 + oy, 15 + oy, k * 0.5, k * 0.5 + 0.5, COPPER)
+        green = m & (h3(M.IX // 2, M.IY // 2, M.IZ, k) < 0.12) & ((np.abs(M.CX - 17.5 - ox) > 12) | (np.abs(M.CY - 9 - oy) > 4.5))
+        M.paint(green, VERDIGRIS)
+    top = (M.Z >= 2.5) & (M.Z < 3.0) & (M.a[..., 3] > 0)
+    holes = top & ((((M.CX - 3) % 2.5) < 0.5) & ((np.abs(M.CY - 3.9) < 0.3) | (np.abs(M.CY - 14.1) < 0.3))
+                   | (((M.CY - 3) % 2.5) < 0.5) & ((np.abs(M.CX - 3.9) < 0.3) | (np.abs(M.CX - 31.1) < 0.3)))
+    M.paint(holes, "#5a2e18")
+    # a sheet bent up at the corner, as one is when it has been worked
+    M.paint((M.X >= 27) & (M.X < 32) & (M.Y >= 11) & (M.Y < 15) & (M.Z >= 3.0) & (M.Z < 3.0 + (M.CX - 27) * 0.35), COPPER)
+    return M.done()
+
+
+def reinforced_stern() -> BA.Vol:
+    """A transom lying face up: broad at the rail, narrowing to the post, with two gallery windows, a gilt rail
+    along her head, a red band, and iron knees strapping it from inside."""
+    M = Model(36, 18, 6)
+    v = (M.CY - 2.5) / 13                     # 0 at the rail (back), 1 at the post (front)
+    half = 15.5 - 6.5 * np.clip(v, 0, 1) ** 1.4
+    face = (np.abs(M.CX - 18) <= half) & (v >= 0) & (v <= 1) & (M.Z < 2.0)
+    course = np.floor((M.CY - 2.5) / 2.6).astype(int)
+    base = np.array(hexc(PLANK[1]), np.float32)
+    rgb = base[None, :] * (0.88 + 0.16 * h3(course, np.floor(M.CX / 10), 1, 7))[face][:, None]
+    rgb[((M.CY - 2.5) % 2.6 < 0.5)[face]] *= 0.75
+    M.paint(face, rgb)
+    M.paint(face & (v >= 0.1) & (v < 0.22), PAINT_RED)
+    # the taffrail, gilt, standing proud of the face
+    rail = (np.abs(M.CX - 18) <= 15.8) & (M.CY >= 1.8) & (M.CY < 3.4) & (M.Z < 3.0)
+    M.paint(rail, GILT)
+    # two windows
+    for wx in (12, 24):
+        win = (np.abs(M.CX - wx) <= 3) & (M.CY >= 6) & (M.CY < 10.5) & (M.Z >= 1.5) & (M.Z < 2.0)
+        M.paint(win, GLASS)
+        M.paint(win & (M.CX - wx + (M.CY - 8.25) * 0.8 > 0.6) & (M.CX - wx + (M.CY - 8.25) * 0.8 < 1.6), "#6f8aa0")   # a glint
+        M.paint(win & ((np.abs(M.CX - wx) < 0.3) | (np.abs(M.CY - 8.25) < 0.3)), DARK)
+        frame = (np.abs(M.CX - wx) <= 3.6) & (M.CY >= 5.4) & (M.CY < 11.1) & (M.Z >= 1.5) & (M.Z < 2.5) & ~((np.abs(M.CX - wx) <= 3) & (M.CY >= 6) & (M.CY < 10.5))
+        M.paint(frame, GILT[1])
+    # the stern post down the middle and two iron knees
+    slab(M, 16.8, 19.2, 10.5, 15.6, 0, 3.0, OAK)
+    for kx in (5.5, 30.5):
+        slab(M, kx - 0.8, kx + 0.8, 4, 12, 2.0, 2.6, GUN)
+        M.paint((np.abs(M.CX - kx) < 0.4) & (((M.CY - 4) % 2.5) < 0.5) & (M.CY < 12) & (M.Z >= 2.5) & (M.Z < 3.0), "#6a6f7a")
+    return M.done()
+
+
+def bulkheads() -> BA.Vol:
+    """A section of bulkhead lying flat: a heavy frame of dark timber, boards set across it caulked at the seams,
+    braced corner to corner with a pair of timbers and bolted with iron."""
+    M = Model(36, 18, 6)
+    x0, x1, y0, y1 = 2.5, 33.5, 2.5, 15.5
+    inner = slab(M, x0, x1, y0, y1, 0, 1.5, [PLANK[1], "#9a7448"])
+    seams = inner & (((M.CX - x0) % 3.2) < 0.45)
+    M.paint(seams, "#2a2018")
+    for (a, b, c, d) in ((x0, x1, y0, y0 + 2), (x0, x1, y1 - 2, y1), (x0, x0 + 2, y0, y1), (x1 - 2, x1, y0, y1), (16.8, 19.2, y0, y1)):
+        slab(M, a, b, c, d, 0, 2.8, OAK)
+    for (p, q) in (((x0 + 1.5, y0 + 1.5), (16.8, y1 - 1.5)), ((19.2, y1 - 1.5), (x1 - 1.5, y0 + 1.5)),
+                   ((x0 + 1.5, y1 - 1.5), (16.8, y0 + 1.5)), ((19.2, y0 + 1.5), (x1 - 1.5, y1 - 1.5))):
+        seg(M, (p[0], p[1], 2.4), (q[0], q[1], 2.4), 1.0, OAK[1], keep=True)
+    for bx in (x0 + 1, 18, x1 - 1):
+        for by in (y0 + 1, y1 - 1):
+            M.paint((np.abs(M.CX - bx) < 0.6) & (np.abs(M.CY - by) < 0.6) & (M.Z >= 2.5) & (M.Z < 3.2), "#6a6f7a")
+    return M.done()
+
+
+def knee(M: Model, x, y, flip, seed):
+    """A hanging knee lying flat: an L of grown timber with a curved throat, bolted through each arm."""
+    arm, w = 11, 3.2
+    sx = -1 if flip else 1
+    lx, ly = (M.CX - x) * sx, M.CY - y
+    L = ((lx >= 0) & (lx <= arm) & (ly >= 0) & (ly <= w)) | ((lx >= 0) & (lx <= w) & (ly >= 0) & (ly <= arm * 0.9))
+    throat = (lx > w) & (ly > w) & ((lx - w - 3) ** 2 + (ly - w - 3) ** 2 > 9) & (lx < w + 3) & (ly < w + 3)
+    m = (L | throat) & (M.Z < 3.0)
+    base = np.array(hexc(KNEE[seed % 2]), np.float32)
+    grain = h3(np.floor((lx + ly) * 1.2), 0, M.IZ, seed)
+    M.paint(m, base[None, :] * (0.85 + 0.15 * grain[m])[:, None])
+    for (bx, by) in ((arm - 2, w / 2), (w / 2, arm * 0.9 - 2), (w + 1.2, w + 1.2)):
+        M.paint((np.abs(lx - bx) < 0.6) & (np.abs(ly - by) < 0.6) & (M.Z >= 2.5) & (M.Z < 3.4), GUN[0])
+
+
+def internal_bracing() -> BA.Vol:
+    M = Model(36, 18, 5)
+    knee(M, 2, 2.5, False, 0)
+    knee(M, 22.5, 2.5, True, 1)
+    knee(M, 22, 6.5, False, 2)
+    return M.done()
+
+
+def keg(M: Model, cx, cy, cz, r, length, seed=0):
+    """A powder keg lying on its side, its axis toward the viewer: bellied staves, iron hoops, the head toward you."""
+    y0 = cy - length / 2
+    t = (M.CY - y0) / length
+    rr = r * (0.86 + 0.14 * np.sin(np.clip(t, 0, 1) * math.pi))
+    d2 = (M.CX - cx) ** 2 + (M.CZ - cz) ** 2
+    m = (t >= 0) & (t <= 1) & (d2 <= rr * rr)
+    ang = np.arctan2(M.CZ - cz, M.CX - cx)
+    stave = np.floor((ang + math.pi) / (math.tau / 14)).astype(int)
+    base = np.array(hexc(PLANK[seed % 3]), np.float32)
+    M.paint(m, base[None, :] * (0.86 + 0.18 * h3(stave, seed, 0, 5))[m][:, None])
+    hoop = m & ((np.abs(t - 0.12) < 0.05) | (np.abs(t - 0.88) < 0.05) | (np.abs(t - 0.35) < 0.03) | (np.abs(t - 0.65) < 0.03)) & (d2 >= (rr - 0.7) ** 2)
+    M.paint(hoop, GUN)
+    head = m & (t > 0.97)
+    M.paint(head, RAW[seed % 2])
+    M.paint(head & (d2 < 0.9), "#7a1f18")          # the bung, red-waxed: powder
+
+
+def lined_magazine() -> BA.Vol:
+    """An open powder chest lined with lead, two kegs of powder laid in it."""
+    M = Model(36, 18, 11)
+    x0, x1, y0, y1, h = 2, 33, 2, 16, 5
+    walls = slab(M, x0, x1 + 1, y0, y1 + 1, 0, h, PLANK)
+    hollow = (M.X >= x0 + 1) & (M.X < x1) & (M.Y >= y0 + 1) & (M.Y < y1) & (M.Z >= 1)
+    M.a[hollow] = 0
+    # the lead lining: a skin on the inside of the walls and floor
+    skin = (M.X >= x0 + 1) & (M.X < x1) & (M.Y >= y0 + 1) & (M.Y < y1) & (M.Z >= 1) & (M.Z < h) & (
+        (M.X < x0 + 1.5) | (M.X >= x1 - 0.5) | (M.Y < y0 + 1.5) | (M.Y >= y1 - 0.5) | (M.Z < 1.5))
+    M.paint(skin, LEAD)
+    lip = (M.Z >= h - 0.5) & (M.Z < h) & (M.a[..., 3] > 0)
+    M.paint(lip, LEAD[1])
+    for (a, b) in ((x0, x0 + 1.2), (x1 - 0.2, x1 + 1)):          # dark corner posts
+        for (c, d) in ((y0, y0 + 1.2), (y1 - 0.2, y1 + 1)):
+            slab(M, a, b, c, d, 0, h + 0.5, DARK)
+    keg(M, 11, 9.5, 5.6, 4.6, 12, 0)
+    keg(M, 24.5, 9.5, 5.6, 4.6, 12, 1)
+    return M.done()
+
+
+# --------------------------------------------------------------------------
+# Rigging
+# --------------------------------------------------------------------------
+
+def cloth(M: Model, inside, z0, pal, seams=None, folds=0.0, seed=0):
+    """Sailcloth lying flat over a mask of (x, y): one unit thick, panels sewn along seams (a function of x, y giving
+    a coordinate whose whole numbers are the seams), rumpled by folds units."""
+    lift = folds * (0.5 + 0.5 * np.sin(M.CX * 0.7 + seed) * np.sin(M.CY * 0.9 + seed * 2))
+    m = inside & (M.Z >= z0 + np.floor(lift * BS.RES) / BS.RES) & (M.Z < z0 + 1 + np.floor(lift * BS.RES) / BS.RES)
+    base = np.array(hexc(pal[seed % len(pal)]), np.float32)
+    f = 0.95 + 0.07 * h3(M.IX // 3, M.IY // 3, 0, seed)
+    rgb = base[None, :] * f[m][:, None]
+    if seams is not None:
+        s = seams(M.CX, M.CY)
+        rgb[(np.abs(s - np.round(s)) < 0.06)[m]] *= 0.84
+    M.paint(m, rgb)
+    return m
+
+
+def furled(M: Model, x0, x1, cy, cz, r, pal, gaskets=5, seed=0):
+    """A sail furled on its yard: a soft lumpy roll of canvas along x over the spar, tied with gaskets."""
+    lump = r * (0.93 + 0.07 * np.sin(M.CX * 0.9 + seed) * np.sin(M.CX * 0.31 + seed))
+    taper = np.clip(np.minimum(M.CX - x0, x1 - M.CX) / 4, 0.35, 1)
+    d2 = (M.CY - cy) ** 2 + ((M.CZ - cz) * 1.15) ** 2
+    m = (M.CX >= x0) & (M.CX <= x1) & (d2 <= (lump * taper) ** 2)
+    base = np.array(hexc(pal[0]), np.float32)
+    wrinkle = np.sin(np.arctan2(M.CZ - cz, M.CY - cy) * 3 + M.CX * 0.8)
+    M.paint(m, base[None, :] * (0.93 + 0.08 * wrinkle[m])[:, None])
+    for k in range(gaskets):
+        gx = x0 + (x1 - x0) * (k + 0.5) / gaskets
+        M.paint(m & (np.abs(M.CX - gx) < 0.45) & (d2 >= ((lump * taper) - 0.5) ** 2), ROPE)
+
+
+def yard(M: Model, x0, x1, cy, cz, r=1.0, pal=PINE):
+    seg(M, (x0, cy, cz), (x1, cy, cz), lambda t: r * (0.65 + 0.35 * np.sin(t * math.pi)), pal)
+
+
+def block(M: Model, cx, cy, z0, seed=0):
+    """A rigging block lying flat: an oval shell of timber, a brass-bound sheave in it."""
+    d = ((M.CX - cx) / 1.4) ** 2 + ((M.CY - cy) / 1.0) ** 2
+    m = (d <= 1) & (M.Z >= z0) & (M.Z < z0 + 1.5)
+    M.paint(m, PLANK[seed % 2])
+    M.paint(m & (d <= 0.35) & (M.Z >= z0 + 1), BRASS)
+    M.paint(m & (d > 0.75), BRASS[1])
+
+
+def handy_lateen() -> BA.Vol:
+    """A lateen sail spread on the deck, its long yard along the head, the clew drawn forward and its sheet coiled."""
+    M = Model(36, 18, 5)
+    A, B, C = (2.5, 3.0), (33.5, 4.5), (23.5, 15.5)
+    def side(p, q):
+        return (q[0] - p[0]) * (M.CY - p[1]) - (q[1] - p[1]) * (M.CX - p[0])
+    inside = (side(A, B) >= 0) & (side(B, C) >= 0) & (side(C, A) >= 0)
+    cloth(M, inside, 0, CANVAS, seams=lambda x, y: (x - 0.25 * y) / 3.4, folds=0.6, seed=1)
+    # the bolt rope round the edges
+    edge = inside & ~((side(A, B) > 1.4) & (side(B, C) > 1.6) & (side(C, A) > 1.6)) & (M.Z < 2)
+    M.paint(edge & (M.a[..., 3] > 0), ROPE[1])
+    seg(M, (A[0] - 1, A[1] - 0.6, 1.4), (B[0] + 1, B[1] - 0.6, 1.4), lambda t: 0.6 + 0.6 * np.sin(t * math.pi), PINE)
+    # the sheet from the clew, in a small coil
+    seg(M, (C[0], C[1], 1.2), (29, 14.5, 0.6), 0.4, ROPE[0])
+    for k in range(2):
+        ring = (np.abs(np.hypot(M.CX - 31.5, M.CY - 13) - (1.3 + 0.7 * k)) < 0.35) & (M.Z >= 0) & (M.Z < 1)
+        M.paint(ring, ROPE[k % 2])
+    return M.done()
+
+
+def quick_setting() -> BA.Vol:
+    """A square sail furled on its yard, rigged with brass-bound blocks for its clewlines and buntlines, so it can be
+    let fall and sheeted home in moments."""
+    M = Model(36, 18, 8)
+    yard(M, 1.5, 34.5, 6, 3.4, 1.2)
+    furled(M, 4, 32, 7.5, 3.6, 3.0, CANVAS, gaskets=6, seed=2)
+    for i, bx in enumerate((7, 14, 21, 28)):
+        block(M, bx, 13.5, 0, i)
+        seg(M, (bx, 10, 3.0), (bx, 12.8, 1.0), 0.35, ROPE[1])
+    seg(M, (7, 14.8, 0.6), (28, 14.8, 0.6), 0.35, ROPE[0])          # the fall running through them
+    for k in (1.5, 34.5):                                             # iron at the yardarms
+        M.paint((np.abs(M.CX - (2.6 if k < 10 else 33.4)) < 0.5) & ((M.CY - 6) ** 2 + (M.CZ - 3.4) ** 2 < 1.4 ** 2), GUN)
+    return M.done()
+
+
+def racing_canvas() -> BA.Vol:
+    """A long yard with a light sail of fine bleached canvas furled on it, and a red racing pennant laid out along it."""
+    M = Model(54, 18, 8)
+    yard(M, 1.5, 52.5, 6.5, 3.4, 1.15)
+    furled(M, 4.5, 49.5, 7.5, 3.5, 2.7, WHITE_CANVAS, gaskets=8, seed=4)
+    # the pennant: a long red tail swallowed at the end, lying in loose waves
+    t = (M.CX - 6) / 40
+    width = 2.2 * (1 - 0.7 * np.clip(t, 0, 1))
+    wave = 13 + 0.9 * np.sin(t * 9)
+    m = (t >= 0) & (t <= 1) & (np.abs(M.CY - wave) <= width / 2 + 0.3) & (M.Z < 1)
+    m &= ~((t > 0.92) & (np.abs(M.CY - wave) < width * 0.25))
+    M.paint(m, PAINT_RED)
+    M.paint(m & (np.abs(M.CY - wave) < 0.3), "#e8dcc0")
+    seg(M, (5, 9.5, 2.5), (6.4, 12.6, 0.6), 0.35, ROPE[0])
+    return M.done()
+
+
+def heavy_canvas() -> BA.Vol:
+    """A stack of heavy canvas folded in four, the folds rounded at the front, double-stitched seams, a rope round it."""
+    M = Model(36, 18, 9)
+    x0, x1, y0, y1 = 3, 33, 3, 14.5
+    for k in range(4):
+        z = k * 1.6
+        dx = (h3(k, 9, 1) - 0.5) * 1.4
+        layer = (M.CX >= x0 + dx) & (M.CX <= x1 + dx) & (M.CY >= y0) & (M.CY <= y1 - 0.8) & (M.Z >= z) & (M.Z < z + 1.5)
+        # the fold at the front, rounded
+        fold = (M.CX >= x0 + dx) & (M.CX <= x1 + dx) & ((M.CY - (y1 - 0.8)) ** 2 + (M.CZ - z - 0.75) ** 2 <= 0.85 ** 2) & (M.CY > y1 - 0.8)
+        m = layer | fold
+        base = np.array(hexc(HEAVY_CANVAS[k % 3]), np.float32)
+        f = 0.94 + 0.08 * h3(M.IX // 2, M.IY // 3, M.IZ, k)
+        rgb = base[None, :] * f[m][:, None]
+        seam = (((M.CX - x0 - dx) % 7.5) < 0.5) | ((((M.CX - x0 - dx) % 7.5) > 1.0) & (((M.CX - x0 - dx) % 7.5) < 1.5))
+        rgb[seam[m]] *= 0.8
+        M.paint(m, rgb)
+    for x in (9, 27):
+        M.lashing(x, 2, 15, 0, 6, 0.6)
+    return M.done()
+
+
+def studding_sails() -> BA.Vol:
+    """A studding sail spread out: light canvas, wider at the foot, its small yard along the head, the boom along the
+    foot with an iron boom-iron at its end."""
+    M = Model(36, 18, 5)
+    # the head runs along the back, the foot (longer) along the front
+    t = np.clip((M.CY - 3.5) / 10.5, 0, 1)
+    left, right = 7 - 4.5 * t, 29 + 4.5 * t
+    inside = (M.CY >= 3.5) & (M.CY <= 14) & (M.CX >= left) & (M.CX <= right)
+    cloth(M, inside, 0, ["#d6c49c", "#ccb990"], seams=lambda x, y: (x - 18) / (3.0 + 0.04 * (y - 3.5)), folds=0.5, seed=3)
+    seg(M, (6, 3.0, 1.2), (30, 3.0, 1.2), 0.75, PINE)                         # the yard
+    seg(M, (1.0, 14.8, 1.3), (35, 14.8, 1.3), lambda tt: 1.0 - 0.3 * tt, PINE)  # the boom
+    for bx in (1.6, 33.8):
+        M.paint((np.abs(M.CX - bx) < 0.6) & ((M.CY - 14.8) ** 2 + (M.CZ - 1.3) ** 2 <= 1.6 ** 2), GUN)
+    seg(M, (31.5, 14.4, 1.0), (33, 10, 0.5), 0.35, ROPE[0])                    # tack line
+    return M.done()
+
+
+def spare_spars() -> BA.Vol:
+    """Three spars of pine, tapered, two below and one in the groove between them, lashed at two points, their heels
+    capped in iron."""
+    M = Model(36, 18, 8)
+    for i, (y, z, r, x0, x1) in enumerate(((6.5, 2.0, 2.0, 1.5, 34), (11.0, 2.0, 2.0, 2.5, 34.5), (8.75, 5.4, 1.7, 3.5, 33.5))):
+        prof = lambda tt, r=r: r * (1 - 0.35 * tt)
+        m = seg(M, (x0, y, z), (x1, y, z), prof, PINE[i % 3:] + PINE[: i % 3])
+        # the end grain at the heel, paler, then an iron ferrule
+        M.paint(m & (M.CX < x0 + 0.5), RAW[0])
+        M.paint(m & (M.CX >= x0 + 0.5) & (M.CX < x0 + 1.5), GUN)
+        M.paint(m & (M.CX > x1 - 0.5), RAW[1])
+    for x in (10, 26):
+        M.lashing(x, 3.5, 14, 0, 7.6, 0.7)
+    return M.done()
+
+
+def chain_path(M: Model, pts, z, pal=CHAIN, step=1.15):
+    """Iron chain laid along a polyline (x, y) at height z: links one after another, alternately lying flat (an oval
+    ring with a hole) and on edge (a bar), so it reads as chain."""
+    pts = np.array(pts, np.float32)
+    seglen = np.hypot(*np.diff(pts, axis=0).T)
+    total, k, s = seglen.sum(), 0, 0.0
+    cum = np.concatenate([[0], np.cumsum(seglen)])
+    while s < total:
+        i = min(np.searchsorted(cum, s, side="right") - 1, len(seglen) - 1)
+        f = (s - cum[i]) / seglen[i]
+        c = pts[i] + (pts[i + 1] - pts[i]) * f
+        d = (pts[i + 1] - pts[i]) / seglen[i]
+        u = (M.CX - c[0]) * d[0] + (M.CY - c[1]) * d[1]
+        v = -(M.CX - c[0]) * d[1] + (M.CY - c[1]) * d[0]
+        zz = M.CZ - z
+        if k % 2 == 0:
+            e = (u / 1.25) ** 2 + (v / 0.85) ** 2
+            m = (e <= 1) & (e > 0.3) & (np.abs(zz) <= 0.45)
+        else:
+            e = (u / 1.25) ** 2 + (zz / 0.85) ** 2
+            m = (e <= 1) & (e > 0.3) & (np.abs(v) <= 0.45)
+        M.paint(m, pal[k % 2])
+        s += step
+        k += 1
+
+
+def chain_slings() -> BA.Vol:
+    """A heavy iron chain laid in loops, as it is when it comes out of the yard's slings, a shackle at one end and a
+    hook at the other."""
+    M = Model(36, 18, 5)
+    pts = []
+    for k in range(64):
+        a = k / 63 * math.tau * 1.6
+        pts.append((9 + 5.2 * math.cos(a) + k * 0.12, 9 + 5.2 * math.sin(a)))
+    pts += [(22, 13.5), (26, 6), (30, 9.5)]
+    chain_path(M, pts, 1.0)
+    # the hook: a thick J of iron
+    hx, hy = 31.5, 9.5
+    r = np.hypot(M.CX - (hx + 1.4), M.CY - hy)
+    ang = np.arctan2(M.CY - hy, M.CX - (hx + 1.4))
+    jm = (np.abs(r - 1.6) < 0.65) & (ang > -2.3) & (np.abs(M.CZ - 1.0) <= 0.7)
+    M.paint(jm, GUN)
+    M.paint((M.CX - 30.3) ** 2 + (M.CY - 9.5) ** 2 + (M.CZ - 1.0) ** 2 <= 0.9 ** 2, GUN)
+    # the shackle at the inner end
+    sx, sy = pts[0]
+    M.paint((np.abs(np.hypot(M.CX - sx + 1.5, M.CY - sy) - 1.3) < 0.45) & (np.abs(M.CZ - 1.0) <= 0.6), GUN)
+    seg(M, (sx - 1.5, sy - 1.6, 1.0), (sx - 1.5, sy + 1.6, 1.0), 0.4, "#6a6f7a")
+    return M.done()
+
+
+def deadeye(M: Model, cx, cy, z0, seed=0):
+    """A deadeye lying flat: a round block of hardwood with three holes for the lanyard, an iron strop round it."""
+    d = np.hypot(M.CX - cx, M.CY - cy)
+    m = (d <= 2.4) & (M.Z >= z0) & (M.Z < z0 + 1.5)
+    M.paint(m, OAK[seed % 2])
+    M.paint(m & (d > 1.9), GUN)
+    for k in range(3):
+        a = k * math.tau / 3 + 0.5
+        M.paint(m & (np.hypot(M.CX - cx - math.cos(a) * 1.0, M.CY - cy - math.sin(a) * 1.0) < 0.5), "#1c140e")
+
+
+def tight_rigging() -> BA.Vol:
+    """A coil of tarred shroud-laid rope flaked down flat, and a pair of deadeyes set up with their lanyard, the
+    chainplate below."""
+    M = Model(36, 18, 5)
+    cx, cy = 9.5, 9
+    r = np.hypot(M.CX - cx, M.CY - cy)
+    a = np.arctan2(M.CY - cy, M.CX - cx)
+    turn = (r - 1.5 - (a + math.pi) / math.tau * 1.2) / 1.2      # a spiral, one rope's width a turn
+    coil = (r >= 1.5) & (r <= 7.2) & (np.abs(turn - np.round(turn)) < 0.42) & (M.Z < 1.5 + 0.5 * (r < 4.5))
+    twist = ((M.IX + M.IY) % 3) == 0
+    M.paint(coil & ~twist, TAR)
+    M.paint(coil & twist, "#2e2418")
+    # the rope's end led across to the upper deadeye
+    seg(M, (16.5, 9, 0.6), (21.5, 5, 0.8), 0.6, TAR)
+    deadeye(M, 23.5, 5, 0, 0)
+    deadeye(M, 23.5, 13, 0, 1)
+    for k in range(3):                                            # the lanyard rove between them
+        seg(M, (22.5 + k, 6.5, 1.4), (22.5 + k, 11.5, 1.4), 0.35, ROPE[k % 2])
+    slab(M, 22.9, 24.1, 15.3, 17.0, 0, 1.0, GUN)                  # the chainplate
+    seg(M, (27, 5, 0.8), (34, 4, 0.6), 0.65, TAR)                 # the shroud's end
+    M.paint((np.abs(M.CX - 26.2) < 0.6) & (np.abs(M.CY - 5) < 1.0) & (M.Z < 1.6), ROPE[1])
+    return M.done()
+
+
+ITEMS = {
+    "battery_light": light_guns,
+    "battery_falconet": falconets,
+    "battery_medium": medium_guns,
+    "battery_heavy": heavy_guns,
+    "battery_long": long_guns,
+    "battery_carronade": carronades,
+    "battery_culverin": culverins,
+    "upgrade_ribs": reinforced_ribs,
+    "upgrade_ironbands": iron_bands,
+    "upgrade_oak": oak_planking,
+    "upgrade_copper": copper_sheathing,
+    "upgrade_stern": reinforced_stern,
+    "upgrade_bulkheads": bulkheads,
+    "upgrade_pumps": internal_bracing,
+    "upgrade_magazine": lined_magazine,
+    "upgrade_maneuvering": handy_lateen,
+    "upgrade_sprinter": quick_setting,
+    "upgrade_racing": racing_canvas,
+    "upgrade_canvas": heavy_canvas,
+    "upgrade_studding": studding_sails,
+    "upgrade_spars": spare_spars,
+    "upgrade_slings": chain_slings,
+    "upgrade_tight": tight_rigging,
+}
+
+
+def main():
+    if "--icons" in sys.argv:
+        return BS.icons(ROOT / "assets/equipment")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/equipment"
+    out.mkdir(parents=True, exist_ok=True)
+    only = [a for a in sys.argv[2:] if a in ITEMS]
+    manifest = json.loads((out / "manifest.json").read_text()) if only and (out / "manifest.json").exists() else {}
+    for name in only or ITEMS:
+        vol = ITEMS[name]()
+        vol.strip().save(out / f"{name}.png")
+        BA.normals_strip(vol).save(out / f"{name}_n.png")
+        manifest[name] = {"file": f"{name}.png", "normals": f"{name}_n.png", "w": vol.W, "h": vol.L, "count": vol.H, "res": BS.RES}
+        print(f"{name}: {vol.W}x{vol.L}x{vol.H}")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

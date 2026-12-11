@@ -20,6 +20,7 @@ import { CLASSES } from '../ships.js';
 import { MARKETS } from '../sim/settlements.js';
 import { CAST_SPEED, WRECK_SPEED } from '../sim/salvage.js';
 import { groundHeight } from './coast.js';
+import { ITEMS, LOOT_REACH, LOOT_SPEED } from '../sim/inventory.js';
 import { miles } from './hud.js';
 
 const TAU = Math.PI * 2;
@@ -234,13 +235,16 @@ export class Flotsam {
  * out, hamlets, wrecks and rafts that it falls within, or null. Returns
  * { kind, ref, x, y, z, r }: where it is, and about how big.
  */
-export function pickPoi(wx, wy, { sites = [], edges = [], hamlets = [], flotsam = null }) {
+export function pickPoi(wx, wy, { sites = [], edges = [], hamlets = [], flotsam = null, crates = [] }) {
   let best = null, bd = Infinity;
   const offer = (kind, ref, x, y, r, z = 0, ring = r) => {
     const d = Math.hypot(wx - x, wy - y) / r;
     if (d < 1 && d < bd) { bd = d; best = { kind, ref, x, y, z, r: ring }; }
   };
+  // small things afloat come first: under the pointer, they win over a big ring or town they lie inside
+  for (const c of crates) offer('crate', c, c.x, c.y, 20, 1, 6);
   for (const c of flotsam?.castaways.values() || []) offer('castaways', c, c.x, c.y, 26, 0, 14);
+  if (best) return best;
   for (const w of flotsam?.wrecks.values() || []) offer('wreck', w, w.x, w.y, 46, 0, 36);
   for (const q of sites) offer('site', q, q.fx, q.fy, q.radius + 30, 0, q.radius + 14);
   for (const h of hamlets) offer('hamlet', h, h.x, h.y, h.r + 22, h.lift, h.r + 10);
@@ -287,6 +291,22 @@ export function describePoi(hit, { me, profile, landRange, landSpeed }) {
       }
     }
     return { title: q.name, kind: `${cap(q.kind === 'outpost' ? 'outpost' : q.kind)} · ${far(q.x, q.y, landRange)}`, lines, acts, hint: !sacked ? `Come within hail and heave to (under ${Math.round(landSpeed * KN)} kn) to deal with it.` : '' };
+  }
+  if (hit.kind === 'crate') {
+    // what is in it is known once she is close (the server sends the goods of floating cargo within reach); loose cargo
+    // with nothing listed is hauled aboard just by sailing over it
+    const loot = profile?.nearbyLoot?.find((l) => l.id === q.id);
+    if (loot) {
+      const goods = Object.entries(loot.items).filter(([, n]) => n > 0).map(([id, n]) => `${n > 1 ? n + ' × ' : ''}${ITEMS[id]?.name || id}`);
+      const slow = me && Math.abs(me.speed) <= LOOT_SPEED;
+      return { title: `${loot.source} cargo`, kind: `Floating cargo · ${far(q.x, q.y, LOOT_REACH)}`, lines: [goods.join(' · ') || 'Nothing left in it.'],
+        acts: [[slow ? 'Click to haul it aboard' : 'Heave to, then click to haul it aboard', slow]],
+        hint: slow ? '' : `Slow her to under ${Math.round(LOOT_SPEED * KN)} kn.` };
+    }
+    const d = off(q.x, q.y);
+    return { title: 'Floating cargo', kind: d <= LOOT_REACH ? 'Loose cargo · within reach' : `Floating cargo · ${miles(d)} off`,
+      lines: [d <= LOOT_REACH ? 'Barrels and bales adrift: sail over them to haul them aboard.' : 'Something adrift. Come closer to see what it is.'],
+      acts: [[d <= LOOT_REACH ? 'Sail over it to take it in' : 'Sail closer', true]] };
   }
   if (hit.kind === 'wreck') {
     const cls = (CLASSES[q.cls]?.name || 'ship').toLowerCase();

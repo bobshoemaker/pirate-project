@@ -1,6 +1,8 @@
 import { traderCommand } from './traders.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
+/** Floating cargo with goods in it is searched from alongside: within this many art px, and hove to (px/s). */
+export const LOOT_REACH = 140, LOOT_SPEED = 14;
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 export const ITEMS = Object.freeze({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },

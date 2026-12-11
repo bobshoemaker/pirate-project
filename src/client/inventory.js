@@ -8,11 +8,41 @@ import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
+import VIEWS from '../../assets/inventory/views.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
 const FITTED = ['battery', ...SLOTS];
-const image = (id) => `<img src="assets/inventory/${iconFor(entryId(id))}.png" alt="" draggable="false">`;
+/**
+ * An item's picture. A thing with a model of its own (VIEWS: tools/build_supplies.py --icons) is drawn square on, its
+ * top and its front face to you, as stowed or turned a quarter, and stood in its cells by standItems(); anything else is
+ * its icon, fitted to the cell.
+ */
+const image = (entry) => {
+  const id = entryId(entry), v = VIEWS[id];
+  if (!v) return `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`;
+  const [w, h, foot] = isTurned(entry) ? v.turned : v.flat;
+  return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" alt="" draggable="false">`;
+};
+/**
+ * Stand each modeled thing in its cells: as big as it can be with the ground it stands on (its foot) inside them and
+ * centered, its height free to rise up to a third of a cell above them (but not out of the grid's top row), as a crate stood on
+ * the boards would from where you look. A later row comes later in the grid, so what stands in front is drawn over what it hides.
+ */
+function standItems(root) {
+  for (const img of root.querySelectorAll('img.stood')) {
+    const box = img.parentElement, cs = getComputedStyle(box);
+    const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+    const W = box.clientWidth - pl - pr, H = box.clientHeight - pt - pb;
+    if (W <= 0 || H <= 0) continue;
+    const w = +img.dataset.w, h = +img.dataset.h, foot = +img.dataset.foot;
+    const item = box.dataset.item, rows = item ? footprint(box.dataset.turned === '1' ? item + '~' : item)[1] : 1;
+    const cellH = box.clientHeight / rows, below = box.getBoundingClientRect().top - box.parentElement.getBoundingClientRect().top;
+    const rise = below > cellH / 2 ? 0.35 * cellH : 0;   // in the top row there is nothing behind it to rise over
+    const k = 0.92 * Math.min(W / w, H / foot, (H + rise) / h);   // a little room round it
+    Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: pl + (W - w * k) / 2 + 'px', bottom: pb + (H - foot * k) / 2 + 'px' });
+  }
+}
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
 
 let art = null;
@@ -165,7 +195,7 @@ export class Inventory {
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
         this.ghost = document.createElement('div'); this.ghost.className = 'inventory-drag-ghost';
-        this.ghost.innerHTML = image(p.source.item); document.body.append(this.ghost);
+        document.body.append(this.ghost);
         this.sizeGhost();
       }
       this.ghost.style.left = e.clientX + 'px'; this.ghost.style.top = e.clientY + 'px';
@@ -211,7 +241,7 @@ export class Inventory {
       if (this.allowedSource(el.dataset)) this.command({ action: 'rotate', bag: el.dataset.source, index: Number(el.dataset.index) });
     });
     // the item's card stays by its item when the page moves under it
-    window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); } });
+    window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); standItems(this.root); } });
     this.root.addEventListener('scroll', () => this.placeCard(), true);
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
@@ -224,8 +254,10 @@ export class Inventory {
   dragEntry() { return turnEntry(this.dragSource.item, this.dragTurned); }
   sizeGhost() {
     if (!this.ghost || !this.dragSource) return;
-    const [w, h] = footprint(this.dragEntry());
+    const entry = this.dragEntry(), [w, h] = footprint(entry);
     this.ghost.style.width = 64 * w + 'px'; this.ghost.style.height = 64 * h + 'px';
+    this.ghost.innerHTML = image(entry);           // a modeled thing shows its turned side as R turns it
+    standItems(this.ghost);
   }
   /** Turn the portrait to a part of her (the slot kinds), or back to the whole of her: after a moment, so that a pointer passing over does not send it off. */
   lookAt(part) {
@@ -376,7 +408,7 @@ export class Inventory {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${no}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[id] ? ' stood' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${no}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(entry) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
     // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
@@ -574,6 +606,7 @@ export class Inventory {
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);
     P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     this.matchLootCells();
+    standItems(this.root);
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
     if (this.selected) for (const el of this.root.querySelectorAll('[data-target]')) el.classList.toggle('compatible', this.accepts(this.selected, el.dataset));
     this.placeCard();

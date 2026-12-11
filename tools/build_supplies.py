@@ -373,28 +373,39 @@ ITEMS = {
 SQUASH = 0.75                      # the camera's pitch, as at sea
 LIGHT = (-0.6, -0.8)               # the sun, from the upper left
 INK = (24, 30, 42, 255)            # the outline round everything at sea
-ICON_TURN = {"planks": 12, "chain_shot": 24, "grapeshot": 30, "round_shot": 30}
+SHADOW = (14, 22, 30, 92)          # what the stack throws on the boards under it, down and to the right
 
 
 def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float):
-    """One stack (strips of n slices, each w x h) seen at a turn of deg degrees, lit in the game's five flat steps,
-    cropped to what is drawn and outlined. Every pixel is one voxel, as in the strips."""
+    """One stack (strips of n slices, each w x h) seen as the camera sees it at sea but square on, turned deg degrees
+    (0: as it lies in the strips, its top and its front face to the viewer; 90: a quarter turn), lit in the game's five
+    flat steps, outlined, over the shadow it throws down and to the right. Every pixel is one voxel, as in the strips.
+    Returns the picture cropped to what is drawn and the depth in pixels of its foot (the ground it stands on)."""
     from PIL import Image
     diag = int(math.ceil(math.hypot(w, h))) + 4
-    cw, ch = diag + 4, int(math.ceil(diag * SQUASH)) + n + 6
-    out = np.zeros((ch, cw, 4), np.uint8)
+    cw, ch = diag + n + 6, int(math.ceil(diag * SQUASH)) + n + 8
+    obj = np.zeros((ch, cw, 4), np.uint8)
+    shadow = np.zeros((ch, cw), bool)
     r = math.radians(deg); ca, sa = math.cos(r), math.sin(r)
     lx, ly = LIGHT[0] * ca + LIGHT[1] * sa, -LIGHT[0] * sa + LIGHT[1] * ca
-    cx, base = cw // 2, ch - int(math.ceil(diag * SQUASH / 2)) - 3
+    cx, base = diag // 2 + 3, ch - int(math.ceil(diag * SQUASH / 2)) - n // 3 - 4
     Y, X = np.indices((ch, cw)).astype(np.float32)
-    for z in range(n):
-        dy = (Y - (base - z)) / SQUASH; dx = X - cx
+
+    def sample(z, lift):
+        dy = (Y - (base - lift)) / SQUASH; dx = X - cx
         sx = np.rint(dx * ca + dy * sa + (w - 1) / 2).astype(int)
         sy = np.rint(-dx * sa + dy * ca + (h - 1) / 2).astype(int)
         ok = (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h)
         sxc, syc = np.clip(sx, 0, w - 1), np.clip(sy, 0, h - 1)
-        c = col[syc, z * w + sxc].astype(np.float32); m = nrm[syc, z * w + sxc].astype(np.float32) / 127.5 - 1
-        ok &= c[..., 3] > 0
+        return ok & (col[syc, z * w + sxc, 3] > 0), syc, z * w + sxc
+
+    for z in range(n):                                  # the shadow: each slice laid on the boards, pushed from the light
+        ok, _, _ = sample(z, 0)
+        sh = np.roll(np.roll(ok, int(round(z * 0.25)) + 1, 0), int(round(z * 0.55)) + 1, 1)
+        shadow |= sh
+    for z in range(n):
+        ok, syc, sxc = sample(z, z)
+        c = col[syc, sxc].astype(np.float32); m = nrm[syc, sxc].astype(np.float32) / 127.5 - 1
         m /= np.maximum(np.linalg.norm(m, axis=-1, keepdims=True), 1e-6)
         d = (m[..., 0] * lx + m[..., 1] * ly) * 0.66 + m[..., 2] * 0.75
         k = np.select([d > 0.86, d > 0.5, d > 0.12, d > -0.25], [1.14, 1.05, 0.95, 0.85], 0.75)
@@ -402,26 +413,42 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
         tint = np.array([[1.04, 1.02, 0.95], [1, 1, 1], [1, 1, 1], [0.95, 0.96, 1.04], [0.91, 0.93, 1.07]])[band]
         k = k * (0.74 + 0.26 * min(1, z / 4))
         rgb = np.clip(c[..., :3] * k[..., None] * tint, 0, 255)
-        out[ok, :3] = rgb[ok].astype(np.uint8); out[ok, 3] = 255
-    solid = out[..., 3] > 0
+        obj[ok, :3] = rgb[ok].astype(np.uint8); obj[ok, 3] = 255
+    solid = obj[..., 3] > 0
     ring = np.zeros_like(solid)
     for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         ring |= np.roll(np.roll(solid, ddy, 0), ddx, 1)
-    out[ring & ~solid] = INK
+    obj[ring & ~solid] = INK
+    out = np.zeros_like(obj)
+    out[shadow] = SHADOW
+    drawn = obj[..., 3] > 0
+    out[drawn] = obj[drawn]
     img = Image.fromarray(out, "RGBA")
-    return img.crop(img.getbbox())
+    deep = (h if abs(ca) > abs(sa) else w) * SQUASH + 2
+    return img.crop(img.getbbox()), int(math.ceil(deep))
 
 
 def icons():
+    """Two views of each for the inventory: as stowed, and turned a quarter (<name>-turned.png), with
+    assets/inventory/views.js giving each view's size and the depth of its foot, so the inventory can stand it in
+    its cells."""
     from PIL import Image
     src, dest = ROOT / "assets/supplies", ROOT / "assets/inventory"
     man = json.loads((src / "manifest.json").read_text())
+    views = {}
     for name, e in man.items():
         col = np.array(Image.open(src / e["file"]).convert("RGBA"))
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
-        img = bake_icon(col, nrm, e["w"], e["h"], e["count"], ICON_TURN[name.rsplit("_", 1)[0]])
-        img.save(dest / f"{name}.png")
-        print(f"{name}: icon {img.width}x{img.height}")
+        views[name] = {}
+        for key, deg, file in (("flat", 0, name), ("turned", 90, name + "-turned")):
+            img, foot = bake_icon(col, nrm, e["w"], e["h"], e["count"], deg)
+            img.save(dest / f"{file}.png")
+            views[name][key] = [img.width, img.height, foot]
+        print(f"{name}: {views[name]}")
+    (dest / "views.js").write_text(
+        "// Made by tools/build_supplies.py --icons: for each item drawn square on, [width, height, foot depth] in\n"
+        "// pixels of its picture as stowed (flat) and turned a quarter (turned).\n"
+        "export default " + json.dumps(views, indent=1) + ";\n")
 
 
 def main():

@@ -30,6 +30,7 @@ import { Nav } from './nav.js';
 import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { VIEW } from './protocol.js';
+import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
 import { MARKETS, refusal, deal, exploreFind, stow } from './settlements.js';
@@ -529,6 +530,87 @@ export class Voyage extends World {
     if (adrift) this.ships.set(adrift.id, adrift);
   }
 
+  // -------------------------------------------------------------------------
+  // A captain away: the connection dropped, and her people keep the ship till they come back
+  // -------------------------------------------------------------------------
+  /** Can this captain's ship be held at sea while they are away (rather than given up)? */
+  canHold(id) {
+    const p = this.players.get(id);
+    return !!p && !!p.voyage && !p.voyage.done && !p.ship.sinking && !this.over;
+  }
+
+  /**
+   * The captain's connection has gone. Her ship stays, under her own people (steerAway): they keep her where she is,
+   * out of trouble, fight back if attacked, and finish a count at a way out she was already in, but never set out
+   * for one. She stays at sea till her captain comes back (back), gives her up (abandon), or the voyage ends.
+   */
+  away(id) {
+    const p = this.players.get(id);
+    if (!this.canHold(id)) return false;
+    const v = p.voyage;
+    this.endLanding(p, 'back'); this.endTask(p);
+    p.inputs.length = 0;
+    p.away = { since: this.t, counting: !!v.exit && !v.exit.blocked, ai: {} };
+    p.ship.helm = 0;
+    return true;
+  }
+
+  /** The captain is back aboard: her people hand the ship over as she is. */
+  back(id) {
+    const p = this.players.get(id);
+    if (!p?.away) return;
+    const gone = Math.round(this.t - p.away.since);
+    p.away = null;
+    p.ship.helm = 0;
+    const v = p.voyage;
+    this.emit({ t: 'toast', to: p.id, text: v.done ? 'Your voyage is over' : `Back aboard after ${gone >= 60 ? `${Math.round(gone / 60)} min` : `${gone} s`}. ${Math.ceil((this.endsAt - this.t) / 60)} minutes left` });
+  }
+
+  /** The captain gives the voyage up from ashore: the ship goes down where she lies, her hold into her wreck. */
+  abandon(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const s = p.ship;
+    if (!p.voyage.done) {
+      if (!s.sinking) { s.crew = 0; s.founder(this.env); }      // her hold goes down into her wreck (World.onSinking)
+      this.finish(p, 'abandoned');
+    }
+    p.away = null;
+    super.leave(id);
+    if (s.sinking) this.ships.set(s.id, s);     // she goes down on the chart for everyone to see, and is gone (tick)
+  }
+
+  /** One step of a captain-less ship's people: hold still, keep clear of the forts, fight back, finish a count already begun. */
+  steerAway(p) {
+    const s = p.ship, v = p.voyage, A = p.away, env = this.env;
+    if (s.sinking || s.held) return;
+    if (A.counting && v.exit && !v.exit.blocked) { s.sail = 0; s.helm = 0; return; }   // lying in the ring for the count to run out
+    A.counting = false;
+    const by = s.lastHit && this.t - s.lastHit.t < 30 ? this.ships.get(s.lastHit.by) : null;
+    if (by && !by.sinking && by !== s && Math.hypot(by.x - s.x, by.y - s.y) < 1300) {
+      // attacked: give as good as she gets, or run once she is badly hurt or has no guns to fight with
+      if (s.hull < 40 || !(s.gunsReady?.(1) || s.gunsReady?.(-1))) flee(s, by, env, this, A.ai);
+      else engage(s, by, env, this, A.ai);
+      return;
+    }
+    // under a fort's guns: away from them
+    const fort = this.places.find((q) => q.hp > 0 && Math.hypot(q.fort.x - s.x, q.fort.y - s.y) < q.range + 120);
+    if (fort) {
+      s.sail = 1;
+      steer(s, avoid(s, Math.atan2(s.y - fort.fort.y, s.x - fort.fort.x), env, A.ai));
+      return;
+    }
+    // otherwise she lies hove to where she is, clear of the rocks and out of the ways out
+    const ring = this.edges.find((e) => Math.hypot(e.x - s.x, e.y - s.y) < EXIT_RADIUS + 60);
+    if (ring || this.chart.dist(s.x, s.y) < 140) {
+      s.sail = 1;
+      const h = ring ? ring.inward : Math.atan2(...this.chart.normal(s.x, s.y).reverse());
+      steer(s, avoid(s, h, env, A.ai));
+      return;
+    }
+    s.sail = 0; s.helm = 0;
+  }
+
   /** Her captain gone, a ship drifts on, nobody's, with what she carried aboard. */
   setAdrift(s, goods, captain) {
     s.owner = null;
@@ -582,6 +664,8 @@ export class Voyage extends World {
     }
     prof.inventory.raid = null;
     v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
+    // over while she was away: her captain hears how it ended next time they come ashore (World.join)
+    if (p.away) prof.whileAway = { result, haul, map: this.map.name };
     this.endLanding(p, 'back'); this.endTask(p); v.exit = null;
     if (!s.sinking && !keep) this.ships.delete(s.id);       // (one left adrift stays on the sea: see leave())
     p.inputs.length = 0;
@@ -763,6 +847,7 @@ export class Voyage extends World {
   tick() {
     // an NPC far enough off the chart is gone for good, out of every captain's sight (her escort follows her: src/sim/ai.js)
     for (const s of this.ships.values()) if (s.ai && s.ai.role !== 'prize' && this.offChart(s.x, s.y) > OFF_CHART) s.ai.arrived = true;
+    for (const p of this.players.values()) if (p.away && !p.voyage?.done) this.steerAway(p);
     super.tick();
     const { w, h } = this.chart.frame;
     for (const s of this.ships.values()) {
@@ -780,7 +865,8 @@ export class Voyage extends World {
       if (s.sinking) { this.endLanding(p, 'driven'); this.endTask(p); v.exit = null; continue; }
       this.updateLanding(p);
       this.updateTask(p);
-      this.updateExit(p);
+      // a captain away: only a count already running goes on (steerAway keeps her in the ring)
+      if (!p.away || p.away.counting) this.updateExit(p);
     }
     updateSea(this, DT);
     if (!this.treasure && !this.over && this.t >= this.treasureAt) this.spawnTreasure();

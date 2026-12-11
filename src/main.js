@@ -399,7 +399,7 @@ function onMessage(data) {
     for (const ev of msg.ev) onEvent(ev);
   } else if (msg.t === 'kicked') {
     showMsg('This captain has come aboard in another window');
-  }
+  } else if (msg.t === 'atSea') showAtSea(msg);
 }
 
 function onSnapshot(snap) {
@@ -1069,7 +1069,31 @@ function toast(text) {
   toastTimer = setTimeout(() => { hud.toast.hidden = true; }, 2600);
 }
 
-function showMsg(text) { hud.msg.textContent = text; hud.msg.hidden = false; }
+function showMsg(text) { hud.msg.classList.remove('atSea'); hud.msg.textContent = text; hud.msg.hidden = false; }
+
+/**
+ * Their ship is still out on a voyage, held by her crew since the connection dropped (src/sim/host.js): go back
+ * aboard her, or give her up (she goes down where she lies, her hold into her wreck) and go on into the cove.
+ */
+function showAtSea(msg) {
+  const el = hud.msg, ship = CLASSES[msg.cls]?.name.toLowerCase() || 'ship', mins = Math.max(1, Math.round(msg.left / 60));
+  el.classList.add('atSea');
+  el.innerHTML = `<h2>Your ship is still at sea</h2>`
+    + `<p>Your ${esc(ship)} is out in ${esc(msg.name)}, with about ${mins} minute${mins === 1 ? '' : 's'} of the voyage left. While you were away her crew kept her where she was and fought back if attacked, but they won't take her out on their own.</p>`
+    + `<p>Go back aboard and finish the voyage, or give her up: she sinks where she lies, everything in her hold goes down into her wreck, and you are back at your cove with your beginner boat.</p>`
+    + `<div class="row"><button data-at-sea="rejoin">Rejoin the voyage</button><button data-at-sea="abandon" class="alt">Abandon her</button></div>`;
+  el.hidden = false;
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-at-sea]');
+    if (!b) return;
+    if (b.dataset.atSea === 'rejoin') { sailTo(msg.map); return; }
+    if (b.dataset.atSea === 'abandon' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Give her up for good?'; return; }
+    el.onclick = null;
+    el.classList.remove('atSea');
+    el.textContent = 'She goes down. Making for your cove…';
+    net.send({ t: 'abandon' });
+  };
+}
 
 const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
 let damageState = '', planT = 0;

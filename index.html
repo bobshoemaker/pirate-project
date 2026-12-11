@@ -286,6 +286,9 @@
   /* on a shorter screen the keys go into two columns, below the ship's panel */
   @media (max-height: 960px) { #keys { display: grid; grid-template-columns: auto auto; column-gap: 18px; font-size: 9px; line-height: 1.65; } }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
+  #msg.atSea { width: min(440px, 90vw); font-size: 11px; pointer-events: auto; z-index: 20; }
+  #msg.atSea h2 { margin: 6px 0; font-size: 13px; }
+  #msg.atSea .row { display: flex; gap: 8px; justify-content: center; margin: 8px 0 6px; }
   #touch { position: fixed; inset: auto 0 0 0; padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: none; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
   #touch .group { display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; pointer-events: auto; }
   #touch button { font: inherit; font-size: 18px; height: 52px; color: var(--ink); background: var(--paperHi); border: 2px solid var(--ink); box-shadow: 2px 3px 0 rgba(20, 12, 6, 0.45); border-radius: 0; padding: 0; touch-action: none; }
@@ -301,11 +304,11 @@
   #voyages h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
   #voyages .hint, #voyageEnd .hint { opacity: 0.75; margin: 4px 0; }
   #voyages .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #voyages button, #voyageEnd button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 4px 9px; cursor: var(--saber-hot, pointer); border-radius: 0; }
+  #voyages button, #voyageEnd button, #msg.atSea button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 4px 9px; cursor: var(--saber-hot, pointer); border-radius: 0; }
   #voyages button.map { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 6px 9px; }
   #voyages button.map b { color: var(--val); }
   #voyages button.map small { opacity: 0.7; }
-  #voyages button:hover:not(:disabled), #voyageEnd button:hover { background: var(--ochre); }
+  #voyages button:hover:not(:disabled), #voyageEnd button:hover, #msg.atSea button:hover { background: var(--ochre); }
   #voyages button:disabled { opacity: 0.45; cursor: var(--saber, default); }
   #voyages [data-close] { margin-top: 10px; }
   #voyageEnd .row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }

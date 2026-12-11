@@ -22,7 +22,7 @@
  * Coordinates: a slice is w by h voxels, u across and v along, nose at +v; z is
  * the slice, counted up from the water. Everything here is measured in units
  * of half an art px from the hull's centre, which is one voxel of the game's
- * ships (res 2); a finer model's voxels are a fraction of a unit. On the screen
+ * ships (res 2). On the screen
  * a point (u, v, z) lies at
  *   x = u cos(yaw) - v sin(yaw),  y = (u sin(yaw) + v cos(yaw)) * SQUASH - z * LIFT
  * which is how the game's camera sees a ship (SQUASH and SPACING in src/renderer.js).
@@ -69,20 +69,11 @@ async function loadStack(name, m) {
   return s;
 }
 const ships = new Map();
-/**
- * A class's hull and rigs: { art, hull, rigs, fine }. `hull` and `rigs` are the game's own
- * model, which says where things are aboard her; `fine`, where the class has one (assets/hd, made by
- * tools/build_assets.py), is the same ship at twice the grain, { hull, rigs }, and is what gets drawn.
- */
+/** A class's hull and rigs, as the game sails them: { art, hull, rigs }. */
 export function loadShip(art) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-    const base = Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r]))]);
-    // the fine model is a module of its own (assets/hd/<art>.js), fetched only when her ledger is opened
-    const fine = import(`../../assets/hd/${art}.js`)
-      .then(({ default: f }) => Promise.all([loadStack(art, f.hull), ...f.rigs.map((r, i) => loadStack(art + ':' + i, r))]))
-      .catch(() => null);
-    ships.set(art, Promise.all([base, fine]).then(([[hull, ...rigs], f]) => ({ art, hull, rigs, fine: f && { hull: f[0], rigs: f.slice(1) } })));
+    ships.set(art, Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
   }
   return ships.get(art);
 }
@@ -317,7 +308,7 @@ export class ShipGL {
   setShip(model) {
     const gl = this.gl;
     for (const p of this.parts) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
-    const drawn = model.fine || model;
+    const drawn = model;
     this.top = 8;
     this.parts = [drawn.hull, ...drawn.rigs].map((s, i) => {
       const off = i ? s.m.along * UNIT : 0, zBase = (i ? s.m.zBase || 0 : 0) * s.vs, data = [];

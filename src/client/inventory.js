@@ -136,7 +136,7 @@ export class Inventory {
     const grid = this.root.querySelector('.hold-pane .item-grid');
     grid?.querySelector('.drop-ghost')?.remove();
     if (entry == null || !grid) return;
-    const cols = columns('cargo'), [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
+    const cols = columns('cargo', this.profile.ship.holdMax), [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
     grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
   }
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
@@ -240,9 +240,9 @@ export class Inventory {
     return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)} · ${source} slot ${index + 1}" title="${esc(name)}${id ? ' · ' + size.join(' × ') + ' slots' : ''}" ${extra}>${id ? image(id) + `<b class="item-size">${size.join('×')}</b><span>${esc(name)}</span>` : `<i>${String(index + 1).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
-    const cols = columns(bag);
+    const size = bag === 'cargo' ? count : Infinity, cols = columns(bag, size);      // a hold's grid is as wide as its size makes it
     const position = (index,w=1,h=1) => `style="grid-column:${index%cols+1} / span ${w};grid-row:${Math.floor(index/cols)+1} / span ${h}"`;
-    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag) || [] : []));
+    const occupied = new Set(slots.flatMap((id,i)=>id ? cellsFor(id,i,bag,Infinity,size) || [] : []));
     const empty = Array.from({length:count},(_,i)=>occupied.has(start+i) ? '' : this.cell(null,bag,start+i,position(i))).join('');
     const items = slots.slice(start,start+count).map((id,i)=> {
       if (!id) return '';
@@ -252,7 +252,7 @@ export class Inventory {
     return `<div class="item-grid" aria-label="${bag} slots">${empty}${items}</div>`;
   }
   /**
-   * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and what is in them.
+   * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and, in a line under them, what is in them.
    * A row carries data-part: the portrait goes in on that part while the pointer is over it (see the constructor).
    * The hold's row is the exception: there is nothing of it to see on deck, so the hold's grid lights up instead (inventory.css).
    */
@@ -265,7 +265,9 @@ export class Inventory {
         const id = fitted[i];
         return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && home && kind !== 'battery')}" aria-label="${kind} equipment slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + kind + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
       }).join('');
-      return `<div class="slot-row" data-part="${kind}"><small>${kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind]} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><div class="slot-names">${fitted.map((id) => `<p>${esc(ITEMS[id].name)}</p>`).join('') || '<p class="empty">Nothing fitted</p>'}</div></div>`;
+      // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
+      const names = fitted.map((id) => ITEMS[id].name).join(', ');
+      return `<div class="slot-row ${n > 4 ? 'many' : ''}" data-part="${kind}"><small>${kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind]} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
     }).join('');
   }
   details(p) {
@@ -319,7 +321,11 @@ export class Inventory {
     for (const kind of FITTED) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
     this.vessel.update(s, labels, { home });
     P.layout.classList.toggle('at-sea', !home);
-    P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}<p class="pane-hint">${home ? 'Drag a fitting from the storehouse onto a socket, or click it and then the socket.' : 'Locked until you are home.'}</p>`;
+    P.slots.innerHTML = `<h4>Equipment${home ? '' : ' <em>locked at sea</em>'}</h4>${this.slots(s, home)}`;
+    // the hold's grid is never scrolled: its cells are sized so that all of them fit the pane (inventory.css), from how many across and down she has
+    const cols = columns('cargo', s.holdMax);
+    P.hold.style.setProperty('--cols', cols); P.hold.style.setProperty('--rows', Math.ceil(s.holdMax / cols));
+    P.hold.classList.toggle('dense', cols > 4);
     P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
     P.info.innerHTML = `<div class="vessel-notes"><div><p>Crew ${Math.floor(s.crew)} / ${s.crewMax} · Usable spares ${Math.min(s.spares || 0,st.jury)} / ${st.jury}</p><div class="ship-stats"><span>${st.used.hull || 0}/${CLASSES[s.cls].slots.hull} hull fittings</span><span>${st.weight.toFixed(1)}/${st.tonnage}t fitted</span></div>${s.boostLeft > 0 ? `<p class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</p>` : ''}${s.repairCooldown > 0 ? `<p class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</p>` : ''}</div>
       <div>${home ? button('Recrew & provision · '+SERVICE_PRICE+' gold','service','',p.gold<SERVICE_PRICE || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}<p class="pane-hint">${home ? 'Point at a slot to look at that part of her, and drag her portrait to turn her. A fitting that is replaced goes back to storage. In the hold, items need a clear rectangle. Leave room for loot.' : 'Equipment is locked until you return home. The hold can still be rearranged.'}</p></div></div>${this.performance(s)}`;

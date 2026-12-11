@@ -86,7 +86,7 @@ export function stow(p, items) {
   for (const [id, n0] of Object.entries(items)) {
     const unit = weight({ [id]: 1 });
     let n = Math.min(n0, Math.floor(room / unit));
-    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo)) n--;
+    while (n > 0 && !canPack({ ...bag, [id]: (bag[id] || 0) + n }, s.holdMax - s.cargo, s.holdMax)) n--;
     if (n > 0) { add(bag, id, n); add(items, id, -n); room -= n * unit; taken += n; }
   }
   if (taken) syncLayout(p.profile.inventory, s.holdMax);

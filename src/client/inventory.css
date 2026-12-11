@@ -74,29 +74,54 @@
 #inventory .pane-hint { font-size: 9px; line-height: 1.6; color: var(--faded); margin: 8px 0; }
 #inventory .buff { font-size: 10px; color: var(--red); }
 
-/* ---- across the vessel's pane: her portrait, her equipment slots in a column, the hold's grid beside them ---- */
-#inventory .vessel-row { display: grid; grid-template-columns: minmax(220px, 1fr) 150px 252px; gap: 12px; height: clamp(400px, 58vh, 620px); margin-bottom: 12px; }
+/* ---- across the vessel's pane: her portrait, her equipment slots in a column, the hold's grid beside them ----
+   Nothing here scrolls. The row is a container, so that the hold's cells can be sized from the room there is:
+   the portrait gives way to a big hold, down to --stage, and after that the cells get smaller. */
+#inventory .vessel-row { --stage: 220px; --slots: 172px; container: vessel / size; display: grid; grid-template-columns: minmax(var(--stage), 1fr) var(--slots) auto; gap: 12px; height: clamp(400px, 58vh, 620px); margin-bottom: 12px; }
 #inventory .vessel-row h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-bottom: 4px; font-size: 11px; letter-spacing: 0.1em; color: var(--red); border-bottom: 2px solid var(--ink); }
 #inventory .vessel-row h4 em { font-style: normal; font-size: 10px; color: var(--val); }
 #inventory .slot-list, #inventory .hold-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #inventory .slot-list { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
-/* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it */
-#inventory .slot-row { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
+/* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it.
+   Its sockets go four to a line (five, smaller, where a part has more than four) and wrap after that. */
+#inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
 #inventory .slot-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--rule); transition: background 0.15s; }
 #inventory .slot-row:hover, #inventory .slot-row:focus-within { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .slot-row:hover::before, #inventory .slot-row:focus-within::before { background: var(--red); }
-#inventory .slot-row small { flex: 0 0 100%; display: flex; justify-content: space-between; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+#inventory .slot-row small { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
 #inventory .slot-row small em { font-style: normal; color: var(--val); }
-#inventory .slot-sockets { display: flex; gap: 4px; }
-#inventory .slot-row .fitting { width: 38px; height: 38px; border-width: 6px; }
-#inventory .slot-row .slot-names { flex: 1 1 60px; min-width: 0; }
-#inventory .slot-row p { margin: 0; font-size: 8px; line-height: 1.45; color: var(--val); }
-#inventory .slot-row p.empty { color: var(--faded); }
-#inventory .slot-list .pane-hint { margin: 4px 0 0; font-size: 8px; }
-/* the hold: the ledger's own boxes, four across as she stows, on a board of her planking */
-#inventory .hold-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 6px; background: repeating-linear-gradient(90deg, #6a4526 0 14px, #5a3a20 14px 16px); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #7a5230; scrollbar-width: thin; scrollbar-color: var(--ochre) transparent; }
-#inventory .hold-pane .item-grid { grid-auto-rows: 58px; gap: 2px; }
+#inventory .slot-sockets { display: flex; flex-wrap: wrap; gap: 4px; }
+#inventory .slot-row .fitting { width: 36px; height: 36px; border-width: 6px; }
+#inventory .slot-row.many .fitting { width: 28px; height: 28px; border-width: 4px; }
+#inventory .slot-row .slot-names { margin: 2px 0 0; font-size: 8px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--val); }
+#inventory .slot-row .slot-names.empty { color: var(--faded); }
+/* in a short window the names go (they are on each socket's tip, and in the note below when one is chosen) and the sockets are smaller */
+@container vessel (max-height: 480px) {
+  #inventory .slot-row .slot-names { display: none; }
+  #inventory .slot-row .fitting { width: 30px; height: 30px; border-width: 5px; }
+  #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+}
+/* shorter still: a part is one line, its name on the left and its sockets on the right, and the hold's hint goes */
+@container vessel (max-height: 360px) {
+  #inventory .slot-list h4 { margin-bottom: 3px; }
+  #inventory .slot-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 2px 10px; margin-bottom: 2px; }
+  #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
+  #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
+  #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+  #inventory .hold-pane { --chrome: 76px; }
+  #inventory .hold-pane .pane-hint { display: none; }
+}
+/* the hold: the ledger's own boxes on a board of her planking, all of it in view. --cols and --rows are hers (inventory.js);
+   a cell is as big as the pane's height and the row's width allow, up to --cap */
+#inventory .hold-pane { --cap: 58px; --cell: min(var(--cap), (100cqw - var(--stage) - var(--slots) - 24px - 14px) / var(--cols, 4), (100cqh - var(--chrome, 104px)) / var(--rows, 6)); width: max(236px, calc(var(--cols, 4) * var(--cell) + 10px)); }
+#inventory .hold-pane.dense { --cap: 48px; }
+#inventory .hold-scroll { flex: none; align-self: flex-start; padding: 6px; background: repeating-linear-gradient(90deg, #6a4526 0 14px, #5a3a20 14px 16px); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #7a5230; }
+#inventory .hold-pane .item-grid { grid-template-columns: repeat(var(--cols, 4), calc(var(--cell) - 2px)); grid-auto-rows: calc(var(--cell) - 2px); gap: 2px; }
 #inventory .hold-pane .item-cell { padding: 3px 2px 12px; }
+/* small cells keep the picture and drop the name (it is on the tip, and in the note below when the item is chosen) */
+#inventory .hold-pane.dense .item-cell { padding: 2px; }
+#inventory .hold-pane.dense .item-cell > span, #inventory .hold-pane.dense .item-cell .item-size { display: none; }
+#inventory .hold-pane.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
 #inventory .hold-pane .item-cell.empty { background: rgba(238, 224, 182, 0.14); box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.4); }
 #inventory .hold-pane .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
 #inventory .hold-pane .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.3); }
@@ -251,11 +276,20 @@
 #inventory .trader-contract ul { padding: 0; margin: 0; list-style: none; }
 #inventory .trader-contract li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; border-bottom: 1px solid var(--rule); }
 
+/* ---- a wide window: the ship's row and the storehouse's chest are exactly as tall as the page shows at once, so neither
+   is ever part below the fold. Only her notes and the item's card are beneath ---------------------------------------- */
+@media (min-width: 1101px) {
+  #inventory .inventory-body { container: page / size; }
+  #inventory .vessel-row { height: max(250px, 100cqh - 78px); }
+  #inventory .storage-pane > .item-grid { height: clamp(190px, 100cqh - 156px, 464px); grid-auto-rows: auto; grid-template-rows: repeat(6, minmax(0, 1fr)); }
+  #inventory .storage-pane > .page-controls { margin: 8px 0 0; }
+}
+
 /* ---- narrower windows -------------------------------------------------------------------- */
 @media (max-width: 1100px) {
   #inventory .at-sea .vessel-pane { display: block; }
   #inventory .at-sea .vessel-info { padding-left: 0; border-left: 0; }
-  #inventory .vessel-row { grid-template-columns: minmax(200px, 1fr) 136px 236px; }
+  #inventory .vessel-row { --stage: 200px; --slots: 160px; }
   #inventory .loadout-layout { grid-template-columns: 1fr; gap: 18px; }
   #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 3px double var(--rule); padding-bottom: 14px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -264,9 +298,9 @@
   #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
-  #inventory .vessel-row { grid-template-columns: 1fr; height: auto; }
+  #inventory .vessel-row { grid-template-columns: 1fr; height: auto; container-type: inline-size; }
+  #inventory .hold-pane { --cell: min(var(--cap), (100cqw - 14px) / var(--cols, 4)); width: auto; }
   #inventory .vessel-stage { height: 340px; }
-  #inventory .hold-scroll { max-height: 320px; }
   #inventory { inset: 1vh 2vw; padding: 50px 46px 46px; }
   #inventory h2 { font-size: 14px; }
   #inventory .gold-count { font-size: 14px; }

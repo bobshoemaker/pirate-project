@@ -35,23 +35,29 @@ export function turnEntry(entry, turned) {
   return turned && w !== h ? id + TURNED : id;
 }
 export const occupiedSlots = (bag) => Object.entries(bag).reduce((n, [id, count]) => { const [w,h] = footprint(id); return n + count*w*h; }, 0);
-export const columns = (bag) => bag === 'cargo' ? 4 : 5;
-export function cellsFor(id, index, bag, limit = Infinity) {
-  const [w,h] = footprint(id), cols = columns(bag);
+/**
+ * How many cells across a grid is. The stash is five. A hold is four until that would be more than seven
+ * rows (28 cells); a bigger one is as near square as it comes, so the whole of it is seen at once however
+ * big it is. `size` is the hold's full size in cells (her holdMax).
+ */
+export const columns = (bag, size = 0) => bag !== 'cargo' ? 5 : Number.isFinite(size) && size > 28 ? Math.ceil(Math.sqrt(size)) : 4;
+/** The cells an item takes with its corner at index, or null if it does not lie in the grid. limit is how many cells may be used; size is the grid's own, where that differs. */
+export function cellsFor(id, index, bag, limit = Infinity, size = limit) {
+  const [w,h] = footprint(id), cols = columns(bag, size);
   if (index < 0 || index % cols + w > cols) return null;
   const cells = Array.from({length:h}, (_,y) => Array.from({length:w}, (_,x) => index+y*cols+x)).flat();
   if (cells.at(-1) >= limit || (bag === 'stash' && Math.floor(index/30) !== Math.floor(cells.at(-1)/30))) return null;
   return cells;
 }
-export function fits(layout, id, index, bag, limit = Infinity) {
-  const cells = cellsFor(id,index,bag,limit); if (!cells) return false;
-  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag) || [] : []));
+export function fits(layout, id, index, bag, limit = Infinity, size = limit) {
+  const cells = cellsFor(id,index,bag,limit,size); if (!cells) return false;
+  const used = new Set(layout.flatMap((v,i) => v ? cellsFor(v,i,bag,Infinity,size) || [] : []));
   return cells.every(i => !used.has(i));
 }
-export function pack(bag, name, limit = Infinity, previous = []) {
+export function pack(bag, name, limit = Infinity, previous = [], size = limit) {
   const remaining = {...bag}, result = [], used = new Set();
   const place = (id,i) => {
-    const cells = cellsFor(id,i,name,limit);
+    const cells = cellsFor(id,i,name,limit,size);
     if (!cells || cells.some(c=>used.has(c))) return false;
     cells.forEach(c=>used.add(c)); result[i]=id; return true;
   };
@@ -68,7 +74,8 @@ export function pack(bag, name, limit = Infinity, previous = []) {
   }
   return Array.from(result, id => id || null);
 }
-export const canPack = (bag, capacity) => !!pack(bag, 'cargo', capacity);
+/** Whether a hold of `size` cells, `capacity` of them free for items, takes the bag. */
+export const canPack = (bag, capacity, size = capacity) => !!pack(bag, 'cargo', capacity, [], size);
 
 export const weight = occupiedSlots; // Compatibility for existing HUD consumers.
 export function cleanBag(bag) {
@@ -215,7 +222,7 @@ function performCommand(world, p, msg, say) {
   if (msg.action === 'load' || msg.action === 'unload') {
     const [from, to] = msg.action === 'load' ? [inv.stash, inv.cargo] : [inv.cargo, inv.stash];
     if ((from[msg.item] || 0) < qty) return say('Not enough items');
-    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo))) return say('Not enough cargo space');
+    if (msg.action === 'load' && (!canPack({...inv.cargo, [msg.item]:(inv.cargo[msg.item] || 0)+qty}, ship.holdMax - ship.cargo, ship.holdMax))) return say('Not enough cargo space');
     add(from, msg.item, -qty); add(to, msg.item, qty);
   } else return say('Unknown inventory action');
   say('Inventory updated');

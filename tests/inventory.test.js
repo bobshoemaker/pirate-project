@@ -2,7 +2,7 @@ import { ownerOf, progress } from '../src/sim/traders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { ITEMS, weight } from '../src/sim/inventory.js';
+import { ITEMS, weight, columns, cellsFor, canPack, syncLayout } from '../src/sim/inventory.js';
 import { defaultLoadout } from '../src/ships.js';
 const w = new World({ freeRoam:true,npcs: { trader: 0, navy: 0, raider: 0 } });
 // Existing 12-cell scenarios exercise migrated sloop owners; fresh beginner is covered in fleet tests.
@@ -181,4 +181,29 @@ test('items turn a quarter round in place or while moved, and keep their turn on
   // a forged turn mark on an item the bag doesn't hold is dropped, not counted
   q.profile.inventory.layout.cargo[11] = 'jewels~'; w.me(q);
   assert.equal(q.profile.inventory.cargo.jewels, undefined); assert.ok(!q.profile.inventory.layout.cargo.includes('jewels~'));
+});
+
+test('a hold is four cells across until it is big, then as near square as it comes', () => {
+  assert.equal(columns('stash'), 5);
+  for (const [size, cols] of [[8, 4], [24, 4], [28, 4], [36, 6], [40, 7], [54, 8], [60, 8]]) assert.equal(columns('cargo', size), cols, `a hold of ${size}`);
+  // a two-wide item lies along a row of the hold's own width, and not across the end of one
+  assert.deepEqual(cellsFor('fruit', 4, 'cargo', 36), [4, 5]);
+  assert.equal(cellsFor('fruit', 5, 'cargo', 36), null);
+  assert.deepEqual(cellsFor('fruit', 6, 'cargo', 24), [6, 7]);
+  // with part of the hold taken up by plunder the grid is still the whole hold's: six across, not four
+  assert.deepEqual(cellsFor('fruit', 4, 'cargo', 20, 36), [4, 5]);
+  assert.ok(canPack({ jewels: 3 }, 16, 36));
+  assert.equal(canPack({ jewels: 4 }, 16, 36), false, 'the fourth would lie past the sixteenth cell');
+  assert.ok(canPack({ jewels: 4 }, 16), 'in a hold of sixteen, four across, they fit');
+});
+
+test('a layout made for a small hold is put right when the hold grows wider', () => {
+  const inv = { cargo: { fruit: 2, repair: 1 }, stash: {}, layout: { cargo: [null, null, 'fruit', null, null, null, null, null, 'repair', null, 'fruit'], stash: [] } };
+  syncLayout(inv, 24);
+  assert.deepEqual(inv.layout.cargo.slice(0, 11), [null, null, 'fruit', null, null, null, null, null, 'repair', null, 'fruit'], 'four across: left as it was');
+  syncLayout(inv, 36);      // six across: the fruit at 10 would lie over the end of its row
+  const placed = inv.layout.cargo.flatMap((id, i) => (id ? cellsFor(id, i, 'cargo', 36) : []));
+  assert.ok(placed.every((c) => c !== null && c < 36));
+  assert.equal(new Set(placed).size, 5, 'every item has cells of its own');
+  assert.equal(inv.layout.cargo[2], 'fruit'); assert.equal(inv.layout.cargo[8], 'repair');
 });

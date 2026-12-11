@@ -1,7 +1,7 @@
 /**
  * Carves a ship's company as sprite stacks: the captain and her hands, far finer than
  * the few voxels the game gives a sailor at sea. Nothing in the game draws them yet
- * (the inventory's portrait is of the ship alone), so the strips are not kept in the
+ * (the inventory's portrait is the game's own model), so the strips are not kept in the
  * repository: run this to make them.
  *
  * The figure is the "lifelike" captain of the character studies: cut from voxels half
@@ -21,7 +21,7 @@
  *
  *   node tools/build_crew.mjs [--preview sheet.png]
  *
- * Run it after `python3 tools/build_assets.py` has written the fine models.
+ * Run it after `python3 tools/build_assets.py --fine` has written the fine models.
  */
 import { readdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -628,7 +628,7 @@ async function main() {
     for (const c of ship.hull.crew || []) want.add(c[4]);
   }
   const names = [...want].sort();
-  if (!names.length) throw new Error('No crew found in assets/hd: build the fine models first (python3 tools/build_assets.py)');
+  if (!names.length) throw new Error('No crew found in assets/hd: build the fine models first (python3 tools/build_assets.py --fine)');
   const g = new Uint8Array(GW * GD * GH), fine = [];
   for (const name of names) {
     const who = cast(name), pal = palette(who.pal);

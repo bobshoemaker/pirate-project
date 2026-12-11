@@ -10,6 +10,7 @@ manifest the same way.
 
     python3 tools/build_assets.py            # writes assets/*.png + manifest.js
     python3 tools/build_assets.py --preview  # also writes a turntable check sheet
+    python3 tools/build_assets.py --fine     # instead writes the ships at twice the grain to assets/hd (nothing uses them now)
 
 Needs Pillow and NumPy.
 """
@@ -1509,9 +1510,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         v.box(x, x + 1, y, y + 1, z0 + 6, z0 + 6, hat)
 
     SHIRT = dict(white=(236, 232, 222), red=(190, 52, 46), blue=(64, 92, 150), dark=(40, 36, 44))
-    # Each hand is noted too, for the fine model (see main): the inventory's portrait is of the ship alone, so the fine hull
-    # goes without them, and where each stood is written beside it for tools/build_crew.mjs, which can carve a figure
-    # for each place. The first of them is her captain.
+    # Each hand is noted too, for the fine model (see main): the fine hull goes without them, and where each stood is
+    # written beside it for tools/build_crew.mjs, which can carve a figure for each place. The first of them is her captain.
     hull.sailors = []
     for i, (dx, at, on, shirt, hat) in enumerate(K["sailors"]):
         if at[0] == "wheel":
@@ -2765,8 +2765,9 @@ def cove_hd_items(items: dict[str, Vol]) -> dict[str, Vol]:
 
 
 # --------------------------------------------------------------------------
-# The ships seen close, for the inventory (src/client/shipstack.js), where a
-# ship fills the screen and can be turned about and looked into. The same
+# The ships seen close (--fine). Nothing draws these at present: the inventory's
+# portrait uses the game's own model, and assets/hd is not kept in the
+# repository. They were made for a view where a ship fills the screen. The same
 # ship as the game sails, voxel for voxel, made twice as fine: her edges and
 # the steps of her curves rounded off, and her timber drawn in at that grain.
 # Her side is strakes with a seam between each, butts and trenails; her deck
@@ -3063,10 +3064,10 @@ def main():
     ap.add_argument("--preview", type=Path, default=None, nargs="?", const=ROOT / "check.png")
     ap.add_argument("--only", default=None)
     ap.add_argument("--fine", default=None, nargs="?", const="",
-                    help="build only the ships' fine models (assets/hd), all of them or those named, comma separated")
+                    help="build the ships' fine models (assets/hd) and nothing else: all of them, or those named, comma separated")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
-    want_fine = lambda name: args.fine is None or not args.fine or name in args.fine.split(",")
+    want_fine = lambda name: args.fine is not None and (not args.fine or name in args.fine.split(","))
 
     items: dict[str, Vol] = {}
     extra: dict[str, dict] = {}
@@ -3080,7 +3081,7 @@ def main():
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
         parts = None
         if want_fine(name):
-            # the fine hull goes without the game's few-voxel hands: the portrait shows the ship, not her company
+            # the fine hull goes without the game's few-voxel hands
             bare, crew = items[name].trimmed(), []
             for s in hull.sailors:
                 x, y, z = s["box"]
@@ -3105,7 +3106,7 @@ def main():
                         c[0], c[4] = c[0] + 4.5, c[4].replace("_wheel", "_stand")      # +x is her port side
             size = write_fine(name, parts, OUT / "hd")
             print(f"{name:16s} fine: {parts[0][1].W}x{parts[0][1].L} x{parts[0][1].H} slices, {size / 1e6:.2f} MB")
-    if args.fine:
+    if args.fine is not None:
         return
     items["island_a"] = build_island(7, 121, 26, True)
     items["island_b"] = build_island(23, 91, 20, False)

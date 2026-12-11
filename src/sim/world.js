@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -1656,8 +1656,8 @@ export class World {
 
   searchLoot(p, id, say) {
     const c = this.crates.get(id), s = p.ship;
-    if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > 140) return say('No searchable wreck or ship cargo within reach');
-    if (Math.abs(s.speed) > 14) return say('Slow down to search');
+    if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > LOOT_REACH) return say('No floating cargo within reach');
+    if (Math.abs(s.speed) > LOOT_SPEED) return say('Heave to to haul it aboard');
     const bag = p.profile.inventory.cargo;
     let room = s.holdMax - s.cargo - weight(bag), taken = 0;
     for (const [itemId, n] of Object.entries(c.items)) {
@@ -1667,7 +1667,7 @@ export class World {
       if (count > 0) { add(bag, itemId, count); add(c.items, itemId, -count); room -= count * unit; taken += count; }
     }
     if (!Object.keys(c.items).length) this.crates.delete(id);
-    say(taken ? `Searched ${c.source.toLowerCase()}: ${taken} items recovered` : 'Cargo hold is full');
+    say(taken ? `Hauled aboard from the ${c.source.toLowerCase()}'s cargo: ${taken} item${taken === 1 ? '' : 's'}` : 'No room in the hold');
   }
 
   checkpoint(p) {
@@ -1695,7 +1695,7 @@ export class World {
       fleet: fleetSummary(p, guns),
       traders: p.profile.traders,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
-      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= 140).map((c) => ({ id: c.id, source: c.source, items: c.items })),
+      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= LOOT_REACH).map((c) => ({ id: c.id, source: c.source, items: c.items })),
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
       ...boardInfo(this, p),
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,

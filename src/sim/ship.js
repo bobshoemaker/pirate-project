@@ -121,7 +121,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      boostLeft: 0, repairCooldown: 0, powderLeft: 0, dousedLeft: 0,   // consumables at work (src/sim/inventory.js)
+      boostLeft: 0, repairCooldown: 0,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
@@ -411,8 +411,6 @@ export class Ship {
     // shot-away canvas drives less, and water in the hold makes her sluggish
     this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
     this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
-    this.powderLeft = Math.max(0, (this.powderLeft || 0) - dt);
-    this.dousedLeft = Math.max(0, (this.dousedLeft || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
@@ -468,7 +466,7 @@ export class Ship {
     return {
       masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
       lastHit: this.lastHit ? { ...this.lastHit } : null,
-      boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0, powderLeft: this.powderLeft || 0, dousedLeft: this.dousedLeft || 0,
+      boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
@@ -488,7 +486,7 @@ export class Ship {
     this.lastHit = s.lastHit ? { ...s.lastHit } : null;
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
-    for (const k of ['boostLeft', 'repairCooldown', 'powderLeft', 'dousedLeft', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+    for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();

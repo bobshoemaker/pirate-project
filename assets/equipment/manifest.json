@@ -182,5 +182,29 @@
     "h": 31,
     "count": 4,
     "res": 2
+  },
+  "upgrade_chasers": {
+    "file": "upgrade_chasers.png",
+    "normals": "upgrade_chasers_n.png",
+    "w": 67,
+    "h": 33,
+    "count": 13,
+    "res": 2
+  },
+  "upgrade_swivels": {
+    "file": "upgrade_swivels.png",
+    "normals": "upgrade_swivels_n.png",
+    "w": 70,
+    "h": 23,
+    "count": 18,
+    "res": 2
+  },
+  "upgrade_locks": {
+    "file": "upgrade_locks.png",
+    "normals": "upgrade_locks_n.png",
+    "w": 67,
+    "h": 27,
+    "count": 13,
+    "res": 2
   }
 }

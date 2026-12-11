@@ -1,27 +1,24 @@
 /**
- * The inventory's ship: her real model, the slices the game stacks at sea, drawn
- * big on moving water by src/client/shipstack.js. She can be turned by dragging.
- * Where something aboard can be fitted there is a mark, a "!": it opens out to
- * say what it is when the pointer is over it, and a click brings the camera in
- * on that part of her and puts up a card of what is fitted there and what
- * could be. One of the marks is the hold: there her side and deck are cut away,
- * the rigging thins out, and the cargo grid lies on the hold's floor with every
- * item standing on it as a crate.
+ * The inventory's ship: her portrait. Her real model, the slices the game stacks
+ * at sea, drawn big on moving water by src/client/shipstack.js. She can be
+ * turned by dragging. The ledger (src/client/inventory.js) lists her equipment
+ * slots beside her, and as the pointer goes over one it calls setView with
+ * that part: the camera goes in on it and her sails come in out of the way.
+ * One of the parts is the hold: there her side and deck are cut away, the
+ * rigging thins out, and the cargo lies on the hold's floor as it is stowed,
+ * every item a crate, with a ghost crate where one being dragged would go.
+ * That is a picture only: the cargo is arranged in the ledger's own grid.
  *
- * The ship is one WebGL canvas. The grid and the crates are DOM, on a plane
+ * The ship is one WebGL canvas. The hold's cells and crates are DOM, on a plane
  * tipped and turned in CSS to lie exactly as the canvas's voxels do, and moved
  * with the same camera every frame; they are only there in the hold.
  *
  * Coordinates are the model's: units of half an art px from the hull's centre,
  * u across, v towards the bow, z up (see shipstack.js). The grid's cells are
  * squares of hold.c units, drawn CELL px across on their plane.
- *
- * This module only draws. The cells and crates carry the same data-* attributes
- * as the ledger's flat grids, and the cards are the ledger's own markup, so
- * src/client/inventory.js drags, drops and fits on them as it does elsewhere.
  */
 import { CLASSES } from '../ships.js';
-import { ITEMS, iconFor, footprint, entryId, isTurned, columns } from '../sim/inventory.js';
+import { ITEMS, iconFor, footprint, entryId, columns } from '../sim/inventory.js';
 import { loadShip, fitHold, ShipGL, SQUASH, LIFT, FLOOR_Z, SUN } from './shipstack.js';
 
 export const CELL = 64;
@@ -35,16 +32,14 @@ const YAW = rad(120);
 const PHI = Math.acos(SQUASH), KZ = LIFT / Math.sin(PHI);
 const deg = (r) => (r * 180 / Math.PI).toFixed(3) + 'deg';
 const TIP = `rotateX(${deg(PHI)}) scaleZ(${KZ.toFixed(4)})`, UNTIP = `scaleZ(${(1 / KZ).toFixed(4)}) rotateX(${deg(-PHI)})`;
-// The parts of her a mark can stand on, and how she is turned to show each: her broadside for
+// The parts of her the camera can go in on, and how she is turned to show each: her broadside for
 // the guns, her stern for the crew's quarters, her bow for the chasers.
 const PARTS = ['rig', 'battery', 'guns', 'crew', 'hull', 'hold'];
 const TURNED = { battery: rad(118), guns: rad(-28), crew: rad(158), hull: rad(96), rig: rad(128), hold: YAW };
-const GLIDE = 850;                        // ms the camera takes between views
-const APART = 34;                         // px between two marks' centres, at the least
+const GLIDE = 620;                        // ms the camera takes between views
 
 const HEIGHT = { cannon: 34, hull: 24, crew: 30, fruit: 26, repair: 22, jewels: 18 };
 const BAND = { loot: '#d9a52a', consumable: '#6a8a3a', equipment: '#4f7f94', battery: '#4f7f94' };
-const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const px = (n) => `${Math.round(n * 10) / 10}px`;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -89,26 +84,18 @@ function sceneFor(model, rows) {
 
 export class ShipView {
   constructor() {
-    this.view = 'ship'; this.key = ''; this.size = [0, 0]; this.scenes = new Map(); this.cards = {};
+    this.view = 'ship'; this.key = ''; this.size = [0, 0]; this.scenes = new Map(); this.labels = {};
     this.yaw = YAW; this.cam = null; this.drift = [0, 0]; this.last = 0;
     this.el = document.createElement('div'); this.el.className = 'vessel-stage ship-view loading';
     this.el.innerHTML = `<canvas class="vs-gl"></canvas>
       <div class="vs-planewrap"><div class="vs-plane"><div class="vs-hold"></div></div></div>
-      <div class="vs-marks"></div>
-      <aside class="vs-card" hidden></aside>
-      <div class="vs-chips"><span class="vs-title"></span><span class="vs-views"><button data-action="view" data-view="ship">Whole ship</button><button data-action="view" data-view="hold">Into the hold</button></span></div>
-      <div class="vs-hint"></div>`;
+      <div class="vs-chips"><span class="vs-title"></span></div>`;
     const q = (c) => this.el.querySelector(c);
-    this.canvas = q('.vs-gl'); this.plane = q('.vs-plane'); this.hold = q('.vs-hold'); this.marks = q('.vs-marks'); this.card = q('.vs-card');
+    this.canvas = q('.vs-gl'); this.plane = q('.vs-plane'); this.hold = q('.vs-hold');
     try { this.gl = new ShipGL(this.canvas); } catch (e) { console.error(e); this.el.classList.add('no-gl'); }
-    this.el.addEventListener('wheel', (e) => {
-      if (Math.abs(e.deltaY) < 4 || e.target.closest('.vs-card')) return;
-      e.preventDefault();
-      if (e.deltaY > 0) this.setView('ship'); else if (this.view === 'ship') this.setView('hold');
-    }, { passive: false });
     // dragging the water or the ship turns her
     this.el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('.vs-mark, .vs-card, .vs-chips, [data-item]')) return;
+      if (e.button !== 0) return;
       this.turning = { id: e.pointerId, x: e.clientX, yaw: this.yaw, moved: false };
     });
     this.el.addEventListener('pointermove', (e) => {
@@ -142,29 +129,26 @@ export class ShipView {
     this.view = v;
     this.el.classList.toggle('ship-view', v === 'ship'); this.el.classList.toggle('hold-view', v === 'hold');
     this.el.classList.toggle('part-view', v !== 'ship' && v !== 'hold');
-    this.showCard();
     this.aim();
   }
 
   /**
    * Redraw for the ship as she is: `ship` the player's ship (class, loadout, hold),
-   * `cargo` the hold's layout, `cards` what can be fitted where, by part: { label, html }
-   * (the ledger makes them, so they keep its drag and drop). opts: `selected` what's picked up,
-   * `used` the cells filled, `home` whether she lies in harbour (sails furled, still water) or is at sea.
+   * `cargo` the hold's layout, `labels` the parts of her that can be looked at, by part: what each is called.
+   * opts: `selected` what's picked up, `used` the cells filled, `home` whether she lies in harbour
+   * (sails furled, still water) or is at sea.
    */
-  update(ship, cargo, cards, opts = {}) {
-    this.args = [ship, cargo, cards, opts];
+  update(ship, cargo, labels, opts = {}) {
+    this.args = [ship, cargo, labels, opts];
     const art = (CLASSES[ship.cls] || CLASSES.sloop).art, rows = Math.max(2, Math.ceil(ship.holdMax / COLS));
     const key = art + ',' + rows;
     const was = this.home;
-    this.cargo = cargo; this.holdMax = ship.holdMax; this.used = opts.used ?? 0; this.home = !!opts.home; this.cards = cards;
-    this.kinds = PARTS.filter((k) => cards[k]);
-    if (this.view !== 'ship' && !cards[this.view]) this.setView('ship');
+    this.cargo = cargo; this.holdMax = ship.holdMax; this.used = opts.used ?? 0; this.home = !!opts.home; this.labels = labels;
+    this.kinds = PARTS.filter((k) => labels[k]);
+    if (this.view !== 'ship' && !labels[this.view]) this.setView('ship');
     if (key !== this.key) { this.key = key; this.show(art, rows, key); }
     this.chips();
-    this.showCard();
-    if (this.scene?.key !== key) { this.hold.innerHTML = ''; this.marks.innerHTML = ''; return; }     // her model is still coming
-    this.marks.innerHTML = this.kinds.map((k) => `<button class="vs-mark" data-action="view" data-view="${k}" aria-label="${esc(cards[k].label)}"><i>!</i><span>${esc(cards[k].label)}${cards[k].note ? ` <em>${esc(cards[k].note)}</em>` : ''}</span></button>`).join('');
+    if (this.scene?.key !== key) { this.hold.innerHTML = ''; return; }     // her model is still coming
     this.hold.innerHTML = this.cells(rows, ship.holdMax, cargo, opts.selected) + (this.previewHtml || '');
     this.placed = '';
     if (was !== this.home && this.cam) this.aim(); else this.run();      // her sails are set at sea and furled at home
@@ -192,14 +176,6 @@ export class ShipView {
     }).catch((e) => console.error('The ship could not be drawn:', e));
   }
 
-  /** The card of the part the camera is in on. */
-  showCard() {
-    const c = this.view !== 'ship' && this.cards[this.view];
-    this.card.hidden = !c;
-    const html = c ? `<header><div><small>${this.view === 'hold' ? 'BELOW DECKS' : 'FITTED HERE'}</small><h4>${esc(c.label)}</h4></div><button data-action="view" data-view="ship" aria-label="Back to the whole ship">×</button></header>${c.html}` : '';
-    if (html !== this.cardHtml) { this.cardHtml = html; this.card.innerHTML = html; }
-  }
-
   /** Where cell (col, row) lies on the hold's floor, for something fw cells wide and fh deep: [left, top, width, height] px.
    *  Cell 0 is the far corner by the bow as she first lies; columns come towards the camera, rows run aft. */
   rect(col, row, fw = 1, fh = 1) {
@@ -207,37 +183,31 @@ export class ShipView {
     return keelRows ? [col * CELL, (nv - row - fh) * CELL, fw * CELL, fh * CELL] : [row * CELL, (nv - col - fw) * CELL, fh * CELL, fw * CELL];
   }
 
-  /** The grid's cells (buttons the ledger drops on) and a crate for each item. */
+  /** The grid's cells and a crate for each item, as the hold is stowed. */
   cells(rows, holdMax, cargo, selected) {
-    const out = [], covered = new Set();
-    cargo.forEach((e, i) => { if (!e) return; const [w, hgt] = footprint(e); for (let r = 0; r < hgt; r++) for (let c = 0; c < w; c++) covered.add(i + r * COLS + c); });
+    const out = [];
     for (let i = 0; i < rows * COLS; i++) {
-      const [x, y] = this.rect(i % COLS, Math.floor(i / COLS)), pos = `left:${x}px;top:${y}px`;
-      if (i >= holdMax) { out.push(`<div class="hold-cell closed" style="${pos}"></div>`); continue; }
-      out.push(`<button class="hold-cell ${covered.has(i) ? 'covered' : ''}" data-target="cargo" data-source="cargo" data-index="${i}" aria-label="Hold cell ${i + 1}" style="${pos}"></button>`);
+      const [x, y] = this.rect(i % COLS, Math.floor(i / COLS));
+      out.push(`<div class="hold-cell ${i >= holdMax ? 'closed' : ''}" style="left:${x}px;top:${y}px"></div>`);
     }
     cargo.forEach((e, i) => {
-      if (!e || !ITEMS[entryId(e)]) return;
-      const sel = selected?.source === 'cargo' && selected.index === i;
-      out.push(this.crate(e, i, { sel, attrs: `data-target="cargo" data-source="cargo" data-index="${i}" data-item="${entryId(e)}" data-turned="${isTurned(e) ? 1 : 0}"` }));
+      if (e && ITEMS[entryId(e)]) out.push(this.crate(e, i, { sel: selected?.source === 'cargo' && selected.index === i }));
     });
     return out.join('');
   }
 
   /** A crate standing on cell i: its four sides (only those facing the camera are drawn), its top, and the item's picture on top. */
-  crate(e, i, { sel = false, attrs = '', tint = '' } = {}) {
+  crate(e, i, { sel = false, tint = '' } = {}) {
     const id = entryId(e), d = ITEMS[id], icon = iconFor(id), [w, hgt] = footprint(e);
     const [x, y, bx, by] = this.rect(i % COLS, Math.floor(i / COLS), w, hgt);
     const X = bx - 6, Y = by - 6, z = HEIGHT[icon] || 24;                 // across the beam, along the keel, up
     const S = Math.min(w, hgt) >= 2 ? 100 : Math.max(w, hgt) >= 2 ? 78 : 60;
-    const tag = attrs ? 'button' : 'div';
-    const label = attrs ? ` aria-label="${esc(d.name)} · ${w} × ${hgt} · hold cell ${i + 1}" title="${esc(d.name)}"` : '';
-    return `<${tag} class="crate ${d.kind} ${sel ? 'selected' : ''} ${tint ? 'ghost ' + tint : ''}" ${attrs}${label} style="left:${x + 3}px;top:${y + 3}px;width:${X}px;height:${Y}px">`
+    return `<div class="crate ${d.kind} ${sel ? 'selected' : ''} ${tint ? 'ghost ' + tint : ''}" style="left:${x + 3}px;top:${y + 3}px;width:${X}px;height:${Y}px">`
       + `<i class="side xp" style="left:${X - z}px;width:${z}px;height:${Y}px"></i><i class="side xn" style="width:${z}px;height:${Y}px"></i>`
       + `<i class="side yp" style="top:${Y - z}px;width:${X}px;height:${z}px"></i><i class="side yn" style="width:${X}px;height:${z}px"></i>`
       + `<i class="lid" style="transform:translateZ(${z}px)"><b style="background:${BAND[d.kind] || BAND.loot}"></b></i>`
       + `<i class="pic" style="left:${px(X / 2 - S / 2)};top:${px(Y / 2 - S)};width:${S}px;height:${S}px;transform:translateZ(${z + 1}px) var(--upright)"><img src="assets/inventory/${icon}.png" alt=""></i>`
-      + `</${tag}>`;
+      + `</div>`;
   }
 
   /** Show where a dragged item would go: `entry` at cell `index`, green if it fits. Null clears it. */
@@ -265,13 +235,13 @@ export class ShipView {
     const { anchors, gu, gv, U, V, c, reach, tall } = this.scene, [W, H] = this.size, v = this.view;
     if (v === 'hold') {
       // room for the grid whichever way she is turned, and the height of a cell above it for the crates and her side
-      const r = Math.hypot(U, V) / 2, card = Math.min(250, W * 0.3);
-      const s = Math.min((W - card - 40) / (2 * r), (H - 110) / (2 * r * SQUASH + c * 1.1), 1.7 * CELL / c);
-      return { look: [gu + U / 2, gv + V / 2, FLOOR_Z + 1], at: [(W - card) / 2 + 6, H / 2 + c * 0.45 * s + 4], s, yaw: TURNED.hold, cut: 1, fade: 1, set: 0 };
+      const r = Math.hypot(U, V) / 2;
+      const s = Math.min((W - 24) / (2 * r), (H - 110) / (2 * r * SQUASH + c * 1.1), 1.7 * CELL / c);
+      return { look: [gu + U / 2, gv + V / 2, FLOOR_Z + 1], at: [W / 2, H / 2 + c * 0.45 * s + 8], s, yaw: TURNED.hold, cut: 1, fade: 1, set: 0 };
     }
     if (v !== 'ship') {
-      const card = Math.min(290, W * 0.36), s = Math.max(4.5, Math.min(9, (W - card) / 62, H / 44));
-      return { look: anchors[v], at: [(W - card) / 2, H * (v === 'rig' ? 0.5 : 0.56)], s, yaw: TURNED[v], cut: 0, fade: 0, set: 0 };      // her sails come in, to show what is under them
+      const s = Math.max(4.5, Math.min(9, W / 62, H / 44));
+      return { look: anchors[v], at: [W / 2, H * (v === 'rig' ? 0.5 : 0.56)], s, yaw: TURNED[v], cut: 0, fade: 0, set: 0 };      // her sails come in, to show what is under them
     }
     // the whole of her, with room to turn: her masts stand over her middle, so she is as tall as they are and half her length below
     const s = Math.min((W - 40) / (2 * reach), (H - 64) / (tall + reach * SQUASH));
@@ -294,10 +264,8 @@ export class ShipView {
   }
 
   chips() {
-    const v = this.view, label = this.cards[v]?.label;
-    this.el.querySelector('.vs-title').textContent = v === 'ship' ? 'YOUR SHIP · DRAG TO TURN HER · ! TO LOOK CLOSER' : v === 'hold' ? `THE HOLD · ${this.used ?? 0} / ${this.holdMax ?? 0} CELLS` : (label || '').toUpperCase();
-    this.el.querySelector('.vs-hint').innerHTML = v === 'hold' ? '<span>DRAG A CRATE · MOVE</span><span>R OR RIGHT-CLICK · TURN</span><span>SCROLL OUT · WHOLE SHIP</span>' : v === 'ship' ? '' : '<span>DRAG · TURN HER</span><span>SCROLL OUT · WHOLE SHIP</span>';
-    for (const b of this.el.querySelectorAll('.vs-views button')) b.classList.toggle('active', b.dataset.view === (v === 'hold' ? 'hold' : 'ship') && (v === 'ship' || v === 'hold'));
+    const v = this.view;
+    this.el.querySelector('.vs-title').textContent = v === 'ship' ? 'DRAG TO TURN HER' : v === 'hold' ? `THE HOLD · ${this.used ?? 0} / ${this.holdMax ?? 0} CELLS` : (this.labels[v] || '').toUpperCase();
   }
 
   /** Keep drawing while the stage is on the page: the water never stops. */
@@ -336,7 +304,7 @@ export class ShipView {
     this.run();
   }
 
-  /** Move the DOM with the camera: the hold's plane, and the marks. */
+  /** Move the hold's plane with the camera. */
   place(x, y, s, yaw, cut) {
     const key = [x.toFixed(1), y.toFixed(1), s.toFixed(3), yaw.toFixed(4), cut > 0.6, this.view].join();
     if (key === this.placed) return;
@@ -351,19 +319,5 @@ export class ShipView {
       this.plane.style.setProperty('--lit-' + name, (0.78 + 0.26 * Math.max(0, Math.min(1, (d + 1) / 2))).toFixed(3));
     }
     this.el.classList.toggle('hold-open', cut > 0.6);
-    const whole = this.view === 'ship';
-    // each mark stands on its part of her; where she is small or end on, they shoulder apart rather than stack
-    const marks = [...this.marks.children], at = marks.map((b) => { const [mx, my] = screen(this.scene.anchors[b.dataset.view], yaw); return [x + mx * s, y + my * s]; });
-    for (let pass = 0; pass < 6; pass++) for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
-      const dx = at[j][0] - at[i][0], dy = at[j][1] - at[i][1], d = Math.hypot(dx, dy);
-      if (d >= APART) continue;
-      const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4), uy = d > 0.01 ? dy / d : Math.sin(i * 2.4), push = (APART - d) / 2;
-      at[i][0] -= ux * push; at[i][1] -= uy * push; at[j][0] += ux * push; at[j][1] += uy * push;
-    }
-    marks.forEach((b, i) => {
-      b.style.transform = `translate(${px(at[i][0])},${px(at[i][1])})`;
-      b.classList.toggle('flip', at[i][0] > this.size[0] - 170);
-      b.tabIndex = whole ? 0 : -1;
-    });
   }
 }

@@ -240,3 +240,19 @@ test('a wreck picked clean stays where she went down, and only a search shows an
   assert.deepEqual(loot(b, c.id).items, {}, 'until the search shows it is empty');
   assert.ok(w.crates.has(c.id));
 });
+
+test('a lot in the loot box can have some split off into the box, once searched', () => {
+  const p = atSea(), id = crate(p, { round_shot_1: 1 });
+  const split = (n, index = 0) => w.command(p.id, { c: 'inventory', action: 'split', bag: 'loot', crate: id, index, n });
+  split(10); assert.equal(loot(p, id).box, null, 'not before it is searched');
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  const at = loot(p, id).box.layout.indexOf('round_shot_1');
+  split(24, at); split(0, at); assert.equal(loot(p, id).box.layout[at], 'round_shot_1', 'between 1 and one fewer than there are');
+  split(10, at);
+  const box = loot(p, id).box.layout;
+  assert.equal(box[at], 'round_shot_1@14');
+  assert.ok(box.includes('round_shot_1@10'), 'ten in a lot of their own');
+  assert.deepEqual(loot(p, id).items, { round_shot_1: 2 });
+  take(p, id, 'round_shot_1', { from: box.indexOf('round_shot_1@10') });
+  assert.ok(p.profile.inventory.layout.cargo.includes('round_shot_1@10'), 'and taken aboard as it is');
+});

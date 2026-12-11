@@ -270,8 +270,7 @@ function endDrag(e) {
   // at sea, a click on floating cargo within reach starts searching it (the server checks she is close and hove to); once searched, it opens the ledger
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active && hovered?.kind === 'crate' && profile?.nearbyLoot?.some((l) => l.id === hovered.ref.id)) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
-    if (loot.searched) { if (!inventory?.open) inventory?.toggle(); } else net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id });
-    sound.ui('click');
+    if (loot.searched) { if (!inventory?.open) { inventory?.toggle(); sound.loot.open(); } } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
   drag = null;
 }
@@ -2038,7 +2037,7 @@ async function boot() {
   });
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   inventory.onLaunch = () => toggleVoyages();
-  inventory.onSound = (what) => sound.loot[what]?.();     // 'lift' and 'deny': what can't wait for the server's word
+  inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
   seaCoves = new SeaCoves(chart, tex);
   inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
     net?.send({ t: 'cmd', ...cmd });

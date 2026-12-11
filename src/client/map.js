@@ -17,6 +17,8 @@ const GILT = 30;                     // screen px the gilt frame stands out roun
 const FLAG = { crown: C.crown, pirate: C.pirate, neutral: C.none };
 const BONE = [236, 228, 206];
 const ROUTE = [92, 66, 44];          // the trade routes' ink: darker than the rhumb lines, so they read through them
+const GOLD = [214, 156, 36];       // the treasure galleon and her wreck
+const GOLD_INK = [132, 88, 14];     // ...and their names
 
 export class MapView extends Opening {
   /** el: the #map container; world: { chart, ports, cays }. */
@@ -149,6 +151,7 @@ export class MapView extends Opening {
       for (let i = -2; i <= 2; i++) { pix.plot(x + i, y + i, C.red); pix.plot(x + i, y - i, C.red); }
       text(pix, `WRECK OF THE ${w.name.toUpperCase()}`, x + 6, y, { align: 'left', col: C.faded });
     }
+    this.treasurePin(pix, P, edges);
     if (me) {
       const [x, y] = P(me.x, me.y);
       const c = Math.cos(me.heading), s = Math.sin(me.heading);
@@ -156,6 +159,42 @@ export class MapView extends Opening {
       this.pointer(pix, x, y, c, s, true);
     }
     this.pins.getContext('2d').putImageData(pix.img, 0, 0);
+  }
+
+  /**
+   * The treasure galleon (world.treasure, src/sim/voyage.js), as every captain is told of her: a gold ship
+   * where she is, with a dotted line to the way out she is bound for, or a gold cross where her wreck lies.
+   */
+  treasurePin(pix, P, edges) {
+    const T = this.world.treasure;
+    if (!T || !['sailing', 'struck', 'taken', 'sunk'].includes(T.state)) return;
+    const [x, y] = P(T.x, T.y);
+    const blink = performance.now() % 1200 < 700;
+    // her name on a slip of paper, over whatever else is drawn there, on the side of her with room for it
+    const slip = (lines) => {
+      const w = Math.max(...lines.map((l) => measure(l[0], 8, 0))) + 6, h = lines.length * 9 + 3;
+      const left = x + 14 + w > this.W - this.B - 4;
+      const x0 = left ? x - 13 - w : x + 12, y0 = y - 6;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) pix.plot(x0 + i, y0 + j, C.paperHi);
+      pix.line(x0 - 1, y0 - 1, x0 + w, y0 - 1, GOLD); pix.line(x0 - 1, y0 + h, x0 + w, y0 + h, GOLD);
+      pix.line(x0 - 1, y0 - 1, x0 - 1, y0 + h, GOLD); pix.line(x0 + w, y0 - 1, x0 + w, y0 + h, GOLD);
+      lines.forEach(([str, col], i) => text(pix, str, x0 + 3, y0 + 6 + i * 9, { align: 'left', col, halo: null }));
+    };
+    if (T.state === 'sunk') {
+      for (let i = -3; i <= 3; i++) for (const d of [0, 1]) { pix.plot(x + i + d, y + i, GOLD); pix.plot(x + i + d, y - i, GOLD); }
+      if (blink) pix.ring(x, y, 8, GOLD);
+      slip([['TREASURE WRECK', GOLD_INK], [`THE ${T.name.toUpperCase()}`, C.faded]]);
+      return;
+    }
+    const to = edges.find((e) => e.id === T.to);
+    if (to && T.state === 'sailing') {
+      const [ex, ey] = P(to.x, to.y), L = Math.hypot(ex - x, ey - y);
+      for (let d = 10; d < L; d += 4) pix.plot(Math.round(x + (ex - x) * d / L), Math.round(y + (ey - y) * d / L), GOLD);
+    }
+    pix.ring(x, y, 9, blink ? GOLD : GOLD_INK);
+    this.pointer(pix, x, y, Math.cos(T.heading), Math.sin(T.heading), true, GOLD);
+    const sub = T.state === 'struck' ? 'STRUCK HER COLORS' : T.state === 'taken' ? `TAKEN BY ${(T.by || 'A CAPTAIN').toUpperCase()}` : to ? `BOUND OUT BY ${to.name.toUpperCase()}` : '';
+    slip([['TREASURE GALLEON', GOLD_INK], ...(sub ? [[sub, C.faded]] : [])]);
   }
 
   /**
@@ -242,7 +281,7 @@ export class MapView extends Opening {
     if (owner === 'pirate') { pix.plot(x + 2, y - 5, BONE); pix.plot(x + 3, y - 4, BONE); pix.plot(x + 2, y - 4, BONE); }
   }
 
-  pointer(pix, x, y, c, s, big = false) {
+  pointer(pix, x, y, c, s, big = false, col = C.red) {
     const k = big ? 1.3 : 1;
     const pt = (f, side) => [x + (c * f - s * side) * k, y + (s * f + c * side) * k];
     const [tx, ty] = pt(6, 0), [lx, ly] = pt(-4, -3.5), [rx, ry] = pt(-4, 3.5), [bx, by] = pt(-2, 0);
@@ -253,8 +292,8 @@ export class MapView extends Opening {
         pix.line(bx + dx, by + dy, rx + dx, ry + dy, C.paperHi); pix.line(rx + dx, ry + dy, tx + dx, ty + dy, C.paperHi);
       }
     }
-    pix.tri(tx, ty, lx, ly, bx, by, C.red);
-    pix.tri(tx, ty, bx, by, rx, ry, C.red);
+    pix.tri(tx, ty, lx, ly, bx, by, col);
+    pix.tri(tx, ty, bx, by, rx, ry, col);
     pix.line(tx, ty, lx, ly, C.ink); pix.line(lx, ly, bx, by, C.ink);
     pix.line(bx, by, rx, ry, C.ink); pix.line(rx, ry, tx, ty, C.ink);
   }

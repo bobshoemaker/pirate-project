@@ -78,7 +78,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'), treasureMark: $('treasureMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -302,7 +302,7 @@ const images = {};                      // the cove buildings' slice strips, as 
 let chart, ports, cays, net = null;
 let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
 // on a voyage: its sites and ways out, as the server keeps them (sites by id), and how it ended for us
-const voyage = { sites: [], edges: [], byId: new Map(), done: null, hamlets: [] };
+const voyage = { sites: [], edges: [], byId: new Map(), done: null, hamlets: [], treasure: null };
 const flotsam = new Flotsam();          // its wrecks and castaways (src/client/poi.js)
 let raids = null;                       // landing parties ashore, as we see them (src/client/raid.js)
 const bases = new Map();        // every captain's cove, as everyone may know it
@@ -388,6 +388,7 @@ function onMessage(data) {
       for (const q of voyage.sites) raids?.site(q, views);
       map.world.sites = voyage.sites; map.world.edges = voyage.edges;
       flotsam.set(msg.voyage.sea, nowS());
+      voyage.treasure = map.world.treasure = msg.voyage.treasure || null;
     }
     decorAt = -1;
     clockOffset = msg.time - nowS();
@@ -489,6 +490,7 @@ function onEvent(ev) {
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
   else if (ev.t === 'skirmish') raids?.skirmish(ev.site, ev.lost);
+  else if (ev.t === 'treasure') voyage.treasure = map.world.treasure = ev.treasure;
   else if (ev.t === 'flotsam') { flotsam.set(ev, nowS()); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); harbourState = ''; }
   else if (ev.t === 'rumour') { flotsam.rumours.add(ev.wreck); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); sound.ui('quill', 0.8); }
   else if (ev.t === 'trade') sound.audio.play('crates', { x: ev.x, y: ev.y, range: 600, vol: 0.8, voices: 1 });
@@ -1191,12 +1193,20 @@ function drawHud() {
 
 /** A pointer on a ring round the ship towards home, while the cove is out of sight. */
 function drawHomeMark(renderer) {
-  const el = hud.homeMark, p = me;
   const base = VOYAGE ? null : profile?.base;   // on a voyage the compass marks the way out instead
-  if (!base || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
+  ringMark(renderer, hud.homeMark, base, 'Home');
+  // on a voyage, the treasure galleon while she is out there to be had, or her wreck while there is treasure in it
+  const T = voyage.treasure, live = T && ['sailing', 'struck', 'sunk'].includes(T.state) && !profile?.voyage?.done;
+  ringMark(renderer, hud.treasureMark, live ? T : null, T?.state === 'sunk' ? 'Treasure wreck' : 'Treasure galleon');
+}
+
+/** el on a ring round the ship, pointing at the spot `at` ({ x, y }), named `name`, while that spot is off the screen. */
+function ringMark(renderer, el, at, name) {
+  const p = me;
+  if (!at || !p || inside?.active || freeCam || p.sinking) { el.hidden = true; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth, H = window.innerHeight;
-  let [x, y] = renderer.project(cam, base.x, base.y, 0);
+  let [x, y] = renderer.project(cam, at.x, at.y, 0);
   x *= k; y *= k;
   const IN = 60;
   if (x > IN && y > IN && x < W - IN && y < H - IN) { el.hidden = true; return; }
@@ -1205,7 +1215,7 @@ function drawHomeMark(renderer) {
   el.hidden = false;
   el.style.transform = `translate(${Math.round(cx + Math.cos(a) * R)}px, ${Math.round(cy + Math.sin(a) * R)}px) translate(-50%, -50%)`;
   el.firstChild.style.transform = `rotate(${Math.round(a * 180 / Math.PI + 90)}deg)`;
-  const text = `Home · ${miles(Math.hypot(base.x - p.x, base.y - p.y))}`;
+  const text = `${name} · ${miles(Math.hypot(at.x - p.x, at.y - p.y))}`;
   if (el._t !== text) { el._t = text; el.lastChild.textContent = text; }
 }
 
@@ -1245,8 +1255,9 @@ function drawLabels(renderer) {
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
-    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
-      : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
+    const gold = voyage.treasure?.id === id;   // the treasure galleon (src/sim/voyage.js)
+    const sub = (gold && s.struck && !s.sinking && !ours ? 'Treasure galleon · ' : '') + (s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
+      : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
     el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
     const hurt = s.hull < 99 && !s.sinking;

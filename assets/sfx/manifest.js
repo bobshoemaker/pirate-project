@@ -336,10 +336,18 @@ export default {
    "crate_pry_1.mp3"
   ]
  },
+ "loot_rummage": {
+  "files": [
+   "loot_rummage_0.mp3",
+   "loot_rummage_1.mp3",
+   "loot_rummage_2.mp3"
+  ]
+ },
  "crate_open": {
   "files": [
    "crate_open_0.mp3",
-   "crate_open_1.mp3"
+   "crate_open_1.mp3",
+   "crate_open_2.mp3"
   ]
  },
  "loot_lift": {
@@ -347,6 +355,19 @@ export default {
    "loot_lift_0.mp3",
    "loot_lift_1.mp3",
    "loot_lift_2.mp3"
+  ]
+ },
+ "loot_heavy": {
+  "files": [
+   "loot_heavy_0.mp3",
+   "loot_heavy_1.mp3",
+   "loot_heavy_2.mp3"
+  ]
+ },
+ "loot_heave": {
+  "files": [
+   "loot_heave_0.mp3",
+   "loot_heave_1.mp3"
   ]
  },
  "loot_deny": {

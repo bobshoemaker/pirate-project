@@ -72,7 +72,8 @@ sfx('tack', 2, 3.0, 'The wooden yards of a sailing ship swing round as she tacks
 sfx('grind', 2, 3.0, 'A wooden ship runs aground: the hull grinding and scraping over rocks and sand, timbers groaning under the strain')
 sfx('creak', 6, 2.0, 'A single long deep creak of old wooden ship timbers straining at sea', infl=0.6)
 sfx('slap', 5, 1.5, 'A single wave slaps against the wooden side of a ship, water splashing', infl=0.6)
-sfx('crates', 2, 2.5, "Wet wooden crates and barrels hauled out of the sea and dropped onto a ship's deck, heavy thumps, a rope and pulley")
+# (No rope and pulley here, and no crowbar, nails or creaking for crate_pry below: they came out as an elephant and a screech.)
+sfx('crates', 2, 2.5, "Wet wooden crates and barrels dropped one after another onto a ship's wooden deck: heavy hollow thumps and knocks, water splashing off them")
 # (No "roar" in the crowds' prompts: it brought an elephant trumpeting into the cheering.)
 sfx('cheer', 2, 3.0, "A crowd of rough sailors on a ship's deck cheer and shout hooray in victory, many men's voices whooping and yelling together")
 sfx('oars', 1, 5.0, 'A rowing boat pulling through calm water: oars dipping and splashing, wooden oarlocks creaking')
@@ -103,17 +104,21 @@ sfx('build', 2, 4.0, 'Carpenters at work: sawing timber with a hand saw and hamm
 sfx('coins', 3, 1.5, 'A handful of gold coins poured onto a wooden table, bright metallic clinking')
 sfx('bell', 2, 3.0, "A brass ship's bell struck twice, clear ringing tone")
 # --- loot (src/client/lootsound.js): searching a box adrift, and things moved in and out of the hold ------
-# Each thing put down sounds of what it is made of; the inventory plays them on the quieter interface bus.
-sfx('crate_pry', 2, 2.5, 'A crowbar prying open the nailed lid of a wet wooden crate: iron nails squealing as they are wrenched out, the wood creaking and cracking', infl=0.6)
-sfx('crate_open', 2, 1.5, 'The heavy wooden lid of a sea chest creaks open on old hinges and falls back with a soft thump', infl=0.6)
-sfx('loot_lift', 3, 0.6, 'Picking something up off a wooden shelf: a short soft scrape of wood on wood', infl=0.7)
-sfx('loot_deny', 2, 0.5, 'A wooden box knocks against another and will not go in: one dull short hollow knock', infl=0.7)
-sfx('loot_jewels', 3, 1.0, 'A gold necklace and a few jewels dropped into a small wooden box: delicate bright metallic jingling and clinking', infl=0.7)
-sfx('loot_iron', 3, 1.0, 'Heavy iron cannonballs set down on wooden planks: a solid low thud and a dull metallic clank', infl=0.7)
-sfx('loot_wood', 3, 1.0, 'A few wooden planks set down on a wooden deck: hollow wooden knocks and a short clatter', infl=0.7)
-sfx('loot_cloth', 3, 1.0, 'A heavy bolt of cloth dropped onto a wooden table: a soft muffled thump and a fabric rustle', infl=0.7)
-sfx('loot_crate', 3, 1.0, 'A small wooden crate set down on a wooden deck: one solid hollow thump and a little creak', infl=0.7)
-sfx('loot_glass', 2, 1.0, 'A glass bottle set down on a wooden table: a short clink of glass and a little liquid sloshing', infl=0.7)
+# Each thing put down sounds of what it is made of. punch: squeezed so a short knock is as loud as its first click.
+sfx('crate_pry', 2, 2.5, 'The nailed wooden lid of an old crate torn open by hand: dry boards cracking and splintering, wood knocking on wood', infl=0.6, punch=True)
+sfx('loot_rummage', 3, 2.0, 'Hands rummaging quickly through the contents of an open wooden crate: things shifted and knocked about, wood and metal clinking, straw rustling', infl=0.6, punch=True)
+sfx('crate_open', 3, 1.0, 'The heavy wooden lid of a crate thrown open and dropped back against its side: one loud, solid wooden clank and a short rattle', infl=0.7, punch=True)
+sfx('loot_lift', 3, 0.6, 'Picking something up off a wooden shelf: a short soft scrape of wood on wood', infl=0.7, punch=True)
+# under anything heavy put down (a gun, a full tray of shot, a bundle of planks), and a heavy thing picked up
+sfx('loot_heavy', 3, 0.8, "A very heavy load set down hard on a ship's wooden deck: one deep, low, heavy thud that shakes the boards", infl=0.7, punch=True)
+sfx('loot_heave', 2, 0.8, 'A heavy wooden crate dragged a short way across wooden deck planks: a low grinding scrape', infl=0.7, punch=True)
+sfx('loot_deny', 2, 0.5, 'A wooden box knocks against another and will not go in: one dull short hollow knock', infl=0.7, punch=True)
+sfx('loot_jewels', 3, 1.0, 'A gold necklace and a few jewels dropped into a small wooden box: delicate bright metallic jingling and clinking', infl=0.7, punch=True)
+sfx('loot_iron', 3, 1.0, 'Heavy iron cannonballs set down on wooden planks: a solid low thud and a dull metallic clank', infl=0.7, punch=True)
+sfx('loot_wood', 3, 1.0, 'A few wooden planks set down on a wooden deck: hollow wooden knocks and a short clatter', infl=0.7, punch=True)
+sfx('loot_cloth', 3, 1.0, 'A heavy bolt of cloth dropped onto a wooden table: a soft muffled thump and a fabric rustle', infl=0.7, punch=True)
+sfx('loot_crate', 3, 1.0, 'A small wooden crate set down on a wooden deck: one solid hollow thump and a little creak', infl=0.7, punch=True)
+sfx('loot_glass', 2, 1.0, 'A glass bottle set down on a wooden table: a short clink of glass and a little liquid sloshing', infl=0.7, punch=True)
 # --- paper and buttons ------------------------------------------------------
 sfx('paper', 3, 1.0, 'An old parchment map unfolding, a crisp dry paper rustle', infl=0.6)
 sfx('page', 2, 1.0, 'Turning one page of an old leather-bound ledger', infl=0.6)
@@ -284,16 +289,19 @@ def process(name, i):
     pre = f'volume={-1.0 - peak0:.2f}dB,' if peak0 > -90 else ''
     mono = ['-ac', '1'] if not loop and not spec.get('music') else []
     run = lambda chain: subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-af', chain, '-ar', '44100'] + mono + [tmp], check=True)
+    # punch: a short sound squeezed so its body is as loud as its first knock (things put down in the inventory)
+    punch = ',acompressor=threshold=0.04:ratio=8:attack=1:release=60:makeup=4,alimiter=limit=0.89:level=false' if spec.get('punch') else ''
     trimmed = False
     if not loop:
         # drop the quiet lead-in, then a short fade so nothing ends on a click
         run(pre + 'silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.01,areverse,'
-            'silenceremove=start_periods=1:start_threshold=-55dB,afade=t=in:d=0.12,areverse,afade=t=in:d=0.004')
+            'silenceremove=start_periods=1:start_threshold=-55dB,afade=t=in:d=0.12,areverse,afade=t=in:d=0.004' + punch)
         trimmed = duration(tmp) >= 0.15
-    if not trimmed: run(pre + 'anull')      # a loop, or a take the trim would have emptied: keep it whole
+    if not trimmed: run(pre + 'anull' + punch)      # a loop, or a take the trim would have emptied: keep it whole
     lufs, peak = measure(tmp)
     target = spec.get('lufs', -16)
-    gain = min(target - lufs, -1.0 - peak) if lufs > -70 else 0
+    # too short to measure (under 0.4 s): its peak brought to -1 dB, as the rest are at most
+    gain = min(target - lufs, -1.0 - peak) if lufs > -70 else -1.0 - peak
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', tmp, '-af', f'volume={gain:.2f}dB',
                     '-codec:a', 'libmp3lame', '-b:a', '128k' if loop or spec.get('music') else '96k', dst], check=True)
     os.remove(tmp)

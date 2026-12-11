@@ -1,6 +1,9 @@
 /**
- * The sounds of loot: a box adrift searched (the lid prised up, then opened), and things moved in and out of
+ * The sounds of loot: a box adrift searched (the lid pried up, rummaged through, then thrown open), and things moved in and out of
  * the hold, the stash and the ship's fittings, each put down with the sound of what it is made of.
+ *
+ * They are played on the main bus with the rest of what happens aboard, not the quieter one for buttons: a thing put
+ * down in the hold is as loud as a crate hauled aboard.
  *
  * It listens to the server's word on our captain (update, from onMe in src/main.js), so a sound means that a
  * thing really moved, not that it was asked to. The inventory adds what can't wait for that: a thing picked up,
@@ -24,6 +27,17 @@ export function materialOf(id) {
   return ITEMS[id] ? 'crate' : null;
 }
 
+/**
+ * How heavy a thing is to handle, 0 (a necklace, a handful of grapeshot) to 1 (a full tray of shot, a bundle of
+ * planks), by its weight in the rules. A thing the rules give no weight (a necklace, a crate of fruit) is light.
+ */
+export function heft(id) {
+  const w = ITEMS[id]?.weight ?? 6;
+  return Math.max(0, Math.min(1, Math.log(w / 6) / Math.log(60 / 6)));
+}
+// these ring or rustle however heavy they are: no deck-shaking thud under them
+const DELICATE = new Set(['jewels', 'cloth', 'glass']);
+
 /** How many of each thing, wherever it is: the hold, the stash, and what is fitted to the ship. */
 function counts(m) {
   const out = new Map(), inv = m?.inventory;
@@ -42,14 +56,27 @@ export class LootSound {
     this.prying = new Map();      // crate id -> the sources of its search, to cut short if it is given up
   }
 
+  /**
+   * A thing put down: the sound of what it is made of, lower and louder the heavier it is (a tray of shot lands
+   * deep, a single ball high and light), and under the heaviest a thud that shakes the boards.
+   */
   put(id, vol = 1) {
     const m = materialOf(id);
-    if (m) this.audio.play('loot_' + m, { ui: true, vol: 0.8 * vol, voices: 2, spread: 0.06 });
+    if (!m) return;
+    const h = heft(id);
+    this.audio.play('loot_' + m, { vol: (0.8 + 0.3 * h) * vol, rate: 1.18 - 0.36 * h, voices: 2, spread: 0.05 });
+    if (h > 0.55 && !DELICATE.has(m)) this.audio.play('loot_heavy', { vol: (h - 0.3) * 1.4 * vol, rate: 1.05 - 0.15 * h, voices: 2, spread: 0.04 });
   }
-  /** A thing picked up in the inventory. */
-  lift() { this.audio.play('loot_lift', { ui: true, vol: 0.55, voices: 2, spread: 0.08 }); }
+  /** The lid thrown open with a wooden clank: the search is done, or a searched box is opened again. */
+  open() { this.audio.play('crate_open', { vol: 1, voices: 1, spread: 0.04 }); }
+  /** A thing picked up in the inventory: a light scrape, or for a heavy thing a heave across the planks. */
+  lift(id) {
+    const h = id ? heft(id) : 0.3;
+    if (h > 0.55 && !DELICATE.has(materialOf(id))) this.audio.play('loot_heave', { vol: 0.6 + 0.3 * h, rate: 1.05 - 0.15 * h, voices: 2, spread: 0.05 });
+    else this.audio.play('loot_lift', { vol: 0.6 + 0.3 * h, rate: 1.15 - 0.3 * h, voices: 2, spread: 0.08 });
+  }
   /** A thing dropped where it won't go. */
-  deny() { this.audio.play('loot_deny', { ui: true, vol: 0.7, voices: 1 }); }
+  deny() { this.audio.play('loot_deny', { vol: 0.85, voices: 1 }); }
 
   /** What changed between the server's last word on our captain and this one. open: the inventory is open. */
   update(prev, m, open) {
@@ -64,11 +91,11 @@ export class LootSound {
     for (const [id, c] of now) {
       const was = before.get(id);
       if (c.left != null && was?.left == null && !c.searched) {
-        // the search begins: the lid prised up, nail by nail, as long as it takes (two takes, one after the other)
-        const a = this.audio.play('crate_pry', { ui: true, vol: 0.75, voices: 2 }), b = this.audio.play('crate_pry', { ui: true, vol: 0.75, voices: 2, delay: 1.1 });
+        // the search begins: the lid pried up, then hands rummaging through what is inside until the search is done
+        const a = this.audio.play('crate_pry', { vol: 0.85, voices: 2 }), b = this.audio.play('loot_rummage', { vol: 0.95, voices: 2, delay: 0.9 });
         this.prying.set(id, [a, b].filter(Boolean));
       }
-      if (c.searched && was && !was.searched) { this.prying.delete(id); this.audio.play('crate_open', { ui: true, vol: 0.9, voices: 1 }); }
+      if (c.searched && was && !was.searched) { this.prying.delete(id); this.open(); }
     }
     // given up (she made way, or drifted out of reach): the prying stops
     for (const [id, srcs] of this.prying) {

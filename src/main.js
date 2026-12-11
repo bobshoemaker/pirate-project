@@ -1186,7 +1186,7 @@ function drawLabels(renderer) {
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
-    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colours' + (boardable ? ' · can be boarded (T)' : '')
+    const sub = s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
       : (s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : '');
     if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
     el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
@@ -1374,7 +1374,7 @@ function drawVoyagePanel() {
       html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.landing.left / v.landing.total))}%"></i></div><p>${v.landing.left} s to go</p>`;
       html += btn('Call the party back (H)', { c: 'land' }, 'alt');
     } else if (sacked) {
-      html += settled ? '<p>Burnt out: there is nobody left here.</p>' : '<p>Sacked: there is nothing left here.</p>';
+      html += settled ? '<p>Burned out: there is nobody left here.</p>' : '<p>Sacked: there is nothing left here.</p>';
     } else if (settled) {
       const m = MARKETS[q.kind];
       html += `<p>${q.kind === 'town' ? 'A market town, with a yard and taverns.' : 'A fishing village.'} ${q.people ? `${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}</p>`;
@@ -1563,7 +1563,7 @@ function drawBoard(renderer, now) {
   const bar = (cls, f) => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i></div>`;
   let html;
   if (b) {
-    const edge = b.edge > 1.3 ? 'your sounder ship gives your men the edge' : b.edge < 0.77 ? 'her sounder ship favours her crew' : 'the ships are evenly matched';
+    const edge = b.edge > 1.3 ? 'your sounder ship gives your men the edge' : b.edge < 0.77 ? 'her sounder ship favors her crew' : 'the ships are evenly matched';
     html = `<h2>Boarding the ${esc(b.name)}</h2>`
       + `<div class="vs">${bar('ours', b.ours / b.startOurs)}<b>${b.ours} : ${b.theirs}</b>${bar('theirs', b.theirs / b.startTheirs)}</div>`
       + `<p class="hint">Hand to hand on her deck · ${edge}</p><button class="alt" data-board>Cut the lashings (T)</button>`;

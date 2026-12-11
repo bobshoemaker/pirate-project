@@ -270,7 +270,7 @@ export function describePoi(hit, { me, profile, landRange, landSpeed }) {
     const lines = [], acts = [];
     if (settled) {
       lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, a few men who might go to sea.');
-      if (sacked) lines.push('Burnt out. There is nobody left.');
+      if (sacked) lines.push('Burned out. There is nobody left.');
       else if (q.raider) lines.push('A landing party is fighting in the streets.');
       else if (unwelcome) lines.push('They remember your last visit, and will not deal with you.');
       else if (q.visitor) lines.push('A party is ashore, looking about.');

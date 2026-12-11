@@ -37,7 +37,7 @@ export function salePrice(kind, id) {
 /** Will this place deal with this captain now? null if it will, or why not. */
 export function refusal(q, p) {
   if (!MARKETS[q.kind]) return `${q.name} has nothing to trade`;
-  if (q.sacked) return `${q.name} is a burnt-out ruin: nobody left to deal with`;
+  if (q.sacked) return `${q.name} is a burned-out ruin: nobody left to deal with`;
   if (q.raider) return `${q.name} is fighting off a landing party`;
   if (q.foes?.has(p.profile.uid)) return `The people of ${q.name} remember your last visit and won't deal with you`;
   return null;

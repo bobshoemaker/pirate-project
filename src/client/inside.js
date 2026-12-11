@@ -28,7 +28,7 @@ const TURN_RATE = 150;                    // degrees a second, at full speed
 /** The build bar's tabs, and what is built under each. */
 const GROUPS = [
   { id: 'stores', name: 'Stores', builds: ['warehouse', 'strongroom'] },
-  { id: 'defences', name: 'Defences', builds: ['battery', 'palisade'] },
+  { id: 'defences', name: 'Defenses', builds: ['battery', 'palisade'] },
   { id: 'shipwright', name: 'Shipwright', builds: ['slipway'] },
 ];
 

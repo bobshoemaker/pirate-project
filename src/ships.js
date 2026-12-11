@@ -222,7 +222,7 @@ export const UPGRADES = {
     desc: 'Legacy fitting. Loot protection is not active in private raids.', mods: { secure: 2 } },
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
-export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Crew', hold: 'Hold' };
+export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Guns', crew: 'Specialists', hold: 'Hold' };
 const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

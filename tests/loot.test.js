@@ -204,20 +204,20 @@ test("a captain sunk leaves what was in her hold in her wreck, for another to se
   const a = atSea(), b = atSea();
   a.ship.x = b.ship.x + 15; a.ship.y = b.ship.y;
   const inv = a.profile.inventory;
-  inv.cargo = { round_shot_2: 1, repair: 1 }; inv.layout.cargo = [null, 'round_shot_2@17', null, null, null, 'repair'];
+  inv.cargo = { round_shot_1: 1, repair: 1 }; inv.layout.cargo = [null, 'round_shot_1@17', null, null, null, 'repair'];
   const before = new Set(w.crates.keys());
   a.ship.sinking = true; w.onSinking(a.ship);
   assert.deepEqual(inv.cargo, {}, 'she has lost it');
   const made = [...w.crates.values()].filter((c) => !before.has(c.id));
   assert.equal(made.length, 1, 'one wreck');
   const c = made[0];
-  assert.deepEqual(c.items, { round_shot_2: 1, repair: 1 });
+  assert.deepEqual(c.items, { round_shot_1: 1, repair: 1 });
   w.command(b.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
-  const box = loot(b, c.id).box.layout, at = box.findIndex((e) => e?.startsWith('round_shot_2'));
-  assert.equal(box[at], 'round_shot_2@17', 'the lot is no fuller for going down');
-  take(b, c.id, 'round_shot_2', { index: at });
-  assert.deepEqual(b.profile.inventory.cargo, { round_shot_2: 1 });
-  assert.ok(b.profile.inventory.layout.cargo.includes('round_shot_2@17'), 'taken aboard with 17 in it');
+  const box = loot(b, c.id).box.layout, at = box.findIndex((e) => e?.startsWith('round_shot_1'));
+  assert.equal(box[at], 'round_shot_1@17', 'the lot is no fuller for going down');
+  take(b, c.id, 'round_shot_1', { index: at });
+  assert.deepEqual(b.profile.inventory.cargo, { round_shot_1: 1 });
+  assert.ok(b.profile.inventory.layout.cargo.includes('round_shot_1@17'), 'taken aboard with 17 in it');
 });
 
 test('a wreck picked clean stays where she went down, and only a search shows another captain it is empty', () => {

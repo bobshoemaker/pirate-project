@@ -12,18 +12,12 @@ export const ITEMS = Object.freeze({
   spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Sealed pepper and cinnamon. Compact merchant cargo worth selling to Old Tom.' },
   silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
   iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
-  // Supplies for a voyage, each in three sizes of stock (sprite stacks and icons: tools/build_supplies.py); count is how
-  // many a full lot holds (shown on its cell), unit what they are. Shot is used up as the guns fire (spendAmmo): the
-  // picture says how big a lot is, the count how much is left in it
+  // Supplies for a voyage (sprite stacks and icons: tools/build_supplies.py); count is how many a full lot holds (shown
+  // on its cell), unit what they are. Shot comes in lots of one cell each, so a captain chooses how many to carry; planks
+  // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
   round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Two dozen loose iron balls for holing hulls: one for each gun each time it fires.' },
-  round_shot_2: { count: 60, unit: 'balls', name: 'Tray of round shot', kind: 'supply', size: [2,2], weight: 30, price: 28, icon: 'round_shot_2', description: 'Five dozen iron balls piled in courses on a tray, for holing hulls.' },
-  round_shot_3: { count: 120, unit: 'balls', name: 'Full tray of round shot', kind: 'supply', size: [3,2], weight: 60, price: 50, icon: 'round_shot_3', description: 'Ten dozen iron balls piled high on a broad tray. Heavy, and enough for a long fight.' },
-  chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [2,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'A few pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
-  chain_shot_2: { count: 20, unit: 'shot', name: 'Heap of chain shot', kind: 'supply', size: [2,2], weight: 20, price: 45, icon: 'chain_shot_2', description: 'Twenty chain shot in a tangle, for cutting rigging and bringing down canvas.' },
-  chain_shot_3: { count: 40, unit: 'shot', name: 'Crate of chain shot', kind: 'supply', size: [3,2], weight: 40, price: 85, icon: 'chain_shot_3', description: 'Forty chain shot packed in an open crate, enough to strip a ship of her sails.' },
+  chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Eight pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
   grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck. Swivel guns fire it too.' },
-  grapeshot_2: { count: 15, unit: 'stands', name: 'Stands of grapeshot', kind: 'supply', size: [2,2], weight: 18, price: 36, icon: 'grapeshot_2', description: 'Fifteen stands of grape, for sweeping a deck before boarding.' },
-  grapeshot_3: { count: 30, unit: 'stands', name: 'Pallet of grapeshot', kind: 'supply', size: [3,2], weight: 40, price: 65, icon: 'grapeshot_3', description: 'Thirty stands of grape lashed to a pallet, for clearing deck after deck.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
@@ -38,7 +32,7 @@ export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
  * are always kept by plain id.
  */
 export const TURNED = '~';
-/** A lot partly used (shot fired from it) carries what is left in it after this: 'round_shot_2@37', 'planks_1~@2'. */
+/** A lot partly used (shot fired from it) carries what is left in it after this: 'round_shot_1@17', 'planks_2~@5'. */
 export const LEFT = '@';
 const base = (e) => { const i = typeof e === 'string' ? e.indexOf(LEFT) : -1; return i < 0 ? e : e.slice(0, i); };
 export const entryId = (e) => { const b = base(e); return typeof b === 'string' && b.endsWith(TURNED) ? b.slice(0, -1) : b; };
@@ -65,7 +59,37 @@ export function turnEntry(entry, turned) {
   return withLeft(turned && w !== h ? id + TURNED : id, entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
-export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1', 'round_shot_2', 'round_shot_3'], chain: ['chain_shot_1', 'chain_shot_2', 'chain_shot_3'], grape: ['grapeshot_1', 'grapeshot_2', 'grapeshot_3'] });
+export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'] });
+/** Shot once sold in trays and crates, from saves of before it came only in lots of one cell: what each held, and in what lots it now comes. */
+const OLD_SHOT = { round_shot_2: ['round_shot_1', 60], round_shot_3: ['round_shot_1', 120], chain_shot_2: ['chain_shot_1', 20], chain_shot_3: ['chain_shot_1', 40], grapeshot_2: ['grapeshot_1', 15], grapeshot_3: ['grapeshot_1', 30] };
+/**
+ * A tray or crate of shot in a save becomes lots of one cell holding as much: what was left in it, the last lot holding
+ * the odd ones. The first lot keeps the old one's place in the grid (part of where it lay); the rest are stowed afresh.
+ */
+function unpackOldShot(inv) {
+  for (const bag of ['stash', 'cargo']) {
+    const b = inv[bag] ||= {}, cells = inv.layout?.[bag] || [];
+    const left = Object.fromEntries(Object.keys(OLD_SHOT).map((id) => [id, []]));
+    cells.forEach((e, i) => {
+      const id = typeof e === 'string' ? entryId(e) : null;
+      if (!Object.hasOwn(OLD_SHOT, id)) return;
+      const at = e.indexOf(LEFT), n = at < 0 ? OLD_SHOT[id][1] : Number(e.slice(at + 1));
+      left[id].push([Number.isSafeInteger(n) && n >= 0 ? Math.min(n, OLD_SHOT[id][1]) : OLD_SHOT[id][1], i]);
+      cells[i] = null;
+    });
+    for (const [id, [into, full]] of Object.entries(OLD_SHOT)) {
+      const lots = b[id] || 0; if (!lots) continue;
+      delete b[id];
+      const unit = ITEMS[into].count;
+      for (let k = 0; k < lots; k++) {
+        const [n, i] = left[id][k] || [full, -1];
+        if (n <= 0) continue;
+        add(b, into, Math.ceil(n / unit));
+        if (i >= 0 && n % unit) cells[i] = into + LEFT + (n % unit);      // the odd ones, where it lay
+      }
+    }
+  }
+}
 /** Supplies that come in sizes of lot: some can be split off one into a smaller lot, and lots of a line put together. */
 export const SUPPLY_LINES = Object.freeze({ ...AMMO_SUPPLIES, planks: ['planks_1', 'planks_2', 'planks_3'] });
 const lineOf = (id) => Object.values(SUPPLY_LINES).find((l) => l.includes(id)) || null;
@@ -237,11 +261,12 @@ export function initInventory(profile) {
   if (!profile.inventory) {
     profile.loadout ||= defaultLoadout('sloop');
     // a new captain starts with shot aboard for the first voyage, and as much again at home (STARTING_SHOT)
-    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_2: 1, grapeshot_1: 1 }, cargo: { round_shot_2: 1 }, ships: [profile.loadout.cls], raid: null, shotGiven: true };
+    profile.inventory = { version: 2, stash: { repair: 4, boost: 3, upgrade_stern: 1, upgrade_swivels: 1, round_shot_1: 3, grapeshot_1: 1 }, cargo: { round_shot_1: 3 }, ships: [profile.loadout.cls], raid: null, shotGiven: true };
   }
   const inv = profile.inventory;
   // a captain from before shot was counted (when the guns never ran dry) is given a stock to start from, once
-  if (!inv.shotGiven) { inv.stash ||= {}; add(inv.stash, 'round_shot_2', 2); inv.shotGiven = true; }
+  if (!inv.shotGiven) { inv.stash ||= {}; add(inv.stash, 'round_shot_1', 5); inv.shotGiven = true; }
+  unpackOldShot(inv);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);
@@ -533,7 +558,8 @@ export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
   if (!(roll < 0.55)) return {};
   const kind = kinds[Math.min(kinds.length - 1, Math.floor(Math.max(0, pick) * kinds.length))];
   const tier = roll < 0.06 ? 3 : roll < 0.22 ? 2 : 1;
-  return { [kind + '_' + tier]: 1 };
+  // shot comes in lots of one cell: a bigger find is more of them
+  return Object.hasOwn(AMMO_SUPPLIES, kind === 'grapeshot' ? 'grape' : kind.replace('_shot', '')) ? { [kind + '_1']: [1, 2, 4][tier - 1] } : { [kind + '_' + tier]: 1 };
 }
 /** A ship's cargo set adrift: what the loot table gives and any supplies she carried. */
 export const cargoLoot = (source) => { const bag = raidLoot(source); for (const [id, n] of Object.entries(supplyLoot(source))) add(bag, id, n); return bag; };

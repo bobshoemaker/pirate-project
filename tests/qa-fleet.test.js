@@ -38,7 +38,7 @@ test('QA fleet: large parked cargo anchors and damaged state survive smaller ves
  assert.equal(p.profile.inventory.layout.cargo[35],'repair');
  p.ship.hull=67;p.ship.crew=30;p.ship.water=4;p.ship.leak=2;p.ship.rudderHp=71;p.ship.pumpsHp=83;p.ship.repairCooldown=8;
  p.ship.rigs[0].hp=77;select(w,p,small);const parked=json(p.profile.fleet.owned.find(v=>v.id===big));
- assert.equal(p.ship.holdMax,12);assert.deepEqual(p.profile.inventory.cargo,{});
+ assert.equal(p.ship.holdMax,18);assert.deepEqual(p.profile.inventory.cargo,{});
  ({w,p}=restart(w,p));assert.deepEqual(p.profile.fleet.owned.find(v=>v.id===big),parked);
  select(w,p,big);assert.equal(p.profile.inventory.layout.cargo[35],'repair');
  for(const [key,value] of Object.entries({hull:67,crew:30,water:0,leak:0,rudderHp:100,pumpsHp:100,repairCooldown:8}))assert.equal(p.ship[key],value,key);

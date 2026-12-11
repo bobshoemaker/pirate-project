@@ -73,7 +73,7 @@ test('QA migration: oversized version-2 mixed cargo is conserved and migration i
   delete saved.fleet; // Explicitly test a pre-fleet save, not a modified fleet compatibility view.
   saved.inventory.version=2;saved.inventory.cargo={jewels:4,upgrade_gunners:3,fruit:5};
   const before=bagTotal({profile:saved});const q=w.join(saved);assert.deepEqual(bagTotal(q),before);
-  assert.ok(weight(q.profile.inventory.cargo)<=12);validGrid(q);w.checkpoint(q);
+  assert.ok(weight(q.profile.inventory.cargo)<=18);validGrid(q);w.checkpoint(q);
   const again=w.join(structuredClone(q.profile));assert.deepEqual(bagTotal(again),before);validGrid(again);
 });
 function hostFixture(){

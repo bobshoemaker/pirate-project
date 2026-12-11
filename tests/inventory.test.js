@@ -57,7 +57,7 @@ test('search is distance gated, capacity limited, and cannot duplicate; extracti
 test('failed ship purchase rolls back and larger ships provide more capacity', () => {
   const p = make(); p.profile.gold = 10000;
   p.profile.traders.elias=progress({completed:['elias_1']},'elias');
-  cmd(p, 'ship', 'brig'); cmd(p,'selectShip',p.profile.fleet.owned.at(-1).id); assert.equal(p.ship.cls, 'brig'); assert.equal(p.ship.holdMax, 24);
+  cmd(p, 'ship', 'brig'); cmd(p,'selectShip',p.profile.fleet.owned.at(-1).id); assert.equal(p.ship.cls, 'brig'); assert.equal(p.ship.holdMax, 36);
   p.profile.inventory.cargo.treasure = 500;
   const gold = p.profile.gold; cmd(p, 'ship', 'unknown'); assert.equal(p.ship.cls, 'brig'); assert.equal(p.profile.gold, gold);
   assert.equal(ITEMS.battery_light.price, 0);
@@ -105,18 +105,18 @@ test('drag fittings validates category and ownership; cargo equipment can be fit
 test('hold removal rejects overfilled cargo and ship changes compact distant cells', () => {
   const p=make(), inv=p.profile.inventory; inv.stash.upgrade_hold=1;
   w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_hold',source:'stash',slot:'hold',index:0});
-  assert.equal(p.ship.holdMax,18); inv.cargo.fruit=15;
+  assert.equal(p.ship.holdMax,27); inv.cargo.fruit=12;
   w.command(p.id,{c:'inventory',action:'unequip',item:'upgrade_hold',destination:'stash'});
-  assert.equal(p.ship.holdMax,18); assert.ok(p.ship.loadout.upgrades.includes('hold'));
-  inv.cargo={fruit:1}; inv.layout.cargo=Array(18).fill(null); inv.layout.cargo[17]='fruit';
+  assert.equal(p.ship.holdMax,27); assert.ok(p.ship.loadout.upgrades.includes('hold'));
+  inv.cargo={fruit:1}; inv.layout.cargo=Array(28).fill(null); inv.layout.cargo[26]='fruit';
   w.command(p.id,{c:'inventory',action:'unequip',item:'upgrade_hold',destination:'stash'});
-  assert.equal(p.ship.holdMax,12); assert.equal(inv.layout.cargo[1],'fruit');      // the first place it lies in her hold as built: across her bow
+  assert.equal(p.ship.holdMax,18); assert.equal(inv.layout.cargo[1],'fruit');      // the first place it lies in her hold as built: across her bow
 });
 test('legacy cargo overflow is preserved in the stash during one-time migration', () => {
   const p=make(); const saved=structuredClone(p.profile);
   delete saved.fleet; saved.inventory.version=1; saved.inventory.cargo={repair:20};
-  const q=w.join(saved); assert.equal(weight(q.profile.inventory.cargo),12);
-  assert.equal(q.profile.inventory.stash.repair,12);
+  const q=w.join(saved); assert.equal(weight(q.profile.inventory.cargo),18);
+  assert.equal(q.profile.inventory.stash.repair,6);
   assert.equal(q.profile.inventory.version,3);
 });
 test('fruit and jewelry sell, and cannons/hull/crew remain obtainable from loot tables', async () => {
@@ -135,7 +135,7 @@ test('multi-cell items reject edge wraps and overlaps, and preserve their anchor
   const from=inv.layout.stash.indexOf('battery_medium');
   const move=to=>w.command(p.id,{c:'inventory',action:'move',source:'stash',destination:'cargo',from,to});
   move(3); assert.equal(inv.cargo.battery_medium,undefined); // 2-wide would wrap
-  move(8); assert.equal(inv.cargo.battery_medium,undefined); // 2-high would overflow
+  move(17); assert.equal(inv.cargo.battery_medium,undefined); // 2-high would overflow
   move(1); assert.equal(inv.cargo.battery_medium,1); assert.equal(weight(inv.cargo),4);
   const repair=inv.layout.stash.indexOf('repair');
   w.command(p.id,{c:'inventory',action:'move',source:'stash',destination:'cargo',from:repair,to:5});
@@ -146,11 +146,11 @@ test('multi-cell items reject edge wraps and overlaps, and preserve their anchor
 test('cargo limits count footprint area and migration preserves enlarged items', () => {
   const p=make(), inv=p.profile.inventory;
   inv.stash.battery_medium=4;
-  cmd(p,'load','battery_medium',2); cmd(p,'load','repair',4); assert.equal(weight(inv.cargo),12);
-  cmd(p,'load','battery_medium'); assert.equal(inv.cargo.battery_medium,2);
-  const saved=structuredClone(p.profile); delete saved.fleet; saved.inventory.version=2; saved.inventory.cargo={battery_medium:4};
-  const q=w.join(saved); assert.equal(q.profile.inventory.cargo.battery_medium,2);
-  assert.equal(q.profile.inventory.stash.battery_medium,4);
+  cmd(p,'load','battery_medium',3); cmd(p,'load','repair',4); assert.equal(weight(inv.cargo),16);
+  cmd(p,'load','battery_medium'); assert.equal(inv.cargo.battery_medium,3);
+  const saved=structuredClone(p.profile); delete saved.fleet; saved.inventory.version=2; saved.inventory.cargo={battery_medium:5};
+  const q=w.join(saved), aboard=q.profile.inventory.cargo.battery_medium; assert.ok(aboard>=3 && aboard<=4, 'as many as her hold takes');
+  assert.equal(q.profile.inventory.stash.battery_medium,1+5-aboard, 'the rest kept at home');
 });
 test('stash footprints never straddle chest pages', async () => {
   const {pack,cellsFor}=await import('../src/sim/inventory.js');
@@ -236,8 +236,8 @@ test('every ship a captain can sail has a hold drawn for each size it can be, an
 });
 
 test('things lie only in cells that are the hold\'s own, and a plunder-filled hold loses its last cells', () => {
-  const sloop = { cls: 'sloop', holdMax: 12 };      // .##. / #### / #### / .##.
-  assert.deepEqual(holdPlan('sloop', 12).open, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14]);
+  const sloop = { cls: 'starter', holdMax: 12 };      // the beginner's boat: .##. / #### / #### / .##.
+  assert.deepEqual(holdPlan('starter', 12).open, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14]);
   assert.equal(cellsFor('repair', 0, 'cargo', 12, sloop), null, 'her bow is two cells across');
   assert.deepEqual(cellsFor('fruit', 1, 'cargo', 12, sloop), [1, 2]);
   assert.equal(cellsFor('fruit', 2, 'cargo', 12, sloop), null);
@@ -253,15 +253,15 @@ test('things lie only in cells that are the hold\'s own, and a plunder-filled ho
 
 test('a hold that changes shape has its cargo laid out afresh, and what will not go in is laid past its end', () => {
   const inv = { cargo: { fruit: 2, repair: 1 }, stash: {}, layout: { cargo: [], stash: [] } };
-  syncLayout(inv, { cls: 'sloop', holdMax: 18 });
+  syncLayout(inv, { cls: 'starter', holdMax: 18 });
   const cells = (hold) => inv.layout.cargo.flatMap((id, i) => (id ? cellsFor(id, i, 'cargo', hold.holdMax, hold) : []));
-  assert.equal(new Set(cells({ cls: 'sloop', holdMax: 18 })).size, 5);
+  assert.equal(new Set(cells({ cls: 'starter', holdMax: 18 })).size, 5);
   inv.layout.cargo = Array(23).fill(null); inv.layout.cargo[21] = 'fruit'; inv.layout.cargo[17] = 'fruit'; inv.layout.cargo[4] = 'repair';      // aft in the long hold
-  syncLayout(inv, { cls: 'sloop', holdMax: 18 }); assert.equal(inv.layout.cargo[21], 'fruit'); assert.equal(inv.layout.cargo[17], 'fruit');
-  syncLayout(inv, { cls: 'sloop', holdMax: 12 });      // the extra hold comes out: cells 17 and 21 are no longer hers
-  const now = cells({ cls: 'sloop', holdMax: 12 });
+  syncLayout(inv, { cls: 'starter', holdMax: 18 }); assert.equal(inv.layout.cargo[21], 'fruit'); assert.equal(inv.layout.cargo[17], 'fruit');
+  syncLayout(inv, { cls: 'starter', holdMax: 12 });      // the extra hold comes out: cells 17 and 21 are no longer hers
+  const now = cells({ cls: 'starter', holdMax: 12 });
   assert.ok(now.every((c) => c !== null)); assert.equal(new Set(now).size, 5); assert.equal(inv.layout.cargo[4], 'repair', 'what still lies in her stays put');
   // more than she holds: nothing is lost
-  inv.cargo = { battery_medium: 4 }; syncLayout(inv, { cls: 'sloop', holdMax: 12 });
+  inv.cargo = { battery_medium: 4 }; syncLayout(inv, { cls: 'starter', holdMax: 12 });
   assert.equal(inv.layout.cargo.filter((id) => id === 'battery_medium').length, 4);
 });

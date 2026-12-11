@@ -21,8 +21,8 @@ test('performance: every sail/crew/cargo combination is monotonic with a 25% flo
    if(crew<100)assert.ok(performance(sail/100,(crew+1)/100,load)[key]>=p[key]);
   }
  }
- assert.deepEqual(performance(0,0,1),{speed:.25,turn:.25,reload:.25,acceleration:.25,cargo:.85});
- close(performance(1,0).speed,.8);close(performance(1,1,1).speed,.85);
+ assert.deepEqual(performance(0,0,1),{speed:.25,turn:.25,reload:.25,acceleration:.25,spread:1.5,cargo:.85});
+ close(performance(1,0).speed,.75);close(performance(1,1,1).speed,.85);
 });
 test('actual simulation: every class still sails at a quarter speed with no sails, no crew and full cargo',()=>{
  for(const cls of Object.keys(CLASSES)){
@@ -84,4 +84,33 @@ test('world integration: hull death loses deployed inventory and cannot produce 
  p.ship.hull=0;p.ship.damage(.1,w.env);const pending=p.profile.fleet.pendingLoss;
  assert.ok(pending);assert.deepEqual(p.profile.inventory.cargo,{});
  p.ship.damage(.1,w.env);assert.equal(p.profile.fleet.pendingLoss,pending);
+});
+
+test('sails cost 50 points of mobility, crew costs 25; sails never affect reload or accuracy',()=>{
+ for(const key of ['speed','turn','acceleration']){
+  close(performance(0,1)[key],.5);close(performance(1,0)[key],.75);close(performance(0,0)[key],.25);
+ }
+ for(let crew=0;crew<=100;crew++){
+  const healthy=performance(1,crew/100),broken=performance(0,crew/100);
+  close(healthy.reload,broken.reload);close(healthy.spread,broken.spread);
+  assert.ok(healthy.spread>=1&&healthy.spread<=1.5);
+  if(crew<100)assert.ok(performance(1,(crew+1)/100).spread<=healthy.spread);
+ }
+});
+test('crew widens actual broadside and chase shots without changing power; sails do not',()=>{
+ const original=Math.random;
+ try{
+  Math.random=()=>.9;
+  for(const end of [0,1,-1]){
+   const s=ship();s.speed=0;
+   const w=Object.assign(Object.create(World.prototype),{balls:[],nextBall:1,emit:()=>{}});
+   const fire=()=>{w.shoot(s,1,0,end);return w.balls.at(-1);};
+   const full=fire();for(const r of s.rigs)r.hp=0;const sails=fire();
+   close(full.vx,sails.vx);close(full.vy,sails.vy);close(full.vz,sails.vz);
+   s.crew=0;const empty=fire();
+   // At heading zero transverse scatter is x for broadsides, y for chasers.
+   close(Math.abs(end?empty.vy:empty.vx),1.5*Math.abs(end?full.vy:full.vx));
+   close(empty.power,full.power);close(empty.g,full.g);
+  }
+ }finally{Math.random=original;}
 });

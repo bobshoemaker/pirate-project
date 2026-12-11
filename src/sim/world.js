@@ -1202,10 +1202,11 @@ export class World {
     const g = GRAVITY * gun.speed * gun.speed;
     // laid guns scatter a little in elevation; unlaid ones fire anywhere in the shot's usual band
     const band = (ammo.vz[1] - ammo.vz[0]) / 2;
+    const crewScatter = ship.performance.spread, scatter = gun.spread * crewScatter;
     const list = [];
     for (let k = 0; k < ammo.n; k++) {
-      const spread = rand(-ammo.spread, ammo.spread) * gun.spread, out = ammo.speed * gun.speed * (gun.range || 1) * rand(1 - 0.06 * gun.spread, 1 + 0.06 * gun.spread);
-      const vz = end ? rand(ammo.vz[0], ammo.vz[1]) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed * gun.spread;
+      const spread = rand(-ammo.spread, ammo.spread) * scatter, out = ammo.speed * gun.speed * (gun.range || 1) * rand(1 - 0.06 * scatter, 1 + 0.06 * scatter);
+      const vz = end ? ((ammo.vz[0] + ammo.vz[1]) / 2 + rand(-1, 1) * band * crewScatter) * gun.speed : L.vz + rand(-1, 1) * band * (aim ? 0.35 : 1) * gun.speed * scatter;
       const b = {
         id: this.nextBall++, x, y, z: 5.5, x0: x, y0: y,
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,

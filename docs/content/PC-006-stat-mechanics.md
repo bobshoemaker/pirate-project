@@ -12,21 +12,22 @@ Sail health is the normalized drive-weighted health of the ship's canvas. Crew h
 
 For each health fraction `h`, use `h^0.75`: early losses are gentler, late losses matter more. With transformed sail health S and crew health C:
 
-- Speed efficiency: max(0.25, (0.25 + 0.75 S) × (0.8 + 0.2 C) × cargo multiplier).
-- Turning: 0.25 + 0.75 S.
+- Speed efficiency: max(0.25, (0.25 + 0.5 S + 0.25 C) × cargo multiplier).
+- Turning: 0.25 + 0.5 S + 0.25 C.
 - Reload rate / sail handling: 0.25 + 0.75 C. Actual reload seconds = fitted reload / rate. Changes in crew affect an ongoing reload immediately.
-- Acceleration: 0.25 + 0.75 × (0.7 S + 0.3 C), applied to the fitted acceleration response.
+- Acceleration: 0.25 + 0.5 S + 0.25 C, applied to the fitted acceleration response.
+- Scatter multiplier: 1 + 0.5 × (1 − C), for broadside and chase projectile variation. Sails never affect reload or scatter. Healthy-crew equipment accuracy is unchanged.
 - Cargo multiplier: 1 − 0.15 × min(1, cargo weight / weight capacity).
 
 | Sails and crew remaining | Speed, empty hold | Turning / reload / acceleration |
 | --- | --- | --- |
 | 100% | 100% | 100% |
-| 75% | 82% | 85% |
-| 50% | 64% | 70% |
-| 25% | 45% | 52% |
+| 75% | 85% | 85% |
+| 50% | 70% | 70% |
+| 25% | 52% | 52% |
 | 0% | 25% | 25% |
 
-With only crew depleted, speed remains 80%; with only sails depleted, speed is 25%. The final speed floor includes cargo. Acceleration remains relative to the same fitted, laden ship. Wind direction, sail setting, anchors, collisions and boarding still constrain movement normally; the floor is not a guarantee of a fixed world velocity while anchored or sailing into the wind.
+With only crew depleted, speed and turning remain 75%; with only sails depleted, speed and turning remain 50%. The final speed floor includes cargo. Acceleration remains relative to the same fitted, laden ship. Wind direction, sail setting, anchors, collisions and boarding still constrain movement normally; the floor is not a guarantee of a fixed world velocity while anchored or sailing into the wind.
 
 Turning uses speed normalized by damage efficiency so reduced forward speed does not apply a second hidden steering penalty. Fallen-mast wreckage remains visual and repairable but adds no extra drag or forced turn. Hull damage adds no slowdown. Fire does not multiply performance below the floor.
 
@@ -38,7 +39,7 @@ Armor reduction stacks multiplicatively, capped at 60%. Ammo penetration subtrac
 
 Round shot is the hull/armor choice. Chain targets sails and mast structure. Grape fires four pellets with high crew exposure and little hull damage. Ordinary projectile crew casualty rates are 35% of the previous values; mast-fall casualty mean drops from two to half a hand. This leaves crew as a longer-lived raid resource while preserving grape and boarding specialization.
 
-Existing gun range, scatter, reload, projectile behavior, broadside animation and power remain. Hull gear now specializes as follows:
+Existing equipment gun range, base scatter, base reload, broadside animation and power remain. Crew attrition widens shot variation up to 1.5× as an initial playtest tuning, without reducing nominal power or range. Hull gear now specializes as follows:
 
 - Doubled oak: +30% hull, 25% reduction; weight, speed, turning and acceleration costs.
 - Reinforced bulkheads: +10% hull, 15% reduction; modest speed/turn costs.

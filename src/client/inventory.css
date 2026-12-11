@@ -269,7 +269,7 @@
 #inventory .gilt-coin.close { background-image: var(--inv-coin-close); }
 #inventory .gilt-plaque { padding: 0 6px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink); background: none; box-shadow: none; border: 6px solid transparent; border-image: var(--inv-plaque) 6 fill / 12px / 2px; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .gilt-coin:hover, #inventory .gilt-plaque:hover { background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { outline: none; background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .gilt-coin:focus-visible, #inventory .gilt-plaque:focus-visible { outline: none; background-color: transparent; color: var(--ink); filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .gilt-coin:active, #inventory .gilt-plaque:active { filter: brightness(0.94); transform: translateY(1px); }
 
 #inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; padding: 2px 0; }
@@ -282,9 +282,9 @@
 #inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:hover::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:hover::-moz-range-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .split-range:focus-visible::-moz-range-thumb { filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range:focus-visible::-moz-range-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:active::-webkit-slider-thumb { filter: brightness(0.94); transform: translateY(1px); }
 #inventory .split-range:active::-moz-range-thumb { filter: brightness(0.94); transform: translateY(1px); }
 #inventory .split-range:focus, #inventory .split-range:focus-visible { outline: none; }

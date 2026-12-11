@@ -8,8 +8,12 @@ top-down slices (ground slice first) with a matching strip of normals, so the
 game lights them in the same flat steps as everything else at sea.
 
     python3 tools/build_supplies.py [out_dir]     # default assets/supplies
+    python3 tools/build_supplies.py --icons       # bake the inventory icons from them
 
-Writes <name>.png, <name>_n.png and manifest.json. Needs Pillow and NumPy.
+Writes <name>.png, <name>_n.png and manifest.json. --icons reads those back and
+bakes one inventory icon for each, assets/inventory/<name>.png: the stack drawn
+at a fixed turn with the game's five flat light steps and a dark outline, the
+way it looks at sea. Needs Pillow and NumPy.
 """
 from __future__ import annotations
 
@@ -366,7 +370,63 @@ ITEMS = {
 }
 
 
+SQUASH = 0.75                      # the camera's pitch, as at sea
+LIGHT = (-0.6, -0.8)               # the sun, from the upper left
+INK = (24, 30, 42, 255)            # the outline round everything at sea
+ICON_TURN = {"planks": 12, "chain_shot": 24, "grapeshot": 30, "round_shot": 30}
+
+
+def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float):
+    """One stack (strips of n slices, each w x h) seen at a turn of deg degrees, lit in the game's five flat steps,
+    cropped to what is drawn and outlined. Every pixel is one voxel, as in the strips."""
+    from PIL import Image
+    diag = int(math.ceil(math.hypot(w, h))) + 4
+    cw, ch = diag + 4, int(math.ceil(diag * SQUASH)) + n + 6
+    out = np.zeros((ch, cw, 4), np.uint8)
+    r = math.radians(deg); ca, sa = math.cos(r), math.sin(r)
+    lx, ly = LIGHT[0] * ca + LIGHT[1] * sa, -LIGHT[0] * sa + LIGHT[1] * ca
+    cx, base = cw // 2, ch - int(math.ceil(diag * SQUASH / 2)) - 3
+    Y, X = np.indices((ch, cw)).astype(np.float32)
+    for z in range(n):
+        dy = (Y - (base - z)) / SQUASH; dx = X - cx
+        sx = np.rint(dx * ca + dy * sa + (w - 1) / 2).astype(int)
+        sy = np.rint(-dx * sa + dy * ca + (h - 1) / 2).astype(int)
+        ok = (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h)
+        sxc, syc = np.clip(sx, 0, w - 1), np.clip(sy, 0, h - 1)
+        c = col[syc, z * w + sxc].astype(np.float32); m = nrm[syc, z * w + sxc].astype(np.float32) / 127.5 - 1
+        ok &= c[..., 3] > 0
+        m /= np.maximum(np.linalg.norm(m, axis=-1, keepdims=True), 1e-6)
+        d = (m[..., 0] * lx + m[..., 1] * ly) * 0.66 + m[..., 2] * 0.75
+        k = np.select([d > 0.86, d > 0.5, d > 0.12, d > -0.25], [1.14, 1.05, 0.95, 0.85], 0.75)
+        band = np.select([d > 0.86, d > 0.5, d > 0.12, d > -0.25], [0, 1, 2, 3], 4)
+        tint = np.array([[1.04, 1.02, 0.95], [1, 1, 1], [1, 1, 1], [0.95, 0.96, 1.04], [0.91, 0.93, 1.07]])[band]
+        k = k * (0.74 + 0.26 * min(1, z / 4))
+        rgb = np.clip(c[..., :3] * k[..., None] * tint, 0, 255)
+        out[ok, :3] = rgb[ok].astype(np.uint8); out[ok, 3] = 255
+    solid = out[..., 3] > 0
+    ring = np.zeros_like(solid)
+    for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ring |= np.roll(np.roll(solid, ddy, 0), ddx, 1)
+    out[ring & ~solid] = INK
+    img = Image.fromarray(out, "RGBA")
+    return img.crop(img.getbbox())
+
+
+def icons():
+    from PIL import Image
+    src, dest = ROOT / "assets/supplies", ROOT / "assets/inventory"
+    man = json.loads((src / "manifest.json").read_text())
+    for name, e in man.items():
+        col = np.array(Image.open(src / e["file"]).convert("RGBA"))
+        nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
+        img = bake_icon(col, nrm, e["w"], e["h"], e["count"], ICON_TURN[name.rsplit("_", 1)[0]])
+        img.save(dest / f"{name}.png")
+        print(f"{name}: icon {img.width}x{img.height}")
+
+
 def main():
+    if "--icons" in sys.argv:
+        return icons()
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/supplies"
     out.mkdir(parents=True, exist_ok=True)
     manifest = {}

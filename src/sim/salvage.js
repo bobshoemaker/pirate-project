@@ -18,7 +18,7 @@
  */
 import { NAMES, pick, rand } from './world.js';
 import { stow } from './settlements.js';
-import { raidLoot, weight } from './inventory.js';
+import { cargoLoot, weight } from './inventory.js';
 import { TAU } from './ship.js';
 import { SCALE } from './chart.js';
 
@@ -47,7 +47,7 @@ export function placeWreck(world, near = null) {
     if (world.edges.some((e) => Math.hypot(e.x - x, e.y - y) < 900)) continue;
     if ([...world.wrecks.values()].some((o) => Math.hypot(o.x - x, o.y - y) < 900)) continue;
     const cls = pick(['trader', 'fluyt', 'brig', 'sloop', 'schooner']);
-    const items = raidLoot(Math.random() < 0.6 ? 'Merchant ship' : 'Wreck');
+    const items = cargoLoot(Math.random() < 0.6 ? 'Merchant ship' : 'Wreck');
     const wr = { id: nextId++, x, y, heading: rand(0, TAU), cls, name: pick(NAMES.trader), items, coin: Math.round(rand(70, 240)), emptied: 0, t0: world.t };
     world.wrecks.set(wr.id, wr);
     return wr;

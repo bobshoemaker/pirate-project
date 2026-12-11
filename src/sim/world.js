@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -326,7 +326,7 @@ export class World {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!s || s.sinking || p.inside) return say('You need a ship at sea');
-    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship') } };
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_2: 1, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
     this.crates.set(c.id, c);
     say('Loot set adrift alongside');
   }
@@ -1441,7 +1441,7 @@ export class World {
     for (let i = 0; i < n && salvage > 0; i++) {
       const a = rand(0, TAU), r = rand(8, 40);
       const c = { id: this.nextCrate++, x: ship.x + Math.cos(a) * r, y: ship.y + Math.sin(a) * r, value: Math.round(salvage / n), t0: this.t };
-      if (!theirs) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = raidLoot(c.source); }
+      if (!theirs) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = cargoLoot(c.source); }
       this.crates.set(c.id, c);
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;

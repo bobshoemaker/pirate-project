@@ -74,7 +74,7 @@
 /* the loot's box: weathered timber, its things on it as in the storehouse's chest */
 #inventory .loot-box { width: fit-content; max-width: 100%; padding: 6px; margin-bottom: 8px; background: repeating-linear-gradient(0deg, #8a6a44 0 14px, #775a38 14px 16px); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #a07c50; transition: box-shadow 0.15s; }
 /* its cells are the hold's size (--loot-cell, measured from the hold by inventory.js), so a thing looks as big in both */
-#inventory .loot-box .item-grid { grid-template-columns: repeat(5, var(--loot-cell, 56px)); grid-auto-rows: var(--loot-cell, 56px); gap: 2px; }
+#inventory .loot-box .item-grid, #inventory .storage-pane .loot-box .item-grid { grid-template-columns: repeat(5, var(--loot-cell, 56px)); grid-auto-rows: var(--loot-cell, 56px); gap: 2px; }
 #inventory .loot-box .item-cell { padding: 3px 2px 12px; }
 #inventory .loot-box.dense .item-cell { padding: 2px; }
 #inventory .loot-box.dense .item-cell > span, #inventory .loot-box.dense .item-cell .item-size { display: none; }

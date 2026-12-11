@@ -12,6 +12,19 @@ export const ITEMS = Object.freeze({
   spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Sealed pepper and cinnamon. Compact merchant cargo worth selling to Old Tom.' },
   silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
   iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
+  // Supplies for a voyage, each in three sizes of stock (sprite stacks and icons: tools/build_supplies.py)
+  round_shot_1: { name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 15, icon: 'round_shot_1', description: 'A few loose iron balls for holing hulls.' },
+  round_shot_2: { name: 'Tray of round shot', kind: 'supply', size: [2,2], weight: 30, price: 45, icon: 'round_shot_2', description: 'Fourteen iron balls piled in courses on a tray, for holing hulls.' },
+  round_shot_3: { name: 'Full tray of round shot', kind: 'supply', size: [3,2], weight: 60, price: 90, icon: 'round_shot_3', description: 'Thirty iron balls piled high on a broad tray. Heavy, and enough for a long fight.' },
+  chain_shot_1: { name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 25, icon: 'chain_shot_1', description: 'A pair of balls on a slack chain, for cutting rigging and bringing down canvas.' },
+  chain_shot_2: { name: 'Heap of chain shot', kind: 'supply', size: [2,2], weight: 20, price: 70, icon: 'chain_shot_2', description: 'Five chain shot in a tangle, for cutting rigging and bringing down canvas.' },
+  chain_shot_3: { name: 'Crate of chain shot', kind: 'supply', size: [3,2], weight: 40, price: 140, icon: 'chain_shot_3', description: 'Eight chain shot packed in an open crate, enough to strip a ship of her sails.' },
+  grapeshot_1: { name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 20, icon: 'grapeshot_1', description: 'One stand of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
+  grapeshot_2: { name: 'Stands of grapeshot', kind: 'supply', size: [2,2], weight: 18, price: 60, icon: 'grapeshot_2', description: 'Three stands of grape, for sweeping a deck before boarding.' },
+  grapeshot_3: { name: 'Pallet of grapeshot', kind: 'supply', size: [3,2], weight: 40, price: 130, icon: 'grapeshot_3', description: 'Seven stands of grape lashed to a pallet, for clearing deck after deck.' },
+  planks_1: { name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
+  planks_2: { name: 'Stack of planks', kind: 'supply', size: [2,2], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
+  planks_3: { name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id] }])),
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id] }])),
@@ -394,6 +407,21 @@ export const LOOT_TABLES = Object.freeze({
     ['upgrade_ironbands',2],['battery_long',2],['jewels',3],
   ]},
 });
+/**
+ * The supplies a ship carried, found among her cargo when she is taken or wrecked, apart from the loot tables (whose
+ * rolls and budgets stay as they are): often none, else one lot, mostly small. A merchant carries timber and some round
+ * shot, a pirate shot of every kind, a wreck what timber is left.
+ */
+const SUPPLY_FINDS = { 'Merchant ship': ['planks', 'planks', 'round_shot'], 'Pirate ship': ['round_shot', 'chain_shot', 'grapeshot'], Wreck: ['planks'] };
+export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
+  const kinds = Object.hasOwn(SUPPLY_FINDS, source) ? SUPPLY_FINDS[source] : SUPPLY_FINDS.Wreck;
+  if (!(roll < 0.55)) return {};
+  const kind = kinds[Math.min(kinds.length - 1, Math.floor(Math.max(0, pick) * kinds.length))];
+  const tier = roll < 0.06 ? 3 : roll < 0.22 ? 2 : 1;
+  return { [kind + '_' + tier]: 1 };
+}
+/** A ship's cargo set adrift: what the loot table gives and any supplies she carried. */
+export const cargoLoot = (source) => { const bag = raidLoot(source); for (const [id, n] of Object.entries(supplyLoot(source))) add(bag, id, n); return bag; };
 export function raidLoot(source, roll = Math.random()) {
   const table = Object.hasOwn(LOOT_TABLES,source) ? LOOT_TABLES[source] : LOOT_TABLES.Wreck;
   let pick = Math.max(0,Math.min(1-Number.EPSILON,Number.isFinite(roll)?roll:0))*100;

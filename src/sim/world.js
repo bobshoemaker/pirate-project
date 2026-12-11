@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, wreckBox, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo } from './inventory.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -1454,15 +1454,18 @@ export class World {
   onSinking(ship) {
     ship.sunkTime = this.t;
     const owner = ship.owner && this.players.get(ship.owner);
+    // what was in a captain's hold goes down with her, into her wreck, for anyone to search and take
+    const hold = owner && owner.ship === ship ? { items: { ...owner.profile.inventory.cargo }, layout: [...(owner.profile.inventory.layout?.cargo || [])] } : null;
     if (owner) beginLoss(owner);
-    // one wreck where she went down, to be searched: her goods (a captain's ship, or one her captain left adrift,
-    // src/sim/voyage.js, has none but what plunder she carried), and her plunder, hauled aboard by whoever searches it
+    // one wreck where she went down, to be searched: her goods (what was in a captain's hold, or what one her captain
+    // left adrift carried, src/sim/voyage.js), and her plunder, hauled aboard by whoever searches it
     const theirs = ship.owner || ship.adrift;
     const salvage = Math.round(ship.cargo * (theirs ? 0.8 : 0.75) + (theirs ? 0 : rand(20, 60)));
     ship.cargo = 0;
     const source = ship.adrift ? 'Abandoned ship' : theirs ? 'Wreck' : ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship';
-    const items = ship.adrift?.goods ? Object.fromEntries(Object.entries(ship.adrift.goods).filter(([, n]) => n > 0)) : theirs ? {} : cargoLoot(source);
-    this.wreckAt(ship.x, ship.y, items, salvage, source);
+    const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : cargoLoot(source));
+    const wreck = this.wreckAt(ship.x, ship.y, items, salvage, source);
+    if (wreck && hold && Object.keys(items).length) wreck.box = wreckBox(items, hold.layout);
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     if (!killer || killer === ship) return;
     this.feed(ship, killer, `The ${ship.name} is sinking!`, true);

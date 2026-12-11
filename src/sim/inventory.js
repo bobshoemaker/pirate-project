@@ -219,6 +219,16 @@ export function lootBox(c) {
   if (b.layout.length > b.size) b.size = Math.ceil(b.layout.length / 5) * 5;     // only if something was put in that has no room
   return b;
 }
+/**
+ * The loot box of a captain's wreck: what was in her hold (bag, and its layout there), each lot with as much left in it
+ * as it had, so a part-spent lot of shot is no fuller for having gone down with her.
+ */
+export function wreckBox(bag, layout = []) {
+  const first = pack(bag, 'loot') || [], left = {};
+  for (const e of layout) if (typeof e === 'string') (left[entryId(e)] ||= []).push(entryLeft(e));
+  const out = first.map((e) => (e && left[entryId(e)]?.length ? withLeft(e, left[entryId(e)].shift()) : e));
+  return { size: Math.max(10, Math.ceil(out.length / 5) * 5), layout: out };
+}
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }

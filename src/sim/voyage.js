@@ -976,7 +976,7 @@ export class Voyage extends World {
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
-    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} pieces of eight${join ? ` and ${who}` : ''}.${left}` });
+    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
     this.siteChanged(q);
   }

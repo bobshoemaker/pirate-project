@@ -318,7 +318,7 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
     if (v?.task?.kind === 'salvage' && v.task.id === q.id) lines.push(`Your boats are at her: ${v.task.left} s to go.`);
     else if (q.busy) lines.push('Another crew is picking her over.');
     return { title: 'Derelict', kind: `Wreck · ${far(q.x, q.y, 120)}`, lines,
-      acts: [[q.emptied ? 'Picked clean: nothing left aboard' : 'Salvage: send the boats across for her cargo and coin', !q.emptied && !q.busy]],
+      acts: [[q.emptied ? 'Picked clean: nothing left aboard' : 'Salvage: send the boats across for her cargo and gold', !q.emptied && !q.busy]],
       hint: q.emptied ? '' : `Come alongside and heave to (under ${Math.round(WRECK_SPEED * KN)} kn).` };
   }
   if (hit.kind === 'castaways') {

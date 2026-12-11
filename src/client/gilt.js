@@ -14,6 +14,7 @@
  *     with a carved rosette on a block at each corner.
  *   - `paperURL()`: the parchment alone, 64 px, which tiles.
  *   - `brassURL()`: a small brass socket, a nine-slice of 4 px, for slots that take a fitting.
+ *   - `knobURL()`: a jeweled gold doubloon, 11 px, the handle of the split bar.
  *
  * Everything gilt is carved first as a height field and only then lit, from the
  * top left as everything else in the game is, so the corners, scrolls and beads
@@ -318,6 +319,27 @@ export function brassURL() {
       else put(x, y, [72, 54, 34], 0);
     }
   });
+}
+
+/**
+ * A gold doubloon set with a red stone, 11 px: the split bar's handle. Ink round its edge, its rim lit at the top left
+ * and shaded at the bottom right, an engraved ring inside it, and the stone held by four ink prongs.
+ */
+const KNOB = `
+...KKKKK...
+.KKHHHHGKK.
+.KHGDDDGSK.
+KHGDGKGDGSK
+KHDGrRRGDSK
+KHDKRRRKDSK
+KGDGRRRGDSK
+KGGDGKGDSSK
+.KGSDDDSSK.
+.KKSSSSSKK.
+...KKKKK...`.trim().split('\n');
+export function knobURL() {
+  const COL = { K: [56, 38, 22], H: BRASS[5], G: [224, 176, 76], D: [168, 116, 40], S: [122, 80, 24], R: [166, 48, 30], r: [232, 115, 90] };
+  return toURL(11, 11, (put) => KNOB.forEach((row, y) => [...row].forEach((ch, x) => { if (COL[ch]) put(x, y, COL[ch]); })));
 }
 
 /** The tarred deal of a ship's hold, and the paler, rougher boards of a crate, darkest to lightest. */

@@ -908,7 +908,7 @@ uniform float uRough;      // how much to roughen the coast (1 for the Caribbean
 uniform vec4 uFlats[8];    // the coves nearby: their shore point (xy), and the cos and sin of the way they face (zw)
 uniform int uFlatCount;
 uniform int uMiniOn;       // bit i: cove i's mark is worked out, and its coast is in uMiniMap
-uniform vec4 uSites[24];   // a voyage's forts and villages: x, y, radius; dry ground under them, no river through them, no wood over them
+uniform vec4 uSites[48];   // a voyage's forts and villages: x, y, radius; dry ground under them, no river through them, no wood over them
 uniform int uSiteCount;
 uniform sampler2D uMiniMap;  // the marks, one under another: R their coast (the lagoon let in), 128 at the shore, two px a step; G how cleared the ground is
 uniform vec4 uMiniBox;     // the box a cove's mark keeps within, across and seaward from its shore point: corner, size
@@ -966,7 +966,7 @@ vec2 coveUV(int i, vec2 l) {
 // 1 on a voyage's site, fading to 0 a little way beyond its walls
 float siteClear(vec2 w) {
   float c = 0.0;
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSiteCount) break;
     vec4 q = uSites[i];
     c = max(c, 1.0 - smoothstep(q.z * 1.25, q.z * 2.2, length(w - q.xy)));
@@ -977,7 +977,7 @@ float coast(vec2 w) {
   float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
   float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
   // a fort or a village on a narrow point stands on ground of its own, a little way round its walls
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSiteCount) break;
     vec4 q = uSites[i];
     d = min(d, length(w - q.xy) - q.z * 1.15 - 8.0 + (fbm(w * 0.05 + 17.0) - 0.5) * 10.0);

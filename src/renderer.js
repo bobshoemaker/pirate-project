@@ -210,11 +210,11 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // opts.clime: the land's climate [lush, palms, cliffs] and opts.sea the sea's tint (src/sim/maps.js); the Caribbean's by default
-    // opts.sites: a voyage's forts and villages, [x, y, radius] each (24 at most), kept clear of rivers and woods
-    const sites = new Float32Array(24 * 4);
-    (opts.sites || []).slice(0, 24).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
+    // opts.sites: a voyage's forts and villages, [x, y, radius] each (48 at most: its hamlets too), kept clear of rivers and woods
+    const sites = new Float32Array(48 * 4);
+    (opts.sites || []).slice(0, 48).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
     return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain, clime: opts.clime || [0, 1, 0], sea: opts.sea || [1, 1, 1],
-      sites, siteCount: Math.min(24, opts.sites?.length || 0) };
+      sites, siteCount: Math.min(48, opts.sites?.length || 0) };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */

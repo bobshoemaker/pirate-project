@@ -16,7 +16,8 @@
  *   houses     how its villages are built: timber, white, thatch or tile
  *   islands    islets too small for the 1:10m coastline, drawn in: { lon, lat, rx, ry (km), a (degrees) }
  *   edges      the ways in and out, on the chart's edge: captains start at one and must reach one to get out
- *   sites      what's ashore: castles, forts and outposts to silence and storm, villages to land a party at
+ *   sites      what's ashore: castles, forts and outposts to silence and storm, and villages and towns,
+ *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided
  *   lanes      the trade routes merchantmen sail, both ways: { name, via }, via a list of ways out and
  *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
  *   traffic    how many merchantmen, warships on patrol and pirates the map keeps at sea
@@ -51,14 +52,16 @@ export const CLIMATES = {
  * The kinds of site. hp: how much round shot its walls take before its guns
  * fall silent (a village has none); guns: how many it mounts; range: how far
  * they reach, in art px; loot: gold in its stores, [least, most];
- * people: prisoners in its cells (forts) or men who'll sign on (villages),
+ * people: prisoners in its cells (forts) or men who'll sign on (villages and towns),
  * [least, most]; storm: seconds a landing party needs ashore to take it.
+ * settled: a village or a town, where people live and will trade, and can be raided.
  */
 export const SITE_KINDS = {
   castle: { name: 'Castle', hp: 1300, guns: 8, range: 430, reload: 4, radius: 46, loot: [1100, 1700], people: [6, 10], storm: 50 },
   fort: { name: 'Fort', hp: 650, guns: 4, range: 390, reload: 4.5, radius: 32, loot: [450, 800], people: [3, 6], storm: 35 },
   outpost: { name: 'Outpost', hp: 250, guns: 2, range: 340, reload: 5, radius: 20, loot: [160, 320], people: [1, 3], storm: 22 },
-  village: { name: 'Village', hp: 0, guns: 0, range: 0, reload: 0, radius: 34, loot: [140, 320], people: [3, 8], storm: 26 },
+  village: { name: 'Village', hp: 0, guns: 0, range: 0, reload: 0, radius: 34, loot: [140, 320], people: [3, 8], storm: 26, settled: true },
+  town: { name: 'Town', hp: 0, guns: 0, range: 0, reload: 0, radius: 62, loot: [450, 850], people: [8, 14], storm: 45, settled: true },
 };
 
 export const MAPS = [
@@ -79,9 +82,12 @@ export const MAPS = [
       { id: 'tarifa', kind: 'fort', name: 'Tarifa', lon: -5.605, lat: 36.01 },
       { id: 'tangier', kind: 'fort', name: 'The Kasbah of Tangier', lon: -5.81, lat: 35.787 },
       { id: 'carnero', kind: 'outpost', name: 'Punta Carnero', lon: -5.425, lat: 36.077 },
-      { id: 'algeciras', kind: 'village', name: 'Algeciras', lon: -5.45, lat: 36.128 },
+      { id: 'algeciras', kind: 'town', name: 'Algeciras', lon: -5.45, lat: 36.128 },
       { id: 'ksar', kind: 'village', name: 'Ksar es-Seghir', lon: -5.555, lat: 35.845 },
       { id: 'benzu', kind: 'village', name: 'Benzú', lon: -5.37, lat: 35.915 },
+      { id: 'barbate', kind: 'village', name: 'Barbate', lon: -5.92, lat: 36.185 },
+      { id: 'zahara', kind: 'village', name: 'Zahara de los Atunes', lon: -5.845, lat: 36.135 },
+      { id: 'castillejos', kind: 'village', name: 'Castillejos', lon: -5.34, lat: 35.84 },
     ],
     lanes: [
       { name: 'The Strait', via: ['atlantic', [-5.72, 35.955], [-5.4, 35.99], 'med'] },
@@ -111,6 +117,10 @@ export const MAPS = [
       { id: 'raa', kind: 'village', name: 'Råå', lon: 12.735, lat: 56.0 },
       { id: 'vedbaek', kind: 'village', name: 'Vedbæk', lon: 12.57, lat: 55.855 },
       { id: 'barseback', kind: 'village', name: 'Barsebäck', lon: 12.9, lat: 55.757 },
+      { id: 'helsingor', kind: 'town', name: 'Helsingør', lon: 12.6, lat: 56.015 },
+      { id: 'malmo', kind: 'town', name: 'Malmö', lon: 12.99, lat: 55.605 },
+      { id: 'humlebaek', kind: 'village', name: 'Humlebæk', lon: 12.54, lat: 55.965 },
+      { id: 'lomma', kind: 'village', name: 'Lomma', lon: 13.06, lat: 55.675 },
     ],
     lanes: [
       { name: 'The Sound', via: ['kattegat', [12.658, 56.04], [12.71, 55.85], [12.79, 55.62], 'baltic'] },
@@ -139,7 +149,10 @@ export const MAPS = [
       { id: 'taio', kind: 'village', name: 'Tai O', lon: 113.86, lat: 22.255 },
       { id: 'cheungchau', kind: 'village', name: 'Cheung Chau', lon: 114.03, lat: 22.21 },
       { id: 'stanley', kind: 'village', name: 'Chek Chue', lon: 114.21, lat: 22.22 },
-      { id: 'nantou', kind: 'village', name: 'Nantou', lon: 113.92, lat: 22.53 },
+      { id: 'nantou', kind: 'town', name: 'Nantou', lon: 113.92, lat: 22.53 },
+      { id: 'kowloon', kind: 'village', name: 'Kowloon', lon: 114.17, lat: 22.31 },
+      { id: 'tsuenwan', kind: 'village', name: 'Tsuen Wan', lon: 114.12, lat: 22.37 },
+      { id: 'muiwo', kind: 'village', name: 'Mui Wo', lon: 114.0, lat: 22.265 },
       { id: 'taipa', kind: 'village', name: 'Taipa', lon: 113.56, lat: 22.155 },
     ],
     lanes: [
@@ -167,7 +180,10 @@ export const MAPS = [
       { id: 'louisbourg', kind: 'castle', name: 'Louisbourg', lon: 49.74, lat: -15.45 },
       { id: 'larree', kind: 'outpost', name: 'Pointe à Larrée', lon: 49.85, lat: -16.8 },
       { id: 'albrand', kind: 'outpost', name: 'Pointe Albrand', lon: 49.98, lat: -17.12 },
-      { id: 'fenerive', kind: 'village', name: 'Fénérive', lon: 49.41, lat: -17.38 },
+      { id: 'fenerive', kind: 'town', name: 'Fénérive', lon: 49.41, lat: -17.38 },
+      { id: 'ambodifotatra', kind: 'town', name: 'Ambodifotatra', lon: 49.84, lat: -16.9 },
+      { id: 'ambodiforaha', kind: 'village', name: 'Ambodiforaha', lon: 49.96, lat: -16.86 },
+      { id: 'antanambe', kind: 'village', name: 'Antanambe', lon: 49.72, lat: -16.45 },
       { id: 'mananara', kind: 'village', name: 'Mananara', lon: 49.77, lat: -16.17 },
       { id: 'soanierana', kind: 'village', name: 'Soanierana', lon: 49.585, lat: -16.92 },
       { id: 'lokintsy', kind: 'village', name: 'Lokintsy', lon: 49.92, lat: -16.75 },
@@ -204,7 +220,11 @@ export const MAPS = [
       { id: 'naoussa', kind: 'village', name: 'Naoussa, Paros', lon: 25.24, lat: 37.125 },
       { id: 'adamas', kind: 'village', name: 'Adamas, Milos', lon: 24.42, lat: 36.73 },
       { id: 'serifos', kind: 'village', name: 'Livadi, Serifos', lon: 24.52, lat: 37.14 },
-      { id: 'syros', kind: 'village', name: 'Syros', lon: 24.94, lat: 37.44 },
+      { id: 'syros', kind: 'town', name: 'Ano Syros', lon: 24.94, lat: 37.44 },
+      { id: 'parikia', kind: 'town', name: 'Parikia, Paros', lon: 25.14, lat: 37.085 },
+      { id: 'kimolos', kind: 'village', name: 'Kimolos', lon: 24.57, lat: 36.795 },
+      { id: 'folegandros', kind: 'village', name: 'Folegandros', lon: 24.92, lat: 36.62 },
+      { id: 'kythnos', kind: 'village', name: 'Merichas, Kythnos', lon: 24.42, lat: 37.39 },
     ],
     lanes: [
       { name: 'The Rhodes Road', via: ['morea', [24.8, 37.22], [25.3, 36.95], [25.8, 36.8], 'rhodes'] },
@@ -236,7 +256,11 @@ export const MAPS = [
       { id: 'singapura', kind: 'village', name: 'Singapura', lon: 103.85, lat: 1.29 },
       { id: 'linggi', kind: 'village', name: 'Linggi', lon: 101.98, lat: 2.4 },
       { id: 'dumai', kind: 'village', name: 'Dumai', lon: 101.45, lat: 1.67 },
-      { id: 'klang', kind: 'village', name: 'Klang', lon: 101.35, lat: 3.0 },
+      { id: 'klang', kind: 'town', name: 'Klang', lon: 101.35, lat: 3.0 },
+      { id: 'rupat', kind: 'village', name: 'Rupat', lon: 101.6, lat: 1.87 },
+      { id: 'pontian', kind: 'village', name: 'Pontian', lon: 103.39, lat: 1.49 },
+      { id: 'selangor', kind: 'village', name: 'Kuala Selangor', lon: 101.25, lat: 3.34 },
+      { id: 'siak', kind: 'town', name: 'Siak', lon: 102.15, lat: 1.2 },
     ],
     lanes: [
       { name: 'The Strait', via: ['andaman', [101.2, 2.88], [101.9, 2.33], [102.6, 1.93], [103.5, 1.19], 'china'] },

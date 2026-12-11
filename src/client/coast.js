@@ -48,3 +48,29 @@ export function drawnCoast(chart, sites = [], rough = 1) {
     return d;
   };
 }
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+
+/**
+ * How high the land shader raises the ground at a point, in art px (slices):
+ * its beach, rising ground, hills, mountains and cliffs (src/shaders.js,
+ * TERRAIN_FS), leaving out the rivers and the coves. drawn: drawnCoast's
+ * function; cliffs: the climate's cliffiness (CLIMATES[..].cliffs).
+ */
+export function groundHeight(drawn, cliffs, x, y) {
+  const e = -drawn(x, y);
+  if (e <= 0) return 0;
+  const cl = smooth(0.48 - cliffs, 0.76 - cliffs, fbm(x * 0.0015 + 31, y * 0.0015 + 31));
+  const tall = smooth(0.12, 0.90, cl);
+  const bw = mix(mix(8, 32, fbm(x * 0.004 + 5, y * 0.004 + 5)), 2, smooth(0.30, 0.95, cl)) + (vnoise(x * 0.15, y * 0.15) - 0.5) * 3;
+  if (e < bw * 0.5) return 0;
+  const hill = fbm(x * 0.0032 + 3, y * 0.0032 + 3);
+  const rise = smooth(0, 1200, e);
+  const mtn = Math.pow(rise, 1.3) * smooth(0.48, 0.78, fbm(x * 0.0017 + 8, y * 0.0017 + 8)) * 34;
+  const inland = smooth(0, 14, e - bw);
+  let h = 1 + inland * (2 + 10 * smooth(0, 260, e - bw) * (0.4 + hill) + 18 * rise * hill * hill + mtn);
+  const cliffH = (9 + 15 * vnoise(x * 0.012, y * 0.012)) * tall;
+  const steep = mix(1, 4, smooth(0.25, 0.85, tall));
+  return Math.max(h, Math.min(h * 0.4 + cliffH, Math.max(0, e - bw) * steep));
+}

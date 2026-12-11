@@ -42,6 +42,8 @@ export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and dee
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
+/** Seconds a captain stays engaged after firing on, or being hit by, another captain: no slipping off the chart till it runs out. */
+export const ENGAGE_TIME = 30;
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
 const VAULT_MAX = 400;                   // a captain's vault without a cove (the strongroom sets it; see bases.js)
@@ -1329,12 +1331,17 @@ export class World {
     }
   }
 
+  /** Whether a ship is in a fight with another captain's (see struck()). */
+  engaged(s) { return (s.engagedUntil || 0) > this.t; }
+
   /** A ball struck a ship: who fired it matters for retaliation, outlawry and the kill. */
   struck(target, b) {
     const from = b.from;
     if (from) {
       target.aggro = { by: from.id, t: this.t };
       target.lastHit = { by: from.id, t: this.t };
+      // captain against captain: both are in a fight now, and neither may slip away while it is on (src/sim/voyage.js)
+      if (from.owner && target.owner && from !== target) from.engagedUntil = target.engagedUntil = this.t + ENGAGE_TIME;
       // a Crown captain who fires on merchantmen or the Crown's own ships is a pirate in all but name
       if (from.faction === 'crown' && (target.faction === 'trade' || (target.faction === 'crown' && !isOutlaw(target, this.t)))) {
         if (!isOutlaw(from, this.t) && from.owner) this.emit({ t: 'toast', to: from.owner, text: 'Piracy! The Crown has declared you an outlaw' });
@@ -1426,13 +1433,15 @@ export class World {
     ship.sunkTime = this.t;
     const owner = ship.owner && this.players.get(ship.owner);
     if (owner) beginLoss(owner);
-    const salvage = ship.cargo * (ship.owner ? 0.8 : 0.75) + (ship.owner ? 0 : rand(20, 60));
+    // a captain's ship, or one her captain left adrift (src/sim/voyage.js), floats only what she carried
+    const theirs = ship.owner || ship.adrift;
+    const salvage = ship.cargo * (theirs ? 0.8 : 0.75) + (theirs ? 0 : rand(20, 60));
     ship.cargo = 0;
     const n = Math.max(1, Math.min(6, Math.round(salvage / 90)));
     for (let i = 0; i < n && salvage > 0; i++) {
       const a = rand(0, TAU), r = rand(8, 40);
       const c = { id: this.nextCrate++, x: ship.x + Math.cos(a) * r, y: ship.y + Math.sin(a) * r, value: Math.round(salvage / n), t0: this.t };
-      if (!ship.owner) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = raidLoot(c.source); }
+      if (!theirs) { c.source = ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship'; c.items = raidLoot(c.source); }
       this.crates.set(c.id, c);
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;

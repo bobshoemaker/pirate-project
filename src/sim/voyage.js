@@ -20,7 +20,7 @@ import { weight, syncLayout } from './inventory.js';
  * world's ports or coves, so the ships, guns, damage and AI all work the same.
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
-import { World, NAMES, pick, rand, MERCHANT_SPEED } from './world.js';
+import { World, NAMES, pick, rand, MERCHANT_SPEED, ENGAGE_TIME } from './world.js';
 import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
 import { Ship, TAU, DT } from './ship.js';
@@ -35,6 +35,7 @@ import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH,
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
 const EXIT_TIME = 10;          // seconds she must hold inside it to get clear away
+const ADRIFT_TIME = 60;        // seconds a ship stays on the sea when her captain quits a fight, for the other side to finish
 const LAND_RANGE = 330;        // art px from a site's anchorage within which a party can land
 const LAND_SPEED = 14;         // px/s: she must be hove to or at anchor to put a boat over
 const BREAK_RANGE = 420;       // ...and if she drifts this far off, the party comes back aboard
@@ -315,11 +316,43 @@ export class Voyage extends World {
     return p;
   }
 
-  /** A captain who leaves before getting out leaves her haul behind. */
+  /**
+   * A captain who leaves before getting out leaves her haul behind, and it floats: her cargo goes over the side where she
+   * was. One who quits in the middle of a fight with another captain leaves her ship as well: she stays on the sea, drifting
+   * under the sail she had, for ADRIFT_TIME, so whoever was fighting her can still sink her and take what she carried.
+   */
   leave(id) {
     const p = this.players.get(id);
-    if (p && !p.voyage?.done) this.finish(p, 'abandoned');
+    let adrift = null;
+    if (p && !p.voyage?.done) {
+      const s = p.ship, goods = { ...p.profile.inventory.cargo }, fled = this.engaged(s) && !s.sinking;
+      this.finish(p, fled ? 'fled' : 'abandoned', fled);
+      if (fled) adrift = this.setAdrift(s, goods, p.profile.name);
+      else if (!s.sinking) { this.spill(s, goods, s.cargo, 'Abandoned ship'); s.cargo = 0; }
+    }
     super.leave(id);
+    if (adrift) this.ships.set(adrift.id, adrift);
+  }
+
+  /** Her captain gone, a ship drifts on, nobody's, with what she carried aboard. */
+  setAdrift(s, goods, captain) {
+    s.owner = null;
+    s.adrift = { until: this.t + ADRIFT_TIME, goods, captain };
+    this.news(`${captain} quit the fight, leaving ${s.name === captain ? 'their ship' : `the ${s.name}`} adrift with nobody in command`);
+    return s;
+  }
+
+  /** Cargo over the side: goods in crates to be searched, and the rest of the plunder loose, to be sailed over and hauled in. */
+  spill(s, goods, value, source) {
+    const ids = Object.keys(goods).filter((k) => goods[k] > 0);
+    const drop = (extra) => {
+      const a = rand(0, Math.PI * 2), r = rand(10, 45);
+      const c = { id: this.nextCrate++, x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, value: 0, t0: this.t, ...extra };
+      this.crates.set(c.id, c);
+    };
+    for (let i = 0; i < ids.length; i += 3) drop({ source, items: Object.fromEntries(ids.slice(i, i + 3).map((k) => [k, goods[k]])) });
+    const n = Math.min(4, Math.ceil(value / 90));
+    for (let i = 0; i < n; i++) drop({ value: Math.round(value / n) });
   }
 
   /** Sunk on a voyage: the haul is lost, and the voyage is over (World calls this some seconds after she goes down). */
@@ -338,13 +371,13 @@ export class Voyage extends World {
    * it is banked to her name (the plunder a captain brings home from a voyage
    * goes through here, for whatever the hideout does with it).
    */
-  finish(p, result) {
+  finish(p, result, keep = false) {
     const s = p.ship, v = p.voyage;
     if (v.done) return;
     // the prizes in company with her get out too, and are sold with what they carry; the rest are lost
     const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
     const prizeList = prizes.map((q) => ({ name: q.name, cls: q.cls, value: prizeValue(q) }));
-    dismissFleet(this, p, result === 'escaped' || result === 'abandoned' ? 'remove' : 'scuttle');
+    dismissFleet(this, p, ['escaped', 'abandoned', 'fled'].includes(result) ? 'remove' : 'scuttle');
     const haul = result === 'escaped' ? Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.value, 0) : 0;
     const prof = p.profile;
     const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
@@ -363,10 +396,10 @@ export class Voyage extends World {
     prof.inventory.raid = null;
     v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
     this.endLanding(p, 'back'); this.endTask(p); v.exit = null;
-    if (!s.sinking) this.ships.delete(s.id);
+    if (!s.sinking && !keep) this.ships.delete(s.id);       // (one left adrift stays on the sea: see leave())
     p.inputs.length = 0;
     this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
-    const words = { escaped: `got out with ${haul} gold`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage' };
+    const words = { escaped: `got out with ${haul} gold`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage', fled: 'fled a fight and gave up the voyage' };
     this.news(`${prof.name} ${words[result]}`);
     this.results.push({ name: prof.name, result, haul });
   }
@@ -561,6 +594,15 @@ export class Voyage extends World {
       this.updateExit(p);
     }
     updateSea(this, DT);
+    // ships whose captains quit a fight: sunk, they go down; left afloat long enough, they are given up and their cargo floats
+    for (const sh of [...this.ships.values()]) {
+      if (!sh.adrift) continue;
+      if (sh.sinking) { if (this.t - sh.sunkTime > 30) this.ships.delete(sh.id); continue; }
+      if (this.t < sh.adrift.until) continue;
+      this.spill(sh, sh.adrift.goods, sh.cargo, 'Abandoned ship'); sh.cargo = 0;
+      this.news(`${sh.adrift.captain}'s abandoned ship is given up: her cargo floats free`);
+      this.ships.delete(sh.id);
+    }
     // the sunk captains' wrecks go down and are gone
     for (const p of this.players.values()) if (p.voyage?.done && p.ship.sinking && this.t - p.ship.sunkTime > 30) this.ships.delete(p.ship.id);
     const left = this.endsAt - this.t;
@@ -638,12 +680,20 @@ export class Voyage extends World {
     if (!v.clear) { if (!edge) v.clear = true; return; }
     if (!edge) { if (v.exit) this.emit({ t: 'toast', to: p.id, text: 'Back from the way out: she must stay in it to get clear' }); v.exit = null; return; }
     if (!v.exit || v.exit.id !== edge.id) v.exit = { id: edge.id, t: 0 };
+    // in a fight with another captain she can't slip away: the count waits, and starts again, till the fight is off her
+    if (this.engaged(s)) {
+      if (!v.exit.blocked) this.emit({ t: 'toast', to: p.id, text: 'Under fire: no getting off the chart till the fight is broken off' });
+      v.exit.blocked = true; v.exit.t = 0;
+      return;
+    }
+    v.exit.blocked = false;
     v.exit.t += DT;
     if (v.exit.t >= EXIT_TIME) this.finish(p, 'escaped');
   }
 
   /** Sinking someone on a voyage counts on her record, then World's usual reckoning. */
   onSinking(ship) {
+    if (ship.adrift) { this.spill(ship, ship.adrift.goods, 0, 'Abandoned ship'); ship.adrift.goods = {}; }   // her goods float; World floats her plunder
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     const kp = killer?.owner && this.players.get(killer.owner);
     if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
@@ -689,7 +739,9 @@ export class Voyage extends World {
     out.voyage = {
       left: Math.max(0, Math.ceil(this.endsAt - this.t)),
       landing: site ? { name: site.name, left: Math.ceil(site.storm - v.landing.t), total: site.storm } : null,
-      exit: v.exit ? { name: this.points.get(v.exit.id).name, left: Math.ceil(EXIT_TIME - v.exit.t) } : null,
+      exit: v.exit ? { name: this.points.get(v.exit.id).name, left: Math.ceil(EXIT_TIME - v.exit.t), blocked: !!v.exit.blocked } : null,
+      // seconds till a fight with another captain is off her (no way out till then)
+      engaged: Math.max(0, Math.ceil((p.ship.engagedUntil || 0) - this.t)),
       task: v.task ? { kind: v.task.kind, id: v.task.id, left: Math.ceil(v.task.need - v.task.t), total: v.task.need } : null,
       // the places that won't deal with her, and those her people have explored
       unwelcome: this.places.filter((q) => q.foes?.has(p.profile.uid)).map((q) => q.id),
@@ -714,4 +766,4 @@ export class Voyage extends World {
   finished() { return this.over && ![...this.players.values()].some((p) => !p.voyage?.done); }
 }
 
-export { EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED, CELL, WRECK_REACH, WRECK_SPEED };
+export { EXIT_RADIUS, EXIT_TIME, ADRIFT_TIME, LAND_RANGE, LAND_SPEED, CELL, WRECK_REACH, WRECK_SPEED };

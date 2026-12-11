@@ -78,7 +78,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), homeMark: $('homeMark'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -1104,7 +1104,8 @@ function drawHud() {
   // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
   const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
-  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late,
+  const fight = v && !v.done ? v.engaged || 0 : 0;    // seconds till a fight with another captain is off her
+  const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late, fight,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
   if (state === hudState) return;
   hudState = state;
@@ -1122,6 +1123,8 @@ function drawHud() {
   hud.voyTime.hidden = !v;
   hud.voyTime.lastChild.textContent = timeText;
   hud.voyTime.classList.toggle('late', late);
+  hud.engaged.hidden = !fight;
+  if (fight) hud.engaged.lastChild.textContent = fight + ' s';
   hud.voyTime.title = late ? 'Make for a way out!' : '';
   if (profile) {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
@@ -1373,7 +1376,7 @@ function drawVoyagePanel() {
   if (p && !v?.done) for (const w of flotsam.wrecks.values()) { const d = Math.hypot(w.x - p.x, w.y - p.y); if (d < wd || v?.task?.id === w.id && v.task.kind === 'salvage') { wd = d; wr = w; } }
   const near = q && bd < LAND_RANGE, slow = p && p.speed <= LAND_SPEED;
   const sh = profile?.ship, bag = profile?.inventory?.cargo || {};
-  const key = ['v', q?.id, q?.hp, q?.loot, q?.people, q?.sacked, q?.raider, q?.visitor, near, slow, v?.landing?.left, v?.exit?.left, v?.exit?.name,
+  const key = ['v', q?.id, q?.hp, q?.loot, q?.people, q?.sacked, q?.raider, q?.visitor, near, slow, v?.landing?.left, v?.exit?.left, v?.exit?.name, v?.exit?.blocked, v?.exit?.blocked && v.engaged,
     Math.round(sh?.cargo || 0), sh?.crew, Math.round(sh?.hull || 0), profile?.gold, JSON.stringify(bag), v?.task?.left, v?.unwelcome?.join(), v?.explored?.join(),
     wr?.id, wr?.emptied, wr?.busy, wd < WRECK_REACH, p && p.speed <= WRECK_SPEED].join(':');
   if (key === harbourState) return;
@@ -1382,7 +1385,9 @@ function drawVoyagePanel() {
   if (hud.harbour.hidden) return;
   const k = q && SITE_KINDS[q.kind];
   let html = '';
-  if (v?.exit) {
+  if (v?.exit?.blocked) {
+    html += `<h2>${v.exit.name}</h2><p>Under fire: she can't get clear while she is in a fight with another captain. Break it off: ${v.engaged || 0} s with no shot between you, and the count can start.</p>`;
+  } else if (v?.exit) {
     html += `<h2>${v.exit.name}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`;
     html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${Math.round(profile.ship.cargo)} in the hold</p>`;
   }

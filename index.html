@@ -93,6 +93,18 @@
   #net { bottom: 12px; right: 12px; font-size: 9px; opacity: 0.8; }
   #news { top: 70px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 10px; line-height: 1.7; }
   #news[hidden] { display: none; }
+  /* on a voyage, the card for what the pointer rests on (outlined in gold by the renderer) */
+  #poiCard[hidden] { display: none; }
+  #poiCard { left: 0; top: 0; z-index: 9; width: 230px; font-size: 10px; line-height: 1.55; }
+  #poiCard h3 { font-size: 12px; margin: 0; color: var(--val); }
+  #poiCard small { display: block; opacity: 0.8; margin-bottom: 3px; }
+  #poiCard p { margin: 2px 0 4px; }
+  #poiCard ul { list-style: none; margin: 4px 0; padding: 0; }
+  #poiCard li { padding-left: 11px; position: relative; margin: 2px 0; }
+  #poiCard li::before { content: '▸'; position: absolute; left: 0; color: var(--red); }
+  #poiCard li.no { opacity: 0.5; }
+  #poiCard li.no::before { content: '·'; color: inherit; }
+  #poiCard .hint { opacity: 0.75; font-style: italic; }
   #harbour { right: 12px; bottom: 64px; pointer-events: auto; width: 250px; line-height: 1.6; }
   #harbour[hidden] { display: none; }
   #harbour h2 { font-size: 13px; margin: 0 0 2px; font-weight: 700; color: var(--val); }
@@ -114,6 +126,10 @@
   body.inside #board { display: none; }
   #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: pointer; }
   #harbour button.alt { background: var(--paperHi); }
+  #harbour .row2 { display: flex; gap: 4px; }
+  #harbour .row2 button:first-child { flex: 1; }
+  #harbour .row2 button.alt { width: auto; white-space: nowrap; }
+  #harbour .market { margin: 4px 0 6px; }
   #harbour button.crown { background: var(--red); color: var(--ink); }
   #harbour button:disabled { opacity: 0.45; cursor: default; }
   #harbour .hint { opacity: 0.75; font-size: 9px; }
@@ -396,6 +412,7 @@
 <div id="feed" class="panel" hidden aria-live="polite"></div>
 
 <div id="labels"></div>
+<div id="poiCard" class="panel" hidden aria-live="polite"></div>
 
 <div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span>Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 

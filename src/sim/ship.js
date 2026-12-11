@@ -21,10 +21,12 @@ export const SAIL_SPEED = [0, 24, 50];   // art px per second at each sail setti
 export const GRAVITY = 70;
 export const ANCHOR_FALL = 0.35;         // seconds for the anchor to drop from its cathead to the water
 export const ANCHOR_CAT = 1.2;           // seconds to cat it back up once it breaks out
-export const SCOPE = 34;                 // art px of cable veered out once the anchor is down
-const VEER = 9;                          // art px a second the crew pays it out at, even with no strain on it
+export const SCOPE = 14;                 // art px of cable veered out once the anchor is down: a short scope, so she rides close to it
+const WINDAGE = 0.6;                     // the wind's push on her bare masts and hull, art px/s²
+const GROUND_DRAG = 1.5;                 // the drag of the cable on the bottom once she has lost her way
+const CREEP = 2;                         // art px a second: slower than this, the cable no longer runs out
 const HEAVE = 8;                         // art px a second the capstan brings it in at
-const BRAKE = 4;                         // the drag of the cable running out round the bitts
+const BRAKE = 14;                        // the drag of the cable running out round the bitts, and of the anchor biting
 const CABLE_K = 6, CABLE_DAMP = 4;       // once it is all out it pulls like a stiff, damped spring
 const SHIP_INERTIA = 280;                // the frigate's resistance to being swung round, against a mass of 1
 const CLUB_SCOPE = 3;                    // art px of cable for an anchor turn: snubbed at once
@@ -119,7 +121,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      boostLeft: 0, repairCooldown: 0,
+      boostLeft: 0, repairCooldown: 0, powderLeft: 0, dousedLeft: 0,   // consumables at work (src/sim/inventory.js)
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
@@ -236,20 +238,21 @@ export class Ship {
    */
   rideToAnchor(dt, wind) {
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
-    let ax = wind.x * 1.2, ay = wind.y * 1.2;
+    let ax = wind.x * WINDAGE, ay = wind.y * WINDAGE;
     const [hx, hy] = this.catheadPoint();
     const dx = hx - this.anchorAt.x, dy = hy - this.anchorAt.y, d = Math.hypot(dx, dy);
-    // while there is cable still to veer, the ship's way runs it out against the brake
-    const running = this.anchored && this.cableOut < SCOPE && d > this.cableOut;
+    const ox = hx - this.x, oy = hy - this.y;             // the cathead, from the ship's centre
+    const vx = fx * this.speed + rx * this.slip - this.spin * oy;
+    const vy = fy * this.speed + ry * this.slip + this.spin * ox;
+    const nx = d > 0.001 ? dx / d : 0, ny = d > 0.001 ? dy / d : 0;
+    const out = vx * nx + vy * ny;                         // how fast the cathead moves away from the anchor
+    // while there is cable still to veer, the ship's way runs it out against the brake; the wind
+    // alone doesn't, so once she has lost her way the anchor holds her where she is
+    const running = this.anchored && this.cableOut < SCOPE && d > this.cableOut && out > CREEP;
     if (running) this.cableOut = Math.min(SCOPE, d);
     const len = this.cableOut;
     this.taut = clamp((d - len * 0.75) / (len * 0.25 + 1), 0, 1);
     if (d >= len && d > 0.001) {
-      const nx = dx / d, ny = dy / d;
-      const ox = hx - this.x, oy = hy - this.y;           // the cathead, from the ship's centre
-      const vx = fx * this.speed + rx * this.slip - this.spin * oy;
-      const vy = fy * this.speed + ry * this.slip + this.spin * ox;
-      const out = vx * nx + vy * ny;                       // how fast the cathead moves away from the anchor
       const tension = running ? (out > 0 ? BRAKE : 0) : Math.max(0, CABLE_K * (d - len) + CABLE_DAMP * out);
       const Fx = -nx * tension, Fy = -ny * tension;
       ax += Fx; ay += Fy;
@@ -257,6 +260,8 @@ export class Ship {
     }
     this.speed += (ax * fx + ay * fy) * dt;
     this.slip += (ax * rx + ay * ry) * dt;
+    // once she has lost her way, the cable lying along the bottom drags on her, so the wind only eases her back slowly
+    if (Math.hypot(this.speed, this.slip) < CREEP) { const k = Math.exp(-dt * GROUND_DRAG); this.speed *= k; this.slip *= k; }
     // the wind on the mizzen and spanker pushes the stern away, turning her head to wind
     this.spin -= Math.sin(wrap(wind.angle - this.heading)) * 0.08 * dt;
   }
@@ -384,8 +389,6 @@ export class Ship {
           this.cableOut = this.club ? CLUB_SCOPE : 2;
           env.emit?.({ t: 'splash', x: hx, y: hy });
         }
-      } else if (!this.club) {
-        this.cableOut = Math.min(SCOPE, this.cableOut + VEER * dt);
       }
     } else if (this.anchorAt) {
       this.cableOut -= HEAVE * this.hands * this.stats.handling * dt;
@@ -408,12 +411,14 @@ export class Ship {
     // shot-away canvas drives less, and water in the hold makes her sluggish
     this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
     this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
+    this.powderLeft = Math.max(0, (this.powderLeft || 0) - dt);
+    this.dousedLeft = Math.max(0, (this.dousedLeft || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.canvasDrive * this.waterDrag * this.cargoDrag * (this.sinking ? 0 : 1);
     // held: the World moves her itself, lashed alongside in a boarding or keeping station as a prize (src/sim/boarding.js)
     if (this.held) { /* speed and heading are set for her */ }
-    else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 0.6));
+    else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 1.0));
     else {
       const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
@@ -463,7 +468,7 @@ export class Ship {
     return {
       masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
       lastHit: this.lastHit ? { ...this.lastHit } : null,
-      boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
+      boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0, powderLeft: this.powderLeft || 0, dousedLeft: this.dousedLeft || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
@@ -483,7 +488,7 @@ export class Ship {
     this.lastHit = s.lastHit ? { ...s.lastHit } : null;
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
-    for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+    for (const k of ['boostLeft', 'repairCooldown', 'powderLeft', 'dousedLeft', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'hull', 'crew', 'crewMax', 'water', 'leak', 'sinking', 'sunk', 'fire', 'rudderHp', 'pumpsHp', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     this.set = s.set.slice();

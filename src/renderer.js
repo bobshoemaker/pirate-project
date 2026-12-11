@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 
 // The water is laid out along the prevailing trade wind, not the wind of the
@@ -120,6 +120,7 @@ export class Renderer {
       } catch (e) { console.warn('No wave field, the water is worked out per pixel:', e.message); this.fieldProg = null; }
     }
     this.composite = program(gl, FULL_VS, COMPOSITE_FS);
+    this.outlineProg = program(gl, FULL_VS, OUTLINE_FS);
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
     this.landBlit = program(gl, FULL_VS, LAND_BLIT_FS);
@@ -210,11 +211,11 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // opts.clime: the land's climate [lush, palms, cliffs] and opts.sea the sea's tint (src/sim/maps.js); the Caribbean's by default
-    // opts.sites: a voyage's forts and villages, [x, y, radius] each (24 at most), kept clear of rivers and woods
-    const sites = new Float32Array(24 * 4);
-    (opts.sites || []).slice(0, 24).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
+    // opts.sites: a voyage's forts and villages, [x, y, radius] each (48 at most: its hamlets too), kept clear of rivers and woods
+    const sites = new Float32Array(48 * 4);
+    (opts.sites || []).slice(0, 48).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
     return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain, clime: opts.clime || [0, 1, 0], sea: opts.sea || [1, 1, 1],
-      sites, siteCount: Math.min(24, opts.sites?.length || 0) };
+      sites, siteCount: Math.min(48, opts.sites?.length || 0) };
   }
 
   /** Draw the land (mode 0) or its shallows (mode 1) as a full-screen pass. */
@@ -570,7 +571,9 @@ export class Renderer {
     if (!this.hi || canvasChanged) {
       // the sprite layer, at the canvas's full resolution
       if (this.hi) drop(this.hi);
+      if (this.outlineMask) drop(this.outlineMask);
       this.hi = this._target(cw, ch, gl.NEAREST, true);
+      this.outlineMask = this._target(cw, ch, gl.NEAREST);   // the shape of what is outlined
     }
     this.w = w; this.h = h;
     // big enough for the farthest the zoom goes (2 screen px to the art px; 1 only for the free camera)
@@ -778,6 +781,8 @@ export class Renderer {
    *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
    * cable: DiscBatch whose alpha is each dot's height in art px
+   * outline: { stacks, dots (a DiscBatch, as cable), color [r, g, b, a] }: a thin
+   *          line drawn round these, over everything (what the pointer is on)
    */
   render(scene) {
     const gl = this.gl, { cam, sun } = scene;
@@ -890,9 +895,57 @@ export class Renderer {
     gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };
+    const ol = scene.outline && (scene.outline.stacks?.length || scene.outline.dots?.count) ? scene.outline : null;
+    if (ol) this._outlineMask(scene, ol);
     this._water(scene, visible, shake);
+    if (ol) this._outline(ol, shake);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
+  }
+
+  /** The shape of what is to be outlined, at the canvas's resolution, just as it is drawn. */
+  _outlineMask(scene, ol) {
+    const gl = this.gl, { cam, sun } = scene;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.outlineMask.fbo);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    if (ol.stacks?.length) {
+      this._useStack(true);
+      gl.uniform1i(this.stack.u.uSolid, 1);
+      for (const s of ol.stacks) {
+        this._stackUniforms(cam, s, sun, 'grid');
+        this._drawAfloat(s, 0, [1, 1, 1, 1]);
+      }
+      gl.uniform1i(this.stack.u.uSolid, 0);
+    }
+    this._drawDiscs(ol.dots, true, true);
+    gl.viewport(0, 0, this.w, this.h);
+  }
+
+  /** The outline itself, over the finished frame. */
+  _outline(ol, shake) {
+    const gl = this.gl, cw = this.canvas.width, ch = this.canvas.height;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(this.outlineProg.p);
+    gl.bindVertexArray(this.quadVao);
+    const u = this.outlineProg.u;
+    gl.uniform2f(u.uCanvas, cw, ch);
+    gl.uniform1f(u.uScale, this.scale);
+    gl.uniform2f(u.uShake, shake.x, shake.y);
+    gl.uniform1i(u.uWidth, Math.max(2, Math.min(3, Math.round(this.scale * 0.75))));
+    const c = ol.color || [0.95, 0.8, 0.42, 0.95];   // a soft gold
+    gl.uniform4f(u.uColor, c[0], c[1], c[2], c[3]);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.outlineMask.tex);
+    gl.uniform1i(u.uMask, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.BLEND);
   }
 
   /**

@@ -56,6 +56,7 @@ uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it wa
 uniform ivec2 uSizeI;
 uniform int uCount;
 uniform int uMode;
+uniform int uSolid;      // 1: just its shape, in uMaskColor, where it is drawn (for an outline round it)
 uniform vec2 uLight;     // horizontal direction to the sun, in slice space
 uniform vec2 uView;      // horizontal direction to the camera, in slice space
 uniform vec4 uMaskColor;
@@ -222,7 +223,7 @@ void main() {
       }
     }
   }
-  if (uMode != 0) { o = uMaskColor; return; }
+  if (uMode != 0 || uSolid == 1) { o = uMaskColor; return; }
   if (uTrueDepth == 1) {
     // Where this voxel's foot is on the screen: further down is nearer the
     // camera, and so is higher up, at the camera's pitch.
@@ -884,6 +885,34 @@ void main() {
   o = vec4(overlay(col, sp, ip, lim, onCanvas && !river), 1.0);
 }`;
 
+// A thin line round whatever the pointer rests on: drawn over the finished
+// frame, on every screen pixel just outside its shape (uMask, drawn with the
+// stack shader's uSolid) within uWidth screen px of it.
+export const OUTLINE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uCanvas;
+uniform float uScale;
+uniform vec2 uShake;
+uniform sampler2D uMask;
+uniform int uWidth;
+uniform vec4 uColor;
+out vec4 o;
+void main() {
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  if (ip.x < 0 || ip.y < 0 || ip.x > lim.x || ip.y > lim.y) discard;
+  if (texelFetch(uMask, ip, 0).a > 0.5) discard;
+  bool edge = false;
+  for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+    if (dx == 0 && dy == 0) continue;
+    ivec2 q = clamp(ip + ivec2(dx, dy) * uWidth, ivec2(0), lim);
+    if (texelFetch(uMask, q, 0).a > 0.5) edge = true;
+  }
+  if (!edge) discard;
+  o = uColor;
+}`;
+
 // ---------------------------------------------------------------------------
 // The land of the chart. The coast comes from the distance field (R: 128 on
 // the shore, 2 art px a step, below 128 inland), roughened with noise.
@@ -908,7 +937,7 @@ uniform float uRough;      // how much to roughen the coast (1 for the Caribbean
 uniform vec4 uFlats[8];    // the coves nearby: their shore point (xy), and the cos and sin of the way they face (zw)
 uniform int uFlatCount;
 uniform int uMiniOn;       // bit i: cove i's mark is worked out, and its coast is in uMiniMap
-uniform vec4 uSites[24];   // a voyage's forts and villages: x, y, radius; dry ground under them, no river through them, no wood over them
+uniform vec4 uSites[48];   // a voyage's forts and villages: x, y, radius; dry ground under them, no river through them, no wood over them
 uniform int uSiteCount;
 uniform sampler2D uMiniMap;  // the marks, one under another: R their coast (the lagoon let in), 128 at the shore, two px a step; G how cleared the ground is
 uniform vec4 uMiniBox;     // the box a cove's mark keeps within, across and seaward from its shore point: corner, size
@@ -966,7 +995,7 @@ vec2 coveUV(int i, vec2 l) {
 // 1 on a voyage's site, fading to 0 a little way beyond its walls
 float siteClear(vec2 w) {
   float c = 0.0;
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSiteCount) break;
     vec4 q = uSites[i];
     c = max(c, 1.0 - smoothstep(q.z * 1.25, q.z * 2.2, length(w - q.xy)));
@@ -977,7 +1006,7 @@ float coast(vec2 w) {
   float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
   float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
   // a fort or a village on a narrow point stands on ground of its own, a little way round its walls
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSiteCount) break;
     vec4 q = uSites[i];
     d = min(d, length(w - q.xy) - q.z * 1.15 - 8.0 + (fbm(w * 0.05 + 17.0) - 0.5) * 10.0);

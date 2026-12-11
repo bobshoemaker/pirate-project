@@ -162,7 +162,8 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
       ship.pumpsHp = Math.max(0, ship.pumpsHp - (40 + 30 * rng()));
       out.events.push({ text: 'Pumps smashed' });
     }
-    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * S(ship, 'fireStart')) {   // burning wadding from close range
+    // burning wadding from close range; with sand and buckets standing by, few catch
+    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * S(ship, 'fireStart') * (ship.dousedLeft > 0 ? 0.25 : 1)) {
       if (ship.fire <= 0) out.events.push({ text: 'Fire!', big: true });
       ship.fire = Math.min(0.99, Math.max(ship.fire, 0) + 0.2);
     }

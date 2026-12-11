@@ -8,6 +8,17 @@ export const ITEMS = Object.freeze({
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
+  // PC-005: supplies with one sharp job each, and valuables to make a hold worth defending.
+  // Their icons borrow the placeholder art until each item has its own.
+  oakum: { name: 'Tar & oakum', kind: 'consumable', weight: 10, price: 30, icon: 'repair', description: 'Caulk every shot hole: all leaks stop at once. No hull repair, no cooldown.' },
+  sailcloth: { name: 'Sailcloth bundle', kind: 'consumable', weight: 10, price: 50, icon: 'hull', size: [2, 1], description: 'Patch shot-through canvas: every standing sail back to at least 60%. Cannot raise a fallen mast.' },
+  buckets: { name: 'Sand & fire buckets', kind: 'consumable', weight: 10, price: 40, icon: 'repair', description: 'Smother any fire at once, and for 30 seconds fires start a quarter as often. Does not stack.' },
+  medicine: { name: 'Surgeon’s chest', kind: 'consumable', weight: 10, price: 70, icon: 'crew', description: 'Patch up the injured: up to 15% of her complement back at their stations. Only at sea.' },
+  powder: { name: 'Fine corned powder', kind: 'consumable', weight: 10, price: 60, icon: 'cannon', description: 'Her guns hit 20% harder for 45 seconds, broadside and chasers alike. Does not stack.' },
+  doubloons: { name: 'Pouch of doubloons', kind: 'loot', price: 110, icon: 'jewels', description: 'Spanish gold, struck in Mexico. Small, heavy and worth a great deal.' },
+  silver: { name: 'Silver ingots', kind: 'loot', price: 190, icon: 'jewels', size: [2, 1], description: 'Three bars of Potosí silver, stamped with the assayer’s mark.' },
+  rum: { name: 'Cask of rum', kind: 'loot', price: 90, icon: 'fruit', size: [2, 2], description: 'Barbados rum by the hogshead. Bulky for what it fetches: worth it only with room to spare.' },
+  idol: { name: 'Golden idol', kind: 'loot', price: 450, icon: 'jewels', size: [1, 2], description: 'A gold figure from the mainland, carried off by someone else first. A rare prize.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc }])),
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc }])),
@@ -24,7 +35,7 @@ export const isTurned = (e) => typeof e === 'string' && e.endsWith(TURNED);
 // Dimensions are in grid cells. Equipment stations remain typed, single fittings.
 export function footprint(entry) {
   const id = entryId(entry), d = item(id);
-  const wh = d?.kind === 'battery' ? [2, id === 'battery_light' ? 1 : 2]
+  const wh = d?.size ? d.size : d?.kind === 'battery' ? [2, id === 'battery_light' ? 1 : 2]
     : d?.kind === 'equipment' ? (d.slot === 'crew' ? [1, 2] : [2, 1])
     : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
   return isTurned(entry) ? [wh[1], wh[0]] : wh;
@@ -98,6 +109,54 @@ export function exchange(stash, oldLoadout, nextLoadout) {
   }
   return next;
 }
+const SAIL_PATCH = 60, CREW_TREAT = 0.15;
+/** A ship's canvas as hit points of the sails still standing; works on a live Ship or on its state() snapshot. */
+const standingSails = (s) => s.rigs ? s.rigs.filter((r) => !r.felled).map((r) => r.hp) : (s.rigHp || []);
+/**
+ * What each consumable does. blocked(ship, home) says why it can't be used now
+ * (or nothing): the server refuses with it, the inventory greys out the button.
+ * It reads only what a ship's state() snapshot carries, so both can ask.
+ */
+export const CONSUMABLES = {
+  repair: {
+    blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 && s.leak <= 0 ? 'No hull repairs needed' : null,
+    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.leak *= 0.5; s.repairCooldown = 15; },
+  },
+  repair_large: {
+    blocked: (s) => CONSUMABLES.repair.blocked(s),
+    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.leak *= 0.5; s.repairCooldown = 15; },
+  },
+  boost: {
+    blocked: (s, home) => home ? 'Use the speed boost during a raid' : s.boostLeft > 0 ? 'Speed boost is already active' : null,
+    apply: (s) => { s.boostLeft = 20; },
+  },
+  oakum: {
+    blocked: (s) => s.leak > 0 ? null : 'She is not leaking',
+    apply: (s) => { s.leak = 0; },
+  },
+  sailcloth: {
+    blocked: (s) => standingSails(s).some((hp) => hp < SAIL_PATCH) ? null : 'Her standing canvas is sound enough',
+    apply: (s) => { for (const r of s.rigs) if (!r.felled) r.hp = Math.max(r.hp, SAIL_PATCH); },
+  },
+  buckets: {
+    blocked: (s, home) => home ? 'Keep the buckets for a voyage' : s.dousedLeft > 0 ? 'The buckets are already standing by' : null,
+    apply: (s) => { s.fire = 0; s.dousedLeft = 30; },
+  },
+  medicine: {
+    blocked: (s, home) => home ? 'Recrew at home instead' : s.crew >= s.crewMax ? 'No hands need the surgeon' : null,
+    apply: (s) => { s.crew = Math.min(s.crewMax, s.crew + Math.ceil(s.crewMax * CREW_TREAT)); },
+  },
+  powder: {
+    blocked: (s, home) => home ? 'Save the powder for a fight' : s.powderLeft > 0 ? 'Fine powder is already in the guns' : null,
+    apply: (s) => { s.powderLeft = 45; },
+  },
+};
+/** Why this consumable can't be used now on this ship, or null when it can. */
+export function useBlocked(id, ship, home) {
+  const c = Object.hasOwn(CONSUMABLES, id) ? CONSUMABLES[id] : null;
+  return c ? c.blocked(ship, !!home) : 'Unknown consumable effect';
+}
+
 function performCommand(world, p, msg, say) {
   const inv = p.profile.inventory, ship = p.ship, def = item(msg.item);
   const qty = msg.qty === undefined ? 1 : msg.qty;
@@ -105,15 +164,9 @@ function performCommand(world, p, msg, say) {
   if (ship.sinking) return say('The ship is sinking');
   if (msg.action === 'use') {
     if (!def || def.kind !== 'consumable' || !inv.cargo[msg.item]) return say('That consumable is not aboard');
-    if (msg.item === 'repair' || msg.item === 'repair_large') {
-      if (ship.repairCooldown > 0) return say('Repair kit is cooling down');
-      if (ship.hull >= 100 && ship.leak <= 0) return say('No hull repairs needed');
-      ship.hull = Math.min(100, ship.hull + (msg.item === 'repair_large' ? 55 : 30)); ship.leak *= 0.5; ship.repairCooldown = 15;
-    } else if (msg.item === 'boost') {
-      if (p.inside) return say('Use the speed boost during a raid');
-      if (ship.boostLeft > 0) return say('Speed boost is already active');
-      ship.boostLeft = 20;
-    } else return say('Unknown consumable effect');
+    const why = useBlocked(msg.item, ship, p.inside);
+    if (why) return say(why);
+    CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
   }
   if (msg.action === 'move' || msg.action === 'reorder') {
@@ -224,6 +277,28 @@ export function iconFor(id) {
   if (d.slot === 'crew') return 'crew';
   if (d.slot === 'hull' || d.slot === 'rig' || d.slot === 'hold') return 'hull';
   return d.kind === 'loot' ? 'jewels' : 'repair';
+}
+/**
+ * What else a crate may hold besides its raidLoot: one roll for one extra find
+ * (or none). Kept apart from raidLoot so its odds stand as they were.
+ */
+export function bonusLoot(source, roll = Math.random()) {
+  const table = {
+    'Merchant ship': [[0.18, 'rum'], [0.30, 'silver'], [0.38, 'doubloons'], [0.52, 'oakum'], [0.62, 'sailcloth']],
+    'Pirate ship': [[0.22, 'doubloons'], [0.34, 'powder'], [0.44, 'buckets'], [0.52, 'medicine'], [0.56, 'idol'], [0.64, 'rum']],
+    Wreck: [[0.10, 'doubloons'], [0.22, 'oakum'], [0.30, 'sailcloth']],
+  }[source] || [];
+  const hit = table.find(([p]) => roll < p);
+  return hit ? { [hit[1]]: 1 } : {};
+}
+/**
+ * A crate's whole contents. A search takes items in order while they fit, so a
+ * dense valuable (80 gold a cell or more) goes first, not behind the fruit.
+ */
+export function crateLoot(source, roll = Math.random(), bonus = Math.random()) {
+  const extra = bonusLoot(source, bonus), base = raidLoot(source, roll);
+  const valuable = Object.keys(extra).some((id) => ITEMS[id].kind === 'loot' && ITEMS[id].price / occupiedSlots({ [id]: 1 }) >= 80);
+  return valuable ? { ...extra, ...base } : { ...base, ...extra };
 }
 export function raidLoot(source, roll = Math.random()) {
   if (source === 'Merchant ship') return { fruit: 2, pearls: 1, ...(roll < 0.20 ? { battery_medium: 1 } : roll < 0.35 ? { upgrade_canvas: 1 } : { repair: 1 }) };

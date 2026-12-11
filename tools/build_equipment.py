@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Sprite stacks for the ship's equipment: the gun batteries and the hull and
-rigging fittings, each modeled as a voxel volume the size of its footprint in
+"""Sprite stacks for the ship's equipment: the gun batteries and the hull,
+rigging and gun fittings, each modeled as a voxel volume the size of its footprint in
 the hold (18 units to a cell, as the supplies are drawn: tools/build_supplies.py).
 
 Built with the supplies' Model and the ships' timber and iron palette, written
@@ -701,6 +701,129 @@ def tight_rigging() -> BA.Vol:
     return M.done()
 
 
+# --------------------------------------------------------------------------
+# Gun fittings
+# --------------------------------------------------------------------------
+
+def chocks(M: Model, xs, y0, y1, h=2.2):
+    """Timber chocks under a stowed barrel: a block across y at each x, notched where the barrel lies in it."""
+    for i, x in enumerate(xs):
+        slab(M, x - 1.4, x + 1.4, y0, y1, 0, h, PLANK[i % 2])
+
+
+def chase_guns() -> BA.Vol:
+    """A pair of long, slim chase guns off their mounts, laid on chocks muzzle to breech: one for the bow, one for the
+    stern."""
+    M = Model(36, 18, 8)
+    chocks(M, (9, 27), 1.5, 16.5)
+    barrel(M, 4.5, 29, 4.6, 3.9, 1.9, 1.3, GUN, rings=(0.22, 0.45, 0.7), swell=0.35, seed=0)
+    # the other gun the other way round: drawn in a scratch model and turned end for end
+    S = Model(36, 18, 8)
+    barrel(S, 4.5, 29, 13.6, 3.9, 1.9, 1.3, GUN, rings=(0.22, 0.45, 0.7), swell=0.35, seed=1)
+    flip = S.a[:, :, ::-1]
+    on = flip[..., 3] > 0
+    M.a[on] = flip[on]
+    # a tompion of wood in each mouth, its brass boss catching the light
+    for (x, y) in ((33.6, 4.6), (2.4, 13.6)):
+        m = (np.abs(M.CX - x) < 0.5) & ((M.CY - y) ** 2 + (M.CZ - 3.9) ** 2 < 0.9 ** 2)
+        M.paint(m, RAW[1])
+        M.paint(m & ((M.CY - y) ** 2 + (M.CZ - 3.9) ** 2 < 0.3 ** 2), BRASS)
+    return M.done()
+
+
+def swivel(M: Model, x0, cy, z_rail, seed=0):
+    """A swivel gun stepped on a rail: a short iron barrel in a forked yoke, the yoke's pin down into the timber, a
+    tiller out behind the breech to train it by."""
+    rb, length = 1.8, 14
+    cz = z_rail + 4.6
+    tx = barrel(M, x0, length, cy, cz, rb, 1.3, GUN, rings=(0.35,), swell=0.45, seed=seed)
+    w = rb + 1.0
+    for side in (-1, 1):                                                        # the fork's arms
+        seg(M, (tx, cy + side * w, cz - 0.2), (tx, cy + side * w, cz - rb - 1.3), 0.5, GUN)
+    seg(M, (tx, cy - w, cz - rb - 1.3), (tx, cy + w, cz - rb - 1.3), 0.55, GUN)  # its crown
+    seg(M, (tx, cy, cz - rb - 1.3), (tx, cy, z_rail - 0.5), 0.55, GUN)          # the pin
+    m = ((M.CX - tx) ** 2 + (M.CY - cy) ** 2 <= 1.3 ** 2) & (M.Z >= z_rail) & (M.Z < z_rail + 0.5)
+    M.paint(m, GUN[1])                                                          # the iron plate it turns on
+    seg(M, (x0 - 1.6, cy, cz), (x0 - 6.0, cy, cz - 1.4), 0.4, GUN)              # the tiller
+    M.paint((M.CX - (x0 - 6.3)) ** 2 + (M.CY - cy) ** 2 + (M.CZ - (cz - 1.5)) ** 2 <= 0.65 ** 2, GUN)
+
+
+def turned_into(M: Model, S: Model, src, dst, deg):
+    """Lay what is drawn in S into M, turned deg degrees about the upright through src (units, in S) and set down with
+    that upright at dst (units, in M)."""
+    r = math.radians(deg)
+    ca, sa = math.cos(r), math.sin(r)
+    iy, ix = np.indices((M.L, M.W)).astype(np.float32)
+    dx, dy = (ix + 0.5) / BS.RES - dst[0], (iy + 0.5) / BS.RES - dst[1]
+    sx = np.floor((dx * ca + dy * sa + src[0]) * BS.RES).astype(int)
+    sy = np.floor((-dx * sa + dy * ca + src[1]) * BS.RES).astype(int)
+    ok = (sx >= 0) & (sx < S.W) & (sy >= 0) & (sy < S.L)
+    h = min(M.H, S.H)
+    got = S.a[:h, np.clip(sy, 0, S.L - 1), np.clip(sx, 0, S.W - 1)]
+    on = (got[..., 3] > 0) & ok[None]
+    M.a[:h][on] = got[on]
+
+
+def swivel_guns() -> BA.Vol:
+    """Two swivel guns stepped on a length of ship's rail, each trained out over the side, ready to sweep a deck."""
+    M = Model(36, 18, 10)
+    cy, top = 6.0, 1.6
+    slab(M, 2.0, 34.0, cy - 2.4, cy + 2.4, 0, top, OAK)                         # the rail's cap
+    slab(M, 2.0, 34.0, cy + 1.8, cy + 2.4, 0, top + 0.5, OAK[1])                 # its moulding
+    for i, px in enumerate((11.5, 26.5)):
+        S = Model(36, 18, 10)
+        swivel(S, 18 - 14 * 0.42, 9, top, i)          # drawn with its pin at (18, 9)
+        turned_into(M, S, (18, 9), (px, cy), 25)
+    return M.done()
+
+
+def gunlock(M: Model, x0, cy, z0, L=12.0, seed=0):
+    """A flintlock for a great gun lying on its side, L units long: the lock plate, the cock holding its flint, the
+    frizzen standing over the pan, screws of brass."""
+    k = L / 8
+    u = (M.CX - x0) / L
+    halfw = k * (1.4 * (1 - 0.45 * np.clip(u, 0, 1)) + 0.2 * np.sin(np.clip(u, 0, 1) * math.pi))
+    plate = (u >= 0) & (u <= 1) & (np.abs(M.CY - cy) <= halfw) & (M.Z >= z0) & (M.Z < z0 + 0.5)
+    M.paint(plate, ["#a3a8b0", "#989da6"])
+    M.paint(plate & (np.abs(M.CY - cy) > halfw - 0.5), "#6c7079")
+    # the pan, a little brass trough at the front, and the frizzen standing up behind it, bright where the flint strikes
+    slab(M, x0 + 6.2 * k, x0 + 7.6 * k, cy - 0.8 * k, cy + 0.8 * k, z0 + 0.5, z0 + 1.2, BRASS)
+    slab(M, x0 + 5.6 * k, x0 + 6.2 * k, cy - 0.7 * k, cy + 0.7 * k, z0 + 0.5, z0 + 3.0 * k, ["#c4c8cf", "#b4b9c1"])
+    # the cock: a dark neck curving up from its tumbler, its jaws holding a black flint toward the frizzen
+    pts = [(1.6, 0.4), (2.2, 1.8), (3.2, 2.6), (4.2, 2.8)]
+    for a, b in zip(pts, pts[1:]):
+        seg(M, (x0 + a[0] * k, cy, z0 + a[1] * k), (x0 + b[0] * k, cy, z0 + b[1] * k), 0.45 * k, ["#4a4e56", "#42454c"])
+    slab(M, x0 + 3.8 * k, x0 + 4.8 * k, cy - 0.6 * k, cy + 0.6 * k, z0 + 2.2 * k, z0 + 3.4 * k, "#3c3f46")
+    slab(M, x0 + 4.8 * k, x0 + 5.5 * k, cy - 0.5 * k, cy + 0.5 * k, z0 + 2.5 * k, z0 + 3.1 * k, "#16171a")
+    for (dx, dy) in ((1.0, 0.0), (6.9, 0.0), (3.6, 0.8)):
+        M.paint(((M.CX - x0 - dx * k) ** 2 + (M.CY - cy - dy * k) ** 2 < 0.45) & (M.Z >= z0 + 0.5) & (M.Z < z0 + 1.0), BRASS[0])
+
+
+def gunlocks() -> BA.Vol:
+    """An open case of gunlocks: two in their places on green baize, spare flints and a coiled firing lanyard in
+    the third."""
+    M = Model(36, 18, 7)
+    x0, x1, y0, y1, h = 2, 34, 3, 15.5, 2.5
+    slab(M, x0, x1, y0, y1, 0, h, PLANK)
+    hollow = (M.X >= x0 + 0.5) & (M.X < x1 - 0.5) & (M.Y >= y0 + 0.5) & (M.Y < y1 - 0.5) & (M.Z >= 1)
+    M.a[hollow] = 0
+    slab(M, x0 + 0.5, x1 - 0.5, y0 + 0.5, y1 - 0.5, 1.0, 1.5, ["#3e5a3c", "#36513a"])          # the baize
+    for x in (16, 29):                                                                        # dividers
+        slab(M, x - 0.25, x + 0.25, y0, y1, 0, h - 0.5, PLANK[2])
+    slab(M, x0, x1, y0, y0 + 0.6, 0, h + 0.4, PLANK[2])                                       # the hinge side
+    for x, g in ((x0, 0), (x1 - 0.5, 1)):
+        slab(M, x, x + 0.5, y1 - 2, y1, h - 0.6, h + 0.01, BRASS[g])                           # corner plates
+    for i, x in enumerate((3.0, 16.8)):
+        gunlock(M, x, 9.3, 1.5, 11.6, i)
+    # spare flints and a little coil of lanyard
+    for k, (fx, fy) in enumerate(((30, 4.6), (31.6, 6.0), (30.2, 7.4))):
+        slab(M, fx, fx + 1.6, fy, fy + 1.1, 1.5, 2.1, ["#2e3036", "#3b3d44", "#25272c"][k])
+    r = np.hypot(M.CX - 31.5, M.CY - 12.2)
+    coil = ((np.abs(r - 1.2) < 0.4) | (np.abs(r - 2.2) < 0.4)) & (M.Z >= 1.5) & (M.Z < 2.2)
+    M.paint(coil, ROPE)
+    return M.done()
+
+
 ITEMS = {
     "battery_light": light_guns,
     "battery_falconet": falconets,
@@ -725,6 +848,9 @@ ITEMS = {
     "upgrade_spars": spare_spars,
     "upgrade_slings": chain_slings,
     "upgrade_tight": tight_rigging,
+    "upgrade_chasers": chase_guns,
+    "upgrade_swivels": swivel_guns,
+    "upgrade_locks": gunlocks,
 }
 
 

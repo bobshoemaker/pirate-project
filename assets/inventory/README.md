@@ -5,7 +5,7 @@ the pictures the inventory shows:
 
 - `tools/build_supplies.py` models the supplies (round shot, chain shot, grapeshot and planks, in three sizes each) into
   `assets/supplies/`.
-- `tools/build_equipment.py` models the equipment (the seven gun batteries and the hull and rigging fittings) into
+- `tools/build_equipment.py` models the equipment (the seven gun batteries and the hull, rigging and gun fittings) into
   `assets/equipment/`. Each model is the size of its footprint in the hold, 18 units (36 voxels) to a cell, lying as it
   is stowed.
 

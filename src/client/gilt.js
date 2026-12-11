@@ -17,8 +17,7 @@
  *   - `coinURL(mark)`: a gold doubloon, 11 px, with a red stone (`gem`, the split bar's handle) or a mark struck
  *     in it (`minus`, `plus`, `close`): the ledger's small round buttons.
  *   - `plaqueURL()`: a gold plaque with a red stud in each corner, a nine-slice of 6 px: the ledger's gilt buttons.
- *   - `railURL()`: the gold rim of a bar's channel, a nine-slice of 3 px: the split bar.
- *   All three share the doubloon's colors (`COIN`), drawn at 2 screen px to the pixel.
+ *   Both share the doubloon's colors (`COIN`), drawn at 2 screen px to the pixel.
  *
  * Everything gilt is carved first as a height field and only then lit, from the
  * top left as everything else in the game is, so the corners, scrolls and beads
@@ -375,20 +374,6 @@ export function plaqueURL() {
     rows[cy][cx] = 'r'; rows[cy][cx + 1] = 'R'; rows[cy + 1][cx] = 'R'; rows[cy + 1][cx + 1] = 'K';
   }
   return paintGrid(rows.map((r) => r.join('')));
-}
-
-/** The gold rim of a bar's channel, 7 px, a nine-slice of 3: ink, gold lit above and shaded below, a dark lip. */
-export function railURL() {
-  const N = 7, rows = [];
-  for (let y = 0; y < N; y++) {
-    let row = '';
-    for (let x = 0; x < N; x++) {
-      const e = Math.min(x, y, N - 1 - x, N - 1 - y), lit = Math.min(x, y) <= Math.min(N - 1 - x, N - 1 - y);
-      row += e === 0 ? 'K' : e === 1 ? (lit ? 'H' : 'D') : e === 2 ? (lit ? 'S' : 'G') : '.';
-    }
-    rows.push(row);
-  }
-  return paintGrid(rows);
 }
 
 /** The tarred deal of a ship's hold, and the paler, rougher boards of a crate, darkest to lightest. */

@@ -3,7 +3,7 @@
  * (src/client/pix.js), the game's pixel font, in a grand gilt frame painted on a
  * canvas of its own (src/client/gilt.js). The painted pieces come in as variables
  * set by src/client/inventory.js: --inv-parch (the slim gilt frame panels use),
- * --inv-paper, --inv-brass (a fitting's socket), and the gilt controls' --inv-coin-*, --inv-plaque and --inv-rail. The ship and her hold are a 3D
+ * --inv-paper, --inv-brass (a fitting's socket), and the gilt controls' --inv-coin-* and --inv-plaque. The ship and her hold are a 3D
  * scene made by src/client/shipview.js; its rules are under "the ship in 3D".
  */
 #inventory, #inventory-toggle, .inventory-drag-ghost, .inventory-pop {
@@ -261,7 +261,7 @@
 /*
  * The gilt controls: gold and red, from the doubloon painted in src/client/gilt.js, at 2 screen px to its pixel.
  * .gilt-coin is a small round button (with .minus, .plus or .close for the mark struck in it), .gilt-plaque a button
- * with words on it, and .split-range a bar in a gold rim, filled red as far as its handle, a doubloon with a red stone.
+ * with words on it, and .split-range a plain ink-ruled bar, filled red as far as its handle, a doubloon with a red stone.
  */
 #inventory .gilt-coin { width: 22px; height: 22px; padding: 0; font-size: 0; color: transparent; border-radius: 50%; box-shadow: none; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .gilt-coin.minus { background-image: var(--inv-coin-minus); }
@@ -274,13 +274,12 @@
 
 #inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; padding: 2px 0; }
 #inventory .split-go { margin-left: 4px; }
-#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 132px; height: 20px; margin: 0; padding: 0; border: 6px solid transparent; border-radius: 0; border-image: var(--inv-rail) 3; image-rendering: pixelated; cursor: var(--saber-hot, pointer);
-  background: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.22) 0 1px, transparent 1px 4px) 0 0 / var(--fill, 50%) 100% no-repeat,
-              linear-gradient(180deg, #d0583e 0 2px, var(--red) 2px) 0 0 / var(--fill, 50%) 100% no-repeat, #4e3920;
+#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 132px; height: 14px; margin: 0; padding: 0; border: 2px solid var(--ink); border-radius: 0; cursor: var(--saber-hot, pointer);
+  background: linear-gradient(var(--red), var(--red)) 0 0 / var(--fill, 50%) 100% no-repeat, rgba(56, 38, 22, 0.14);
   background-origin: padding-box; background-clip: padding-box; }
-#inventory .split-range::-webkit-slider-runnable-track { height: 8px; background: transparent; border: 0; }
-#inventory .split-range::-moz-range-track { height: 8px; background: transparent; border: 0; }
-#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range::-webkit-slider-runnable-track { height: 10px; background: transparent; border: 0; }
+#inventory .split-range::-moz-range-track { height: 10px; background: transparent; border: 0; }
+#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:hover::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(0 0 3px rgba(250, 226, 140, 0.95)) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }

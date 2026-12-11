@@ -54,6 +54,9 @@ import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, drawShipPlan, parchmentURL } from './client/hudart.js';
 import { Soundscape } from './client/soundscape.js';
+import { useSaber } from './client/saber.js';
+
+useSaber();            // the mouse pointer is a cutlass
 
 const SUN = (() => { const l = Math.hypot(-0.92, -0.25); return { x: -0.92 / l, y: -0.25 / l }; })();   // horizontal direction towards the sun
 const ZOOM_MAX = 12;                     // screen pixels per art pixel at the closest; the farthest is 2 (1 for the debug free camera)

@@ -14,7 +14,7 @@
 }
 
 /* ---- the button that opens it ---------------------------------------------------------- */
-#inventory-toggle { position: fixed; right: 12px; bottom: 48px; z-index: 25; font: 11px Silkscreen, ui-monospace, monospace; letter-spacing: 0.06em; color: var(--ink); background: var(--paper); border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; image-rendering: pixelated; padding: 0 4px; cursor: pointer; filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); }
+#inventory-toggle { position: fixed; right: 12px; bottom: 48px; z-index: 25; font: 11px Silkscreen, ui-monospace, monospace; letter-spacing: 0.06em; color: var(--ink); background: var(--paper); border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; image-rendering: pixelated; padding: 0 4px; cursor: var(--saber-hot, pointer); filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); }
 #inventory-toggle:hover { color: var(--red); }
 #purse #inventory-toggle { position: static; font: inherit; letter-spacing: inherit; color: var(--ink); background: var(--ochre); border: 0; border-image: none; box-shadow: inset 0 0 0 1px var(--ink); padding: 0 7px; filter: none; pointer-events: auto; }
 #purse #inventory-toggle:hover { color: var(--ink); background: var(--paperHi); }
@@ -33,10 +33,10 @@
 #inventory b { font-weight: 400; color: var(--val); }
 
 /* buttons: ochre with an inked edge, as on the harbour panel; the one that sails is red */
-#inventory button { font: inherit; font-size: 10px; letter-spacing: 0.06em; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--ink); padding: 5px 10px; cursor: pointer; }
+#inventory button { font: inherit; font-size: 10px; letter-spacing: 0.06em; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--ink); padding: 5px 10px; cursor: var(--saber-hot, pointer); }
 #inventory button:hover:enabled { background: var(--paperHi); }
 #inventory button:active:enabled { transform: translateY(1px); }
-#inventory button:disabled { opacity: 0.45; cursor: default; }
+#inventory button:disabled { opacity: 0.45; cursor: var(--saber, default); }
 #inventory button:focus-visible { outline: 2px dashed var(--red); outline-offset: 2px; }
 #inventory button.primary { color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(20, 12, 6, 0.35); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 8px 18px; }
 #inventory button.primary:hover:enabled { background: var(--val); }
@@ -156,8 +156,8 @@
 #inventory .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
 /* its ruled edge lies over the picture */
 #inventory .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
-#inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; image-rendering: auto; }
-#inventory .turning, #inventory .turning .vs-gl { cursor: grabbing; }
+#inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: var(--saber, grab); image-rendering: auto; }
+#inventory .turning, #inventory .turning .vs-gl { cursor: var(--saber, grabbing); }
 
 
 
@@ -371,18 +371,18 @@
 
 /* ---- her stats: a chip in the portrait's lower right corner, and a sheet of gauges it opens over the portrait ----
    Every bar fills further the better she is; a tick marks where a standard ship (or medium guns) would come to. */
-#inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px #2a1a0c; cursor: pointer; }
+#inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px #2a1a0c; cursor: var(--saber-hot, pointer); }
 #inventory .vessel-stats .stats-toggle:hover, #inventory .vessel-stats .stats-toggle.active { background: var(--ochre); }
 #inventory .stats-open .vessel-condition { display: none; }
-#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: default; touch-action: pan-y; }
+#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: var(--saber, default); touch-action: pan-y; }
 #inventory .stats-sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
 #inventory .stats-sheet h4 { display: block; margin: 0; padding: 0; border: 0; font-size: 10px; letter-spacing: 0.12em; color: var(--red); }
-#inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: pointer; }
+#inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: var(--saber-hot, pointer); }
 #inventory .stats-sheet section { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(56, 38, 22, 0.25); }
 #inventory .stats-sheet h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
 #inventory .stats-sheet h5 svg { width: 16px; height: 16px; flex: none; }
 #inventory .stats-sheet h5 small { margin-left: auto; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
-#inventory .st-row { display: grid; grid-template-columns: minmax(64px, 0.9fr) 1.4fr minmax(52px, auto); align-items: center; gap: 8px; min-height: 14px; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; cursor: help; }
+#inventory .st-row { display: grid; grid-template-columns: minmax(64px, 0.9fr) 1.4fr minmax(52px, auto); align-items: center; gap: 8px; min-height: 14px; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; cursor: var(--saber, help); }
 #inventory .st-row em { font-style: normal; text-align: right; white-space: nowrap; color: var(--val); }
 #inventory .st-row b { position: relative; display: block; height: 8px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
 #inventory .st-row b i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
@@ -391,7 +391,7 @@
 #inventory .st-row.down b i { background-color: var(--bad); }
 #inventory .st-row.down em { color: var(--red); }
 #inventory .st-shot { display: flex; gap: 5px; margin-top: 4px; }
-#inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.35); cursor: help; }
+#inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.35); cursor: var(--saber, help); }
 #inventory .st-shot svg { grid-row: span 2; width: 16px; height: 16px; }
 #inventory .st-shot small { font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; }
 #inventory .st-shot em { font-style: normal; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }

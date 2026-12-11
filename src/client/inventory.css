@@ -74,8 +74,8 @@
 #inventory .pane-hint { font-size: 9px; line-height: 1.6; color: var(--faded); margin: 8px 0; }
 #inventory .buff { font-size: 10px; color: var(--red); }
 
-/* ---- across the vessel's pane: her equipment slots in a column, her portrait, the hold's grid ---- */
-#inventory .vessel-row { display: grid; grid-template-columns: 150px minmax(220px, 1fr) 252px; gap: 12px; height: clamp(400px, 58vh, 620px); margin-bottom: 12px; }
+/* ---- across the vessel's pane: her portrait, her equipment slots in a column, the hold's grid beside them ---- */
+#inventory .vessel-row { display: grid; grid-template-columns: minmax(220px, 1fr) 150px 252px; gap: 12px; height: clamp(400px, 58vh, 620px); margin-bottom: 12px; }
 #inventory .vessel-row h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-bottom: 4px; font-size: 11px; letter-spacing: 0.1em; color: var(--red); border-bottom: 2px solid var(--ink); }
 #inventory .vessel-row h4 em { font-style: normal; font-size: 10px; color: var(--val); }
 #inventory .slot-list, #inventory .hold-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -255,7 +255,7 @@
 @media (max-width: 1100px) {
   #inventory .at-sea .vessel-pane { display: block; }
   #inventory .at-sea .vessel-info { padding-left: 0; border-left: 0; }
-  #inventory .vessel-row { grid-template-columns: 136px minmax(200px, 1fr) 236px; }
+  #inventory .vessel-row { grid-template-columns: minmax(200px, 1fr) 136px 236px; }
   #inventory .loadout-layout { grid-template-columns: 1fr; gap: 18px; }
   #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 3px double var(--rule); padding-bottom: 14px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

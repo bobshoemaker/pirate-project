@@ -77,8 +77,8 @@ export class Inventory {
     const finishPointer = (e) => {
       if (!this.pointerItem || this.pointerItem.id !== e.pointerId) return;
       if (this.dragSource) {
-        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-target]');
-        if (e.type === 'pointerup' && target && this.root.contains(target)) this.drop(this.dragSource, target.dataset);
+        const target = this.targetAt(e.clientX, e.clientY);
+        if (e.type === 'pointerup' && target) this.drop(this.dragSource, target.dataset);
         this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
         setTimeout(() => { this.suppressClick = false; }, 0);
       }
@@ -139,12 +139,23 @@ export class Inventory {
     const cols = columns('cargo'), [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
     grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
   }
+  /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
+  targetAt(x, y) {
+    const under = document.elementFromPoint(x, y), hit = under?.closest('[data-target]');
+    if (hit || !under?.classList.contains('item-grid')) return hit && this.root.contains(hit) ? hit : null;
+    let best = null, near = 12;
+    for (const cell of under.querySelectorAll(':scope > [data-target]')) {
+      const r = cell.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < near) { near = d; best = cell; }
+    }
+    return best;
+  }
   /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold the cells the item would take are marked. */
   previewDrop() {
     const src = this.dragSource, at = this.lastPointer;
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
-    const cell = under?.closest('.hold-pane [data-target="cargo"]');
+    const cell = under && this.targetAt(at[0], at[1])?.closest('.hold-pane [data-target="cargo"]');
     if (!cell || !this.accepts(src, cell.dataset)) return this.mark(null);
     const p = this.profile, layout = [...(p.inventory.layout?.cargo || [])], index = Number(cell.dataset.index), entry = this.dragEntry();
     if (src.source === 'cargo') layout[src.index] = null;
@@ -290,9 +301,10 @@ export class Inventory {
     const used = occupiedSlots(inv.cargo);
     this.root.classList.toggle('trading',home && this.tab==='merchant');
     // The page is laid out once; its parts are refilled, and the ship's stage is never rebuilt, so its camera keeps moving.
-    // Across the vessel's pane: her equipment slots in a column, her portrait, and the hold's grid.
+    // Across the vessel's pane: her portrait, her equipment slots in a column, and the hold's grid. The slots lie
+    // next to the hold so that a fitting has only a short way to be dragged between them.
     if (!this.parts) {
-      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><div class="vessel-row"><div class="slot-list"></div><i class="stage-slot"></i><div class="hold-pane"></div></div><div class="vessel-info"></div></section><section class="storage-pane"></section></div><div class="inspector-slot"></div></div><footer></footer>`;
+      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><div class="vessel-row"><i class="stage-slot"></i><div class="slot-list"></div><div class="hold-pane"></div></div><div class="vessel-info"></div></section><section class="storage-pane"></section></div><div class="inspector-slot"></div></div><footer></footer>`;
       const q = (sel) => this.content.querySelector(sel);
       this.parts = { header: q('header'), ribbon: q('.inventory-ribbon'), layout: q('.loadout-layout'), title: q('.vessel-pane > .pane-title'), slots: q('.slot-list'), hold: q('.hold-pane'), info: q('.vessel-info'), storage: q('.storage-pane'), inspector: q('.inspector-slot'), footer: q('footer') };
       q('.stage-slot').replaceWith(this.vessel.el);

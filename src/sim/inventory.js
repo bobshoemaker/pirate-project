@@ -325,10 +325,25 @@ function performCommand(world, p, msg, say) {
     CONSUMABLES[msg.item].apply(ship);
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
   }
-  if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange') {
+  if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange' || (msg.action === 'split' && msg.bag === 'loot')) {
     const c = world.crates?.get(Number(msg.crate)), why = lootBlocked(p, c);
     if (why) return say(why);
     if (!searchedBy(c, p)) return say('Search it first');
+    if (msg.action === 'split') {
+      // some split off a lot in the box into a smaller one of its own, in the first clear space in the box
+      const box = lootBox(c), slots = [...box.layout], at = msg.index, e = Number.isInteger(at) && at >= 0 ? slots[at] : null, left = e ? entryLeft(e) : 0;
+      if (!e || !item(entryId(e))?.count) return say('That cannot be split');
+      if (!Number.isInteger(msg.n) || msg.n < 1 || msg.n >= left) return say(`Split off between 1 and ${left - 1}`);
+      slots[at] = withLeft(e, left - msg.n);
+      const lot = splitLot(e, msg.n);
+      for (const t of [turnEntry(lot, isTurned(lot)), turnEntry(lot, !isTurned(lot))]) {
+        const i = Array.from({ length: box.size }, (_, k) => k).find((k) => fits(slots, t, k, 'loot', box.size));
+        if (i === undefined) continue;
+        slots[i] = t; box.layout = slots; add(c.items, entryId(t), 1);
+        return say(`${msg.n} split off`);
+      }
+      return say('No room in the box to split it off');
+    }
     if (msg.action === 'arrange') {
       // moved about inside the box, turned as it was carried; dropped on another thing, the two change places
       const box = lootBox(c), slots = [...box.layout], { from, to } = msg;

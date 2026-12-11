@@ -183,12 +183,8 @@ export class Inventory {
     paintArt(this.button);
     // it sits on the purse along the top, beside the gold and the hold it opens; on its own if there's no purse
     (document.getElementById('purse') || document.body).append(this.button); this.button.onclick = () => this.toggle();
-    // the split slider says on its button how many it would split off
-    this.root.addEventListener('input', (e) => {
-      if (!e.target.classList?.contains('split-range')) return;
-      const b = e.target.parentElement.querySelector('[data-action="split"]');
-      if (b) { b.dataset.n = e.target.value; b.textContent = `Split off ${e.target.value}`; }
-    });
+    // the split slider says on its button how many it would split off, and is kept as it was set while the card is up
+    this.root.addEventListener('input', (e) => { if (e.target.classList?.contains('split-range')) this.setSplit(e.target); });
     this.root.addEventListener('click', (e) => {
       if (this.suppressClick) { this.suppressClick = false; return; }
       this.click(e);
@@ -512,6 +508,11 @@ export class Inventory {
       else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=ownerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
       else if (d.action === 'page') this.page = Math.max(0, this.page + Number(d.step));
       else if (d.action === 'launch') { this.toggle(); this.onLaunch?.(); }     // the voyage picker (main.js)
+      else if (d.action === 'splitStep') {      // − and + on the split bar: one at a time
+        const r = el.closest('.split-control')?.querySelector('.split-range');
+        if (r) { r.value = Math.max(+r.min, Math.min(+r.max, +r.value + Number(d.step))); this.setSplit(r); }
+        return;
+      }
       else if (d.action === 'search') this.send({ c: 'search', id: Number(d.id) });
       else if (d.action === 'crate') { this.crate = Number(d.crate); this.selected = null; }
       else if (d.action === 'clear') this.selected = null;
@@ -526,7 +527,7 @@ export class Inventory {
         if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: 'stash' });
         else if (d.action === 'take') this.command({ action: 'take', crate: this.crate, item: s.item, from: s.index, turned: !!s.turned });     // into the first clear space
         else if (d.action === 'leave') this.command({ action: 'leave', crate: this.crate, from: s.index });
-        else if (d.action === 'split') this.command({ action: 'split', bag: s.source, index: s.index, n: Number(d.n) });
+        else if (d.action === 'split') this.command({ action: 'split', bag: s.source, index: s.index, n: Number(d.n), ...(s.source === 'loot' ? { crate: this.crate } : {}) });
         else if (d.action === 'transfer') this.command({ action: s.source === 'cargo' ? 'unload' : 'load', item: s.item, index: s.index });     // that lot, with what is left in it
         else this.command({ action: d.action, item: s.item });
         this.selected = null;
@@ -601,16 +602,12 @@ export class Inventory {
   actions(s, p = this.profile) {
     const d = s && ITEMS[s.item], home = p?.inside, out = [];
     if (!d) return out;
-    if (s.source === 'loot') { if (!home && this.openLoot()) out.push(button('Take aboard', 'take')); return out; }
+    if (s.source === 'loot') { if (!home && this.openLoot()) out.push(button('Take aboard', 'take'), ...this.splitControl(s, d)); return out; }
     if (s.source === 'equipped') { if (home && d.kind !== 'battery') out.push(button('Unequip', 'unequip')); return out; }
     if (home) out.push(button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer'));
     if (d.kind === 'consumable' && s.source === 'cargo') { const why = useBlocked(s.item, p.ship, home); out.push(button('Use', 'use', `title="${esc(why || 'Use it now')}"`, !!why)); }
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
-    // a lot of more than one can have some split off into a lot of its own: how many, on a slider
-    const left = entryLeft(this.entryOf(s)), half = Math.floor(left / 2);
-    if (d.count && left > 1 && (s.source === 'cargo' || home)) {
-      out.push(`<span class="split-control"><input type="range" class="split-range" min="1" max="${left - 1}" value="${half}" aria-label="How many to split off">${button(`Split off ${half}`, 'split', `data-n="${half}"`)}</span>`);
-    }
+    if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
     if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
     return out;
   }
@@ -618,6 +615,23 @@ export class Inventory {
   entryOf(s) {
     const inv = this.profile?.inventory, cells = s?.source === 'loot' ? this.openLoot()?.box?.layout : inv?.layout?.[s?.source];
     return cells?.[s.index] ?? s?.item;
+  }
+  /**
+   * A lot of more than one can have some split off into a lot of its own: how many, on a bar like the game's others,
+   * with − and + to set it one at a time. It starts at half, and keeps what it was set to while the card is up.
+   */
+  splitControl(s, d) {
+    const left = entryLeft(this.entryOf(s));
+    if (!d.count || left < 2) return [];
+    const key = `${s.source}:${s.index}:${left}`, n = this.split?.key === key ? this.split.n : Math.floor(left / 2);
+    const fill = left > 2 ? ((n - 1) / (left - 2)) * 100 : 50;
+    return [`<span class="split-control">${button('−', 'splitStep', 'data-step="-1" class="split-step" aria-label="One fewer"')}<input type="range" class="split-range" min="1" max="${left - 1}" value="${n}" data-key="${key}" style="--fill:${fill.toFixed(1)}%" aria-label="How many to split off">${button('+', 'splitStep', 'data-step="1" class="split-step" aria-label="One more"')}${button(`Split off ${n}`, 'split', `data-n="${n}" class="split-go"`)}</span>`];
+  }
+  setSplit(r) {
+    const n = +r.value, min = +r.min, max = +r.max, b = r.parentElement.querySelector('[data-action="split"]');
+    r.style.setProperty('--fill', (max > min ? ((n - min) / (max - min)) * 100 : 50).toFixed(1) + '%');
+    this.split = { key: r.dataset.key, n };
+    if (b) { b.dataset.n = n; b.textContent = `Split off ${n}`; }
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);

@@ -251,8 +251,21 @@
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
 #inventory .inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-#inventory .split-control { display: flex; align-items: center; gap: 6px; }
-#inventory .split-range { width: 90px; accent-color: var(--red); }
+/* the split bar: an ink-ruled ochre bar like the game's others, filled as far as the handle, a square paper handle on it */
+#inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#inventory .split-step { width: 20px; height: 20px; padding: 0; line-height: 18px; font-size: 12px; }
+#inventory .split-go { margin-left: 4px; }
+#inventory .split-range { -webkit-appearance: none; appearance: none; width: 104px; height: 13px; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: var(--saber-hot, pointer);
+  background: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px) 0 0 / var(--fill, 50%) 100% no-repeat,
+              linear-gradient(90deg, var(--ochre), var(--ochre)) 0 0 / var(--fill, 50%) 100% no-repeat, rgba(56, 38, 22, 0.12);
+  box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .split-range::-webkit-slider-runnable-track { height: 13px; background: transparent; border: 0; }
+#inventory .split-range::-moz-range-track { height: 13px; background: transparent; border: 0; }
+#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 9px; height: 19px; margin-top: -3px; border: 0; border-radius: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 1px 2px 0 rgba(56, 38, 22, 0.35); }
+#inventory .split-range::-moz-range-thumb { width: 9px; height: 19px; border: 0; border-radius: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 1px 2px 0 rgba(56, 38, 22, 0.35); }
+#inventory .split-range:hover::-webkit-slider-thumb { background: var(--ochre); }
+#inventory .split-range:hover::-moz-range-thumb { background: var(--ochre); }
+#inventory .split-range:focus-visible { outline: 2px solid rgba(238, 224, 182, 0.55); outline-offset: 2px; }
 #inventory .item-inspector { position: relative; padding-right: 30px; }
 #inventory .item-inspector .card-close { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; line-height: 18px; }
 

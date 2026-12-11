@@ -65,6 +65,13 @@
 /* at sea the storehouse's place is the loot adrift nearby (inventory.js lootPane) */
 #inventory .loadout-layout.at-sea { grid-template-columns: minmax(0, 2.25fr) minmax(250px, 1fr); }
 #inventory .loot-note { padding: 4px 0; }
+/* at sea, the foot of the loot page: somewhere to throw things over the side (the 'overboard' order) */
+#inventory .loadout-layout.at-sea .storage-pane { display: flex; flex-direction: column; min-height: 0; }
+#inventory .loot-body { flex: 1 1 auto; min-height: 0; }
+#inventory .overboard { flex: none; margin-top: 10px; padding: 12px 10px; text-align: center; border: 2px dashed rgba(56, 38, 22, 0.45); color: var(--faded); background: linear-gradient(rgba(38, 92, 110, 0.10), rgba(38, 92, 110, 0.22)); }
+#inventory .overboard b { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+#inventory .overboard small { display: block; margin-top: 4px; font-size: 9px; line-height: 1.5; }
+#inventory.dragging .overboard.compatible { border-color: #2f6f84; background: linear-gradient(rgba(38, 92, 110, 0.22), rgba(38, 92, 110, 0.38)); }
 #inventory .loot-note > p:first-child, #inventory .loot-lead { margin: 0 0 8px; font-size: 10px; color: var(--ink); }
 #inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .loot-note button[data-action="search"]:disabled { color: var(--faded); background: var(--paperHi); }

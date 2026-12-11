@@ -1516,6 +1516,20 @@ export class World {
     return c;
   }
 
+  /**
+   * The crate a captain's things thrown over the side go into: her own jetsam still within reach, or a new one floating
+   * beside her. Like loot adrift, anyone may search it and take what is in it (she knows what she threw in); it drifts,
+   * and sinks after a while, or once emptied.
+   */
+  jetsamFor(p) {
+    const s = p.ship, uid = p.profile.uid;
+    for (const c of this.crates.values()) if (c.jetsam === uid && c.items && Math.hypot(c.x - s.x, c.y - s.y) <= LOOT_REACH) return c;
+    const a = s.heading + Math.PI / 2, off = 18 + Math.random() * 6;
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(a) * off, y: s.y + Math.sin(a) * off, value: 0, t0: this.t, source: 'Jetsam', items: {}, jetsam: uid, searched: [uid] };
+    this.crates.set(c.id, c);
+    return c;
+  }
+
   /** Start or stop heaving the cargo over the side, to lighten her and run. Returns what the crew says. */
   toggleJettison(s) {
     if (s.jettison) { s.jettison = false; this.dropDumped(s); return `Belay that: ${Math.round(s.cargo)} left in the hold`; }
@@ -1593,7 +1607,6 @@ export class World {
 
   updateCrates(dt) {
     for (const c of this.crates.values()) {
-      // goods to search are held alongside by a ship hove to within reach (her crew have a line on it), so they do not drift off mid-search
       // a wreck lies where she went down; anything else afloat drifts with the wind, unless held alongside by a ship hove
       // to within reach (her crew have a line on it), so it does not drift off mid-search
       const held = c.wreck || (c.items && this.shipsNear(c.x, c.y, LOOT_REACH).some((s) => !s.sinking && Math.abs(s.speed) <= LOOT_SPEED && Math.hypot(s.x - c.x, s.y - c.y) <= LOOT_REACH));

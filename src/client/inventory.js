@@ -458,6 +458,7 @@ export class Inventory {
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
     if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
     if (target.target === 'loot') return !home && source.source === 'cargo' && !!this.openLoot();
+    if (target.target === 'overboard') return !home && source.source === 'cargo';      // over the side, into a crate of her jetsam
     if (target.target === 'equipment') return home && source.source !== 'equipped' && target.slot === (def.kind === 'battery' ? 'battery' : def.slot);
     if (target.target === 'cargo' || target.target === 'stash') {
       if (!home && (source.source !== 'cargo' || target.target !== 'cargo')) return false;
@@ -480,6 +481,9 @@ export class Inventory {
     } else if (source.source === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
+    } else if (target.target === 'overboard') {
+      const turned = this.dragSource === source ? this.dragTurned : source.turned;
+      this.command({ action: 'overboard', from: source.index, turned: !!turned });
     } else if (target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'leave', crate: this.crate, from: source.index, turned: !!turned, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
@@ -527,6 +531,7 @@ export class Inventory {
         if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: 'stash' });
         else if (d.action === 'take') this.command({ action: 'take', crate: this.crate, item: s.item, from: s.index, turned: !!s.turned });     // into the first clear space
         else if (d.action === 'leave') this.command({ action: 'leave', crate: this.crate, from: s.index });
+        else if (d.action === 'overboard') this.command({ action: 'overboard', from: s.index, turned: !!s.turned });
         else if (d.action === 'split') this.command({ action: 'split', bag: s.source, index: s.index, n: Number(d.n), ...(s.source === 'loot' ? { crate: this.crate } : {}) });
         else if (d.action === 'transfer') this.command({ action: s.source === 'cargo' ? 'unload' : 'load', item: s.item, index: s.index });     // that lot, with what is left in it
         else this.command({ action: d.action, item: s.item });
@@ -607,6 +612,7 @@ export class Inventory {
     if (home) out.push(button(s.source === 'cargo' ? 'Store' : 'Load aboard', 'transfer'));
     if (d.kind === 'consumable' && s.source === 'cargo') { const why = useBlocked(s.item, p.ship, home); out.push(button('Use', 'use', `title="${esc(why || 'Use it now')}"`, !!why)); }
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
+    if (!home && s.source === 'cargo') out.push(button('Throw overboard', 'overboard'));
     if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
     if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
     return out;
@@ -644,6 +650,10 @@ export class Inventory {
    * to be dragged into the hold, and what is in the hold can be dragged back into it.
    */
   lootPane(p) {
+    // at its foot, whatever is above: a place to drag something from the hold to throw it over the side
+    return `<div class="loot-body">${this.lootBody(p)}</div><div class="overboard" data-target="overboard"><b>Throw overboard</b><small>Drag something here from the hold: it floats beside her in a crate, for anyone to search.</small></div>`;
+  }
+  lootBody(p) {
     const list = p.nearbyLoot || [], s = p.ship;
     if (!list.some((q) => q.id === this.crate)) this.crate = list[0]?.id ?? null;
     const c = list.find((q) => q.id === this.crate), what = c && esc(c.source.toLowerCase());

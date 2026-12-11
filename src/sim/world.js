@@ -8,7 +8,8 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, wreckBox, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
+import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -42,7 +43,6 @@ const WARNING_SHOT = 60;                 // art px: a ball landing this close to
 export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
-const DUMP_LOCK = 45;                    // seconds before a ship can haul back aboard what she threw over
 /** Seconds a captain stays engaged after firing on, or being hit by, another captain: no slipping off the chart till it runs out. */
 export const ENGAGE_TIME = 30;
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
@@ -328,7 +328,7 @@ export class World {
     const s = p.ship;
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!s || s.sinking || p.inside) return say('You need a ship at sea');
-    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 0, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_1: 2, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
+    const c = { id: this.nextCrate++, x: s.x + Math.cos(s.heading + 1.6) * 24, y: s.y + Math.sin(s.heading + 1.6) * 24, value: 350, t0: this.t, source: 'Pirate ship', items: { ...raidLoot('Pirate ship'), ...raidLoot('Merchant ship'), round_shot_1: 2, chain_shot_1: 1, grapeshot_1: 1, planks_1: 1 } };
     this.crates.set(c.id, c);
     say('Loot set adrift alongside');
   }
@@ -954,11 +954,11 @@ export class World {
       const a = rand(s.half + 30, s.half + 140), b = rand(-45, 45);
       const x = s.x + fx * a - fy * b, y = s.y + fy * a + fx * b;
       if (this.chart.dist(x, y) < 12) continue;            // not on the shore
-      const c = { id: this.nextCrate++, x, y, value: Math.round(rand(40, 140)), t0: this.t };
+      const c = { id: this.nextCrate++, x, y, value: Math.round(rand(40, 140)), t0: this.t, source: 'Cargo' };
       this.crates.set(c.id, c);
       n++;
     }
-    say(n ? `Debug: ${n} crates of cargo floating ahead. Sail over them to haul them aboard` : 'No open water ahead for it');
+    say(n ? `Debug: ${n} crates of cargo floating ahead. Heave to by them and search them` : 'No open water ahead for it');
   }
 
   /**
@@ -1463,21 +1463,24 @@ export class World {
   onSinking(ship) {
     ship.sunkTime = this.t;
     const owner = ship.owner && this.players.get(ship.owner);
-    // what was in a captain's hold goes down with her, into her wreck, for anyone to search and take
-    const hold = owner && owner.ship === ship ? { items: { ...owner.profile.inventory.cargo }, layout: [...(owner.profile.inventory.layout?.cargo || [])] } : null;
+    // what was in a captain's hold goes down with her, lot by lot as it lay (coin and part-spent shot as they were)
+    if (owner && owner.ship === ship) syncLayout(owner.profile.inventory, ship);
+    const hold = owner && owner.ship === ship ? (owner.profile.inventory.layout?.cargo || []).filter(Boolean) : null;
     if (owner) beginLoss(owner);
-    // one wreck where she went down, to be searched: her goods (what was in a captain's hold, or what one her captain
-    // left adrift carried, src/sim/voyage.js), and her plunder, hauled aboard by whoever searches it
+    // everything she carried floats up in one to three crates where she went down (src/sim/plunder.js), for whoever
+    // searches them: a captain's hold, what one left adrift carried (src/sim/voyage.js), or an NPC's hold, a share of
+    // her coin lost with her
     const theirs = ship.owner || ship.adrift;
-    const salvage = Math.round(ship.cargo * (theirs ? 0.8 : 0.75) + (theirs ? 0 : rand(20, 60)));
-    ship.cargo = 0;
-    const source = ship.adrift ? 'Abandoned ship' : theirs ? 'Wreck' : ship.treasure ? 'Treasure galleon' : ship.ai?.role === 'trader' ? 'Merchant ship' : 'Pirate ship';
-    if (!ship.wrecked) {          // (she leaves only the one wreck, even with nothing aboard)
+    if (!ship.wrecked) {
       ship.wrecked = true;
-      // (a treasure galleon's treasure, src/sim/voyage.js, goes down with her)
-      const items = cleanBag(hold ? hold.items : ship.adrift?.goods ? ship.adrift.goods : theirs ? {} : ship.treasure ? { ...ship.treasure } : cargoLoot(source));
-      const wreck = this.wreckAt(ship.x, ship.y, items, salvage, source, true);
-      if (hold && Object.keys(items).length) wreck.box = wreckBox(items, hold.layout);
+      let lots;
+      if (hold) lots = hold.map((e) => turnEntry(e, false));
+      else if (ship.adrift) lots = [...(ship.adrift.lots || entriesOf(ship.adrift.goods)), ...goldEntries(ship.cargo)];
+      else if (theirs) lots = goldEntries(ship.cargo);
+      else lots = loseCoin([...lotsIn(holdOf(ship)), ...goldEntries(ship.cargo)], SUNK_LOSS);
+      ship.cargo = 0;
+      if (ship.hold) { ship.hold.items = {}; ship.hold.box = { size: 10, layout: [] }; }
+      dropCrates(this, ship.x, ship.y, lots, sourceOf(ship), crateCount(ship));
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     if (!killer || killer === ship) return;
@@ -1504,34 +1507,44 @@ export class World {
   }
 
   /**
-   * A wreck to be searched where a ship went down (or what would not go aboard is left): goods to take aboard, and
-   * plunder that comes aboard with the search. It lies where it is, this.wreckLife seconds, emptied or not: only a search
-   * shows a captain what is left in it. Nothing in it, no wreck, unless `always` (a ship sunk leaves one, even with nothing aboard).
+   * A crate to be searched where something was left: goods (a bag, item -> lots), and plunder worth `value` in piles of
+   * coin. It lies where it is, this.wreckLife seconds, or till it is emptied. Nothing in it, no crate.
    */
-  wreckAt(x, y, items, value, source = 'Wreck', always = false) {
-    value = Math.round(value || 0);
-    if (!always && value < 1 && !Object.keys(items || {}).length) return null;
-    const c = { id: this.nextCrate++, x, y, value: Math.max(0, value), t0: this.t, source, items: { ...(items || {}) }, wreck: true };
-    this.crates.set(c.id, c);
-    return c;
+  wreckAt(x, y, items, value, source = 'Cargo') {
+    return dropCrates(this, x, y, [...entriesOf(cleanBag(items)), ...goldEntries(value)], source, 1)[0] || null;
+  }
+
+  /**
+   * What a captain would take from or leave in, by the id the ledger gives it: a crate adrift, or (a negative id) the
+   * hold of a ship alongside that has struck, or is her prize. { c, why }: why it cannot be worked at now, if it cannot.
+   */
+  lootSource(p, id) {
+    if (id < 0) {
+      const s = this.ships.get(-id), why = holdBlocked(p, s);
+      return { c: why ? null : holdOf(s), why };
+    }
+    const c = this.crates.get(id);
+    return { c, why: lootBlocked(p, c) };
   }
 
   /** Start or stop heaving the cargo over the side, to lighten her and run. Returns what the crew says. */
   toggleJettison(s) {
-    if (s.jettison) { s.jettison = false; this.dropDumped(s); return `Belay that: ${Math.round(s.cargo)} left in the hold`; }
-    if (s.cargo < 1) return 'The hold is empty';
+    const cells = this.players.get(s.owner)?.profile.inventory.layout?.cargo;
+    if (s.jettison) { s.jettison = false; this.dropDumped(s); return cells ? `Belay that: ${cells.filter(Boolean).length} lots left in the hold` : `Belay that: ${Math.round(s.cargo)} left in the hold`; }
+    if (cells ? !cells.some(Boolean) : s.cargo < 1) return 'The hold is empty';
     s.jettison = true; s.dumpClock = 0.6;
     return 'All hands: heave the cargo over the side!';
   }
 
   /** What has gone over the side since the last crate, set floating in her wake. */
   dropDumped(s) {
-    const value = Math.round(s.dumped);
-    s.dumped = 0; s.dumpClock = 1.2;
-    if (value < 1) return;
+    const value = Math.round(s.dumped), lots = s.dumpLots || [];
+    s.dumped = 0; s.dumpLots = []; s.dumpClock = 1.2;
+    if (value < 1 && !lots.length) return;
     const back = s.half + 6, side = (Math.random() - 0.5) * 10;
     const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
-    const c = { id: this.nextCrate++, x: s.x - fx * back - fy * side, y: s.y - fy * back + fx * side, value, t0: this.t, by: s.id, lock: this.t + DUMP_LOCK };
+    const all = [...lots, ...goldEntries(value)];
+    const c = { id: this.nextCrate++, x: s.x - fx * back - fy * side, y: s.y - fy * back + fx * side, t0: this.t, by: s.id, source: 'Cargo', items: bagOf(all), box: boxOf(all) };
     this.crates.set(c.id, c);
   }
 
@@ -1539,7 +1552,28 @@ export class World {
   updateJettison(dt) {
     for (const s of this.ships.values()) {
       if (!s.jettison) continue;
-      if (s.sinking) { s.jettison = false; s.dumped = 0; continue; }
+      if (s.sinking) { s.jettison = false; s.dumped = 0; s.dumpLots = []; continue; }
+      const inv = this.players.get(s.owner)?.profile.inventory;
+      if (inv) {
+        // a captain's people heave her hold over a lot at a time, the heaviest first, a full hold in JETTISON_TIME
+        s.dumpLeft = (s.dumpLeft || 0) - dt; s.dumpClock -= dt;
+        const cells = inv.layout.cargo;
+        if (s.dumpLeft <= 0) {
+          const i = cells.reduce((b, e, k) => (e && (b < 0 || cargoWeight({ [entryId(e)]: 1 }) > cargoWeight({ [entryId(cells[b])]: 1 })) ? k : b), -1);
+          if (i >= 0) {
+            const e = cells[i]; cells[i] = null; add(inv.cargo, entryId(e), -1);
+            (s.dumpLots ||= []).push(turnEntry(e, false));
+            s.dumpLeft = JETTISON_TIME / Math.max(4, s.holdMax / 2);
+          }
+          if (!cells.some(Boolean)) {
+            s.jettison = false; this.dropDumped(s);
+            this.emit({ t: 'toast', to: s.owner, text: 'The hold is empty: she sails light' });
+            continue;
+          }
+        }
+        if (s.dumpClock <= 0) this.dropDumped(s);
+        continue;
+      }
       const n = Math.min(s.cargo, s.holdMax / JETTISON_TIME * dt);
       s.cargo -= n; s.dumped += n;
       s.dumpClock -= dt;
@@ -1556,36 +1590,37 @@ export class World {
     ship.ai.struck = { t: this.t, seen: this.t, by: by.id, stripped: 0, took: {} };
     ship.sail = 0;
     if (by.owner) {
-      const what = ship.cargo >= 1 ? 'Come alongside to plunder her' : 'Her hold is empty';
+      const what = !holdEmpty(ship) ? 'Come alongside and heave to, and open her hold (I)' : 'Her hold is empty';
       this.emit({ t: 'feed', to: by.owner, us: false, text: `The ${ship.name} strikes her colors! ${what}`, big: true, n: 0 });
     }
   }
 
   /**
-   * Struck merchantmen: a ship that lies alongside (players and pirates) has her
-   * people carry the cargo across, a few seconds for the lot.
+   * Struck merchantmen. A captain hove to alongside opens her hold in the ledger and drags across what she wants
+   * (World.lootSource); while she lies there the merchantman stays struck. An NPC pirate alongside has her people
+   * carry it across a lot at a time. Once her hold is empty she is stripped, and makes sail again.
    */
   updatePrizes(dt) {
     for (const s of this.ships.values()) {
       const st = s.ai?.struck;
-      if (!st || s.sinking || st.stripped || s.held) continue;   // held: boarded, and the fight settles what is carried off (src/sim/boarding.js)
-      if (s.cargo < 1) { st.stripped = this.t; continue; }
-      for (const o of this.shipsNear(s.x, s.y, PRIZE_RANGE)) {
-        if (o === s || o.sinking || (!o.owner && o.faction !== 'pirate')) continue;
-        if (Math.hypot(o.x - s.x, o.y - s.y) > PRIZE_RANGE || o.speed > 35) continue;
-        st.seen = this.t;
-        const room = o.holdMax - o.cargo - weight(this.players.get(o.owner)?.profile.inventory.cargo || {});
-        if (room < 1) { if (o.owner && !st.took[o.id + 'full']) { st.took[o.id + 'full'] = 1; this.emit({ t: 'toast', to: o.owner, text: 'Your hold is full' }); } continue; }
-        if (!st.took[o.id]) { st.took[o.id] = 0; if (o.owner) this.emit({ t: 'toast', to: o.owner, text: `Your people swarm aboard the ${s.name}` }); }
-        const n = Math.min(s.cargo, room, PRIZE_RATE * dt);
-        s.cargo -= n; o.cargo += n; st.took[o.id] += n;
-        if (s.cargo < 1) {
-          o.cargo += s.cargo; st.took[o.id] += s.cargo; s.cargo = 0; st.stripped = this.t;
-          for (const [id, got] of Object.entries(st.took)) {
-            const by = this.ships.get(Number(id));
-            if (by?.owner && got >= 1) this.emit({ t: 'toast', to: by.owner, text: `The ${s.name} is stripped: ${Math.round(got)} gold's worth of plunder aboard` });
+      if (!st || s.sinking || st.stripped || s.held) continue;   // held: boarded, and the fight settles it (src/sim/boarding.js)
+      if (holdEmpty(s)) { st.stripped = this.t; continue; }
+      for (const o of this.shipsNear(s.x, s.y, LOOT_REACH + s.half)) {
+        if (o === s || o.sinking) continue;
+        const d = Math.hypot(o.x - s.x, o.y - s.y);
+        if (o.owner) {
+          if (d <= LOOT_REACH + s.half && Math.abs(o.speed) <= LOOT_SPEED) {
+            st.seen = this.t;
+            if (!st.took[o.id]) { st.took[o.id] = 1; this.emit({ t: 'toast', to: o.owner, text: `Alongside the ${s.name}: open her hold (I) and take what you want` }); }
           }
+          continue;
         }
+        if (o.faction !== 'pirate' || d > PRIZE_RANGE || o.speed > 35) continue;
+        st.seen = this.t;
+        if (o.cargo >= o.holdMax) continue;
+        // a pirate's people carry it across: her wealth as it stands, or lot by lot once her hold has been opened
+        if (!s.hold) { const n = Math.min(s.cargo, o.holdMax - o.cargo, PRIZE_RATE * dt); s.cargo -= n; o.cargo += n; }
+        else if ((st.clock = (st.clock || 0) - dt) <= 0) { st.clock = 1; takeOneLot(s, o); }
         break;
       }
     }
@@ -1593,22 +1628,17 @@ export class World {
 
   updateCrates(dt) {
     for (const c of this.crates.values()) {
-      // goods to search are held alongside by a ship hove to within reach (her crew have a line on it), so they do not drift off mid-search
       // a wreck lies where she went down; anything else afloat drifts with the wind, unless held alongside by a ship hove
       // to within reach (her crew have a line on it), so it does not drift off mid-search
       const held = c.wreck || (c.items && this.shipsNear(c.x, c.y, LOOT_REACH).some((s) => !s.sinking && Math.abs(s.speed) <= LOOT_SPEED && Math.hypot(s.x - c.x, s.y - c.y) <= LOOT_REACH));
       if (!held) { c.x += this.wind.x * 2 * dt; c.y += this.wind.y * 2 * dt; }
       if (this.t - c.t0 > (c.wreck ? this.wreckLife : CRATE_LIFE) || this.chart.dist(c.x, c.y) < 0) { this.crates.delete(c.id); continue; }
-      if (c.items) continue;
-      for (const s of this.shipsNear(c.x, c.y, 30)) {
-        if (s.sinking || s.jettison || s.cargo >= s.holdMax || Math.hypot(s.x - c.x, s.y - c.y) > 26) continue;
-        if (c.by === s.id && this.t < c.lock) continue;   // what she just threw over drifts clear first
-        const take = Math.max(0, Math.min(c.value, s.holdMax - s.cargo - weight(this.players.get(s.owner)?.profile.inventory.cargo || {})));
-        if (!take) continue;
-        s.cargo += take; c.value -= take;
-        if (s.owner) this.emit({ t: 'toast', to: s.owner, text: `Hauled aboard ${take} gold's worth of cargo` });
-        if (c.value <= 0) { this.crates.delete(c.id); break; }
+      // plunder counted in gold (an old save's, or one made that way) is coin in the crate, like the rest
+      if (c.value >= 1 || !c.items) {
+        const lots = [...(c.items ? lotsIn(c) : []), ...goldEntries(c.value)];
+        c.items = bagOf(lots); c.box = boxOf(lots); c.value = 0;
       }
+      if (!Object.keys(c.items).length) this.crates.delete(c.id);      // emptied: gone
     }
   }
 
@@ -1753,22 +1783,10 @@ export class World {
   searchLoot(p, id, say) {
     const c = this.crates.get(id), why = lootBlocked(p, c);
     if (why) return say(why);
-    if (searchedBy(c, p)) {
-      // searched already: what plunder the hold had no room for before can be hauled aboard now
-      if (c.wreck && c.value >= 1) { const n = this.haulPlunder(p, c); return say(n ? `${n} gold's worth of plunder hauled aboard` : 'No room in the hold for the plunder'); }
-      return say(`The ${c.source.toLowerCase()} is searched: drag what you want into the hold`);
-    }
+    if (searchedBy(c, p)) return say(`The ${c.source.toLowerCase()} is searched: drag what you want into the hold`);
     if (p.search?.id === id) return;
     p.search = { id, left: SEARCH_TIME };
     say(`Searching the ${c.source.toLowerCase()}…`);
-  }
-
-  /** A searched wreck's plunder hauled aboard, as much as the hold has room for. Returns how much; the wreck goes when nothing is left in it. */
-  haulPlunder(p, c, clear = true) {
-    const s = p.ship, n = Math.max(0, Math.min(Math.round(c.value || 0), Math.floor(s.holdMax - s.cargo - weight(p.profile.inventory.cargo))));
-    if (n) { s.cargo += n; c.value -= n; }
-    if (clear && c.value < 1 && !Object.keys(c.items || {}).length) this.crates.delete(c.id);
-    return n;
   }
 
   /** Searches under way: one that sails off or makes way is given up; one that has had its time is done. */
@@ -1779,11 +1797,8 @@ export class World {
       if (why) { p.search = null; this.emit({ t: 'toast', to: p.ship.owner, text: why === 'Slow down to search' ? 'Search given up: she made way' : 'Search given up' }); continue; }
       if ((q.left -= dt) > 0) continue;
       p.search = null; (c.searched ||= []).push(p.profile.uid);
-      // her plunder comes aboard with the search, as much as the hold has room for; the rest stays for later
-      const haul = c.wreck ? this.haulPlunder(p, c, false) : 0;
-      const n = Object.values(c.items).reduce((a, b) => a + b, 0), left = c.wreck ? Math.round(c.value || 0) : 0;
-      const got = [n ? `${n} ${n === 1 ? 'thing' : 'things'} to take aboard` : '', haul ? `${haul} gold's worth of plunder hauled aboard` : '', left ? `${left} more plunder than the hold has room for` : ''].filter(Boolean);
-      this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${got.join('; ') || 'nothing left in it'}` });
+      const n = Object.values(c.items).reduce((a, b) => a + b, 0), worth = lootValue(c);
+      this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${n ? `${n} ${n === 1 ? 'thing' : 'things'} in it, worth about ${worth} gold. Drag what you want into the hold` : 'nothing left in it'}` });
     }
   }
 
@@ -1799,6 +1814,22 @@ export class World {
   /** The ports as a player first needs them. */
   portList() { return this.ports.map((p) => ({ id: p.id, name: p.name, x: r1(p.x), y: r1(p.y), fx: r1(p.fort.x), fy: r1(p.fort.y), control: p.control, stronghold: p.stronghold || null })); }
 
+  /**
+   * What she could take from, nearest first: the holds of ships alongside that struck or are her prizes (open at once,
+   * with a negative id), then crates within reach (searched or not).
+   */
+  nearbyLoot(p) {
+    const s = p.ship;
+    if (p.inside) return [];
+    const holds = openHolds(this, p).map((o) => {
+      const h = holdOf(o);
+      return { id: h.id, source: o.name, ship: true, prize: o.prizeOf === p.id, searched: true, items: h.items, box: lootBox(h), left: null };
+    });
+    const crates = [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= LOOT_REACH).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))
+      .map((c) => ({ id: c.id, source: c.source, searched: searchedBy(c, p), items: searchedBy(c, p) ? c.items : null, box: searchedBy(c, p) ? lootBox(c) : null, left: p.search?.id === c.id ? Math.round(p.search.left * 10) / 10 : null }));
+    return [...holds, ...crates];
+  }
+
   /** What a player's own browser needs about her and her ship. */
   me(p) {
     const s = p.ship;
@@ -1813,8 +1844,7 @@ export class World {
       traders: p.profile.traders,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
       // loot adrift within reach, nearest first: what is in it only once she has searched it
-      nearbyLoot: p.inside ? [] : [...this.crates.values()].filter((c) => c.items && Math.hypot(c.x - s.x, c.y - s.y) <= LOOT_REACH).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))
-        .map((c) => ({ id: c.id, source: c.source, searched: searchedBy(c, p), items: searchedBy(c, p) ? c.items : null, box: searchedBy(c, p) ? lootBox(c) : null, plunder: c.wreck && searchedBy(c, p) ? Math.round(c.value || 0) : null, left: p.search?.id === c.id ? Math.round(p.search.left * 10) / 10 : null })),
+      nearbyLoot: this.nearbyLoot(p),
       vault: p.profile.vault, vaultMax: this.bases.get(p.profile.base)?.stats.vault || VAULT_MAX, base: this.baseFor(p), atBase: p.atBase,
       ...boardInfo(this, p),
       raid: p.raid ? { id: p.raid.base, left: Math.ceil((this.bases.get(p.raid.base)?.stats.raidTime || 0) - p.raid.t), total: this.bases.get(p.raid.base)?.stats.raidTime } : null,

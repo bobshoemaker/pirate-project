@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
-import { SEARCH_TIME, LOOT_REACH } from '../src/sim/inventory.js';
+import { SEARCH_TIME, LOOT_REACH, GOLD, entryId, entryLeft } from '../src/sim/inventory.js';
+import { TRADER_COIN, SUNK_LOSS } from '../src/sim/plunder.js';
 import { emptyHold } from './loot-helper.js';
 
 const w = new World({ freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } });
@@ -15,7 +16,7 @@ const take = (p, crate, item, extra = {}) => w.command(p.id, { c: 'inventory', a
 
 test('loot is searched, hove to beside it, before anything in it can be seen or taken; nothing comes aboard by itself', () => {
   const p = atSea(), id = crate(p, { jewels: 1, repair: 1 });
-  assert.deepEqual(loot(p, id), { id, source: 'Pirate ship', searched: false, items: null, box: null, plunder: null, left: null });
+  assert.deepEqual(loot(p, id), { id, source: 'Pirate ship', searched: false, items: null, box: null, left: null });
   take(p, id, 'repair'); assert.deepEqual(p.profile.inventory.cargo, {}, 'not before it is searched');
   ticks(2); assert.deepEqual(p.profile.inventory.cargo, {}, 'lying beside it does not bring it aboard');
   w.command(p.id, { c: 'search', id });
@@ -23,7 +24,7 @@ test('loot is searched, hove to beside it, before anything in it can be seen or 
   ticks(SEARCH_TIME / 2); assert.equal(loot(p, id).searched, false); assert.ok(loot(p, id).left > 0 && loot(p, id).left < SEARCH_TIME);
   ticks(SEARCH_TIME / 2 + 0.2);
   const { box, ...seen } = loot(p, id);
-  assert.deepEqual(seen, { id, source: 'Pirate ship', searched: true, items: { jewels: 1, repair: 1 }, plunder: null, left: null });
+  assert.deepEqual(seen, { id, source: 'Pirate ship', searched: true, items: { jewels: 1, repair: 1 }, left: null });
   assert.equal(box.size, 10, 'its box: two rows of five');
   assert.deepEqual(p.profile.inventory.cargo, {}, 'searching takes nothing');
 });
@@ -175,29 +176,34 @@ test('something turned as it is carried back into the box goes in turned, where 
   assert.equal(loot(p, id).box.layout[3], 'planks_1');
 });
 
-test('a ship sunk leaves one wreck where she went down; it does not drift, and its plunder comes aboard with the search', () => {
-  const p = atSea(), s = p.ship;
-  // a merchantman alongside, laden, sent to the bottom
+test('a ship sunk leaves her crates where she went down, everything she carried in them, her coin in piles; they do not drift', () => {
+  const p = atSea(), s = p.ship, inv = p.profile.inventory;
+  // a brig of a merchantman alongside, laden, sent to the bottom
   const before = new Set(w.crates.keys());
   const ship = [...w.ships.values()].find((o) => o !== s) || s;
-  const victim = Object.create(Object.getPrototypeOf(ship)); Object.assign(victim, ship, { id: 9999, owner: null, adrift: null, ai: { role: 'trader' }, cargo: 400, x: s.x + 20, y: s.y });
+  const victim = Object.create(Object.getPrototypeOf(ship)); Object.assign(victim, ship, { id: 9999, cls: 'brig', owner: null, adrift: null, hold: null, wrecked: false, ai: { role: 'trader' }, cargo: 400, x: s.x + 20, y: s.y });
   w.onSinking(victim);
   const made = [...w.crates.values()].filter((c) => !before.has(c.id));
-  assert.equal(made.length, 1, 'one wreck');
-  const c = made[0];
-  assert.ok(c.wreck && c.value >= 300, 'with her plunder in it'); assert.equal(c.source, 'Merchant ship');
-  assert.equal(c.x, victim.x); assert.equal(c.y, victim.y);
+  assert.equal(made.length, 2, 'a brig leaves two crates');
+  for (const c of made) {
+    assert.equal(c.source, 'Merchant ship');
+    assert.ok(Object.keys(c.items).length, 'none of them empty');
+    assert.ok(Math.hypot(c.x - victim.x, c.y - victim.y) < 40, 'round where she went down');
+  }
+  // her coin: a merchant's wealth is part coin (TRADER_COIN), and a share of it goes down with her (SUNK_LOSS)
+  const coin = made.flatMap((c) => c.box.layout).reduce((n, e) => n + (e && GOLD.includes(entryId(e)) ? entryLeft(e) : 0), 0);
+  assert.equal(coin, Math.round(Math.round(400 * TRADER_COIN) * (1 - SUNK_LOSS)));
+  const at = made.map((c) => [c.x, c.y]);
   w.wind.x = 30; w.wind.y = 0; ticks(5);
-  assert.equal(c.x, victim.x, 'it lies where she went down');
-  // searched: the plunder comes aboard, as much as the hold takes; the rest is hauled once there is room
-  s.cargo = s.holdMax - 3;
+  assert.deepEqual(made.map((c) => [c.x, c.y]), at, 'they lie where she went down');
+  // searched, nothing comes aboard by itself; a pile of coin is dragged into the hold like anything else
+  const c = made.find((k) => GOLD.some((id) => k.items[id]));
   w.command(p.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
-  assert.equal(s.cargo, s.holdMax, 'the hold filled');
-  const left = c.value;
-  assert.ok(left > 0 && loot(p, c.id).plunder === Math.round(left), 'the rest lies in the wreck');
-  s.cargo = 0; w.command(p.id, { c: 'search', id: c.id });
-  assert.equal(s.cargo, Math.min(Math.round(left), s.holdMax), 'hauled aboard when there is room');
-  assert.equal(c.value, left - s.cargo, 'and that much less in the wreck');
+  assert.deepEqual(inv.cargo, {}, 'searching takes nothing');
+  const from = loot(p, c.id).box.layout.findIndex((e) => e && GOLD.includes(entryId(e))), pile = loot(p, c.id).box.layout[from];
+  take(p, c.id, entryId(pile), { from });
+  assert.equal(inv.cargo[entryId(pile)], 1, 'the pile is in her hold');
+  assert.ok(inv.layout.cargo.includes(pile), 'with as much coin in it as there was');
 });
 
 test("a captain sunk leaves what was in her hold in her wreck, for another to search and take, lots as spent as they were", () => {
@@ -220,25 +226,17 @@ test("a captain sunk leaves what was in her hold in her wreck, for another to se
   assert.ok(b.profile.inventory.layout.cargo.includes('round_shot_1@17'), 'taken aboard with 17 in it');
 });
 
-test('a wreck picked clean stays where she went down, and only a search shows another captain it is empty', () => {
-  const a = atSea(), b = atSea();
-  b.ship.x = a.ship.x + 10; b.ship.y = a.ship.y;
-  // an empty ship sunk still leaves her wreck, only the one
+test('a ship with nothing aboard leaves no crate, and a crate emptied is gone', () => {
+  const a = atSea();
   const victim = atSea(), before = new Set(w.crates.keys());
   victim.ship.x = a.ship.x + 20; victim.ship.y = a.ship.y; victim.ship.cargo = 0;
   victim.ship.sinking = true; w.onSinking(victim.ship); w.onSinking(victim.ship);
-  const made = [...w.crates.values()].filter((c) => !before.has(c.id));
-  assert.equal(made.length, 1, 'one wreck, with nothing in it');
-  const c = made[0]; c.items = { repair: 1 }; c.box = null;
-  w.command(a.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
-  take(a, c.id, 'repair');
+  assert.equal([...w.crates.values()].filter((c) => !before.has(c.id)).length, 0, 'nothing in her, nothing floats');
+  const id = crate(a, { repair: 1 });
+  w.command(a.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  take(a, id, 'repair');
   assert.deepEqual(a.profile.inventory.cargo, { repair: 1 });
-  assert.ok(w.crates.has(c.id), 'emptied, the wreck is still there');
-  assert.deepEqual(loot(a, c.id).items, {}, 'she knows it is empty');
-  assert.equal(loot(b, c.id).searched, false, 'to another captain it is a wreck yet to be searched');
-  w.command(b.id, { c: 'search', id: c.id }); ticks(SEARCH_TIME + 0.2);
-  assert.deepEqual(loot(b, c.id).items, {}, 'until the search shows it is empty');
-  assert.ok(w.crates.has(c.id));
+  assert.ok(!w.crates.has(id), 'emptied, the crate is gone');
 });
 
 test('a lot in the loot box can have some split off into the box, once searched', () => {

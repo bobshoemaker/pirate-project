@@ -1,5 +1,6 @@
 import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
-import { weight, syncLayout } from './inventory.js';
+import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry } from './inventory.js';
+import { dropCrates, crateCount, sourceOf } from './plunder.js';
 /**
  * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
  * captains sail out to from the open world and compete over.
@@ -351,7 +352,7 @@ export class Voyage extends World {
     ship.ai = { role: 'trader', treasure: true, dest: to.id };
     ship.faction = 'trade';
     ship.name = pick(TREASURE_NAMES);
-    ship.cargo = Math.round(rand(200, 320));
+    ship.cargo = Math.round(rand(600, 900));       // her specie, all in coin (src/sim/plunder.js holdOf)
     ship.treasure = { ...TREASURE_HOLD };
     ship.ai.route = [[from.x, from.y], ...way, ship.ai.exit = this.beyond(to, OFF_CHART + 300)];
     const [x, y] = this.beyond(from, OFF_CHART - 250);
@@ -388,8 +389,8 @@ export class Voyage extends World {
     const s = this.ships.get(T.id);
     const was = T.state;
     if (T.state === 'sunk') {
-      const c = this.crates.get(T.wreck);
-      if (!c || !Object.values(c.items || {}).some((n) => n > 0)) { T.state = 'emptied'; this.news(`The wreck of the ${T.name} has been picked clean`); }
+      const left = (T.wrecks || [T.wreck]).some((id) => Object.values(this.crates.get(id)?.items || {}).some((n) => n > 0));
+      if (!left) { T.state = 'emptied'; this.news(`The ${T.name}'s treasure has been picked clean`); }
     } else if (!s) {
       if (T.state === 'taken') { T.state = 'carried'; }
       else if (T.state !== 'carried' && T.state !== 'gone' && T.state !== 'emptied') { T.state = 'gone'; this.news(`The treasure galleon ${T.name} got away by ${this.points.get(T.to).name}, her treasure with her`); }
@@ -521,10 +522,12 @@ export class Voyage extends World {
     const p = this.players.get(id);
     let adrift = null;
     if (p && !p.voyage?.done) {
-      const s = p.ship, goods = { ...p.profile.inventory.cargo }, fled = this.engaged(s) && !s.sinking;
+      // her hold lot by lot as it lay (coin and part-spent shot as they were)
+      syncLayout(p.profile.inventory, p.ship);
+      const s = p.ship, lots = (p.profile.inventory.layout?.cargo || []).filter(Boolean).map((e) => turnEntry(e, false)), fled = this.engaged(s) && !s.sinking;
       this.finish(p, fled ? 'fled' : 'abandoned', fled);
-      if (fled) adrift = this.setAdrift(s, goods, p.profile.name);
-      else if (!s.sinking) { this.spill(s, goods, s.cargo, 'Abandoned ship'); s.cargo = 0; }
+      if (fled) adrift = this.setAdrift(s, lots, p.profile.name);
+      else if (!s.sinking) { this.spill(s, lots, s.cargo, 'Abandoned ship'); s.cargo = 0; }
     }
     super.leave(id);
     if (adrift) this.ships.set(adrift.id, adrift);
@@ -612,16 +615,16 @@ export class Voyage extends World {
   }
 
   /** Her captain gone, a ship drifts on, nobody's, with what she carried aboard. */
-  setAdrift(s, goods, captain) {
+  setAdrift(s, lots, captain) {
     s.owner = null;
-    s.adrift = { until: this.t + ADRIFT_TIME, goods, captain };
+    s.adrift = { until: this.t + ADRIFT_TIME, lots, captain };
     this.news(`${captain} quit the fight, leaving ${s.name === captain ? 'their ship' : `the ${s.name}`} adrift with nobody in command`);
     return s;
   }
 
-  /** A ship given up: her goods and plunder left in one wreck where she lies, to be searched (World.wreckAt). */
-  spill(s, goods, value, source) {
-    this.wreckAt(s.x, s.y, Object.fromEntries(Object.entries(goods).filter(([, n]) => n > 0)), value, source);
+  /** A ship given up: what was in her hold (lots, and any plunder counted in gold) left in crates where she lies, to be searched. */
+  spill(s, lots, value, source) {
+    dropCrates(this, s.x, s.y, [...lots, ...goldEntries(value)], source, crateCount(s));
   }
 
   /** Sunk on a voyage: the haul is lost, and the voyage is over (World calls this some seconds after she goes down). */
@@ -647,7 +650,9 @@ export class Voyage extends World {
     const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
     const prizeList = prizes.map((q) => ({ name: q.name, cls: q.cls, value: prizeValue(q) }));
     dismissFleet(this, p, ['escaped', 'abandoned', 'fled'].includes(result) ? 'remove' : 'scuttle');
-    const haul = result === 'escaped' ? Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.value, 0) : 0;
+    // got out: the coin in her hold comes home as gold to her captain's name, with what her prizes fetch
+    const coin = result === 'escaped' ? takeGold(p.profile.inventory) : 0;
+    const haul = result === 'escaped' ? coin + Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.value, 0) : 0;
     const prof = p.profile;
     const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
     rec.made++;
@@ -877,7 +882,7 @@ export class Voyage extends World {
       if (!sh.adrift) continue;
       if (sh.sinking) { if (this.t - sh.sunkTime > 30) this.ships.delete(sh.id); continue; }
       if (this.t < sh.adrift.until) continue;
-      this.spill(sh, sh.adrift.goods, sh.cargo, 'Abandoned ship'); sh.cargo = 0;
+      this.spill(sh, sh.adrift.lots, sh.cargo, 'Abandoned ship'); sh.cargo = 0;
       this.news(`${sh.adrift.captain}'s abandoned ship is given up: her cargo floats free`);
       this.ships.delete(sh.id);
     }
@@ -924,15 +929,16 @@ export class Voyage extends World {
     if (L.t < q.storm) return;
     // carried: what the hold will take, and the people
     this.endLanding(p, 'carried', false);
-    const take = Math.max(0, Math.min(q.loot, s.holdMax - s.cargo - weight(p.profile.inventory.cargo)));
-    s.cargo += take; q.loot -= take;
+    // the plunder comes off in piles of coin, as far as the hold has room for them
+    const take = stowGold(p.profile.inventory, q.loot, s.holdMax - s.cargo, s);
+    q.loot -= take;
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
     s.crew += join; q.people -= join;
     v.taken.push(q.id);
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
-    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
+    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} pieces of eight${join ? ` and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
     this.siteChanged(q);
   }
@@ -977,20 +983,20 @@ export class Voyage extends World {
 
   /** Sinking someone on a voyage counts on her record, then World's usual reckoning. */
   onSinking(ship) {
-    // a ship her captain quit: World leaves her goods (ship.adrift.goods) in her wreck with her plunder
+    // a ship her captain quit: World leaves what was in her hold (ship.adrift.lots) in her crates
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     const kp = killer?.owner && this.players.get(killer.owner);
     if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
     super.onSinking(ship);
-    if (ship.adrift) ship.adrift.goods = {};
+    if (ship.adrift) ship.adrift.lots = [];
     const T = this.treasure;
     if (T && ship.id === T.id) {
-      // her treasure lies in her wreck (World.onSinking puts ship.treasure there), for whoever gets to it first
-      const wreck = [...this.crates.values()].reverse().find((c) => c.wreck && Math.hypot(c.x - ship.x, c.y - ship.y) < 2);
-      T.state = 'sunk'; T.wreck = wreck?.id ?? null; T.x = ship.x; T.y = ship.y;
+      // her treasure floats up in her crates (World.onSinking), for whoever gets to them first
+      const crates = [...this.crates.values()].filter((c) => c.t0 === this.t && c.source === sourceOf(ship) && Math.hypot(c.x - ship.x, c.y - ship.y) < 60);
+      T.state = 'sunk'; T.wrecks = crates.map((c) => c.id); T.wreck = T.wrecks[0] ?? null; T.x = ship.x; T.y = ship.y;
       const by = killer?.owner ? this.players.get(killer.owner)?.profile.name : null;
       T.by = by || null;
-      this.news(`The treasure galleon ${T.name} is going down${by ? `, sunk by ${by}` : ''}: her treasure lies in her wreck`);
+      this.news(`The treasure galleon ${T.name} is going down${by ? `, sunk by ${by}` : ''}: her treasure floats in crates where she sank`);
       this.sendTreasure();
     }
     survivors(this, ship);

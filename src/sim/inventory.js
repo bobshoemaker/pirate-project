@@ -26,6 +26,11 @@ export const ITEMS = Object.freeze({
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
+  // Plunder in coin: pieces of eight in piles, each a lot of one cell whose count is how many pieces are left in it (one
+  // gold each), COIN_PILE at most, as shot is in lots. It looks a handful, a heap or a mound as it fills (coinArt).
+  // Coin comes home as gold to the captain's name (takeGold). A chest to carry more in less room is meant to come later,
+  // as something a captain brings
+  coin: { count: 100, unit: 'pieces of eight', name: 'Coin', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Silver and gold counted out in stacks on the boards: pieces of eight, doubloons and a few odd coins, a hundred to a pile at most. Worth its count in gold once you get it home.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id], ...modeled('battery_'+id) }])),
   ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id], ...modeled('upgrade_'+id) }])),
@@ -94,8 +99,13 @@ function unpackOldShot(inv) {
     }
   }
 }
-/** Supplies that come in sizes of lot: some can be split off one into a smaller lot, and lots of a line put together. */
-export const SUPPLY_LINES = Object.freeze({ ...AMMO_SUPPLIES, planks: ['planks_1', 'planks_2', 'planks_3'] });
+/** Supplies (and coin) that come in sizes of lot: some can be split off one into a smaller lot, and lots of a line put together. */
+export const GOLD = Object.freeze(['coin']);
+/** The most coin one pile holds. */
+export const COIN_PILE = 100;
+/** How a pile of coin looks with n pieces in it: a handful, a heap, a mound (assets/inventory/gold_1..3). */
+export const coinArt = (n) => (n <= COIN_PILE / 3 ? 'gold_1' : n <= (2 * COIN_PILE) / 3 ? 'gold_2' : 'gold_3');
+export const SUPPLY_LINES = Object.freeze({ ...AMMO_SUPPLIES, planks: ['planks_1', 'planks_2', 'planks_3'], gold: GOLD });
 const lineOf = (id) => Object.values(SUPPLY_LINES).find((l) => l.includes(id)) || null;
 /** Whether a lot (entry a) can be put into another (entry b): the same line of supplies, and b not full. */
 export const canMerge = (a, b) => !!a && !!b && !!lineOf(entryId(a)) && lineOf(entryId(a)) === lineOf(entryId(b)) && entryLeft(b) < (item(entryId(b))?.count ?? 1);
@@ -103,6 +113,75 @@ export const canMerge = (a, b) => !!a && !!b && !!lineOf(entryId(a)) && lineOf(e
 export function splitLot(entry, n) {
   const id = entryId(entry), into = (lineOf(id) || [id]).find((k) => (item(k)?.count ?? 1) >= n) || id;
   return withLeft(into, n);
+}
+export const isGold = (e) => GOLD.includes(entryId(e));
+/** What a lot is worth: coin its count; anything else its price, a part-used lot its share. */
+export function entryValue(e) {
+  const d = item(entryId(e));
+  if (!d) return 0;
+  return d.count ? Math.round((d.price || 0) * entryLeft(e) / d.count) : d.price || 0;
+}
+/** How much coin a layout (a list of entries) holds. */
+export const goldIn = (cells) => (cells || []).reduce((n, e) => n + (e && isGold(e) ? entryLeft(e) : 0), 0);
+/** n pieces of eight as piles: as many full piles as it makes, then one of what is left. 270 is two piles and one of 70. */
+export function goldEntries(n) {
+  n = Math.max(0, Math.round(n || 0));
+  const out = [];
+  while (n >= COIN_PILE) { out.push('coin'); n -= COIN_PILE; }
+  if (n > 0) out.push(withLeft('coin', n));
+  return out;
+}
+/** The plain bag (item -> lots) of a list of entries. */
+export function bagOf(entries) { const bag = {}; for (const e of entries) if (e) add(bag, entryId(e), 1); return bag; }
+/**
+ * Coin put into a ship's hold, as far as it goes: first topping up the piles already there, then in new piles, each
+ * in a clear cell. limit and hold as for putLot. Returns how much went in.
+ */
+export function stowGold(inv, n, limit = Infinity, hold = limit) {
+  let left = Math.max(0, Math.round(n || 0));
+  const cells = inv.layout.cargo;
+  cells.forEach((e, i) => {
+    if (!left || !e || !isGold(e)) return;
+    const k = Math.min(COIN_PILE - entryLeft(e), left);
+    if (k > 0) { cells[i] = withLeft(e, entryLeft(e) + k); left -= k; }
+  });
+  while (left > 0) {
+    const k = Math.min(left, COIN_PILE);
+    if (!putLot(inv, 'cargo', withLeft('coin', k), limit, hold)) break;
+    left -= k;
+  }
+  return Math.round(n || 0) - left;
+}
+/** Coin put in the storehouse at home is banked: it is gold to the captain's name, and is gone from the stash. */
+export function bankCoin(profile) {
+  const inv = profile.inventory;
+  if (!inv?.layout || !GOLD.some((id) => inv.stash?.[id])) return 0;
+  const n = takeGold(inv, 'stash');
+  profile.gold = (profile.gold || 0) + n;
+  return n;
+}
+/** The coin in a hold taken out of it (it comes home as gold): returns how much. */
+export function takeGold(inv, bag = 'cargo') {
+  const cells = inv.layout?.[bag] || [];
+  let n = 0;
+  cells.forEach((e, i) => { if (e && isGold(e)) { n += entryLeft(e); cells[i] = null; } });
+  for (const id of GOLD) delete inv[bag]?.[id];
+  return n;
+}
+/**
+ * A loot box for a list of entries: a grid five cells wide, two rows at least, each thing laid in the first clear space,
+ * the biggest first. Returns { size, layout } (lootBox keeps it up to date after).
+ */
+export function boxOf(entries) {
+  const list = entries.filter(Boolean).map((e) => turnEntry(e, false)).sort((a, b) => { const [aw, ah] = footprint(a), [bw, bh] = footprint(b); return bw * bh - aw * ah || bh - ah; });
+  const layout = [];
+  for (const e of list) {
+    let i = 0;
+    while (!fits(layout, e, i, 'loot')) i++;
+    layout[i] = e;
+  }
+  const end = layout.reduce((m, e, i) => (e ? Math.max(m, ...(cellsFor(e, i, 'loot') || [i])) : m), -1) + 1;
+  return { size: Math.max(10, Math.ceil(end / 5) * 5), layout: Array.from(layout, (e) => e || null) };
 }
 const ammoKindOf = (id) => Object.keys(AMMO_SUPPLIES).find((k) => AMMO_SUPPLIES[k].includes(id));
 /** How much shot of a kind is in the hold: what is left in every lot of it. */
@@ -275,6 +354,7 @@ export function initInventory(profile) {
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);
   inv.layout ||= { stash: [], cargo: [] };
+  bankCoin(profile);
   return inv;
 }
 export function equipmentIds(loadout) { return ['battery_' + loadout.battery, ...loadout.upgrades.map((id) => 'upgrade_' + id)]; }
@@ -326,9 +406,10 @@ function performCommand(world, p, msg, say) {
     add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
   }
   if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange' || (msg.action === 'split' && msg.bag === 'loot')) {
-    const c = world.crates?.get(Number(msg.crate)), why = lootBlocked(p, c);
+    // a crate adrift, or the hold of a ship that struck to her or is her prize (World.lootSource)
+    const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c) }; })();
     if (why) return say(why);
-    if (!searchedBy(c, p)) return say('Search it first');
+    if (!c.ship && !searchedBy(c, p)) return say('Search it first');
     if (msg.action === 'split') {
       // some split off a lot in the box into a smaller one of its own, in the first clear space in the box
       const box = lootBox(c), slots = [...box.layout], at = msg.index, e = Number.isInteger(at) && at >= 0 ? slots[at] : null, left = e ? entryLeft(e) : 0;
@@ -378,8 +459,8 @@ function performCommand(world, p, msg, say) {
       // it leaves its own cells of the box empty, and nothing else in the box moves
       if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
-      // the last thing taken: loot adrift is gone, but a wreck stays, picked clean, and only a search shows another captain so
-      if (!Object.keys(c.items).length && !c.wreck) world.crates.delete(c.id);
+      // the last thing taken out of a crate: it is gone (a ship's hold stays with her, empty)
+      if (!Object.keys(c.items).length && !c.ship) world.crates.delete(c.id);
       return say(`${def.name} taken aboard`);
     }
     // something from the hold left in the loot, to make room for better
@@ -536,6 +617,7 @@ export function inventoryCommand(world, p, msg, say) {
   syncLayout(p.profile.inventory, p.ship);
   const result = performCommand(world, p, msg, say);
   syncLayout(p.profile.inventory, p.ship);
+  bankCoin(p.profile);
   p.ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
   return result;
 }

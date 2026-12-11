@@ -14,7 +14,7 @@
  * ashore, ways out on the edge, and the clock running. Captains pick one at their cove (V);
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
-import { weight, SEARCH_TIME, ammoLeft } from './sim/inventory.js';
+import { weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
 import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
@@ -1177,7 +1177,7 @@ function drawHud() {
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
   // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
   const fight = v && !v.done ? v.engaged || 0 : 0;    // seconds till a fight with another captain is off her
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late, fight,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
@@ -1207,9 +1207,11 @@ function drawHud() {
     hud.fac.textContent = f.short;
     hud.fac.style.background = f.color;
     hud.gold.textContent = profile.gold;
-    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}`;
+    // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
+    const coin = coinAboard();
+    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} in coin` : ''}`;
     hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
-    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : '';
+    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} pieces of eight in the hold: they come home as gold if she gets out` : '';
     hud.stores.textContent = `${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)} items safe`;
     hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
   }
@@ -1480,7 +1482,7 @@ function drawVoyagePanel() {
     html += `<h2>${v.exit.name}</h2><p>Under fire: she can't get clear while she is in a fight with another captain. Break it off: ${v.engaged || 0} s with no shot between you, and the count can start.</p>`;
   } else if (v?.exit) {
     html += `<h2>${v.exit.name}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`;
-    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${Math.round(profile.ship.cargo)} in the hold</p>`;
+    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${coinAboard()} in coin in the hold</p>`;
   }
   const task = v?.task;
   if (wr) {
@@ -1764,6 +1766,8 @@ function drawHarbour() {
   html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
   hud.harbour.innerHTML = html;
 }
+/** The pieces of eight in her hold. */
+function coinAboard() { return goldIn(profile?.inventory?.layout?.cargo); }
 /** The same panel off a cove: your own stores, or someone else's to raid. */
 function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;

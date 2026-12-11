@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Sprite stacks for the supplies a ship takes on a voyage: round shot, chain
-shot and grapeshot in lots of one cell, and planks for repairs in three sizes.
+shot and grapeshot in lots of one cell, and planks for repairs in three sizes;
+and the plunder she brings home, coin in piles of a cell each, counted out in stacks,
+more of them as they fill.
 
 Built the way tools/build_assets.py builds the ships: a voxel volume per
 object in the same timber and iron palette, written out as a strip of
@@ -399,12 +401,126 @@ def planks(tier: int) -> BA.Vol:
     return M.done()
 
 
+# --------------------------------------------------------------------------
+# Coin: pieces of eight and doubloons in heaps, each coin a thin disc dropped on
+# the pile so it comes to rest on whatever is under it, with a stack or two of
+# counted coin beside the bigger heaps
+# --------------------------------------------------------------------------
+COIN_GOLD = ["#f0c550", "#e3b23e", "#f7d466", "#d9a634"]
+COIN_SILVER = ["#d6d9de", "#c4c8cf"]
+COIN_RIM = 0.62                    # the milled edge, darker than the face
+R_COIN = 2.3
+
+
+def _coin(M: Model, H, X2, Y2, x, y, z, r, base):
+    """One coin lying flat at voxel height z, centred (x, y): a rim darker than its face, the face lit from the upper
+    left, a struck mark in the middle."""
+    d2 = (X2 - x) ** 2 + (Y2 - y) ** 2
+    disc = d2 <= r * r
+    d = np.sqrt(d2[disc])
+    lit = 1.04 - 0.1 * ((X2[disc] - x) + (Y2[disc] - y)) / r          # brighter toward the sun
+    f = np.where(d > r - 0.6, COIN_RIM, lit)
+    f = np.where((np.abs(X2[disc] - x) < 0.5) & (np.abs(Y2[disc] - y) < 0.5), 0.8, f)
+    layer = np.zeros(M.a.shape[:3], bool)
+    layer[z][disc] = True
+    M.paint(layer, np.clip(base[None, :] * f[:, None], 0, 255))
+    H[disc] = np.maximum(H[disc], z + 1)
+
+
+def coin_heap(M: Model, cx, cy, sx, sy, top, seed=0, tries=6000):
+    """Coins poured into a heap round (cx, cy), sx by sy units at its foot and top units high in the middle: each
+    dropped at random comes to rest on the highest thing under it, and is kept only if that leaves it within the
+    heap's dome, so the heap fills up from the boards to a rounded top with coins lying every way over it. One in
+    eight is silver."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.indices((M.L, M.W))
+    X2, Y2 = (xx + 0.5) / RES, (yy + 0.5) / RES
+    H = getattr(M, "heights", None)
+    if H is None:
+        H = M.heights = np.zeros((M.L, M.W), np.int32)
+    for k in range(tries):
+        a, t = rng.uniform(0, math.tau), math.sqrt(rng.uniform(0, 1))
+        x, y = cx + math.cos(a) * t * sx, cy + math.sin(a) * t * sy
+        dome = top * max(0.0, 1 - t * t) ** 0.6
+        r = R_COIN * rng.uniform(0.9, 1.1)
+        disc = (X2 - x) ** 2 + (Y2 - y) ** 2 <= r * r
+        if not disc.any():
+            continue
+        z = int(H[disc].max())
+        if z / RES > dome + 0.25 or z >= M.H:
+            continue
+        pal = COIN_SILVER if rng.random() < 1 / 8 else COIN_GOLD
+        _coin(M, H, X2, Y2, x, y, z, r, np.array(hexc(pal[k % len(pal)]), np.float32) * rng.uniform(0.95, 1.05))
+
+
+def coin_stack(M: Model, cx, cy, h, seed=0):
+    """A column of h coins counted out on the boards, each a little off the one below."""
+    rng = np.random.default_rng(seed + 99)
+    yy, xx = np.indices((M.L, M.W))
+    X2, Y2 = (xx + 0.5) / RES, (yy + 0.5) / RES
+    H = M.heights
+    z = int(H[((X2 - cx) ** 2 + (Y2 - cy) ** 2) <= R_COIN ** 2].max())
+    for k in range(h):
+        if z + k >= M.H:
+            break
+        x, y = cx + rng.uniform(-0.3, 0.3), cy + rng.uniform(-0.3, 0.3)
+        _coin(M, H, X2, Y2, x, y, z + k, R_COIN, np.array(hexc(COIN_GOLD[seed % len(COIN_GOLD)]), np.float32) * rng.uniform(0.94, 1.06))
+
+
+def coin_scatter(M: Model, cx, cy, sx, sy, n, seed=0, below=1):
+    """n loose coins dropped round (cx, cy), sx by sy units: each lies where it falls, if that is no higher than below
+    voxels (on the boards, or on another loose coin), else it is dropped again; one in six is silver."""
+    rng = np.random.default_rng(seed + 7)
+    yy, xx = np.indices((M.L, M.W))
+    X2, Y2 = (xx + 0.5) / RES, (yy + 0.5) / RES
+    H = M.heights
+    put = 0
+    for _ in range(n * 40):
+        if put >= n:
+            break
+        a, t = rng.uniform(0, math.tau), math.sqrt(rng.uniform(0, 1))
+        x, y = cx + math.cos(a) * t * sx, cy + math.sin(a) * t * sy
+        disc = (X2 - x) ** 2 + (Y2 - y) ** 2 <= R_COIN ** 2
+        z = int(H[disc].max())
+        if z > below:
+            continue
+        pal = COIN_SILVER if rng.random() < 1 / 6 else COIN_GOLD
+        _coin(M, H, X2, Y2, x, y, z, R_COIN, np.array(hexc(pal[put % len(pal)]), np.float32) * rng.uniform(0.95, 1.05))
+        put += 1
+
+
+# Each look of a pile of coin: its height in units, and its stacks of counted coin, (x, y, coins), in rough rows, with
+# a few loose coins about them (and, in the fullest, a heap in the middle not yet counted), so it is counted out but
+# not too neatly
+COIN_PILES = {
+    1: (4, [(5.6, 6.4, 4), (11.0, 8.2, 2)], 4, 0),
+    2: (6, [(4.4, 4.8, 6), (9.6, 4.2, 8), (14.0, 6.0, 5), (5.6, 10.4, 7), (10.8, 9.8, 8), (8.6, 14.6, 4)], 5, 0),
+    3: (8, [(3.6, 3.8, 9), (8.6, 3.4, 11), (13.6, 4.0, 8), (3.2, 8.8, 10), (13.8, 9.0, 12), (4.0, 13.8, 7),
+            (9.0, 13.6, 10), (13.6, 14.0, 6)], 3, 3.2),
+}
+
+
+def gold(tier: int) -> BA.Vol:
+    """A pile of coin, one cell of the hold whatever is in it (src/sim/inventory.js COIN_PILE): a couple of short stacks
+    while it is a third full or less, more to two thirds, and above that stacks all round a heap."""
+    h, stacks, loose, heap = COIN_PILES[tier]
+    M = Model(17, 17, h)
+    M.heights = np.zeros((M.L, M.W), np.int32)
+    for i, (x, y, n) in enumerate(stacks):
+        coin_stack(M, x, y, n, seed=tier * 10 + i)
+    if heap:
+        coin_heap(M, 8.6, 8.8, 3.4, 3.4, heap, seed=tier, tries=1500)      # what is not yet counted, heaped in the middle
+    coin_scatter(M, 8.5, 8.5, 8.0, 8.0, loose, seed=tier)
+    return M.done()
+
+
 ITEMS = {
     # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
     "round_shot_1": lambda: round_shot(1),
     "chain_shot_1": lambda: chain_shots(1),
     "grapeshot_1": lambda: grapeshot(1),
     **{f"planks_{t}": (lambda t=t: planks(t)) for t in (1, 2, 3)},
+    **{f"gold_{t}": (lambda t=t: gold(t)) for t in (1, 2, 3)},
 }
 
 

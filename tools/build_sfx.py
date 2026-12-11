@@ -73,7 +73,8 @@ sfx('grind', 2, 3.0, 'A wooden ship runs aground: the hull grinding and scraping
 sfx('creak', 6, 2.0, 'A single long deep creak of old wooden ship timbers straining at sea', infl=0.6)
 sfx('slap', 5, 1.5, 'A single wave slaps against the wooden side of a ship, water splashing', infl=0.6)
 sfx('crates', 2, 2.5, "Wet wooden crates and barrels hauled out of the sea and dropped onto a ship's deck, heavy thumps, a rope and pulley")
-sfx('cheer', 2, 3.0, "A ship's crew of rough sailors roar and cheer in victory, shouting huzzah")
+# (No "roar" in the crowds' prompts: it brought an elephant trumpeting into the cheering.)
+sfx('cheer', 2, 3.0, "A crowd of rough sailors on a ship's deck cheer and shout hooray in victory, many men's voices whooping and yelling together")
 sfx('oars', 1, 5.0, 'A rowing boat pulling through calm water: oars dipping and splashing, wooden oarlocks creaking')
 # --- boarding (src/sim/boarding.js): grapnels, the fight on deck, and how it ends ---
 sfx('board_grapple', 3, 3.0, "Iron grappling hooks thrown over a wooden ship's rail, thudding and biting into the timber, ropes hauled taut, two wooden hulls grinding and bumping together")
@@ -81,7 +82,7 @@ sfx('gangplank', 3, 2.0, "Heavy wooden boarding planks slam down across onto a s
 sfx('board_charge', 3, 3.5, "A crowd of pirates roar a fierce battle cry and charge across onto an enemy ship's deck, boots pounding on wooden planks, cutlasses ringing as they are drawn")
 sfx('pistol_shot', 4, 1.2, "One single flintlock pistol shot at close range: a sudden sharp loud black powder crack, then a short echo dying away to silence", infl=0.7)
 sfx('body_fall', 3, 1.2, 'A man struck down falls heavily onto wooden deck planks with a thud and a groan', infl=0.6)
-sfx('huzzah', 3, 4.0, "The victorious crew of an 18th century sailing ship give three rousing cheers, rough men's voices roaring hip hip huzzah, hip hip huzzah, hip hip huzzah")
+sfx('huzzah', 3, 4.0, "The victorious crew of an 18th century sailing ship give three rousing cheers, rough men's voices shouting hip hip huzzah, hip hip huzzah, hip hip huzzah")
 sfx('bell_victory', 2, 3.5, "A brass ship's bell rung rapidly and joyfully again and again in celebration")
 sfx('board_repelled', 2, 4.0, 'Beaten boarders fall back across the planks to their own ship in retreat, men shouting to cut away, axes chopping through ropes, the last few pistol shots')
 # (Not trumpets: asked for baroque natural trumpets, the music model blared them like an elephant.)

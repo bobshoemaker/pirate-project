@@ -69,11 +69,11 @@ async function loadStack(name, m) {
   return s;
 }
 const ships = new Map();
-/** A class's hull and rigs, as the game sails them: { art, hull, rigs }. */
+/** A class's hull and rigs, as the game sails them but with nobody on deck (the manifest's bare hull): { art, hull, rigs }. */
 export function loadShip(art) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-    ships.set(art, Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
+    ships.set(art, Promise.all([loadStack(art, { ...manifest[art], ...manifest[art].bare }), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
   }
   return ships.get(art);
 }

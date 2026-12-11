@@ -2587,5 +2587,32 @@ export default {
     "cols": 17,
     "res": 1,
     "voyage": true
+  },
+  "flotsam_crate": {
+    "file": "assets/flotsam_crate.png",
+    "normals": "assets/flotsam_crate_n.png",
+    "w": 14,
+    "h": 14,
+    "count": 9,
+    "cols": 9,
+    "res": 2
+  },
+  "flotsam_cask": {
+    "file": "assets/flotsam_cask.png",
+    "normals": "assets/flotsam_cask_n.png",
+    "w": 12,
+    "h": 14,
+    "count": 9,
+    "cols": 9,
+    "res": 2
+  },
+  "flotsam_crate_cask": {
+    "file": "assets/flotsam_crate_cask.png",
+    "normals": "assets/flotsam_crate_cask_n.png",
+    "w": 22,
+    "h": 16,
+    "count": 9,
+    "cols": 9,
+    "res": 2
   }
 };

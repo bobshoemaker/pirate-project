@@ -314,6 +314,25 @@ const views = new Map();                // every ship in sight, by id, ours incl
 const names = new Map();                // id -> { name, player }
 const snaps = [];                       // recent snapshots, oldest first
 let crates = [];
+/**
+ * Floating cargo as sprite stacks at the ships' resolution (assets flotsam_*, tools/build_assets.py): a crate, a
+ * cask, or a crate with a cask lashed to it, chosen by its id, low in the water, bobbing and slowly turning. One
+ * stack kept for each, by id, as the snapshots replace the crates.
+ */
+const FLOTSAM = ['flotsam_crate', 'flotsam_cask', 'flotsam_crate_cask'];
+const crateStacks = new Map();
+function crateStack(c, t) {
+  const tx = tex?.[FLOTSAM[c.id % FLOTSAM.length]];
+  if (!tx) return null;
+  let s = crateStacks.get(c.id);
+  if (!s) crateStacks.set(c.id, s = { tex: tx, ao: 1, foamRing: 0.32, shallows: false, heading: c.id * 2.4 });
+  const ph = c.id * 1.7;
+  s.x = c.x; s.y = c.y;
+  s.heading = c.id * 2.4 + Math.sin(t * 0.13 + ph) * 0.6;          // turning a little this way and that on the swell
+  s.sunk = 1.7 - Math.sin(t * 2 + c.id) * 0.3;
+  s.roll = Math.sin(t * 1.3 + ph) * 0.07; s.pitch = Math.sin(t * 1.1 + ph * 2) * 0.06;
+  return s;
+}
 const queued = [];                      // events waiting for the moment they happened to be drawn
 const meHist = [];                      // where the server had our ship, by time: to line up our own shots
 let seq = 0;
@@ -815,11 +834,22 @@ function draw(renderer, t) {
   const unsearched = new Set((profile?.nearbyLoot || []).filter((q) => !q.searched).map((q) => q.id));
   for (const c of crates) {
     const bob = Math.sin(t * 2 + c.id) * 0.4;
-    const [x, y] = renderer.project(cam, c.x, c.y, 1 + bob);
-    batches.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 0.55, 0.36, 0.2, 1);
-    batches.air.add(Math.round(x) + 0.5, Math.round(y) - 0.5, 1.4, 0.8, 0.78, 0.6, 0.36, 1);
-    // loot within reach that she has yet to search catches the light now and then
-    if (unsearched.has(c.id)) { const g = Math.max(0, Math.sin(t * 3 + c.id)); if (g > 0.6) batches.air.add(Math.round(x) + 0.5, Math.round(y) - 2.5, 1, 1, 1, 0.95, 0.7, 1); }
+    if (!crateStack(c, t)) {    // the stacks not loaded: two blocks of color for it
+      const [x, y] = renderer.project(cam, c.x, c.y, 1 + bob);
+      batches.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 0.55, 0.36, 0.2, 1);
+      batches.air.add(Math.round(x) + 0.5, Math.round(y) - 0.5, 1.4, 0.8, 0.78, 0.6, 0.36, 1);
+    }
+    // loot within reach that she has yet to search: a gold glint hanging a little above it, clear of the crate,
+    // that bobs on its own and flashes now and then, a small four-point star at its brightest
+    if (unsearched.has(c.id)) {
+      const g = Math.max(0, Math.sin(t * 3 + c.id));
+      if (g > 0.6) {
+        const [hx, hy] = renderer.project(cam, c.x, c.y, 12 + bob + Math.sin(t * 1.6 + c.id) * 0.8);
+        const gx = Math.round(hx) + 0.5, gy = Math.round(hy) + 0.5;
+        batches.air.add(gx, gy, 1, 1, 1, 0.86, 0.4, 1);
+        if (g > 0.85) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) batches.air.add(gx + dx, gy + dy, 0.5, 0.5, 0.96, 0.72, 0.26, 1);
+      }
+    }
     batches.foam.add(...renderer.project(cam, c.x, c.y), 3.5, 3.5 * SQUASH, 0, 0.35 + 0.15 * Math.sin(t * 3 + c.id), 0, 1);
   }
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
@@ -843,6 +873,8 @@ function draw(renderer, t) {
   }
   const stacks = [...nearbyCays(t)];
   if (VOYAGE) stacks.push(...flotsam.stacks(tex, cam, t));   // the derelicts
+  for (const c of crates) { const s = crateStack(c, t); if (s) stacks.push(s); }   // the cargo adrift
+  if (crateStacks.size > crates.length) { const ids = new Set(crates.map((c) => c.id)); for (const id of crateStacks.keys()) if (!ids.has(id)) crateStacks.delete(id); }
   if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
@@ -1290,7 +1322,9 @@ function hoverOutline(renderer, t) {
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
   if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
   if (h.kind === 'wreck') return h.ref.stack ? { stacks: [h.ref.stack] } : null;
-  if (h.kind === 'crate') {      // the same two blocks it is drawn with (draw())
+  if (h.kind === 'crate') {      // its stack, or the same two blocks it is drawn with when there is none (draw())
+    const cs = crateStack(h.ref, t);
+    if (cs) return { stacks: [cs] };
     const bob = Math.sin(t * 2 + h.ref.id) * 0.4, [x, y] = renderer.project(cam, h.ref.x, h.ref.y, 1 + bob);
     outlineDots.clear();
     outlineDots.add(Math.round(x) + 0.5, Math.round(y) + 0.5, 2.2, 1.8, 1, 1, 1, 1);

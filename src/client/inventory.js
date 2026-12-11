@@ -231,7 +231,7 @@ export class Inventory {
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
         this.dragSource = p.source; this.selected = p.source; this.hidePop();
-        this.onSound?.('lift');
+        this.onSound?.('lift', p.source.item);
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
         for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
@@ -261,7 +261,7 @@ export class Inventory {
       const el = e.target.closest('[data-item][data-source]');
       if (!el || !this.allowedSource(el.dataset)) { e.preventDefault(); return; }
       this.dragSource = this.source(el.dataset); this.selected = this.dragSource;
-      this.onSound?.('lift');
+      this.onSound?.('lift', this.dragSource.item);
       if (this.parts) this.parts.inspector.hidden = true;
       e.dataTransfer.setData('text/plain', this.dragSource.item); e.dataTransfer.effectAllowed = 'move';
       this.root.classList.add('dragging');

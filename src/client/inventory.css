@@ -109,46 +109,20 @@
 #inventory .vessel-notes p { font-size: 10px; }
 #inventory .vessel-notes .pane-hint { font-size: 9px; }
 
-/* ---- her portrait (src/client/shipview.js): her model on water in one canvas, and, when the camera is in the hold, her cargo as crates on a plane that moves with the camera -- */
+/* ---- her portrait (src/client/shipview.js): her model on water, in one canvas ---- */
 #inventory .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
 /* its ruled edge lies over the picture */
 #inventory .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
 #inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; image-rendering: auto; }
 #inventory .turning, #inventory .turning .vs-gl { cursor: grabbing; }
-#inventory .vs-planewrap { position: absolute; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
-#inventory .hold-view.hold-open .vs-planewrap { opacity: 1; visibility: visible; transition: opacity 0.3s; }
-#inventory .vs-plane, #inventory .vs-hold { transform-style: preserve-3d; }
-#inventory .vs-plane { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0 0; }
-#inventory .crate .pic img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(20, 12, 6, 0.5)); }
 
 
 
-/* the hold in the portrait: a picture of the cargo as it is stowed */
-#inventory .vs-hold { position: absolute; pointer-events: none; }
-#inventory .vessel-stage button.hold-cell, #inventory .hold-cell { position: absolute; width: 64px; height: 64px; padding: 0; background: transparent; box-shadow: none; border: 1px dashed rgba(238, 224, 182, 0.28); transform: none; }
-#inventory .hold-cell.closed { background: repeating-linear-gradient(45deg, #2d1c10 0 6px, #24160c 6px 12px); border: 0; }
-#inventory .vessel-stage .crate { position: absolute; padding: 0; background: none; box-shadow: none; transform-style: preserve-3d; }
-#inventory .crate > i { position: absolute; display: block; }
-#inventory .crate .side { backface-visibility: hidden; box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .xp { top: 0; transform-origin: right; transform: rotateY(90deg); filter: brightness(var(--lit-xp, 1)); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
-#inventory .crate .xn { top: 0; left: 0; transform-origin: left; transform: rotateY(-90deg); filter: brightness(var(--lit-xn, 1)); background: repeating-linear-gradient(0deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
-#inventory .crate .yp { left: 0; transform-origin: bottom; transform: rotateX(-90deg); filter: brightness(var(--lit-yp, 1)); background: repeating-linear-gradient(90deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
-#inventory .crate .yn { left: 0; top: 0; transform-origin: top; transform: rotateX(90deg); filter: brightness(var(--lit-yn, 1)); background: repeating-linear-gradient(90deg, #8a5a32 0 14px, #7a4e2a 14px 16px); }
-#inventory .crate .lid { inset: 0; background: repeating-linear-gradient(90deg, #b8844e 0 14px, #a6743f 14px 16px); box-shadow: inset 0 0 0 2px #2a1a0c; }
-#inventory .crate .lid b { position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; box-shadow: 0 0 0 2px #2a1a0c; }
-#inventory .crate .pic { transform-origin: 50% 100%; pointer-events: none; }
-#inventory .crate.selected .lid { box-shadow: inset 0 0 0 2px #2a1a0c, inset 0 0 0 5px var(--red); }
-#inventory .crate.ghost { pointer-events: none; }
-#inventory .crate.ghost.fits > i:not(.pic) { background: rgba(150, 176, 98, 0.75); }
-#inventory .crate.ghost.blocked > i:not(.pic) { background: rgba(204, 104, 72, 0.8); }
-#inventory .crate.ghost > .pic { opacity: 0.8; }
-#inventory.dragging .crate { pointer-events: none; }
-#inventory.dragging .crate:not(.ghost) > i { opacity: 0.55; }
 
 /* over the stage: what is being looked at, and the way back */
 #inventory .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
 #inventory .vs-title { padding: 2px 8px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
-#inventory .hold-view .vs-title, #inventory .part-view .vs-title { background: #f2d27a; }
+#inventory .part-view .vs-title { background: #f2d27a; }
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
@@ -187,7 +161,6 @@
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
 #inventory.dragging .compatible:hover { background: rgba(150, 176, 98, 0.5); }
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; background: rgba(238, 224, 182, 0.92); box-shadow: inset 0 0 0 2px var(--ink), 3px 4px 0 rgba(20, 12, 6, 0.4); image-rendering: pixelated; }
-.inventory-drag-ghost.over-hold { opacity: 0.35; }
 .inventory-drag-ghost img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 
 /* tabs, as on the build bar */

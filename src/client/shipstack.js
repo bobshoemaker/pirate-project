@@ -13,13 +13,7 @@
  * waterline, lantern yellow left lit. The light stays where it is on the
  * screen while she turns.
  *
- * The hold is cut out of the real voxels, in the shader: everything over the
- * hold's floor goes, and so does whatever would hide that floor from the camera
- * as she lies (her near side, whatever of the stern or bow stands in the way).
- * What the cut lays bare is drawn as the inside of a hull at a finer grain
- * than a voxel: a planked floor with its seams, butts and nails, strakes and
- * frames up the sides. The cut opens, and the masts, sails and rigging thin
- * away, through an ordered dither.
+ * Her sails dissolve between set and furled through an ordered dither.
  *
  * The water behind her is the game's sea in small: its swell and ripples
  * (WATER_NOISE in src/shaders.js), sky in the reflection, the sun's glitter,
@@ -38,7 +32,6 @@ import { WATER_NOISE } from '../shaders.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
 export const LIFT = 1;           // screen units of lift per unit of height, as at sea
-export const FLOOR_Z = 3;        // the slice (of the res 2 model) the hold's floor is: the grid lies on top of it
 export const SUN = [-0.78, -0.62];   // towards the light, on the screen: up and to the left
 const UNIT = 2;                  // units per art px
 const AO = 10;                   // units above the water that are darkened (a ship's ao of 5 art px)
@@ -60,7 +53,7 @@ function pixels(img) {
 const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
 
 /** One stack: its images, and for every slice the box of what is set in it and where that box is in the atlas. */
-async function loadStack(name, m, keep) {
+async function loadStack(name, m) {
   const [img, nrm, tag] = await Promise.all([m.file, m.normals, m.tags].map((f) => (f ? loadImage(f) : null)));
   const s = { name, m, w: m.w, h: m.h, count: m.count, cols: m.cols, aw: img.width, ah: img.height, img, nrm, tag, vs: UNIT / (m.res || 1) };
   if (m.rects) s.rects = m.rects;      // a packed atlas says where its slices are: [ax, ay, x, y, w, h] each, or null
@@ -72,20 +65,19 @@ async function loadStack(name, m, keep) {
       for (let v = 0; v < s.h; v++) for (let u = 0; u < s.w; u++) if (rgba[at(s, z, u, v) + 3] > 127) { if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
       s.rects.push(x1 < 0 ? null : [(z % s.cols) * s.w + x0, Math.floor(z / s.cols) * s.h + y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1]);
     }
-    if (keep) s.rgba = rgba;
   }
   return s;
 }
 const ships = new Map();
 /**
  * A class's hull and rigs: { art, hull, rigs, fine }. `hull` and `rigs` are the game's own
- * model, which the hold is fitted to; `fine`, where the class has one (assets/hd, made by
+ * model, which says where things are aboard her; `fine`, where the class has one (assets/hd, made by
  * tools/build_assets.py), is the same ship at twice the grain, { hull, rigs }, and is what gets drawn.
  */
 export function loadShip(art) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-    const base = Promise.all([loadStack(art, manifest[art], true), ...rigs.map((r) => loadStack(r, manifest[r]))]);
+    const base = Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r]))]);
     // the fine model is a module of its own (assets/hd/<art>.js), fetched only when her ledger is opened
     const fine = import(`../../assets/hd/${art}.js`)
       .then(({ default: f }) => Promise.all([loadStack(art, f.hull), ...f.rigs.map((r, i) => loadStack(art + ':' + i, r))]))
@@ -93,38 +85,6 @@ export function loadShip(art) {
     ships.set(art, Promise.all([base, fine]).then(([[hull, ...rigs], f]) => ({ art, hull, rigs, fine: f && { hull: f[0], rigs: f.slice(1) } })));
   }
   return ships.get(art);
-}
-
-/**
- * Fit a hold of cols by rows cells into the hull: square cells of c units, as big as
- * will go inside the hull at the floor's level, centred on the keel in the waist. The
- * grid's columns run across the beam and its rows along the keel, or the other way
- * about if that lets the cells be bigger.
- * Returns { c, u0, v0, nu, nv, keelRows }: the rectangle in voxels of the slice and its cells each way.
- */
-export function fitHold(hull, cols, rows) {
-  const { w, h, m } = hull, res = m.res || 1;
-  const solid = (u, v) => u >= 0 && v >= 0 && u < w && v < h && hull.rgba[at(hull, FLOOR_Z, u, v) + 3] > 127 && hull.rgba[at(hull, FLOOR_Z + 1, u, v) + 3] > 127;
-  // the waist: where the rail is lowest
-  const rail = m.hull?.rail || [[0, 0, 0]], low = rail.reduce((a, b) => (b[2] < a[2] ? b : a));
-  const waist = h / 2 + (low[0] + low[1]) / 2 * res;
-  let best = null;
-  for (const keelRows of rows === cols ? [true] : [true, false]) {
-    const nu = keelRows ? cols : rows, nv = keelRows ? rows : cols;
-    for (let c = 8; c >= 2; c--) {
-      const U = nu * c, V = nv * c, u0 = Math.round(w / 2 - U / 2);
-      const fits = (v0) => {
-        for (let v = v0 - 2; v <= v0 + V + 1; v++) if (!solid(u0 - 2, v) || !solid(u0 + U + 1, v)) return false;
-        return true;
-      };
-      let v0 = null;
-      for (let d = 0; d < h && v0 == null; d++) for (const t of [Math.round(waist - V / 2) + d, Math.round(waist - V / 2) - d]) if (fits(t)) { v0 = t; break; }
-      if (v0 == null) continue;
-      if (!best || c > best.c) best = { c, u0, v0, nu, nv, keelRows };
-      break;
-    }
-  }
-  return best || { c: 2, u0: Math.round(w / 2 - cols), v0: Math.round(h / 2 - rows), nu: cols, nv: rows, keelRows: true };
 }
 
 // ---- shaders -------------------------------------------------------------------------------
@@ -158,20 +118,11 @@ in vec2 vTex;
 in vec3 vPos;
 uniform sampler2D uCol, uNrm, uTag;
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
-uniform float uVs, uSub;
 uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
-uniform float uFade;          // how far the masts, sails and rigging have thinned away: 0..1
-uniform float uCut;           // how far the hold has been opened: 0..1
 uniform float uDither;        // px to a cell of the dither
-uniform vec4 uHold;           // the hold's floor: its corners in units from the hull's centre
-uniform vec2 uHide;           // how far along the floor a voxel hides, for each unit it stands above it
-uniform float uFloor;         // the height of the floor's top
-uniform float uAloft;         // above this height everything goes with the rigging
-uniform int uRig;             // 1: this stack is a rig
 out vec4 o;
 
 const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 
 // the stack shader's light: five flat steps, warm where it is brightest and cool in shadow
 vec3 light(vec3 c, vec3 n, float ao) {
@@ -185,42 +136,6 @@ vec3 light(vec3 c, vec3 n, float ao) {
   return c * k * ao * tint;
 }
 
-const float F = 4.0;      // the inside of the hold is drawn this many texels to the unit
-
-// the hold's floor: planks laid fore and aft, each its own shade, with seams, staggered butts and nails
-vec3 floorAt(vec2 p) {
-  vec2 f = floor(p * F);
-  float plank = floor(f.x / 6.0), across = mod(f.x, 6.0);
-  float run = f.y + floor(hash(vec2(plank, 3.0)) * 56.0), board = floor(run / 56.0), along = mod(run, 56.0);
-  float tone = hash(vec2(plank, board));
-  vec3 c = mix(vec3(0.44, 0.29, 0.165), vec3(0.53, 0.36, 0.21), tone);
-  c *= 0.95 + 0.10 * hash(vec2(f.x, floor(f.y / 7.0) + plank * 13.0));            // grain, running with the plank
-  c *= 0.90 + 0.14 * smoothstep(0.25, 0.75, hash(floor(p / 5.0) + 71.0) * 0.5 + hash(floor(p / 11.0)) * 0.5);   // worn and stained in patches
-  if (across == 0.0) c = vec3(0.20, 0.125, 0.07);                                   // the seam, payed with pitch
-  else if (across == 1.0) c *= 1.10;                                                // its lit edge
-  if (along == 0.0 && across != 0.0) c = vec3(0.23, 0.145, 0.08);                   // a butt
-  if ((along == 2.0 || along == 53.0) && (across == 2.0 || across == 4.0)) c = vec3(0.16, 0.11, 0.08);   // nails
-  return c;
-}
-
-// her side from within: strakes with their seams and butts, and the frames standing against them
-vec3 wallAt(float a, float up) {
-  vec2 f = floor(vec2(a, up) * F);
-  float strake = floor(f.y / 5.0), row = mod(f.y, 5.0);
-  float run = f.x + floor(hash(vec2(strake, 9.0)) * 44.0), board = floor(run / 44.0);
-  vec3 c = mix(vec3(0.36, 0.235, 0.135), vec3(0.43, 0.285, 0.165), hash(vec2(strake, board)));
-  c *= 0.95 + 0.10 * hash(vec2(floor(f.x / 6.0) + strake * 7.0, f.y));
-  if (row == 4.0) c = vec3(0.17, 0.105, 0.06);
-  else if (row == 3.0) c *= 0.88;
-  if (mod(run, 44.0) == 0.0 && row != 4.0) c = vec3(0.19, 0.12, 0.07);
-  float frame = mod(f.x + 4.0, 20.0);                                                // a frame every five units, three texels wide
-  if (frame < 4.0) {
-    c = frame == 0.0 ? vec3(0.50, 0.34, 0.20) : frame == 3.0 ? vec3(0.15, 0.095, 0.055) : vec3(0.31, 0.20, 0.115);
-    if (mod(f.y, 9.0) == 4.0 && frame == 1.0) c = vec3(0.13, 0.09, 0.07);            // a trenail
-  } else if (frame == 4.0) c *= 0.80;                                                // its shadow on the planking
-  return c;
-}
-
 void main() {
   ivec2 t = ivec2(floor(vTex));
   vec4 c = texelFetch(uCol, t, 0);
@@ -229,42 +144,14 @@ void main() {
   ivec2 dc = ivec2(mod(floor(gl_FragCoord.xy / uDither), 4.0));
   float dth = (float(BAYER[dc.y * 4 + dc.x]) + 0.5) / 16.0;
   if (uSet > dth ? (kind == 3 || kind == 4) : (kind == 1 || kind == 2)) discard;
-  bool aloft = uRig == 1 || kind == 6 || (kind >= 1 && kind <= 4) || vPos.z >= uAloft;
-  if (aloft && uFade > dth) discard;
 
   vec3 rgb = c.rgb;
   vec3 n = normalize(texelFetch(uNrm, t, 0).rgb * 2.0 - 1.0);
   float ao = mix(0.74, 1.0, clamp(vPos.z / ${AO.toFixed(1)}, 0.0, 1.0));
-  bool inside = false;
-  if (uRig == 0 && !aloft && uCut > dth) {
-    vec2 vox = (floor(vPos.xy / uVs) + 0.5) * uVs;
-    vec2 lo = uHold.xy, hi = uHold.zw;
-    bool over = all(greaterThan(vox, lo)) && all(lessThan(vox, hi));
-    if (vPos.z > uFloor - 0.01) {
-      vec2 q = vox + uHide * (vPos.z - uFloor);
-      if (over || (all(greaterThan(q, lo)) && all(lessThan(q, hi)))) discard;
-      vec2 d = max(lo - vox, vox - hi);                 // how far outside the hold it stands, each way
-      if (max(d.x, d.y) < uVs * 1.01) {                 // against it: the inside of her planking
-        float up = vPos.z + uSub * uVs - uFloor;
-        if (d.x > 0.0 && d.y > 0.0) { rgb = vec3(0.27, 0.175, 0.10); n = vec3(0.0, 0.0, 1.0); }
-        else if (d.x > 0.0) { rgb = wallAt(vPos.y, up); n = vec3(vox.x < lo.x ? 1.0 : -1.0, 0.0, 0.0); }
-        else { rgb = wallAt(vPos.x, up); n = vec3(0.0, vox.y < lo.y ? 1.0 : -1.0, 0.0); }
-        ao = 0.80 + 0.20 * smoothstep(0.0, 2.5, up);    // darker down where the side meets the floor
-        inside = true;
-      }
-    } else if (over && vPos.z + uVs > uFloor - 0.01) {
-      rgb = floorAt(vPos.xy); n = vec3(0.0, 0.0, 1.0);
-      vec2 e = min(vPos.xy - lo, hi - vPos.xy);
-      ao = 0.74 + 0.20 * smoothstep(0.0, 3.0, min(e.x, e.y));   // and the floor darker along its edges
-      inside = true;
-    }
-  }
-  if (!inside) {
-    float away = dot(n.xy, uEye);                       // what we can see is facing us
-    if (away < 0.0) n.xy -= 2.0 * away * uEye;
-    float glow = step(0.93, rgb.r) * step(0.8, rgb.g) * (1.0 - step(0.75, rgb.b));   // lantern and window yellow stays lit
-    if (glow > 0.5) { o = vec4(rgb * 1.08, 1.0); return; }
-  }
+  float away = dot(n.xy, uEye);                         // what we can see is facing us
+  if (away < 0.0) n.xy -= 2.0 * away * uEye;
+  float glow = step(0.93, rgb.r) * step(0.8, rgb.g) * (1.0 - step(0.75, rgb.b));   // lantern and window yellow stays lit
+  if (glow > 0.5) { o = vec4(rgb * 1.08, 1.0); return; }
   o = vec4(light(rgb, n, ao), 1.0);
 }`;
 
@@ -394,8 +281,7 @@ function program(gl, vs, fs) {
 
 /**
  * Draws a ship on a canvas. setShip(model) takes what loadShip gives; draw(state) paints a frame:
- *   state: { cam: [x, y, scale] in canvas px, yaw, set (sails), fade and cut (0..1), px (canvas px to the CSS px),
- *            hold ([u0, v0, u1, v1], the floor's corners in units from the hull's centre, or null),
+ *   state: { cam: [x, y, scale] in canvas px, yaw, set (how far her sails are set, 0..1), px (canvas px to the CSS px),
  *            time (seconds), drift ([x, y] art px the water has slid), lively (0..1) }
  * The ship is drawn again only when something about her has changed; the water moves every frame.
  */
@@ -431,9 +317,7 @@ export class ShipGL {
   setShip(model) {
     const gl = this.gl;
     for (const p of this.parts) { for (const t of [p.col, p.nrm, p.tag]) if (t !== this.blank) gl.deleteTexture(t); gl.deleteBuffer(p.buf); gl.deleteVertexArray(p.vao); }
-    const drawn = model.fine || model, base = model.hull;
-    const res = base.m.res || 1, rail = base.m.hull?.rail || [[0, 0, 8]];
-    this.aloft = Math.max(...rail.map((r) => r[2])) * res * base.vs + 16;      // the tops and whoever stands in them go with the rigging
+    const drawn = model.fine || model;
     this.top = 8;
     this.parts = [drawn.hull, ...drawn.rigs].map((s, i) => {
       const off = i ? s.m.along * UNIT : 0, zBase = (i ? s.m.zBase || 0 : 0) * s.vs, data = [];
@@ -452,7 +336,7 @@ export class ShipGL {
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(1, 1);
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(2, 1);
       gl.bindVertexArray(null);
-      return { s, vao, buf, n: data.length / 7, rig: i ? 1 : 0, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
+      return { s, vao, buf, n: data.length / 7, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
     });
     // the slices the water reads her waterline and her shadow from: at the water, and two higher
     const h = drawn.hull;
@@ -490,16 +374,11 @@ export class ShipGL {
     // the light is fixed on the screen and the camera looks from below it: both turned into the slice's axes
     gl.uniform2f(u.uLight, SUN[0] * cs + SUN[1] * sn, -SUN[0] * sn + SUN[1] * cs);
     gl.uniform2f(u.uEye, sn, cs);
-    gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uFade, st.fade * 1.07); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
-    const hold = st.hold;      // the floor's corners, with a unit's margin all round
-    gl.uniform1f(u.uCut, hold ? st.cut * 1.07 : 0);
-    if (hold) gl.uniform4f(u.uHold, hold[0] - 1, hold[1] - 1, hold[2] + 1, hold[3] + 1);
-    gl.uniform2f(u.uHide, -sn * LIFT / SQUASH, -cs * LIFT / SQUASH);
-    gl.uniform1f(u.uFloor, FLOOR_Z + 1); gl.uniform1f(u.uAloft, this.aloft);
+    gl.uniform1f(u.uSet, st.set); gl.uniform1f(u.uDither, Math.max(1, Math.round(st.px || 1)));
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
     for (const part of this.parts) {
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
-      gl.uniform1f(u.uVs, part.s.vs); gl.uniform1i(u.uRig, part.rig);
+      gl.uniform1f(u.uVs, part.s.vs);
       gl.bindVertexArray(part.vao);
       // a copy of every slice for each px it is thick, the top one first
       const steps = Math.max(1, Math.min(48, Math.ceil(st.cam[2] * part.s.vs * LIFT)));
@@ -516,7 +395,7 @@ export class ShipGL {
   draw(st) {
     const gl = this.gl;
     if (this.lost || !this.parts.length || !this.size[0]) return;
-    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set.toFixed(3), st.fade.toFixed(3), st.cut.toFixed(3), st.hold].join();
+    const key = [this.size, st.cam.map((n) => n.toFixed(2)), st.yaw.toFixed(4), st.set.toFixed(3)].join();
     if (key !== this.key) { this.key = key; this.drawShip(st); }
     const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
     gl.viewport(0, 0, w, h);

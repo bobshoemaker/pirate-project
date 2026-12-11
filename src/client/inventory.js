@@ -7,6 +7,8 @@ import { CLASSES, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } fr
 import { frameElement, giltURL, paperURL, brassURL } from './gilt.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
+// The parts of her that take fittings in the ledger. The hold is not one of them: it is the grid beside her portrait.
+const FITTED = ['battery', ...SLOTS.filter((k) => k !== 'hold')];
 const image = (id) => `<img src="assets/inventory/${iconFor(entryId(id))}.png" alt="" draggable="false">`;
 const button = (text, action, more = '', disabled = false) => `<button data-action="${action}" ${more} ${disabled ? 'disabled' : ''}>${text}</button>`;
 
@@ -38,7 +40,7 @@ export class Inventory {
       if (this.suppressClick) { this.suppressClick = false; return; }
       this.click(e);
     });
-    // The portrait looks at whatever part of her the pointer is over in the ledger: a row of equipment slots, or the hold.
+    // The portrait looks at whatever part of her the pointer is over in the ledger: a row of equipment slots.
     // Over the portrait itself it stays where it is, so the part can be turned about; anywhere else it draws back.
     const look = (e) => {
       if (this.dragSource || this.pointerItem) return;
@@ -124,7 +126,7 @@ export class Inventory {
     const [w, h] = footprint(this.dragEntry());
     this.ghost.style.width = 64 * w + 'px'; this.ghost.style.height = 64 * h + 'px';
   }
-  /** Turn the portrait to a part of her ('hold' and the slot kinds), or back to the whole of her: after a moment, so that a pointer passing over does not send it off. */
+  /** Turn the portrait to a part of her (the slot kinds), or back to the whole of her: after a moment, so that a pointer passing over does not send it off. */
   lookAt(part) {
     clearTimeout(this.looking);
     this.looking = setTimeout(() => this.vessel.setView(part || 'ship'), part ? 90 : 260);
@@ -133,12 +135,11 @@ export class Inventory {
   mark(entry, index, ok) {
     const grid = this.root.querySelector('.hold-pane .item-grid');
     grid?.querySelector('.drop-ghost')?.remove();
-    this.vessel.preview(entry, index, ok);
     if (entry == null || !grid) return;
     const cols = columns('cargo'), [w, h] = footprint(entry), c = index % cols, r = Math.floor(index / cols);
     grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${ok ? 'fits' : 'blocked'}" style="grid-column:${c + 1} / span ${Math.min(w, cols - c)};grid-row:${r + 1} / span ${h}"></i>`);
   }
-  /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold the cells the item would take are marked, in the grid and as a ghost crate in the portrait. */
+  /** While dragging: the portrait follows the pointer as it would a bare one, and over the hold the cells the item would take are marked. */
   previewDrop() {
     const src = this.dragSource, at = this.lastPointer;
     const under = src && at && document.elementFromPoint(at[0], at[1]);
@@ -240,11 +241,11 @@ export class Inventory {
     return `<div class="item-grid" aria-label="${bag} slots">${empty}${items}</div>`;
   }
   /**
-   * Her equipment slots, one row to a part of her (the cannons, then SLOTS), each with its sockets and what is in them.
+   * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and what is in them.
    * A row carries data-part: the portrait goes in on that part while the pointer is over it (see the constructor).
    */
   slots(s, home) {
-    return ['battery', ...SLOTS].map((kind) => {
+    return FITTED.map((kind) => {
       const n = kind === 'battery' ? 1 : CLASSES[s.cls].slots[kind] || 0;
       if (!n) return '';
       const fitted = kind === 'battery' ? ['battery_' + s.loadout.battery] : s.loadout.upgrades.filter((id) => ITEMS['upgrade_' + id].slot === kind).map((id) => 'upgrade_' + id);
@@ -290,7 +291,7 @@ export class Inventory {
     // The page is laid out once; its parts are refilled, and the ship's stage is never rebuilt, so its camera keeps moving.
     // Across the vessel's pane: her equipment slots in a column, her portrait, and the hold's grid.
     if (!this.parts) {
-      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><div class="vessel-row"><div class="slot-list"></div><i class="stage-slot"></i><div class="hold-pane" data-part="hold"></div></div><div class="vessel-info"></div></section><section class="storage-pane"></section></div><div class="inspector-slot"></div></div><footer></footer>`;
+      this.content.innerHTML = `<header></header><div class="inventory-ribbon"></div><div class="inventory-body"><div class="loadout-layout"><section class="vessel-pane"><div class="pane-title"></div><div class="vessel-row"><div class="slot-list"></div><i class="stage-slot"></i><div class="hold-pane"></div></div><div class="vessel-info"></div></section><section class="storage-pane"></section></div><div class="inspector-slot"></div></div><footer></footer>`;
       const q = (sel) => this.content.querySelector(sel);
       this.parts = { header: q('header'), ribbon: q('.inventory-ribbon'), layout: q('.loadout-layout'), title: q('.vessel-pane > .pane-title'), slots: q('.slot-list'), hold: q('.hold-pane'), info: q('.vessel-info'), storage: q('.storage-pane'), inspector: q('.inspector-slot'), footer: q('footer') };
       q('.stage-slot').replaceWith(this.vessel.el);
@@ -301,9 +302,9 @@ export class Inventory {
     P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools"><span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>PIECES OF EIGHT</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
     P.ribbon.innerHTML = `<span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'ON A VOYAGE · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The voyage goes on while inventory is open.'}</span>`;
     P.title.innerHTML = `<div><small>I · YOUR VESSEL · ${home ? 'FITTINGS AND HOLD' : 'THE HOLD AT SEA'}</small><h3>${esc(CLASSES[s.cls].name)}${p.fleet?.activeId ? ' · ' + esc(p.fleet.activeId) : ''}</h3></div><span>${Math.ceil(s.hull)}% HULL · ${used} <em>/ ${s.holdMax} CELLS</em></span>`;
-    const labels = { hold: 'The hold' };
-    for (const kind of ['battery', ...SLOTS]) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
-    this.vessel.update(s, cargo, labels, { selected: this.selected, used, home });
+    const labels = { ship: 'Your ship' };
+    for (const kind of FITTED) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
+    this.vessel.update(s, labels, { home });
     P.layout.classList.toggle('at-sea', !home);
     P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}<p class="pane-hint">${home ? 'Drag a fitting from the storehouse onto a socket, or click it and then the socket.' : 'Locked until you are home.'}</p>`;
     P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><div class="capacity-track"><i style="width:${Math.min(100,used/s.holdMax*100)}%"></i></div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;

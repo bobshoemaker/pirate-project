@@ -10,6 +10,8 @@ import { Opening, Pix } from './opening.js';
 import { portOwner } from '../sim/factions.js';
 import { C, text, measure } from './pix.js';
 import { paintGilt } from './gilt.js';
+import manifest from '../../assets/manifest.js';
+import { CLASSES } from '../ships.js';
 
 const GILT = 30;                     // screen px the gilt frame stands out round the chart on each side
 
@@ -19,6 +21,56 @@ const BONE = [236, 228, 206];
 const ROUTE = [92, 66, 44];          // the trade routes' ink: darker than the rhumb lines, so they read through them
 const GOLD = [214, 156, 36];       // the treasure galleon and her wreck
 const GOLD_INK = [132, 88, 14];     // ...and their names
+/** Chart px to a voxel of a ship's model h voxels long: a sloop is drawn 32 px long, a galleon a little longer. */
+const shipK = (h) => (32 + (h - 136) * 0.08) / h;
+const SHIP_SS = 4;                   // samples a side taken in each chart px of her, so she comes out smooth
+
+/**
+ * A ship as seen from straight above: the slices of her hull (the manifest's bare hull, nobody on deck) and of her rigs
+ * with their sails set (a furled sail's texels left out: tags R 3 or 4, as in src/shaders.js), laid one over the next
+ * from the keel up, so what is highest shows. Her flag is left out. { w, h, d } in the hull's voxels, the bow toward
+ * +y as in the strips; null until it has loaded, and then onLoad is called.
+ */
+const tops = new Map();
+const loadPixels = (src) => new Promise((ok, fail) => {
+  const img = new Image();
+  img.onload = () => { const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0); ok({ w: img.width, d: g.getImageData(0, 0, img.width, img.height).data }); };
+  img.onerror = fail;
+  img.src = src;
+});
+function topView(art, onLoad) {
+  if (tops.has(art)) return tops.get(art);
+  tops.set(art, null);
+  const hull = manifest[art];
+  if (!hull) return null;
+  const parts = [{ m: hull, file: hull.bare?.file || hull.file, ox: 0, oy: 0, z0: 0 }];
+  for (const m of Object.values(manifest)) {
+    if (m.parent !== art || m.kind === 'flag') continue;
+    // a rig stands centered across her, along her by m.along art px (two voxels to the px), from m.zBase up
+    parts.push({ m, file: m.file, tags: m.tags, ox: Math.round((hull.w - m.w) / 2), oy: Math.round((hull.h - m.h) / 2 + (m.along || 0) * 2), z0: (m.zBase || 0) * 2 });
+  }
+  Promise.all(parts.map((q) => Promise.all([loadPixels(q.file), q.tags ? loadPixels(q.tags) : null]))).then((imgs) => {
+    const { w, h } = hull, d = new Uint8ClampedArray(w * h * 4), slices = [];
+    parts.forEach((q, i) => { for (let z = 0; z < q.m.count; z++) slices.push([q.z0 + z, i, z]); });
+    slices.sort((a, b) => a[0] - b[0]);
+    for (const [, i, z] of slices) {
+      const q = parts[i], { m } = q, [img, tag] = imgs[i], sx = (z % m.cols) * m.w, sy = Math.floor(z / m.cols) * m.h;
+      for (let v = 0; v < m.h; v++) {
+        const y = v + q.oy;
+        if (y < 0 || y >= h) continue;
+        for (let u = 0; u < m.w; u++) {
+          const x = u + q.ox, o = ((sy + v) * img.w + sx + u) * 4;
+          if (x < 0 || x >= w || img.d[o + 3] < 128) continue;
+          if (tag && (tag.d[o] === 3 || tag.d[o] === 4)) continue;      // furled
+          d.set(img.d.subarray(o, o + 4), (y * w + x) * 4);
+        }
+      }
+    }
+    tops.set(art, { w, h, d });
+    onLoad();
+  }).catch(() => {});
+  return null;
+}
 
 export class MapView extends Opening {
   /** el: the #map container; world: { chart, ports, cays }. */
@@ -104,13 +156,13 @@ export class MapView extends Opening {
       text(pix, 'YOUR COVE', x, y - 12, { col: C.red });
     }
 
-    // your ship: a red pointer the way she is heading, with her wake behind her
+    // your ship: her own hull from above, the way she is heading, with her wake behind her
     if (me) {
       const [x, y] = P(me.x, me.y);
       const c = Math.cos(me.heading), s = Math.sin(me.heading);
-      for (let i = 3; i <= 12; i += 3) pix.plot(Math.round(x - c * (i + 4)), Math.round(y - s * (i + 4)), C.faded);
-      if (performance.now() % 1000 < 600) pix.ring(x, y, 10, C.red);     // you are here, blinking
-      this.pointer(pix, x, y, c, s, true);
+      for (let i = 3; i <= 12; i += 3) pix.plot(Math.round(x - c * (i + 10)), Math.round(y - s * (i + 10)), C.faded);
+      if (performance.now() % 1000 < 600) pix.ring(x, y, 22, C.red);     // you are here, blinking
+      this.ownShip(pix, x, y, me);
     }
 
     this.key(pix);
@@ -162,9 +214,8 @@ export class MapView extends Opening {
     this.treasurePin(pix, P, edges);
     if (me) {
       const [x, y] = P(me.x, me.y);
-      const c = Math.cos(me.heading), s = Math.sin(me.heading);
-      if (performance.now() % 1000 < 600) pix.ring(x, y, 10, C.red);
-      this.pointer(pix, x, y, c, s, true);
+      if (performance.now() % 1000 < 600) pix.ring(x, y, 22, C.red);
+      this.ownShip(pix, x, y, me);
     }
     this.pins.getContext('2d').putImageData(pix.img, 0, 0);
   }
@@ -289,6 +340,48 @@ export class MapView extends Opening {
     if (owner === 'pirate') { pix.plot(x + 2, y - 5, BONE); pix.plot(x + 3, y - 4, BONE); pix.plot(x + 2, y - 4, BONE); }
   }
 
+  /**
+   * Your ship where she is: her own hull as seen from above (topView), turned the way she is heading, with a line of
+   * paper round her so she stands out over coasts and other marks. Until her model has loaded, a red pointer.
+   */
+  ownShip(pix, x, y, me) {
+    const c = Math.cos(me.heading), s = Math.sin(me.heading);
+    const top = topView(CLASSES[me.ship?.cls]?.art, () => this.drawPins());
+    if (!top) { this.pointer(pix, x, y, c, s, true); return; }
+    this.shipFrom(pix, top, x, y, c, s, shipK(top.h));
+  }
+
+  /** A model seen from above (topView), k chart px to a voxel, centered on (x, y) and turned to (c, s): edged in ink, then outlined in paper. */
+  shipFrom(pix, top, x, y, c, s, k) {
+    const R = Math.ceil(Math.max(top.w, top.h) * k / 2) + 3, N = 2 * R + 1, on = new Uint8Array(N * N), col = new Float32Array(N * N * 3);
+    const cu = top.w / 2, cv = top.h / 2, n = SHIP_SS * SHIP_SS;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      // sample the model under this chart px: its bow, down the strip, turned to lie along her heading
+      let a = 0, r = 0, g = 0, b = 0;
+      for (let q = 0; q < n; q++) {
+        const dx = i - R - 0.5 + ((q % SHIP_SS) + 0.5) / SHIP_SS, dy = j - R - 0.5 + (Math.floor(q / SHIP_SS) + 0.5) / SHIP_SS;
+        const u = Math.floor(cu + (dx * s - dy * c) / k), v = Math.floor(cv + (dx * c + dy * s) / k);
+        if (u < 0 || v < 0 || u >= top.w || v >= top.h) continue;
+        const o = (v * top.w + u) * 4, al = top.d[o + 3] / 255;
+        a += al; r += top.d[o] * al; g += top.d[o + 1] * al; b += top.d[o + 2] * al;
+      }
+      if (a / n < 0.4) continue;      // too little of her in it: the paper shows
+      const t = j * N + i;
+      on[t] = 1; col[t * 3] = r / a; col[t * 3 + 1] = g / a; col[t * 3 + 2] = b / a;
+    }
+    // an edge of ink round her (1), and round that a line of paper (2)
+    const at = (i, j, v) => i >= 0 && j >= 0 && i < N && j < N && on[j * N + i] === v;
+    for (const v of [2, 3]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (!on[j * N + i] && (at(i - 1, j, v - 1) || at(i + 1, j, v - 1) || at(i, j - 1, v - 1) || at(i, j + 1, v - 1))) on[j * N + i] = v;
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const t = j * N + i;
+      if (on[t] === 1) pix.plot(x - R + i, y - R + j, [col[t * 3], col[t * 3 + 1], col[t * 3 + 2]].map(Math.round));
+      else if (on[t] === 2) pix.plot(x - R + i, y - R + j, C.ink);
+      else if (on[t] === 3) pix.plot(x - R + i, y - R + j, C.paperHi);
+    }
+  }
+
   pointer(pix, x, y, c, s, big = false, col = C.red) {
     const k = big ? 1.3 : 1;
     const pt = (f, side) => [x + (c * f - s * side) * k, y + (s * f + c * side) * k];
@@ -318,7 +411,11 @@ export class MapView extends Opening {
     rows.forEach(([kind, owner, label], i) => {
       const cy = y0 + 8 + i * lh, ix = x0 + 9;
       if (kind === 'flag') this.flag(pix, ix - 3, cy + 3, owner);
-      else if (kind === 'ship') this.pointer(pix, ix, cy, 1, 0);
+      else if (kind === 'ship') {
+        // your ship as she is drawn on the chart, small, bow to the right
+        const top = this.live?.me && tops.get(CLASSES[this.live.me.ship?.cls]?.art);
+        if (top) this.shipFrom(pix, top, ix, cy, 1, 0, 5 / top.w); else this.pointer(pix, ix, cy, 1, 0);
+      }
       else if (kind === 'cove') { pix.ring(ix, cy, 4, C.red); pix.disc(ix, cy, 1, C.red); }
       else if (kind === 'route') { for (let d = -6; d <= 6; d += 3) pix.plot(ix + d, cy, ROUTE); }
       else { pix.disc(ix, cy, 2, C.ink); pix.plot(ix, cy, C.none); }

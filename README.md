@@ -89,7 +89,7 @@ python3 -m http.server 8000
 | F | Drop or weigh the anchor (at anchor, A / D swing her round it) |
 | R (hold A or D) | Anchor turn: pivot hard round an anchor, which is then cut away |
 | C, or 1 / 2 / 3 | Round shot, chain shot or grapeshot |
-| M | The chart (Esc closes it too): the same old chart the game opens on, with a flag over each port in the colours of whoever holds it now (red for the Crown, black for the Brethren, ochre for a free port), the captains' coves, your own cove ringed, and your ship as a red pointer in a blinking ring |
+| M | The chart (Esc closes it too): the same old chart the game opens on, with a flag over each port in the colours of whoever holds it now (red for the Crown, black for the Brethren, ochre for a free port), the captains' coves, your own cove ringed, and your ship as her own hull seen from above, turned the way she is heading and outlined in paper, in a blinking ring |
 | N | Sound on or off (also the button under the ship panel). `?mute` starts with it off |
 | X | Fire the chase gun at the end of her the pointer is nearer, bow or stern, if fitted. Holding Space with the pointer within about 15° of dead ahead or astern lays that chase gun instead of a broadside, with its own aim line; anywhere else Space trains the broadside as before |
 | J | Dump cargo over the side to run faster; J again to stop and keep the rest |

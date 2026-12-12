@@ -913,20 +913,28 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   vec2 vq = (pa - uMid) / uRes;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
-  // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting
+  // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting. It thickens smoothly with the
+  // distance past where the land hides the sea, and blends the rays either side of this one with soft weights, so it
+  // reads as one gradient and not as a step for each ray.
   if (uEye.z > 0.5) {
     vec2 d = w - uEye.xy;
-    float turn = atan(d.y, d.x) / 6.2831853 + 0.5 / float(textureSize(uSight, 0).x), far = length(d);
-    float near = texture(uSight, vec2(fract(turn), 0.5)).r;
-    for (int i = -2; i <= 2; i++) near = min(near, texture(uSight, vec2(fract(turn + float(i) * 0.008), 0.5)).r);
-    if (far > near - 45.0) {          // in plain sight short of the nearest land about this way: no mist to work out
+    int nRay = textureSize(uSight, 0).x;
+    float u = fract(atan(d.y, d.x) / 6.2831853) * float(nRay), far = length(d);   // which ray this is, between two
+    int u0 = int(floor(u));
+    float reach[17], near = 1e9;
+    for (int k = 0; k < 17; k++) {
+      reach[k] = texelFetch(uSight, ivec2((u0 + k - 8 + nRay) % nRay, 0), 0).r;
+      near = min(near, reach[k]);
+    }
+    if (far > near - 45.0) {          // short of the nearest land any of these rays meets: no mist to work out
       float drift = fbm(w * 0.007 + uSwell * t * 0.05 + 11.0);
-      // the land's shadow, soft at its sides (a few rays either way) and wavering with the mist
-      float hid = 0.0;
-      for (int i = -2; i <= 2; i++) {
-        float reach = texture(uSight, vec2(fract(turn + (float(i) + (drift - 0.5) * 1.5) * 0.008), 0.5)).r;
-        hid += smoothstep(reach - 10.0, reach + 90.0, far + (drift - 0.5) * 60.0) * (i == 0 ? 0.28 : abs(i) == 1 ? 0.22 : 0.14);
+      float hid = 0.0, wsum = 0.0, at = far + (drift - 0.5) * 60.0;
+      for (int k = 0; k < 17; k++) {
+        float off = float(u0 + k - 8) - u, wk = exp(-off * off / 18.0);   // a bell about three rays wide either way
+        hid += smoothstep(reach[k] - 10.0, reach[k] + 250.0, at) * wk;
+        wsum += wk;
       }
+      hid /= wsum;
       vec3 mist = vec3(0.74, 0.82, 0.84) * (0.92 + 0.16 * drift) * mix(vec3(1.0), uSeaTint, 0.3);
       col = mix(col, mist, hid * (0.46 + 0.22 * drift));
     }

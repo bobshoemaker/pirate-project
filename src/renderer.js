@@ -14,6 +14,10 @@ const FIELD_MARGIN = 6;      // art px the wave field reaches past each edge of 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
 const SHADOW_LEN = 0.62;      // art pixels of shadow per slice of height
+// a cay's shallows: its footprint drawn again and again, each a little smaller and a little shallower, from 2.35
+// times its size in to 1.085, for the water to read as a depth. Fine enough steps that they melt into one gradient
+// (a dozen showed as bands round a big cay).
+const SHALLOW_RINGS = Array.from({ length: 40 }, (_, i) => [2.35 - i * (1.265 / 39), (i + 1) / 40]);
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -838,10 +842,8 @@ export class Renderer {
     this._useStack();
 
     gl.colorMask(false, false, true, false);
-    // a smooth ramp of rings, for the water to blur into a depth
-    const rings = Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12]);
     const maskPlace = 'free';
-    for (const [k, v] of rings) {
+    for (const [k, v] of SHALLOW_RINGS) {
       for (const s of visible) {
         if (!s.shallows) continue;
         this._stackUniforms(cam, s, sun, maskPlace);

@@ -49,7 +49,7 @@ import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
-import { Inside } from './client/inside.js';
+import { Haven } from './client/haven.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
@@ -112,7 +112,7 @@ function selectAmmo(kind) {
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
-let inside = null;                      // ashore at your own cove (src/client/inside.js)
+let inside = null;                      // ashore at your own cove, walking about (src/client/haven.js)
 let seaCoves = null;                    // the coves seen from the sea (src/client/coves.js)
 const sound = new Soundscape();         // what it all sounds like (src/client/soundscape.js)
 
@@ -2153,11 +2153,19 @@ async function boot() {
   inventory.onLaunch = () => toggleVoyages();
   inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
   seaCoves = new SeaCoves(chart, tex);
-  inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
-    net?.send({ t: 'cmd', ...cmd });
-    if (cmd.c === 'build') sound.ui(cmd.x === undefined ? 'build' : 'hammer', 0.8);   // an upgrade starts, or a new building is set down
-    else if (cmd.c === 'move') sound.ui('hammer', 0.6);
-  }, toast });
+  // ashore at home: the traders are people at their places, and talking to one opens their wares
+  const openInventory = (tab, trader) => {
+    if (!inventory) return;
+    if (!inventory.open) inventory.toggle();
+    inventory.tab = tab; inventory.selected = null;
+    if (trader) { inventory.trader = trader; inventory.traderSection = 'stock'; }
+    sound.ui('paper', 0.7);
+  };
+  inside = new Haven({ renderer, canvas, held, makeView: (l) => makeView(l, -1), actions: {
+    trader: (id) => openInventory('merchant', id),
+    store: () => openInventory('stash'),
+    voyages: () => toggleVoyages(),
+  } });
   // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
   const start = VOYAGE ? voyage.edges[0] : ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;

@@ -79,7 +79,7 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'), treasureMark: $('treasureMark'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
@@ -1330,9 +1330,6 @@ function drawHud() {
 function drawHomeMark(renderer) {
   const base = VOYAGE ? null : profile?.base;   // on a voyage the compass marks the way out instead
   ringMark(renderer, hud.homeMark, base, 'Home');
-  // on a voyage, the treasure galleon while she is out there to be had, or her wreck while there is treasure in it
-  const T = voyage.treasure, live = T && ['sailing', 'struck', 'sunk'].includes(T.state) && !profile?.voyage?.done;
-  ringMark(renderer, hud.treasureMark, live ? T : null, T?.state === 'sunk' ? 'Treasure wreck' : 'Treasure galleon');
 }
 
 /** el on a ring round the ship, pointing at the spot `at` ({ x, y }), named `name`, while that spot is off the screen. */

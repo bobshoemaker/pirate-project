@@ -72,6 +72,13 @@ function topView(art, onLoad) {
   return null;
 }
 
+/** A twinkle of gold on the chart: a little four-pointed star r px out, white at its heart. */
+function sparkle(pix, x, y, r) {
+  for (let d = 1; d <= r; d++) for (const [a, b] of [[d, 0], [-d, 0], [0, d], [0, -d]]) pix.plot(x + a, y + b, d === r ? GOLD_INK : GOLD);
+  for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) pix.plot(x + a, y + b, GOLD);
+  pix.plot(x, y, C.paperHi);
+}
+
 export class MapView extends Opening {
   /** el: the #map container; world: { chart, ports, cays }. */
   constructor(el, world) {
@@ -221,7 +228,7 @@ export class MapView extends Opening {
   }
 
   /**
-   * The treasure galleon (world.treasure, src/sim/voyage.js), as every captain is told of her: a gold ship
+   * The treasure galleon (world.treasure, src/sim/voyage.js), as every captain is told of her: her own model, outlined in gilt,
    * where she is, with a dotted line to the way out she is bound for, or a gold cross where her wreck lies.
    */
   treasurePin(pix, P, edges) {
@@ -232,8 +239,9 @@ export class MapView extends Opening {
     // her name on a slip of paper, over whatever else is drawn there, on the side of her with room for it
     const slip = (lines) => {
       const w = Math.max(...lines.map((l) => measure(l[0], 8, 0))) + 6, h = lines.length * 9 + 3;
-      const left = x + 14 + w > this.W - this.B - 4;
-      const x0 = left ? x - 13 - w : x + 12, y0 = y - 6;
+      const lo = this.B + 4, hi = this.W - this.B - 4 - w, gap = T.state === 'sunk' ? 12 : 28;
+      const right = x + gap + w <= this.W - this.B - 4 || x - gap - w < lo;
+      const x0 = Math.max(lo, Math.min(hi, right ? x + gap : x - gap - w)), y0 = Math.max(this.B + 4, Math.min(this.H - this.B - 4 - h, y - 6));
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) pix.plot(x0 + i, y0 + j, C.paperHi);
       pix.line(x0 - 1, y0 - 1, x0 + w, y0 - 1, GOLD); pix.line(x0 - 1, y0 + h, x0 + w, y0 + h, GOLD);
       pix.line(x0 - 1, y0 - 1, x0 - 1, y0 + h, GOLD); pix.line(x0 + w, y0 - 1, x0 + w, y0 + h, GOLD);
@@ -248,10 +256,20 @@ export class MapView extends Opening {
     const to = edges.find((e) => e.id === T.to);
     if (to && T.state === 'sailing') {
       const [ex, ey] = P(to.x, to.y), L = Math.hypot(ex - x, ey - y);
-      for (let d = 10; d < L; d += 4) pix.plot(Math.round(x + (ex - x) * d / L), Math.round(y + (ey - y) * d / L), GOLD);
+      for (let d = 27; d < L; d += 4) pix.plot(Math.round(x + (ex - x) * d / L), Math.round(y + (ey - y) * d / L), GOLD);
     }
-    pix.ring(x, y, 9, blink ? GOLD : GOLD_INK);
-    this.pointer(pix, x, y, Math.cos(T.heading), Math.sin(T.heading), true, GOLD);
+    // her own model, as your ship is drawn but gilt: edged in ink, a band of gold, and dark gold outside it, with
+    // sparkles of gold going round her; until her model has loaded, a gold pointer
+    const c = Math.cos(T.heading), s = Math.sin(T.heading), top = topView(CLASSES.galleon.art, () => this.drawPins());
+    pix.ring(x, y, 24, blink ? GOLD : GOLD_INK);
+    if (top) {
+      this.shipFrom(pix, top, x, y, c, s, shipK(top.h), [C.ink, GOLD, GOLD_INK]);
+      const t = performance.now() / 1000;
+      for (let i = 0; i < 3; i++) {
+        const a = t * 0.6 + i * Math.PI * 2 / 3, r = 2 + Math.round(1.5 + 1.5 * Math.sin(t * 3 + i * 2.1));
+        sparkle(pix, Math.round(x + Math.cos(a) * 24), Math.round(y + Math.sin(a) * 24), r);      // going round her ring
+      }
+    } else this.pointer(pix, x, y, c, s, true, GOLD);
     const sub = T.state === 'struck' ? 'STRUCK HER COLORS' : T.state === 'taken' ? `TAKEN BY ${(T.by || 'A CAPTAIN').toUpperCase()}` : to ? `BOUND OUT BY ${to.name.toUpperCase()}` : '';
     slip([['TREASURE GALLEON', GOLD_INK], ...(sub ? [[sub, C.faded]] : [])]);
   }
@@ -351,9 +369,9 @@ export class MapView extends Opening {
     this.shipFrom(pix, top, x, y, c, s, shipK(top.h));
   }
 
-  /** A model seen from above (topView), k chart px to a voxel, centered on (x, y) and turned to (c, s): edged in ink, then outlined in paper. */
-  shipFrom(pix, top, x, y, c, s, k) {
-    const R = Math.ceil(Math.max(top.w, top.h) * k / 2) + 3, N = 2 * R + 1, on = new Uint8Array(N * N), col = new Float32Array(N * N * 3);
+  /** A model seen from above (topView), k chart px to a voxel, centered on (x, y) and turned to (c, s), with a line of each of rims round her. */
+  shipFrom(pix, top, x, y, c, s, k, rims = [C.ink, C.paperHi]) {
+    const R = Math.ceil(Math.max(top.w, top.h) * k / 2) + 1 + rims.length, N = 2 * R + 1, on = new Uint8Array(N * N), col = new Float32Array(N * N * 3);
     const cu = top.w / 2, cv = top.h / 2, n = SHIP_SS * SHIP_SS;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       // sample the model under this chart px: its bow, down the strip, turned to lie along her heading
@@ -369,16 +387,15 @@ export class MapView extends Opening {
       const t = j * N + i;
       on[t] = 1; col[t * 3] = r / a; col[t * 3 + 1] = g / a; col[t * 3 + 2] = b / a;
     }
-    // an edge of ink round her (1), and round that a line of paper (2)
+    // a line round her for each of rims, from the inside out: an edge of ink, then a line of paper, unless told otherwise
     const at = (i, j, v) => i >= 0 && j >= 0 && i < N && j < N && on[j * N + i] === v;
-    for (const v of [2, 3]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    for (let v = 2; v <= rims.length + 1; v++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       if (!on[j * N + i] && (at(i - 1, j, v - 1) || at(i + 1, j, v - 1) || at(i, j - 1, v - 1) || at(i, j + 1, v - 1))) on[j * N + i] = v;
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const t = j * N + i;
       if (on[t] === 1) pix.plot(x - R + i, y - R + j, [col[t * 3], col[t * 3 + 1], col[t * 3 + 2]].map(Math.round));
-      else if (on[t] === 2) pix.plot(x - R + i, y - R + j, C.ink);
-      else if (on[t] === 3) pix.plot(x - R + i, y - R + j, C.paperHi);
+      else if (on[t]) pix.plot(x - R + i, y - R + j, rims[on[t] - 2]);
     }
   }
 

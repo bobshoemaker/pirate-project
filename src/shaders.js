@@ -195,9 +195,11 @@ uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher 
 in vec2 vTex;
 flat in int vSlice;
 out vec4 o;
+layout(location=1) out vec4 oSee;   // how see-through she is here: 0 solid, toward 1 as she fades into the mist
 ${CLOTH_GLSL}
 ${LOOK_GLSL}
 void main() {
+  oSee = vec4(1.0 - uFade);
   vec2 tex = vTex;
   float zw = float(vSlice) + uZBase;          // height in this object's slices
   // Nearer the camera is higher up, whatever the object: at one screen pixel,
@@ -221,12 +223,6 @@ void main() {
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
-  if (uFade < 0.999) {
-    // coming out of the mist or going into it: art pixels drop out in an ordered pattern as she fades
-    const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-    ivec2 q = ivec2(floor(gl_FragCoord.xy / max(uPix, 1.0))) & 3;
-    if (uFade <= (float(BAYER[q.y * 4 + q.x]) + 0.5) / 16.0) discard;
-  }
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);
@@ -276,7 +272,7 @@ void main() {
       }
     }
   }
-  if (uMode != 0 || uSolid == 1) { o = uMaskColor; return; }
+  if (uMode != 0 || uSolid == 1) { o = uMode == 1 && uSolid == 0 ? uMaskColor * uFade : uMaskColor; return; }   // her shadow fades with her
   if (uTrueDepth == 1) {
     // Where this voxel's foot is on the screen: further down is nearer the
     // camera, and so is higher up, at the camera's pitch.
@@ -306,8 +302,8 @@ void main() {
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
   vec3 col = mix(c.rgb * k * tint, c.rgb * 1.08, glow);
   col += vec3(1.0, 0.62, 0.25) * uFlash * 0.35;
-  col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.6);   // paled by the mist she is in
-  o = vec4(col, uAlpha);
+  col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.45);   // paled by the mist she is in
+  o = vec4(col, uMirror == 1 ? uAlpha * uFade : uAlpha);   // her reflection fades with her (the water weighs it by alpha)
 }`;
 
 // ---------------------------------------------------------------------------
@@ -552,6 +548,17 @@ void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0); }`;
 // double-density ones, 0.75 for the chart's land (inked a whole art px wide,
 // like ordinary stacks); smoke and spray at lower alpha, not inked.
 const OVERLAY = `
+uniform sampler2D uSee;   // how see-through each sprite pixel is (a ship fading in or out of the mist): 0 solid
+// a ship pixel's see-through share, taken as the most of it and its neighbors so the dark line round her fades with her
+float seeAt(ivec2 ip, ivec2 lim) {
+  int k = max(1, int(uScale + 0.5));
+  float v = texelFetch(uSee, ip, 0).r;
+  v = max(v, texelFetch(uSee, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).r);
+  v = max(v, texelFetch(uSee, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).r);
+  v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).r);
+  v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).r);
+  return v;
+}
 float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
 float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
 vec3 overlay(vec3 col, vec4 sp, ivec2 ip, ivec2 lim, bool show) {
@@ -768,13 +775,14 @@ void main() {
   bool river = sp.a > 0.66 && sp.a < 0.72;
   // a ship, a cay or the land covers this pixel: none of the water below shows, so don't work it out.
   // In the smaller buffer a texel is blended into the canvas pixels about it, so all of those must be covered.
-  bool covered = onCanvas && !river && sp.a > 0.5;
+  float see = onCanvas ? seeAt(ip, lim) : 0.0;          // a ship half out of the mist shows the water through her
+  bool covered = onCanvas && !river && sp.a > 0.5 && see < 0.004;
   if (covered && uWRes < 1.0) {
     float r = 1.0 / uWRes;
     for (int i = 0; i < 4; i++) {
       ivec2 q = clamp(ivec2(fc + vec2(i == 0 ? r : i == 1 ? -r : 0.0, i == 2 ? r : i == 3 ? -r : 0.0)) + sh0, ivec2(0), lim);
       float qa = texelFetch(uSprites, q, 0).a;
-      covered = covered && qa > 0.5 && !(qa > 0.66 && qa < 0.72);
+      covered = covered && qa > 0.5 && !(qa > 0.66 && qa < 0.72) && texelFetch(uSee, q, 0).r < 0.004;
     }
   }
   if (covered) { o = vec4(sp.rgb, 1.0); return; }
@@ -941,7 +949,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   }
 
   if (uWRes < 1.0) { o = vec4(col, 1.0); return; }   // the water alone, at less than full resolution: COMPOSITE_FS lays the rest over it
-  col = overlay(col, sp, ip, lim, onCanvas && !river);
+  col = mix(overlay(col, sp, ip, lim, onCanvas && !river), col, see);
   o = vec4(col, 1.0);
 }`;
 export const WATER_FS = waterFS(false);
@@ -995,9 +1003,10 @@ void main() {
   bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
   vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
   bool river = sp.a > 0.66 && sp.a < 0.72;
-  if (onCanvas && !river && sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
+  float see = onCanvas ? seeAt(ip, lim) : 0.0;
+  if (onCanvas && !river && sp.a > 0.5 && see < 0.004) { o = vec4(sp.rgb, 1.0); return; }
   vec3 col = texture(uWater, gl_FragCoord.xy / uCanvas).rgb;
-  o = vec4(overlay(col, sp, ip, lim, onCanvas && !river), 1.0);
+  o = vec4(mix(overlay(col, sp, ip, lim, onCanvas && !river), col, see), 1.0);
 }`;
 
 // A thin line round whatever the pointer rests on: drawn over the finished

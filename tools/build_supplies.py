@@ -388,6 +388,43 @@ def swivel_shot() -> BA.Vol:
 
 
 # --------------------------------------------------------------------------
+# Mortar shells: four hollow iron shells filled with powder, each with a brass
+# fuse plug and a twist of fuse, bedded in straw in an open crate (the mortar
+# fires nothing else)
+# --------------------------------------------------------------------------
+SHELL = ["#2c2f35", "#33363d", "#272a30"]            # darker and smoother than shot: blacked against the damp
+STRAW = ["#c9a95a", "#b8964a", "#d6b96c"]
+BRASS = ["#b8893a", "#a07432"]
+
+
+def mortar_shells() -> BA.Vol:
+    M = Model(20, 20, 14)
+    M.crate(1, 18, 1, 18, 4, seed=5)
+    # straw bedding, ragged on top
+    X, Y, Z = M.cell(M.X), M.cell(M.Y), M.cell(M.Z)
+    inside = (X >= 2) & (X <= 17) & (Y >= 2) & (Y <= 17) & (M.a[..., 3] == 0)
+    tuft = h3(M.IX, M.IY, 0, 11)
+    straw = inside & (M.Z >= 1) & (M.Z < 2.2 + 1.2 * tuft)
+    for i, c in enumerate(STRAW):
+        M.paint(straw & (h3(M.IX, M.IY, M.IZ, 12) * 3 // 1 == i), c)
+    r, k = 3.4, 0
+    for x, y in [(5.6, 5.6), (13.4, 5.8), (5.8, 13.4), (13.6, 13.6)]:
+        z = 1.2 + r
+        d2 = (M.CX - x) ** 2 + (M.CY - y) ** 2 + (M.CZ - z) ** 2
+        m = d2 <= r * r
+        lit = ((M.CX[m] - x) * -0.5 + (M.CY[m] - y) * -0.5 + (M.CZ[m] - z) * 0.7) / r
+        f = 0.84 + 0.26 * lit + 0.04 * h3(M.IX[m], M.IY[m], M.IZ[m], k)
+        M.paint(m, np.array(hexc(SHELL[k % 3]), np.float32)[None, :] * f[:, None])
+        # the fuse plug on top, and the fuse standing out of it
+        plug = ((M.CX - x) ** 2 + (M.CY - y) ** 2 <= 1.1 ** 2) & (M.CZ >= z + r - 0.6) & (M.CZ < z + r + 0.6)
+        M.paint(plug, BRASS[k % 2])
+        fuse = (np.abs(M.CX - x - 0.3) < 0.3) & (np.abs(M.CY - y) < 0.3) & (M.CZ >= z + r + 0.5) & (M.CZ < z + r + 1.6)
+        M.paint(fuse, CORD[0])
+        k += 1
+    return M.done()
+
+
+# --------------------------------------------------------------------------
 # Planks: sawn timber for the carpenter to patch shot holes with
 # --------------------------------------------------------------------------
 
@@ -545,6 +582,7 @@ ITEMS = {
     "chain_shot_1": lambda: chain_shots(1),
     "grapeshot_1": lambda: grapeshot(1),
     "swivel_shot_1": swivel_shot,
+    "mortar_shell_1": mortar_shells,
     **{f"planks_{t}": (lambda t=t: planks(t)) for t in (1, 2, 3)},
     **{f"gold_{t}": (lambda t=t: gold(t)) for t in (1, 2, 3)},
 }

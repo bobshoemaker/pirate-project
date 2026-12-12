@@ -25,6 +25,7 @@ const PLAIN_ITEMS = ({
   chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Eight pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
   grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
   swivel_shot_1: { count: 12, unit: 'charges', name: 'Swivel shot', kind: 'supply', size: [1,1], weight: 5, price: 10, icon: 'swivel_shot_1', description: 'A box of small lead balls, a dozen charges for the swivel guns on the rail. Swivels fire nothing else.' },
+  mortar_shell_1: { count: 4, unit: 'shells', name: 'Mortar shells', kind: 'supply', size: [1,1], weight: 16, price: 40, icon: 'mortar_shell_1', description: 'Four hollow iron shells packed with powder, each with a fuse in its brass plug, bedded in straw. The mortar fires nothing else: a shell a bomb.' },
   planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
   planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
   planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
@@ -125,7 +126,7 @@ export function turnEntry(entry, turned) {
   return withLeft(turned ? entryId(entry) + TURNED : entryId(entry), entryLeft(entry));
 }
 /** Shot for the guns, by kind: the supplies each kind is drawn from. */
-export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'], swivel: ['swivel_shot_1'] });
+export const AMMO_SUPPLIES = Object.freeze({ round: ['round_shot_1'], chain: ['chain_shot_1'], grape: ['grapeshot_1'], swivel: ['swivel_shot_1'], bomb: ['mortar_shell_1'] });
 /** Shot once sold in trays and crates, from saves of before it came only in lots of one cell: what each held, and in what lots it now comes. */
 const OLD_SHOT = { round_shot_2: ['round_shot_1', 60], round_shot_3: ['round_shot_1', 120], chain_shot_2: ['chain_shot_1', 20], chain_shot_3: ['chain_shot_1', 40], grapeshot_2: ['grapeshot_1', 15], grapeshot_3: ['grapeshot_1', 30] };
 /**

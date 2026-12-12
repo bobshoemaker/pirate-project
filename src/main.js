@@ -1343,7 +1343,7 @@ function drawDamage(t) {
   if (!p) return;
   // the deck guns: chase guns' reload (and which end is laid, while aiming), the swivels' lamp
   const chaseEnd = aiming ? currentAim()?.end || 0 : 0, lamp = swivelLamp(p), chaseOut = p.stats.chasers && ammoLeft(profile?.inventory, chaseShot()) === 0;
-  const mortarOut = p.stats.mortar && ammoLeft(profile?.inventory, 'round') === 0;
+  const mortarOut = p.stats.mortar && ammoLeft(profile?.inventory, 'bomb') === 0;
   const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ...AMMO_ORDER.map((id) => ammoLeft(profile?.inventory, id)), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
@@ -1950,7 +1950,7 @@ function toggleDebugPanel() {
     + '</div>' + (ashore ? '' : '<h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>')
-    + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
+    + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
     + `</div><h3>Equipment · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
     + [[1, 'Worn'], [2, 'Sound'], [3, 'Pristine']].map(([g, n]) => `<button data-dbg-grade="${g}" class="${g === dbgGrade ? 'on' : ''}">${n}</button>`).join('')
     + '</div>' + DEBUG_GROUPS.map(([h, test]) => {

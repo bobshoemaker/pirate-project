@@ -1,7 +1,7 @@
 // The shot furnace, grapnels, mortar, powder hoist and iron ram (src/ships.js): what each does at sea.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { World } from '../src/sim/world.js';
+import { World, BOMB } from '../src/sim/world.js';
 import { Ship, DT, SWITCH_DRAW } from '../src/sim/ship.js';
 import { AMMO, resolveHull } from '../src/damage.js';
 import { collide, RAM_HARM } from '../src/sim/collide.js';
@@ -85,7 +85,9 @@ test('the mortar lobs a bomb over anything to the pointer, within its reach, and
   const p = atSea(['mortar']), s = p.ship;
   assert.equal(w.fireMortar(atSea().ship, { x: 0, y: 0 }), 'No mortar fitted (the shipwright can fit one)');
   stow(p, ['round_shot_1']);
-  const left = ammoLeft(p.profile.inventory, 'round');
+  assert.equal(w.fireMortar(p.ship, { x: p.ship.x + 150, y: p.ship.y }), 'No mortar shells left in the hold', 'round shot is no use to it');
+  stow(p, ['mortar_shell_1']);
+  const left = ammoLeft(p.profile.inventory, 'bomb');
   // a target lying still at 150 px
   const t = w.spawnNpc('trader');
   // out in open water, well clear of the shore (which would shove her off it while the bomb falls)
@@ -94,7 +96,7 @@ test('the mortar lobs a bomb over anything to the pointer, within its reach, and
   s.speed = 0; s.sail = 0;
   const hull = t.hull, crew = t.crew;
   steady(0, () => assert.equal(w.fireMortar(s, { x: t.x, y: t.y }), null));
-  assert.equal(ammoLeft(p.profile.inventory, 'round'), left - 1, 'a round shot for its charge');
+  assert.equal(ammoLeft(p.profile.inventory, 'bomb'), left - 1, 'a shell a bomb');
   assert.equal(s.reloadMortar, MORTAR_RELOAD);
   assert.equal(w.fireMortar(s, { x: t.x, y: t.y }), 'The mortar is still loading');
   const bomb = w.balls.find((b) => b.bomb);
@@ -105,7 +107,28 @@ test('the mortar lobs a bomb over anything to the pointer, within its reach, and
   for (let i = 0; i < 4 / DT && w.balls.includes(bomb); i++) { [t.x, t.y, t.heading] = at; t.speed = 0; w.tick(); events.push(...w.drain()); }
   const burst = events.find((e) => e.t === 'hit' && e.k === 'bomb');
   assert.ok(burst && burst.on === t.id, 'it came down on her deck');
-  assert.ok(t.hull < hull - 5, `her hull is broken (${hull} to ${t.hull})`);
+  assert.ok(t.hull <= hull - BOMB.direct * t.hullScale + 1e-9, `her hull is broken (${hull} to ${t.hull})`);
   assert.ok(t.crew <= crew);
   w.leave(p.id);
+});
+
+test('a bomb is a heavy blow but no massacre: about a man a direct hit on a full deck, a little harm close alongside, none nearer than its least reach', () => {
+  assert.ok(MORTAR_MIN >= 100, 'it cannot be dropped close aboard');
+  const p = atSea(['mortar']), s = p.ship, t = w.spawnNpc('raider');
+  t.ai = null; w.tick();                       // where she was put to sea, in the world's grid
+  const full = t.crew, N = 400;
+  let lost = 0, hull = 0;
+  for (let i = 0; i < N; i++) {
+    t.crew = full; t.hull = 100; t.fire = 0;
+    w.burst({ from: s, power: 1 }, t.x, t.y, t);
+    lost += full - t.crew; hull += 100 - t.hull;
+  }
+  const mean = lost / N;
+  assert.ok(mean > 0.5 && mean < 1.6, `hands lost to a direct hit: ${mean.toFixed(2)}`);
+  assert.ok(Math.abs(hull / N - BOMB.direct * t.hullScale) < 1e-6, 'its hull harm is fixed, and through any armor');
+  // bursting in the water a few yards off her side, much less
+  let near = 0;
+  for (let i = 0; i < N; i++) { t.crew = full; t.hull = 100; t.fire = 0; w.burst({ from: s, power: 1 }, t.x, t.y + t.info.beam + 6, null); near += full - t.crew; }
+  assert.ok(near / N < mean / 2, `hands lost to a near miss: ${(near / N).toFixed(2)}`);
+  w.drain(); w.leave(p.id);
 });

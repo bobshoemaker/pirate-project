@@ -37,11 +37,13 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
-const DEBUG_SHOT = { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2 };   // the debug panel's stock of shot: a new captain's, and chain
+const DEBUG_SHOT = { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2, mortar_shell_1: 1 };   // the debug panel's stock of shot: a new captain's, and chain
 const WRECK_LIFE = 1200;                 // and what is left of a sunk ship on the open sea, to be searched: it lies where she went down
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
 const HEAT_FIRE = 5;                     // red-hot shot (a shot furnace) starts fires this many times as often
-const BOMB = { direct: 7, near: 2, crew: 2.5, nearCrew: 0.8, fire: 0.35, nearFire: 0.08 };   // what a mortar's bomb does bursting on a deck, and near one
+// what a mortar's bomb does bursting on a deck, and near one: hull points (through any armor), mean hands lost (on a
+// full deck), the chance of a fire
+export const BOMB = { direct: 6, near: 1.5, crew: 1, nearCrew: 0.3, fire: 0.25, nearFire: 0.05 };
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
 export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
@@ -1327,7 +1329,7 @@ export class World {
     if (!at || ship.sinking) return null;
     if (ship.lashed) return 'Your people are fighting hand to hand';
     if (ship.reloadMortar > 0) return 'The mortar is still loading';
-    if (!this.takeShot(ship, 'round', 1)) return this.outOf('round');
+    if (!this.takeShot(ship, 'bomb', 1)) return 'No mortar shells left in the hold';
     ship.reloadMortar = MORTAR_RELOAD;
     const aim = mortarAim(ship, at.x, at.y);
     const off = (MORTAR_SCATTER * aim.d + BOMB_SLOP) * ship.performance.spread, a = rand(0, TAU), r = off * Math.sqrt(Math.random());

@@ -13,13 +13,13 @@ def cue(phrase, nth=0):
     raise SystemExit('No cue: ' + phrase)
 clips = json.load(open('battle/clips.json')) if os.path.exists('battle/clips.json') else {}
 last = words[-1]['e']; DUR = last + 1.3
-T = dict(its=cue("we're making"), pictures=cue('stacked like'), p1=cue("you can't really"), f1=cue('but if you rotate'), restack=cue('and stack them'),
+T = dict(its=cue("we're making"), every=cue('and every ship'), follow=cue('follow along'), pictures=cue('stacked like'), p1=cue("you can't really"), f1=cue('but if you rotate'), restack=cue('and stack them'),
          p2=cue('the problem is'), f2=cue('so every slice'), tells=cue('that tells'), p3=cue('but the sails'), f3=cue("so we've got"),
          p4=cue("and she'd just"), f4=cue('if the sea'), shadow=cue('her shadow'), foam=cue('a bit of foam'), zero=cue('not one'),
          fleet=cue('there are twelve'), fight=cue('sail out'), pay=cue('a hundred and sixteen', 1))
 S = '../../assets/sfx/'
 # (file, at, volume)
-fx = [('paper_0', T['its'] - 0.1, 0.5), ('creak_1', T['its'], 0.35), ('page_0', T['pictures'] - 0.15, 0.4), ('loot_wood_0', T['p1'] - 0.5, 0.45),
+fx = [('paper_0', T['every'] - 0.1, 0.5), ('creak_1', T['every'], 0.35), ('page_0', T['pictures'] - 0.15, 0.4), ('loot_wood_0', T['p1'] - 0.5, 0.45),
       ('slap_0', T['p1'] + 0.05, 0.3), ('hammer_0', T['f1'] + 0.3, 0.3), ('click_0', T['p2'], 0.4), ('bell_0', T['tells'], 0.14),
       ('click_0', T['p3'], 0.4), ('sails_set_0', T['f3'], 0.4), ('click_0', T['p4'], 0.4), ('splash_1', T['foam'] - 0.1, 0.3),
       ('paper_0', T['pay'], 0.5), ('crates_0', T['zero'] - 0.05, 0.4)]
@@ -27,15 +27,18 @@ for name, key in (('merge_coins_0', 'p2'), ('merge_coins_0', 'p3'), ('merge_coin
     fx.append((name, T[key] - 0.7, 0.28))
 n = 11; flip0 = T['fleet'] + 0.05; step = (T['fight'] - 0.05 - flip0) / n
 fx += [('click_1', flip0 + k * step, 0.22) for k in range(n)]
-# the fights: a gun for each broadside the capture logged, counted from the clip's start
-for key, start in (('a', 0.0), ('b', T['fight'] - 0.05)):
-    c = clips.get(key) or {}
-    for i, f in enumerate(c.get('fires', [])):
-        fx.append((f'cannon_near_{i % 4}', start + f / 30, 0.34 if key == 'b' else 0.2))      # under the voice: the hook's words come first
-    for i, f in enumerate(c.get('hits', [])):
-        fx.append((f'hit_hull_{i % 4}', start + f / 30, 0.3 if key == 'b' else 0.18))
-    for i, f in enumerate(c.get('far', [])):
-        fx.append((f'cannon_far_{i % 4}', start + f / 30, 0.3))
+# the game itself. The fights: a gun for each broadside the capture logged, counted from the clip's start, as long as
+# the clip is on the screen. The sea life: water for each animal that breaks the surface.
+sea = bool(clips.get('c')) and bool(clips.get('d'))
+spans = {'a': (0.0, T['its'] - 0.12), 'c': (T['its'] - 0.12, T['every'] - 0.12), 'b': (T['fight'] - 0.05, T['follow'] - 0.1 if sea else DUR), 'd': (T['follow'] - 0.1, DUR)}
+def events(key, field, name, vol):
+    start, end = spans[key]
+    for i, f in enumerate((clips.get(key) or {}).get(field, [])):
+        if start + f / 30 < end - 0.15: fx.append((name.format(i % 4), start + f / 30, vol))
+events('a', 'fires', 'cannon_near_{}', 0.2); events('a', 'hits', 'hit_hull_{}', 0.18)      # under the voice: the hook's words come first
+events('b', 'fires', 'cannon_near_{}', 0.34); events('b', 'hits', 'hit_hull_{}', 0.3); events('b', 'far', 'cannon_far_{}', 0.3)
+events('c', 'splashes', 'splash_{}', 0.16)
+events('d', 'splashes', 'splash_{}', 0.3); events('d', 'lands', 'splash_3', 0.6); events('d', 'lands', 'splash_1', 0.45)
 fx = [(f, max(0, t), v) for f, t, v in fx if t < DUR]
 cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', 'audio/vo.mp3', '-stream_loop', '-1', '-i', S + 'amb_ocean_0.mp3']
 for f, _, _ in fx: cmd += ['-i', S + f + '.mp3']

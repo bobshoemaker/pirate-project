@@ -20,7 +20,7 @@ function cue(phrase, nth = 0) {
 const endOf = (phrase, nth = 0) => { const want = phrase.split(/\s+/); const t = cue(phrase, nth); const i = words.findIndex((w) => w.s === t); return words[i + want.length - 1].e; };
 
 const T = {
-  its: cue("we're making"), pictures: cue('a hundred and sixteen'), stacked: cue('stacked like'),
+  its: cue("we're making"), every: cue('and every ship'), pictures: cue('a hundred and sixteen'), stacked: cue('stacked like'),
   p1: cue("you can't really"), f1: cue('but if you rotate'), restack: cue('and stack them'),
   p2: cue('the problem is'), f2: cue('so every slice'), twin: cue('hidden twin'), tells: cue('that tells'), faces: endOf('is facing'),
   p3: cue('but the sails'), f3: cue("so we've got"),
@@ -74,18 +74,19 @@ function drawStrip(x) {
 const ic = $('insetc'); ic.width = fm.w; ic.height = fm.h; ic.style.width = fm.w * 2 + 'px'; ic.style.height = fm.h * 2 + 'px';
 ic.getContext('2d').drawImage(stripImg, 0, 0, fm.w, fm.h, 0, 0, fm.w, fm.h);
 
-// ---- the fights: frames of the real game, taken by battle.js (battle/clips.json says how many of each there are) ----
-const CLIPS = { a: { n: 0, frames: [] }, b: { n: 0, frames: [] } };
+// ---- the game itself: two fights (a, b: battle.cjs) and the sea's own life beside her (c the dolphins, d the whale:
+// sealife.cjs). battle/clips.json says how many frames there are of each. ----
+const CLIPS = { a: { n: 0, frames: [] }, b: { n: 0, frames: [] }, c: { n: 0, frames: [] }, d: { n: 0, frames: [] } };
 try {
   const meta = await (await fetch('battle/clips.json')).json();
-  for (const k of ['a', 'b']) {
+  for (const k of ['a', 'b', 'c', 'd']) {
     CLIPS[k].n = meta[k]?.n || 0;
     CLIPS[k].frames = await Promise.all(Array.from({ length: CLIPS[k].n }, (_, i) => new Promise((res, rej) => {
       const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = `battle/${k}_${String(i).padStart(3, '0')}.png`;
     })));
   }
-} catch (e) { console.warn('No battle clips: the film runs without them', e); }
-const CROP = [90, 30, 360, 640];
+} catch (e) { console.warn('No clips of the game: the film runs without them', e); }
+const CROP = [90, 30, 360, 640], FULL = [0, 0, 540, 960];      // the fights are shown closer in; the sea life as it was taken
 const clipC = $('clip'), clipG = clipC.getContext('2d');
 clipC.width = W; clipC.height = H;
 
@@ -128,13 +129,6 @@ const CAPS = [];
 { let i = 0; for (const [html, n] of CHUNKS) { CAPS.push({ html, s: words[i].s, e: words[i + n - 1].e }); i += n; } if (i !== words.length) throw new Error('Captions count ' + i + ' words, the narration has ' + words.length); }
 for (let i = 0; i < CAPS.length; i++) CAPS[i].e = i + 1 < CAPS.length ? Math.min(CAPS[i + 1].s, CAPS[i].e + 0.45) : CAPS[i].e + 0.5;
 
-const CARDS = [
-  { p: T.p1, f: T.f1, end: T.p2, problem: "Pixel art can't rotate", fix: 'Rotate every slice. Restack.' },
-  { p: T.p2, f: T.f2, end: T.p3, problem: 'Looks flat: no sun', fix: 'A hidden twin for every slice' },
-  { p: T.p3, f: T.f3, end: T.p4, problem: 'Sails like plywood', fix: 'Wind in the cloth' },
-  { p: T.p4, f: T.f4, end: T.pay, problem: 'Sits like a sticker', fix: 'Shadow and foam' },
-];
-
 const show = (el, on) => { el.style.display = on ? '' : 'none'; };
 const pop = (t, at, d = 0.18) => 0.6 + 0.4 * out(ramp(t, at, at + d));          // a scale that pops in
 
@@ -147,7 +141,7 @@ function shipState(t, i) {
   const st = { yaw: YAW[i], drift: [DRIFT[i * 2], DRIFT[i * 2 + 1]], time: t, lively: 0.6, set: 1, px: 1, wind: 1 };
   const WHOLE = [W / 2, H * 0.60, 2.5], TOWER = [W / 2, H * 0.855, 1.6];
   if (t < T.p1) {                                   // the hook: she comes apart, the file runs past, she closes
-    const t0 = CLIPS.a.n ? T.its - 0.12 : 0.25;
+    const t0 = CLIPS.c.n ? T.every - 0.12 : CLIPS.a.n ? T.its - 0.12 : 0.25;
     const open = ramp(t, t0, t0 + 1.5), shut = ramp(t, T.p1 - 0.6, T.p1 - 0.12);
     st.spread = 4.2; st.explode = ease(open) * (1 - ease(shut));
     st.cam = key(t, [[t0, [W / 2, H * 0.60, 2.7]], [t0 + 1.5, TOWER], [T.p1 - 0.6, TOWER], [T.p1 - 0.1, WHOLE]]);
@@ -206,16 +200,20 @@ window.seek = (t) => {
   }
   gl.draw(st);
 
-  // --- the game itself: a fight under the hook, and another to end on ---
-  const ca = CLIPS.a.n && t < T.its - 0.12, cb = CLIPS.b.n && t >= T.fight - 0.05;
-  show(clipC, ca || cb);
-  if (ca || cb) {
-    const c = ca ? CLIPS.a : CLIPS.b, f = Math.round((ca ? t : t - (T.fight - 0.05)) * FPS);
+  // --- the game itself: a fight under the hook, dolphins beside her as the game is named, and at the end another
+  // fight and a whale ---
+  const CUTS = [T.its - 0.12, T.every - 0.12, T.fight - 0.05, T.follow - 0.1];
+  const ca = CLIPS.a.n && t < CUTS[0], cc = CLIPS.c.n && t >= CUTS[0] && t < CUTS[1], cd = CLIPS.d.n && t >= CUTS[3], cb = CLIPS.b.n && t >= CUTS[2] && !cd;
+  const on = ca ? ['a', 0, CROP] : cc ? ['c', CUTS[0], FULL] : cb ? ['b', CUTS[2], CROP] : cd ? ['d', CUTS[3], FULL] : null;
+  show(clipC, !!on);
+  if (on) {
+    const c = CLIPS[on[0]], f = Math.round((t - on[1]) * FPS);
     clipG.imageSmoothingEnabled = false;
-    clipG.drawImage(c.frames[Math.min(c.n - 1, Math.max(0, f))], ...CROP, 0, 0, W, H);      // closer in on the two ships
+    clipG.drawImage(c.frames[Math.min(c.n - 1, Math.max(0, f))], ...on[2], 0, 0, W, H);
   }
-  const flash = $('flash'), fa = CLIPS.a.n ? 1 - ramp(t, T.its - 0.12, T.its + 0.1) : 0, fb = CLIPS.b.n ? 1 - ramp(t, T.fight - 0.05, T.fight + 0.15) : 0;
-  const fl = t >= T.its - 0.12 && t < T.its + 0.1 ? fa : t >= T.fight - 0.05 && t < T.fight + 0.15 ? fb : 0;
+  // a flash on each cut into or out of the game
+  const flash = $('flash'), cut = CUTS.find((c, j) => CLIPS['acbd'[j]].n && t >= c && t < c + 0.2);
+  const fl = cut === undefined ? 0 : 1 - ramp(t, cut, cut + (cut === CUTS[0] || cut === CUTS[1] ? 0.22 : 0.2));
   show(flash, fl > 0); flash.style.opacity = fl;
 
   // --- the words over her ---
@@ -227,22 +225,9 @@ window.seek = (t) => {
   show(strip, sOn);
   if (sOn) drawStrip((t - (T.stacked - 0.15)) * 1100 - sc.width);
 
-  const count = $('count'), cOn = t >= T.its + 0.5 && t < T.p1 - 0.5;
+  const count = $('count'), cOn = t >= T.every + 0.35 && t < T.p1 - 0.5;
   show(count, cOn);
-  if (cOn) count.innerHTML = `${Math.round(1 + 115 * ease(ramp(t, T.its + 0.5, T.pictures + 0.9)))}<small>flat pictures</small>`;
-
-  const card = $('card'), ci = CARDS.findIndex((c) => t >= c.p && t < c.end);
-  show(card, ci >= 0);
-  show($('tick'), false);
-  if (ci >= 0) {
-    const c = CARDS[ci], fixed = t >= c.f;
-    card.querySelector('.tag').className = 'tag ' + (fixed ? 'fix' : 'problem');
-    card.querySelector('.tag').textContent = fixed ? `Fix ${ci + 1} of 4` : `Problem ${ci + 1} of 4`;
-    card.querySelector('.txt').textContent = fixed ? c.fix : c.problem;
-    card.querySelector('.plate').style.transform = `scale(${pop(t, fixed ? c.f : c.p)})`;
-    card.querySelector('.plate').style.borderColor = fixed ? '#7be07b' : '#ff5a47';
-    [...$('dots').children].forEach((d, j) => { d.className = j < ci || (j === ci && t >= c.end - 0.7) ? 'done' : j === ci ? 'now' : ''; });
-  }
+  if (cOn) count.innerHTML = `${Math.round(1 + 115 * ease(ramp(t, T.every + 0.35, T.pictures + 0.9)))}<small>flat pictures</small>`;
 
   const wipe = $('wipe'), wOn = st.wipe !== undefined && st.wipe < W && st.wipe > 0;
   show(wipe, wOn);
@@ -261,7 +246,7 @@ window.seek = (t) => {
   if (bOn) { big.innerHTML = 'not one<br>3D model'; big.style.transform = `scale(${pop(t, T.zero)})`; }
 
   const fleet = $('fleet');
-  show(fleet, k >= 0 && !cb);
+  show(fleet, k >= 0 && !on);
   if (k >= 0) fleet.innerHTML = `${NAMES[art]}<small>ship ${k + 2} of 12</small>`;
 
   const end = $('end'), eOn = t >= T.follow - 0.1;

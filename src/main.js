@@ -32,6 +32,7 @@ import { decodeSnapshot, VIEW } from './sim/protocol.js';
 import { sightRays } from './sim/sight.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
+import { SeaLife } from './client/sealife.js';
 import { ShipView, applyRemote } from './client/view.js';
 import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
@@ -579,6 +580,7 @@ function playEvent(ev) {
     if (v && ev.end) { rx = Math.cos(v.heading) * ev.end; ry = Math.sin(v.heading) * ev.end; v.flash = 1; }   // a chase gun
     else if (v) { rx = -Math.sin(v.heading) * ev.side; ry = Math.cos(v.heading) * ev.side; v.flash = 1; v.kick -= ev.side * 0.012 * (ev.recoil || 1); }
     fx.muzzle(ev, rx, ry, wind, dx, dy);
+    sealife.scare(ev.x + dx, ev.y + dy);
     sound.event(ev, ev.x + dx, ev.y + dy, ev.ship === shipId);
     if (ev.ship === shipId) shake = Math.max(shake, 0.16 * (ev.recoil || 1));
   } else if (ev.t === 'hit') {
@@ -718,6 +720,7 @@ function update(dt, t) {
     inside.update(dt, cam);
     windAt(serverNow(), wind, windShift);
     fx.update(dt);
+    sealife.clear();          // the cove is its own picture: nothing of the open sea comes in with us
     return;
   }
   stepInputs(dt);
@@ -747,15 +750,30 @@ function update(dt, t) {
     if (q) raids.progress(q.id, 1 - landing.left / landing.total);
   }
   raids?.update(dt, views);
+  if (chart) {
+    seaEnv.w = canvas.width / pixScale; seaEnv.h = canvas.height / pixScale; seaEnv.chart = chart;
+    seaEnv.me = me && meView && !freeCam ? { x: meView.x, y: meView.y, heading: me.heading, speed: me.speed } : null;
+    seaEnv.ships.length = 0;
+    for (const v of views.values()) seaEnv.ships.push({ x: v.x, y: v.y, vx: Math.cos(v.ship.heading) * (v.ship.speed || 0), vy: Math.sin(v.ship.heading) * (v.ship.speed || 0) });
+    sealife.update(dt, seaEnv);
+  }
   fx.update(dt);
   shake = Math.max(0, shake - dt);
 }
+
+// The animals of the open sea (src/client/sealife.js): only ever seen, so each player has their own.
+const sealife = new SeaLife(fx, (name, x, y, o) => sound.audio.play(name, { x, y, ...o }));
+const seaEnv = {
+  cam, wind, w: 0, h: 0, chart: null, me: null, ships: [],
+  // where gulls gather: harbors, settlements, wrecks
+  haunts: () => [...(ports || []), ...voyage.sites, ...flotsam.wrecks.values()],
+};
 
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
 const outlineDots = new DiscBatch(256);   // castaways the pointer rests on, for their outline
-const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch() };
+const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch(), under: new DiscBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1;
 
@@ -933,6 +951,7 @@ function draw(renderer, t) {
     return;
   }
   fx.draw(renderer, cam, SUN, batches);
+  const critters = sealife.draw(renderer, cam, SUN, batches);
   // floating cargo: little crates bobbing in the water
   const unsearched = new Set((profile?.nearbyLoot || []).filter((q) => !q.searched).map((q) => q.id));
   for (const c of crates) {
@@ -994,6 +1013,7 @@ function draw(renderer, t) {
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
     sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather (there is no weather event yet)
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
+    under: batches.under, critters,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
 }
@@ -2372,7 +2392,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
-  window.__game = { fx, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam };   // handy in the console
+  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam };   // handy in the console
 }
 
 boot().catch((err) => {

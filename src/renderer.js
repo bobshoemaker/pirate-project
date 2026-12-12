@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, CRITTER_VS, CRITTER_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 import { lookUniforms } from './client/fitlook.js';
 
@@ -109,6 +109,8 @@ export class Renderer {
     this.disc = program(gl, DISC_VS, DISC_FS);
     this.box = program(gl, BOX_VS, BOX_FS);
     this.spray = program(gl, SPRAY_VS, SPRAY_FS);
+    this.critter = program(gl, CRITTER_VS, CRITTER_FS);
+    this.critterTex = null;     // the sheet the sea life is painted on (src/client/sealife.js), made when first needed
     this.water = program(gl, FULL_VS, WATER_FS);
     // The wave field: where float targets can be drawn into, the swell is worked out once per texel of a
     // small texture (a texel or two per art px) and the water reads it, instead of once per screen pixel
@@ -754,6 +756,47 @@ export class Renderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
   }
 
+  /**
+   * Sea life, into the full-resolution layer: the pictures on the sheet that are (air) birds, or are not.
+   * sheet: { bytes (RGBA), w, h, rows (how many of them are in use), sprites: [{ x, y, w, h (screen texels, two to
+   * the art px), ax, ay (where it lies on the sheet), air }] }
+   */
+  _critters(sheet, air) {
+    if (!sheet || !sheet.rows || !sheet.sprites.length) return;
+    const gl = this.gl, u = this.critter.u;
+    gl.activeTexture(gl.TEXTURE0);
+    if (!this.critterTex) {
+      this.critterTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.critterTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, sheet.w, sheet.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.critterTex);
+    if (sheet !== this._critterSheet || sheet.sprites !== this._critterDrawn) {
+      // newly painted: send up the rows in use, once a frame
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sheet.w, sheet.rows, gl.RGBA, gl.UNSIGNED_BYTE, sheet.bytes);
+      this._critterSheet = sheet; this._critterDrawn = sheet.sprites;
+    }
+    gl.useProgram(this.critter.p);
+    gl.bindVertexArray(this.quadVao);
+    const k = this.scale;
+    gl.uniform2f(u.uRes, this.canvas.width / k, this.canvas.height / k);
+    gl.uniform1f(u.uPix, k);
+    gl.uniform1f(u.uTargetH, this.canvas.height);
+    gl.uniform1i(u.uTex, 0);
+    for (const q of sheet.sprites) {
+      if (!!q.air !== air) continue;
+      gl.uniform4f(u.uRect, q.x / 2, q.y / 2, q.w / 2, q.h / 2);
+      gl.uniform2i(u.uOrigin, q.x, q.y);
+      gl.uniform2i(u.uSheet, q.ax, q.ay);
+      gl.uniform2i(u.uSize, q.w, q.h);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
   /** Water in the air, into the full-resolution layer, over everything. */
   _drawSpray(batch, cam, sun) {
     if (!batch || !batch.count) return;
@@ -796,7 +839,7 @@ export class Renderer {
   }
 
   /**
-   * scene: { cam, time, sun, wind, stacks, foam, shadows, air }
+   * scene: { cam, time, sun, wind, stacks, foam, shadows, air, under, critters }
    * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows,
    *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
@@ -875,6 +918,15 @@ export class Renderer {
     }
     this._drawDiscs(scene.foam);
     gl.disable(gl.BLEND);
+    if (scene.under?.count) {
+      // what lies under the water (sea life): into the mask's alpha, the darkest of them where they overlap
+      gl.colorMask(false, false, false, true);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      this._drawDiscs(scene.under);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.disable(gl.BLEND);
+    }
     gl.colorMask(true, true, true, true);
 
     // ---- pass 2: the stacks, whole objects sorted back to front, drawn at full
@@ -895,6 +947,7 @@ export class Renderer {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this._blitLand(ring);   // the land first, under everything that floats
+    this._critters(scene.critters, false);   // then the sea's own creatures, which the ships sail over
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     this._drawBoxes(scene.flotsam, cam, sun, 1);   // wreckage afloat, under the ships that sail through it
@@ -910,6 +963,7 @@ export class Renderer {
       this._drawBoxes(scene.debris, cam, sun, 0);
     }
     gl.disable(gl.DEPTH_TEST);
+    this._critters(scene.critters, true);    // the birds, over the mastheads
     this._drawDiscs(scene.air, true);
     this._drawSpray(scene.spray, cam, sun);
     gl.viewport(0, 0, W, H);

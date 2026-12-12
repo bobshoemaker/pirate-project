@@ -45,7 +45,7 @@ const loadImage = (src) => new Promise((resolve, reject) => {
   img.onerror = () => reject(new Error('Could not load ' + src));
   img.src = new URL(src, document.baseURI).href;
 });
-function pixels(img) {
+export function pixels(img) {
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -53,7 +53,7 @@ function pixels(img) {
   return g.getImageData(0, 0, img.width, img.height).data;
 }
 /** Where a slice's texel is in its atlas's pixel data. */
-const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
+export const at = (s, z, u, v) => ((Math.floor(z / s.cols) * s.h + v) * s.aw + (z % s.cols) * s.w + u) * 4;
 
 /** One stack: its images, and for every slice the box of what is set in it and where that box is in the atlas. */
 async function loadStack(name, m) {

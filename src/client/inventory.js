@@ -11,6 +11,7 @@ const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
+import { CONDITION_ICONS, pixelIcon } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
@@ -84,91 +85,6 @@ function paintArt(el) {
 }
 
 
-// little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
-const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877', d: '#4a4850', g: '#8e8c96', y: '#deb254' };
-function pixelIcon(rows) {
-  let rects = '';
-  rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
-    const c = row[x]; let n = 1; while (row[x + n] === c) n++;
-    if (PIXEL_INK[c]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PIXEL_INK[c]}"/>`;
-    x += n;
-  } });
-  return `<svg viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
-}
-const CONDITION_ICONS = {
-  hull: pixelIcon([   // her hull side on: planking, a gunwale and a raised stern
-    '..........',
-    '.......kkk',
-    '.......klk',
-    'k......kwk',
-    'kkkkkkkkwk',
-    'klllllllwk',
-    'kwwwwwwwwk',
-    '.klllllllk',
-    '..kwwwwwk.',
-    '...kkkkk..',
-  ]),
-  sails: pixelIcon([  // a square sail bellied out on its yards, a pennant at the masthead
-    '....kr....',
-    '....krr...',
-    'kwwwwwwwwk',
-    '.ksssssSk.',
-    '.ksssssSk.',
-    '.ksssssSk.',
-    '..ksssSk..',
-    'kwwwwwwwwk',
-    '....kw....',
-    '....kw....',
-  ]),
-  crew: pixelIcon([   // a hand in a red bandana and a striped shirt, one eye under a patch
-    '...kkkk...',
-    '..krrrrk..',
-    '.krrrrrrkr',
-    '.kffffffk.',
-    '.kfkffkkk.',
-    '.kffffffk.',
-    '..kffffk..',
-    '.kkkffkkk.',
-    '.ksrsrsrk.',
-    '.ksrsrsrk.',
-  ]),
-  weight: pixelIcon([ // a cargo crate, cross-braced
-    '..........',
-    'kkkkkkkkkk',
-    'kllllllllk',
-    'kwlwwwwlwk',
-    'kwwlwwlwwk',
-    'kwwwllwwwk',
-    'kwwlwwlwwk',
-    'kwlwwwwlwk',
-    'kllllllllk',
-    'kkkkkkkkkk',
-  ]),
-  guns: pixelIcon([   // a gun on its carriage
-    '..........',
-    '..........',
-    'kkkkkkkkk.',
-    'kgggggggkk',
-    'kddddddddk',
-    'kkkkkkkkkk',
-    '.kwwwwwwk.',
-    '.kwwwwwwk.',
-    'kkk....kkk',
-    'kdk....kdk',
-  ]),
-  trim: pixelIcon([   // an hourglass: how she is now
-    'kkkkkkkkkk',
-    '.kssssssk.',
-    '..kyyyyk..',
-    '...kyyk...',
-    '....kk....',
-    '....kk....',
-    '...ksyk...',
-    '..ksyyyk..',
-    '.kyyyyyyk.',
-    'kkkkkkkkkk',
-  ]),
-};
 // the three kinds of shot, 8 by 8
 const SHOT_ICONS = {
   round: pixelIcon(['..kkkk..', '.kddddk.', 'kdggdddk', 'kdgddddk', 'kddddddk', 'kddddddk', '.kddddk.', '..kkkk..']),

@@ -79,6 +79,18 @@ function itemDef(k) {
   return moddedItems.get(k);
 }
 /** The plain item a modified one was made from ('battery_long+bored' is 'battery_long'); a plain one is itself. */
+/**
+ * Debug: what the debug panel can hand a captain, in its order: every battery, every fitting and every consumable,
+ * plain. debugItem(id, grade) is the id of one in a condition (GRADES), or null for anything else.
+ */
+export const DEBUG_KINDS = Object.freeze(['battery', 'equipment', 'consumable']);
+export const debugItems = () => Object.keys(PLAIN_ITEMS).filter((id) => DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind));
+export function debugItem(id, grade = SOUND) {
+  if (typeof id !== 'string' || !Object.hasOwn(PLAIN_ITEMS, id) || !DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind)) return null;
+  if (PLAIN_ITEMS[id].kind === 'consumable') return id;
+  const g = GRADES[grade] ? Number(grade) : SOUND, prefix = id.startsWith('battery_') ? 'battery_' : 'upgrade_';
+  return prefix + withGrade(id.slice(prefix.length), g);
+}
 export const plainItem = (id) => (typeof id === 'string' ? id.split(/[+#]/)[0] : id);
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
 /**

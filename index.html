@@ -377,6 +377,8 @@
   #debugPanel button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 3px 8px; cursor: var(--saber-hot, pointer); border-radius: 0; box-shadow: none; }
   #debugPanel button:hover { background: var(--paperLo); }
   #debugPanel button.on { background: var(--ochre); }
+  #debugPanel .dbgItems { margin-top: 4px; align-items: center; }
+  #debugPanel .dbgItems > span { width: 84px; opacity: 0.75; }
   #debugPanel .foot { display: flex; justify-content: space-between; margin-top: 10px; }
   #yard h2 { margin: 0; font-size: 14px; color: var(--val); font-weight: 700; }
   #yard h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
@@ -571,7 +573,7 @@
 <div id="yard" class="panel" hidden role="dialog" aria-label="Shipyard"></div>
 <div id="voyages" class="panel" hidden role="dialog" aria-label="Voyages"></div>
 <div id="voyageEnd" class="panel" hidden role="dialog" aria-label="The voyage is over"></div>
-<div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship and map"></div>
+<div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship, map and equipment"></div>
 
 <div id="home" hidden><div id="menu" class="panel" role="dialog" aria-label="Set a course"></div></div>
 

@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
+import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
@@ -761,6 +761,7 @@ export class World {
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     if (msg.c === 'debugLoot') return this.debugLoot(p, say);
     if (msg.c === 'debugAmmo') return this.debugAmmo(p, say);
+    if (msg.c === 'debugItem') return this.debugItem(p, msg.item, msg.grade, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
@@ -971,6 +972,24 @@ export class World {
     syncLayout(inv, s);
     if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
     say(given ? `Debug: ${given} lots of shot ${home ? 'in the storehouse' : 'in the hold'}${left ? `; no room for ${left} more` : ''}` : 'No room in the hold for any shot');
+  }
+
+  /**
+   * Debug: one battery, fitting or consumable (debugItem in inventory.js), in the condition asked for: at sea into her
+   * hold, wherever it fits; at home into the storehouse.
+   */
+  debugItem(p, id, grade, say) {
+    const s = p.ship, inv = p.profile.inventory, home = p.inside;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!home && (!s || s.sinking || s.gone)) return say('You need a ship at sea, or to be at home');
+    const it = debugItem(id, grade);
+    if (!it) return say('Debug: there is no such equipment');
+    syncLayout(inv, s);
+    const put = home ? putLot(inv, 'stash', it) : putLot(inv, 'cargo', it, s.holdMax - s.cargo, s);
+    syncLayout(inv, s);
+    if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
+    const name = ITEMS[it].name, cond = ITEMS[it].kind === 'consumable' ? '' : ` (${gradeName(it).toLowerCase()})`;
+    say(put ? `Debug: ${name}${cond} ${home ? 'in the storehouse' : 'in the hold'}` : `No room ${home ? 'in the storehouse' : 'in the hold'} for the ${name.toLowerCase()}`);
   }
 
   /** Debug: a scatter of floating cargo just ahead of her, to sail over and haul aboard. */

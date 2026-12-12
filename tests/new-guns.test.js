@@ -88,7 +88,9 @@ test('the mortar lobs a bomb over anything to the pointer, within its reach, and
   const left = ammoLeft(p.profile.inventory, 'round');
   // a target lying still at 150 px
   const t = w.spawnNpc('trader');
-  t.x = s.x + 150; t.y = s.y; t.speed = 0; t.sail = 0; t.ai = null;
+  // out in open water, well clear of the shore (which would shove her off it while the bomb falls)
+  const dir = [...Array(16).keys()].map((k) => (k * Math.PI) / 8).find((a) => w.chart.dist(s.x + 150 * Math.cos(a), s.y + 150 * Math.sin(a)) > 80) ?? 0;
+  t.x = s.x + 150 * Math.cos(dir); t.y = s.y + 150 * Math.sin(dir); t.speed = 0; t.sail = 0; t.ai = null;
   s.speed = 0; s.sail = 0;
   const hull = t.hull, crew = t.crew;
   steady(0, () => assert.equal(w.fireMortar(s, { x: t.x, y: t.y }), null));
@@ -98,7 +100,9 @@ test('the mortar lobs a bomb over anything to the pointer, within its reach, and
   const bomb = w.balls.find((b) => b.bomb);
   assert.ok(bomb, 'a bomb in the air');
   const events = [];
-  for (let i = 0; i < 4 / DT && w.balls.includes(bomb); i++) { w.tick(); events.push(...w.drain()); }
+  const at = [t.x, t.y, t.heading];
+  // she is held where she lies: left alone, wind and current carry her a few yards while it falls
+  for (let i = 0; i < 4 / DT && w.balls.includes(bomb); i++) { [t.x, t.y, t.heading] = at; t.speed = 0; w.tick(); events.push(...w.drain()); }
   const burst = events.find((e) => e.t === 'hit' && e.k === 'bomb');
   assert.ok(burst && burst.on === t.id, 'it came down on her deck');
   assert.ok(t.hull < hull - 5, `her hull is broken (${hull} to ${t.hull})`);

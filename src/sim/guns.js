@@ -53,11 +53,11 @@ export function aimAt(ship, ammo, tx, ty) {
 }
 
 /** Make a captain's aim safe to use: a known side, range and training within what the guns can do. */
-export function cleanAim(aim) {
+export function cleanAim(aim, arc = CHASE_ARC) {
   if (aim && (aim.end === 1 || aim.end === -1)) {        // a chase gun's
     const range = Number(aim.range), trav = Number(aim.trav);
     if (!Number.isFinite(range) || !Number.isFinite(trav)) return null;
-    return { end: aim.end, range: clamp(range, 0, 2000), trav: clamp(trav, -CHASE_ARC, CHASE_ARC) };
+    return { end: aim.end, range: clamp(range, 0, 2000), trav: clamp(trav, -arc, arc) };
   }
   if (!aim || (aim.side !== 1 && aim.side !== -1)) return null;
   const range = Number(aim.range), trav = Number(aim.trav);
@@ -90,6 +90,8 @@ export function launch(ship, side, along, ammo, aim) {
  * pointer still trains the broadside as far round as it goes. CHASER: what they are, as guns.
  */
 export const CHASE_ARC = 0.26;              // radians either side of the keel's line (about 15 degrees)
+/** How far her chase guns train either side, with what parts are in them (traversing beds, wide ports). */
+export const chaseArc = (ship) => CHASE_ARC * (ship?.stats?.chaseArc ?? 1);
 export const CHASER = { power: 0.9, falloff: 0.6, speed: 1.2, spread: 0.6 };
 export const CHASE_RELOAD = 6;             // seconds for a full crew to reload the chase guns
 export const SWIVEL_RANGE = 60;            // art px: swivel guns (an upgrade) fire on their own at a foe this close
@@ -102,14 +104,14 @@ export const chaseAlong = (ship, end) => (end > 0 ? ship.info.bow - 3 : ship.inf
  * allows for her running on while the ball flies.
  */
 export function chaseAim(ship, ammo, tx, ty) {
-  const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
+  const arc = chaseArc(ship), fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const d0x = tx - ship.x, d0y = ty - ship.y, end = d0x * fx + d0y * fy >= 0 ? 1 : -1;
-  if (Math.abs(Math.atan2(-d0x * fy + d0y * fx, end * (d0x * fx + d0y * fy))) > CHASE_ARC) return null;
+  if (Math.abs(Math.atan2(-d0x * fy + d0y * fx, end * (d0x * fx + d0y * fy))) > arc) return null;
   const along = chaseAlong(ship, end), mx = ship.x + fx * along, my = ship.y + fy * along;
   let px = tx, py = ty, aim = null;
   for (let i = 0; i < 3; i++) {
     const dx = px - mx, dy = py - my, al = (dx * fx + dy * fy) * end, ac = -dx * fy + dy * fx;
-    aim = { end, range: Math.max(0, Math.hypot(dx, dy)), trav: clamp(Math.atan2(ac, Math.max(0.01, al)), -CHASE_ARC, CHASE_ARC) };
+    aim = { end, range: Math.max(0, Math.hypot(dx, dy)), trav: clamp(Math.atan2(ac, Math.max(0.01, al)), -arc, arc) };
     const t = airTime(vzFor(ammo, aim.range)) / CHASER.speed;
     px = tx - fx * ship.speed * t; py = ty - fy * ship.speed * t;
   }

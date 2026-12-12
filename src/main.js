@@ -1210,7 +1210,7 @@ function drawMortarAim(renderer) {
   if (!T) return;
   const ox = meView.x - me.x, oy = meView.y - me.y;
   const at = (x, y, z = 0) => { const [sx, sy] = renderer.project(cam, x + ox, y + oy, z); return [sx * k, sy * k]; };
-  const L = mortarLaunch(me, T.x, T.y), r = (MORTAR_SCATTER * T.d + BOMB_SLOP) * (me.performance?.spread || 1) + BOMB_R * 0.5;
+  const L = mortarLaunch(me, T.x, T.y), r = (MORTAR_SCATTER * (me.stats.mortarScatter ?? 1) * T.d + BOMB_SLOP) * (me.performance?.spread || 1) + BOMB_R * 0.5;
   const ring = [];
   for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; ring.push([T.x + Math.cos(a) * r + ox, T.y + Math.sin(a) * r + oy]); }
   aimHot = enemyIn(ring);
@@ -1348,7 +1348,7 @@ function swivelLamp(p) {
     const o = v.ship;
     if (id === shipId || v.lost || o.gone || o.sinking || o.struck) continue;
     if ((p.faction === 'crown' || p.faction === 'pirate') && o.faction === p.faction && !o.outlaw) continue;
-    if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE) return 'range';
+    if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE * (p.stats.swivelRange ?? 1)) return 'range';
   }
   return '';
 }
@@ -1400,12 +1400,12 @@ function drawDamage(t) {
     hud.dgChase.className = 'dg chase' + (chaseOut ? ' out' : (p.reloadChase || 0) <= 0 ? ' ready' : '');
     hud.dgChase.firstChild.textContent = chaseEnd > 0 ? 'Bow' : chaseEnd < 0 ? 'Stern' : 'Chase';
     hud.dgChase.lastChild.hidden = !chaseOut;
-    bar(hud.chaseBar, (p.reloadChase || 0) > 0 ? 100 * (1 - p.reloadChase / CHASE_RELOAD) : 100);
+    bar(hud.chaseBar, (p.reloadChase || 0) > 0 ? 100 * (1 - p.reloadChase / (CHASE_RELOAD * (p.stats.chaseReload ?? 1))) : 100);
     hud.dgSwivel.className = 'dg swivel ' + lamp;
     hud.dgMortar.hidden = !p.stats.mortar;
     hud.dgMortar.className = 'dg mortar' + (mortarOut ? ' out' : (p.reloadMortar || 0) <= 0 ? ' ready' : '');
     hud.dgMortar.lastChild.hidden = !mortarOut;
-    bar(hud.mortarBar, (p.reloadMortar || 0) > 0 ? 100 * (1 - p.reloadMortar / MORTAR_RELOAD) : 100);
+    bar(hud.mortarBar, (p.reloadMortar || 0) > 0 ? 100 * (1 - p.reloadMortar / (MORTAR_RELOAD * (p.stats.mortarReload ?? 1))) : 100);
   }
   hud.anchors.innerHTML = ['port', 'starboard'].map((n) => `<i class="${p.anchors[n].lost ? 'lost' : ''}" title="${n === 'port' ? 'Port' : 'Starboard'} bower${p.anchors[n].lost ? ': shot away' : ''}">${ANCHOR_ICON}</i>`).join('');
 }

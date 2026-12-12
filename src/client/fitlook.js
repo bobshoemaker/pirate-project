@@ -4,18 +4,18 @@
  *   tools/build_assets.py): the metal of her guns and how far they stand out of their ports, her sails' cloth, what
  *   covers her bottom, and her side's planking;
  *   (and marks on two: a gunlock's brass at each gun's breech, and a red band across sails that set quickly); and the
- *   parts in her battery: brass sights at each muzzle, a copper band for a full charge, the tackle's rope at the rear of
- *   each carriage, and carriages of pale pine;
+ *   parts in her battery, each by its mark (GUN_MARKS): brass at each muzzle, a copper band, rope at the rear of each
+ *   carriage, or carriages of pale pine;
  * - the fittings drawn as stacks of their own with her hull (<art>_fit_<fitting> in assets/manifest.js): swivel guns
  *   on her rails, chase guns at her bow and stern, spare spars lashed on deck, and the rest (SHOWN); and those drawn
  *   with one of her rigs, turning with its yards (<rig>_fit_<fitting>): studding sails, chain slings. The parts in such a
- *   fitting shade its stack: brass studs on its iron for fine ironwork, flecks of tallow for easing gear, pale pine for
- *   light frames.
+ *   fitting shade its stack, each by its mark (FIT_MARKS): brass studs on its iron, flecks of tallow or pitch, or pale
+ *   timber.
  * Every fitting shows on her one way or another, each its own way (tests/fitlook.test.js): what is below decks by
  * what it shows above (ribs as wales and riders, bracing as a hogging truss, bulkheads as tarpaulined hatches, a
  * lined magazine as fire buckets), her specialists by what they keep on deck, her hold's fittings by what they add.
  */
-import { CLASSES, baseOf, workOf } from '../ships.js';
+import { CLASSES, WORK, baseOf, workOf } from '../ships.js';
 import manifest from '../../assets/manifest.js';
 
 const BRONZE = [0.66, 0.47, 0.22];
@@ -42,9 +42,14 @@ export const SHADED = ['copper', 'ironbands', 'oak', 'racing', 'canvas', 'sprint
 const RIGS = {};
 for (const [name, m] of Object.entries(manifest)) if (m.parent) (RIGS[m.parent] ||= []).push(name);
 
-/** The parts in her battery as LOOK_GLSL's uLookParts has them, and a fitting's as its uLookFit (src/sim/parts.js). */
-const GUN_PARTS = ['sights', 'bored', 'tackle', 'carriages'];
-const FIT_PARTS = ['fine', 'eased', 'lightened'];
+/**
+ * How the parts in her battery show, as LOOK_GLSL's uLookParts has them, and a fitting's as its uLookFit: each part shows
+ * one of these marks (src/ships.js WORK mark). On the guns: brass at the muzzle, a copper band, rope at the carriage's
+ * rear, pale carriages. On a fitting: brass studs on its iron, flecks of tallow or pitch, pale timber.
+ */
+const GUN_MARKS = ['brass', 'band', 'rope', 'pale'];
+const FIT_MARKS = ['brass', 'fleck', 'pale'];
+const marksOf = (work, marks) => marks.map((m) => (work.some((w) => WORK[w]?.mark === m) ? 1 : 0));
 const NO_PARTS = [0, 0, 0];
 
 /** As she is drawn, whatever is fitted: other ships, whose fittings are not known here. */
@@ -64,17 +69,17 @@ export function fitLook(loadout) {
   const fitParts = {};
   for (const id of loadout.upgrades || []) {
     const w = workOf(id);
-    if (w.length) fitParts[baseOf(id)] = FIT_PARTS.map((p) => (w.includes(p) ? 1 : 0));
+    if (w.length) fitParts[baseOf(id)] = marksOf(w, FIT_MARKS);
   }
-  const has = (id, p) => !!fitParts[id]?.[FIT_PARTS.indexOf(p)];
+  const has = (id, m) => !!fitParts[id]?.[FIT_MARKS.indexOf(m)];
   const gunWork = workOf(loadout.battery);
   return {
     gun: [...(metal || [0, 0, 0]), reach],
     cloth,
-    bottom: up.has('copper') ? [...COPPER.map((k) => (has('copper', 'fine') ? Math.min(1, k * 1.25) : k)), 1] : [0, 0, 0, 0],
-    side: [up.has('ironbands') ? BANDS : 0, up.has('oak') ? (has('oak', 'lightened') ? 0.8 : OAK) : 1, has('ironbands', 'lightened') ? 1 : 2],
-    mark: [up.has('locks') ? 1 : 0, up.has('sprinter') ? 1 : 0, has('ironbands', 'fine') ? 1 : 0, 0],
-    parts: GUN_PARTS.map((p) => (gunWork.includes(p) ? 1 : 0)),
+    bottom: up.has('copper') ? [...COPPER.map((k) => (has('copper', 'brass') ? Math.min(1, k * 1.25) : k)), 1] : [0, 0, 0, 0],
+    side: [up.has('ironbands') ? BANDS : 0, up.has('oak') ? (has('oak', 'pale') ? 0.8 : OAK) : 1, has('ironbands', 'pale') ? 1 : 2],
+    mark: [up.has('locks') ? 1 : 0, up.has('sprinter') ? 1 : 0, has('ironbands', 'brass') ? 1 : 0, 0],
+    parts: marksOf(gunWork, GUN_MARKS),
     fitParts,
     // the stacks of what shows on her that her art has, on her hull and with each of her rigs
     fits: SHOWN.filter((id) => up.has(id)).flatMap((id) => [art, ...(RIGS[art] || [])].map((at) => `${at}_fit_${id}`)).filter((n) => manifest[n]),

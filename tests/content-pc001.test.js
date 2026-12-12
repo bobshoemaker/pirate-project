@@ -3,7 +3,7 @@ import { searchAndTake, emptyHold } from './loot-helper.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { ITEMS, LOOT_TABLES, raidLoot, occupiedSlots, cellsFor, canPack } from '../src/sim/inventory.js';
+import { ITEMS, LOOT_TABLES, lootChoices, raidLoot, occupiedSlots, cellsFor, canPack } from '../src/sim/inventory.js';
 
 const sale = bag => Object.entries(bag).reduce((sum,[id,n]) => {
   assert.ok(ITEMS[id], `known loot ${id}`);
@@ -20,8 +20,10 @@ test('PC-007 weighted branches preserve contents and basics-first pickup order',
   for (const [source,table] of Object.entries(LOOT_TABLES)) {
     let start=0;
     for (const [id,chance] of table.bonus) {
-      for (const roll of [(start+.00001)/100,(start+chance-.00001)/100]) {
-        const expected={...table.base,[id]:(table.base[id]||0)+1}, actual=raidLoot(source,roll);
+      // a pool ('parts') gives its first choice at the start of its band and its last at the end
+      const choices=lootChoices(source,id);
+      for (const [roll,got] of [[(start+.00001)/100,choices[0]],[(start+chance-.00001)/100,choices.at(-1)]]) {
+        const expected={...table.base,[got]:(table.base[got]||0)+1}, actual=raidLoot(source,roll);
         assert.deepEqual(actual,expected,`${source} ${roll}`);
         assert.deepEqual(Object.keys(actual),Object.keys(expected));
         // Culverins and jewelry need a larger hold even when their summed area is below 12.
@@ -45,7 +47,7 @@ test('PC-007 generated average value and area stay near source reward budgets',(
 });
 
 test('every gun battery, fitting and part can be found at sea, bar the free light guns',()=>{
-  const sourced=new Set(Object.values(LOOT_TABLES).flatMap(t=>t.bonus.map(([id])=>id)));
+  const sourced=new Set(Object.entries(LOOT_TABLES).flatMap(([s,t])=>t.bonus.flatMap(([id])=>lootChoices(s,id))));
   for(const [id,d] of Object.entries(ITEMS))if(['battery','equipment','part'].includes(d.kind)&&id!=='battery_light')assert.ok(sourced.has(id),id);
 });
 

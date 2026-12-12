@@ -84,7 +84,7 @@ export function crewQuality(s, world = null) {
   const swivels = s.stats.swivels && (!world || world.hasShot(s, 'swivel')) ? s.stats.swivels : 0;
   q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * swivels;
   if (s.stats.boarder) q *= BOARDER_FIERCE;
-  return q;
+  return q * (s.stats.boardPower ?? 1);         // boarding axes, grenadoes, an arms chest (parts)
 }
 
 /** The boarders' edge from the state of the two ships, up to three to one: above 1 when hers is the sounder hull. */
@@ -93,7 +93,7 @@ export const hullEdge = (a, d) => clamp(((a.hull + 20) / (d.hull + 20)) ** 1.3, 
 const strength = (s, edge, world) => s.crew * crewQuality(s, world) * Math.sqrt(edge);
 
 /** How near two ships must lie to board, centre to centre. */
-export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25 + (a.stats?.grapnels ? GRAPNEL_REACH : 0);
+export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25 + (a.stats?.grapnels ? GRAPNEL_REACH * (a.stats.grapnelReach ?? 1) : 0);
 
 /** What she is worth taken: her hold, and her stores and fittings. */
 export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
@@ -102,7 +102,7 @@ export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STO
 export const prizeValue = (s) => Math.round(holdValue(s) + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
 
 /** The hull `a` must batter a ship down to before she can board her: 50%, or 65% with grapnels. */
-export const boardHull = (a) => (a.stats?.grapnels ? GRAPNEL_HULL : BOARD_HULL);
+export const boardHull = (a) => (a.stats?.grapnels ? Math.min(95, GRAPNEL_HULL + (a.stats.grapnelHull || 0)) : BOARD_HULL);
 
 /** Can `a` board this ship at all? (Not how near she is.) */
 export const boardable = (d, a) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull > 0 && d.hull <= boardHull(a);
@@ -112,7 +112,7 @@ export function boardBlock(world, a, d) {
   if (!boardable(d, a)) return d.hull > boardHull(a) ? `Batter her below ${boardHull(a)}% first` : 'She can’t be boarded';
   if (Math.hypot(d.x - a.x, d.y - a.y) > boardRange(a, d)) return 'Run alongside her to board';
   const rel = Math.hypot(Math.cos(a.heading) * a.speed - Math.cos(d.heading) * d.speed, Math.sin(a.heading) * a.speed - Math.sin(d.heading) * d.speed);
-  if (rel > BOARD_SPEED * (a.stats?.grapnels ? GRAPNEL_SPEED : 1)) return 'Match her speed to board';
+  if (rel > BOARD_SPEED * (a.stats?.grapnels ? GRAPNEL_SPEED * (a.stats.grapnelSpeed ?? 1) : 1)) return 'Match her speed to board';
   if (a.crew < a.crewMax * 0.3) return 'Too few hands to board';
   if ([...world.boardings.values()].some((b) => b.d === d)) return 'She is already boarded';
   return null;

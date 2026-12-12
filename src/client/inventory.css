@@ -225,6 +225,8 @@
 .inventory-pop { position: fixed; z-index: 1001; width: 220px; padding: 9px 11px 10px; pointer-events: none; font: 10px/1.5 Silkscreen, ui-monospace, monospace; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--edge), 3px 4px 0 rgba(56, 38, 22, 0.35); image-rendering: pixelated; }
 .inventory-pop small { display: block; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); }
 .inventory-pop strong { display: block; margin: 1px 0 2px; font-size: 11px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
+.inventory-pop .pop-grade { display: flex; align-items: center; gap: 6px; margin: 2px 0 1px; font-size: 9px; color: var(--val); }
+.inventory-pop .pop-grade .work-slots { display: inline-flex; gap: 1px; }
 .inventory-pop em { display: block; font-style: normal; color: var(--val); }
 .inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
 .inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 1px solid var(--rule); }
@@ -504,8 +506,8 @@
 #inventory .item-cell img.stood, .inventory-drag-ghost img.stood { position: absolute; max-width: none; object-fit: fill; filter: none; }
 /* a gun's or fitting's mod slots (one gold socket a slot, by its condition, painted in gilt.js), a red stone in each that holds a mod, and a gilt edge round a modded piece's cell */
 #inventory .item-cell .item-slots { position: absolute; z-index: 2; left: 4px; bottom: 4px; display: flex; gap: 1px; pointer-events: none; }
-#inventory .item-slots i, #inventory .work-slots i { display: block; width: 14px; height: 14px; background: var(--inv-slot-off) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 1px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .item-slots i.on, #inventory .work-slots i.on { background-image: var(--inv-slot-on); }
+#inventory .item-slots i, #inventory .work-slots i, .inventory-pop .work-slots i { display: block; width: 14px; height: 14px; background: var(--inv-slot-off) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 1px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .item-slots i.on, #inventory .work-slots i.on, .inventory-pop .work-slots i.on { background-image: var(--inv-slot-on); }
 #inventory .work-slots { display: inline-flex; gap: 1px; vertical-align: middle; margin: -3px 0 -3px 3px; }
 #inventory .item-cell.modded { box-shadow: inset 0 0 0 2px var(--ochre); }
 #inventory .work-pieces { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }

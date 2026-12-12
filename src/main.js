@@ -916,7 +916,6 @@ function draw(renderer, t) {
     renderer.render({
       cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, trueDepth: true,
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
-      mist: 0,   // home in the cove: no sea haze
     });
     return;
   }
@@ -980,7 +979,7 @@ function draw(renderer, t) {
   renderer.render({
     outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
-    sight: sightNow(t), mist: window.__mist ?? (VOYAGE ? CLIMATES[VOYAGE.climate]?.haze ?? 1 : 1),
+    sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather (there is no weather event yet)
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });

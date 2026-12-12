@@ -79,7 +79,7 @@ const hud = {
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'), treasureMark: $('treasureMark'),
-  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
+  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'), purseGold: $('purseGold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
@@ -1287,7 +1287,7 @@ function drawHud() {
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
   // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault, profile.inside].join(':') : '';
   const fight = v && !v.done ? v.engaged || 0 : 0;    // seconds till a fight with another captain is off her
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late, fight,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
@@ -1316,7 +1316,9 @@ function drawHud() {
     hud.who.title = ORIGINS[profile.origin] ? `A captain of ${ORIGINS[profile.origin].home}` : '';
     hud.fac.textContent = f.short;
     hud.fac.style.background = f.color;
+    // the purse is shown at home only: out on a voyage what counts is what is in the hold
     hud.gold.textContent = profile.gold;
+    hud.purseGold.hidden = !profile.inside;
     // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
     const coin = coinAboard();
     hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} gold` : ''}`;

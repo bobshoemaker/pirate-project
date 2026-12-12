@@ -530,6 +530,40 @@ void main() {
 }`;
 
 // ---------------------------------------------------------------------------
+// Sea life (src/client/sealife.js): pictures painted a frame at a time on a
+// sheet, two texels to the art px, each laid over the sea where its animal is.
+// The texels sit on the same half-pixel grid as the spray.
+// ---------------------------------------------------------------------------
+export const CRITTER_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+uniform vec2 uRes;       // the layer, in art px
+uniform vec4 uRect;      // the picture's place on it: x, y, w, h in art px
+void main() {
+  vec2 c = (uRect.xy + aPos * uRect.zw) / uRes * 2.0 - 1.0;
+  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+}`;
+
+export const CRITTER_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uTex;
+uniform float uPix;
+uniform float uTargetH;
+uniform ivec2 uOrigin;   // the screen texel its corner is on
+uniform ivec2 uSheet;    // and where it lies on the sheet
+uniform ivec2 uSize;
+out vec4 o;
+void main() {
+  vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  ivec2 cell = ivec2(floor(fa * 2.0)) - uOrigin;
+  if (cell.x < 0 || cell.y < 0 || cell.x >= uSize.x || cell.y >= uSize.y) discard;
+  vec4 t = texelFetch(uTex, uSheet + cell, 0);
+  if (t.a < 0.5) discard;
+  o = vec4(t.rgb, 0.6);                               // drawn as smoke and spray are: no ink outline
+}`;
+
+// ---------------------------------------------------------------------------
 // Full-screen passes: the ocean, with the sprites composited over it, and the land.
 // ---------------------------------------------------------------------------
 export const FULL_VS = `#version 300 es
@@ -750,7 +784,7 @@ uniform float uTime;
 uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
 uniform vec2 uSun;       // horizontal direction to the sun
 uniform int uDetail;     // swell octaves; lowered on slow machines
-uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land
+uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land, A what lies under the water
 uniform sampler2D uSprites;
 uniform sampler2D uRefl;     // the stacks mirrored in the water
 uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
@@ -877,6 +911,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22 * up);   // fresh water off the land, a little greener
 
   body *= 1.0 - shadow * 0.36;
+  body = mix(body, vec3(0.016, 0.150, 0.215) * uSeaTint, mk.a);   // something big under the water (sea life): its dark shape
 
   // ---- reflection: sky and clouds, plus the ships and land mirrored and wobbling
   float ndv = max(dot(N, V), 0.0);

@@ -4,10 +4,11 @@
  * modified piece is an item of its own ('battery_long+bored'), so it goes everywhere a plain one does, and is lost with
  * a ship as a plain one is: fitted, it goes down with her and floats up in her wreck for whoever finds it.
  *
- * A piece takes MAX_MODS at most, each once; a mod can't be taken off again. Mara does more as she trusts you more
+ * A piece takes as many mods as its condition has slots (a worn one 1, a sound one 2, a pristine one 3), each once;
+ * a mod can't be taken off again. Mara does more as she trusts you more
  * (her tier, from the deliveries she is brought): the simple jobs at once, the finest last.
  */
-import { BATTERY, UPGRADES, WORK, MAX_MODS, workFits, workCost, withWork, workOf, baseOf } from '../ships.js';
+import { BATTERY, UPGRADES, WORK, GRADES, workFits, workCost, withWork, workOf, gradeOf, baseOf } from '../ships.js';
 import { ITEMS, item, add, entryId, isTurned, turnEntry, takeLots } from './inventory.js';
 import { progress } from './traders.js';
 
@@ -32,12 +33,12 @@ function plainOf(id) {
 export function workOptions(id, { stash = {}, gold = 0, tier = 3 } = {}) {
   const plain = plainOf(id);
   if (!plain) return [];
-  const [b, u] = plain, have = workOf(id.slice(8));
+  const [b, u] = plain, have = workOf(id.slice(8)), slots = gradeOf(id.slice(8));
   return Object.keys(WORK).filter((w) => workFits(w, b, u)).map((w) => {
     const cost = workCost(w, b, u), into = (b ? 'battery_' : 'upgrade_') + withWork(id.slice(8), w);
     let why = null;
     if (have.includes(w)) why = 'Already done';
-    else if (have.length >= MAX_MODS) why = `Takes ${MAX_MODS} mods at most`;
+    else if (have.length >= slots) why = `${GRADES[slots].name}: no slot left`;
     else if (tier < WORK_TIER[w]) why = `Mara does this at tier ${WORK_TIER[w]}`;
     else if (gold < cost.gold) why = 'Not enough gold';
     else for (const [m, n] of Object.entries(cost)) if (m !== 'gold' && (stash[m] || 0) < n) { why = `Needs ${n} ${ITEMS[m].name.toLowerCase()} in the stash`; break; }

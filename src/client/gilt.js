@@ -325,7 +325,7 @@ export function brassURL() {
 }
 
 /** The ledger's gilt controls' colors: ink, gold lit to shaded, the red stone and its glint. */
-const COIN = { K: [56, 38, 22], H: [250, 234, 168], G: [224, 176, 76], D: [168, 116, 40], S: [122, 80, 24], R: [166, 48, 30], r: [232, 115, 90] };
+const COIN = { K: [56, 38, 22], H: [250, 234, 168], G: [224, 176, 76], D: [168, 116, 40], S: [122, 80, 24], R: [166, 48, 30], r: [232, 115, 90], Q: [104, 26, 18], E: [46, 30, 16], e: [76, 50, 26] };
 const paintGrid = (rows) => toURL(rows[0].length, rows.length, (put) => rows.forEach((row, y) => [...row].forEach((ch, x) => { if (COIN[ch]) put(x, y, COIN[ch]); })));
 /**
  * A gold doubloon, 11 px: ink round its edge, its rim lit at the top left and shaded at the bottom right, an engraved
@@ -352,6 +352,32 @@ const COIN_MARKS = {
 export function coinURL(mark = 'gem') {
   const m = COIN_MARKS[mark];
   return paintGrid(COIN_RIM.map((row, y) => (y >= 3 && y <= 7 ? row.slice(0, 3) + m[y - 3] + row.slice(8) : row)));
+}
+/**
+ * A mod slot, 7 px (drawn at 2 px to the pixel): a round gold bezel, ink round it, lit at the top left and shaded at
+ * the bottom right. Empty, its setting is a dark recess, shadowed under its top-left lip; filled, it holds the ledger's
+ * red stone, a glint at its top left.
+ */
+const SLOT_BEZEL = ['..KKK..', '.KHGGK.', 'KH...DK', 'KG...SK', 'KG...SK', '.KDSSK.', '..KKK..'];
+const SLOT_SETTING = { on: ['rRR', 'RRQ', 'RQQ'], off: ['EEE', 'EEe', 'Eee'] };
+export function slotURL(filled) {
+  const m = SLOT_SETTING[filled ? 'on' : 'off'];
+  return paintGrid(SLOT_BEZEL.map((row, y) => (y >= 2 && y <= 4 ? row.slice(0, 2) + m[y - 2] + row.slice(5) : row)));
+}
+/**
+ * A gauge's frame, 7 px, a nine-slice of 2 (`border-image: url(...) 2 fill`, at 2 px to the pixel): a thin gold rim,
+ * lit at the top left and shaded at the bottom right, ink round it, its corners rounded off.
+ */
+export function gaugeURL() {
+  return paintGrid([
+    '.KKKKK.',
+    'KHGGGDK',
+    'KG...SK',
+    'KG...SK',
+    'KG...SK',
+    'KDSSSSK',
+    '.KKKKK.',
+  ]);
 }
 /** The split bar's handle. */
 export const knobURL = () => coinURL('gem');

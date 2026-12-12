@@ -1,11 +1,20 @@
 import { TRADERS, progress, ownerOf, offerInfo, sellPrice, TIERS } from '../sim/traders.js';
 import { ITEMS, iconFor, entryId } from '../sim/inventory.js';
 import { workOptions, SHIPWRIGHT } from '../sim/workshop.js';
-import { WORK, MAX_MODS } from '../ships.js';
+import { WORK, GRADES } from '../ships.js';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const portrait=(id,cls='')=>`<img class="trader-portrait ${cls}" src="assets/traders/${id}.png" alt="Portrait of ${TRADERS[id].name}">`;
 const button=(label,action,attrs='',disabled=false)=>`<button data-action="${action}" ${attrs} ${disabled?'disabled':''}>${label}</button>`;
 const roman=n=>['I','II','III'][n-1];
+/**
+ * A gun's or fitting's mod slots, as a row of little gold sockets: one for each slot its condition gives it (worn one, sound
+ * two, pristine three), a red stone set in each slot that holds a mod and the rest empty.
+ */
+export function slotPips(id,cls='item-slots'){
+ const d=ITEMS[id];if(!d?.grade)return '';
+ const n=d.work.length,title=`${GRADES[d.grade].name}: ${n} of ${d.grade} mod slot${d.grade>1?'s':''} used${n?` (${d.work.map(w=>WORK[w].name).join(', ')})`:''}`;
+ return `<span class="${cls}" title="${esc(title)}" aria-label="${esc(title)}">${Array.from({length:d.grade},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`;
+}
 /** What a mod costs, in words: '250 gold, 2 salvaged iron'. */
 const costText=(cost)=>Object.entries(cost).map(([k,n])=>k==='gold'?`${n} gold`:`${n} ${ITEMS[k].name.toLowerCase()}`).join(', ');
 /**
@@ -17,11 +26,12 @@ function workshop(p,pick,pickIndex){
  const pieces=cells.map((e,i)=>[entryId(e),i]).filter(([id])=>id&&['battery','equipment'].includes(ITEMS[id]?.kind)&&workOptions(id).length);
  if(!pieces.length)return '<p>Bring her a battery or a fitting: put it in the stash, and she will see what can be done with it.</p>';
  const [cur,at]=pieces.find(([id,i])=>id===pick&&(!Number.isInteger(pickIndex)||i===pickIndex))||pieces.find(([id])=>id===pick)||pieces[0];
- const list=pieces.map(([id,i])=>button(`${esc(ITEMS[id].name)}${ITEMS[id].work?` <b class="mods">+${ITEMS[id].work.length}</b>`:''}`,'workPick',`data-item="${id}" data-index="${i}" class="work-piece ${id===cur&&i===at?'active':''}"`)).join('');
+ const list=pieces.map(([id,i])=>button(`${esc(ITEMS[id].name)} ${slotPips(id,'work-slots')}`,'workPick',`data-item="${id}" data-index="${i}" class="work-piece ${id===cur&&i===at?'active':''}"`)).join('');
  const d=ITEMS[cur],opts=workOptions(cur,{stash:p.inventory.stash,gold:p.gold,tier});
  const cards=opts.map(o=>`<article class="trader-offer work-offer ${o.why?'locked':''}"><div><small>TIER ${roman(o.tier)} · ${esc(costText(o.cost)).toUpperCase()}</small><h4>${esc(o.name)}</h4><p>${esc(o.desc)}</p>${button(o.why?esc(o.why):`Have it done · ${esc(costText(o.cost))}`,'workMod',`data-item="${cur}" data-work="${o.work}" data-index="${at}"`,!!o.why)}</div></article>`).join('');
- const has=d.work?`<p>Done already: ${d.work.map(w=>esc(WORK[w].name)).join(', ')}. ${d.work.length>=MAX_MODS?'She can do no more to it.':`Room for ${MAX_MODS-d.work.length} more.`}</p>`:'';
- return `<p>Mara works on what is in your stash: up to ${MAX_MODS} mods a piece, none twice, and none taken off again. A modded piece is worth more, to you and to whoever sinks you.</p><div class="work-pieces">${list}</div><div class="work-piece-card"><img src="assets/inventory/${iconFor(cur)}.png" alt=""><div><h4>${esc(d.name)}</h4>${has}</div></div><div class="trader-offers">${cards}</div>`;
+ const n=d.work.length,free=d.grade-n;
+ const has=`<p>${GRADES[d.grade].name}: ${d.grade} mod slot${d.grade>1?'s':''}. ${n?`Done already: ${d.work.map(w=>esc(WORK[w].name)).join(', ')}. `:''}${free?`Room for ${free} more.`:'She can do no more to it.'}</p>`;
+ return `<p>Mara works on what is in your stash. How many mods a piece takes depends on its condition: one if it is worn, two if sound, three if pristine. None twice, and none taken off again. A modded piece is worth more, to you and to whoever sinks you.</p><div class="work-pieces">${list}</div><div class="work-piece-card"><img src="assets/inventory/${iconFor(cur)}.png" alt=""><div><h4>${esc(d.name)} ${slotPips(cur,'work-slots')}</h4>${has}</div></div><div class="trader-offers">${cards}</div>`;
 }
 export function traderMenu(p,id,section='stock',pick=null,pickIndex=null) {
  if(!TRADERS[id])return `<div class="trader-intro"><small>THE HIDEOUT EXCHANGE</small><h3>Five faces. Five ways forward.</h3><p>Trade recovered goods, outfit your vessel, and earn each merchant’s trust through deliveries.</p></div><div class="trader-directory">${Object.entries(TRADERS).map(([key,t])=>{const s=progress(p.traders?.[key],key);return `<button class="trader-door" data-action="trader" data-trader="${key}">${portrait(key)}<span><small>${esc(t.role)}</small><strong>${esc(t.name)}</strong><em>Tier ${roman(s.tier)} · ${s.rep} reputation</em></span></button>`;}).join('')}</div>`;

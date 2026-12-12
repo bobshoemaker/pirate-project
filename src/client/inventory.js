@@ -1,16 +1,17 @@
 import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
-import { traderMenu } from './traders.js';
+import { traderMenu, slotPips } from './traders.js';
 import { workOptions } from '../sim/workshop.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
-import { CLASSES, BATTERY, UPGRADES, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
-import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
+import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
+import { CONDITION_ICONS, pixelIcon } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
@@ -77,98 +78,13 @@ let art = null;
 /** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
 function paintArt(el) {
   art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), plaque: plaqueURL(),
-    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])),
+    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])), 'slot-on': slotURL(true), 'slot-off': slotURL(false),
     // four sets of boards for each, laid under the cells in no order, so the planking does not repeat cell by cell
     ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['boards' + n, boardsURL({ seed: 11 + n * 7 })], ['crate' + n, boardsURL({ ramp: CRATE_WOOD, across: true, seed: 5 + n * 13 })]])) };
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);
 }
 
 
-// little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
-const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877', d: '#4a4850', g: '#8e8c96', y: '#deb254' };
-function pixelIcon(rows) {
-  let rects = '';
-  rows.forEach((row, y) => { for (let x = 0; x < row.length;) {
-    const c = row[x]; let n = 1; while (row[x + n] === c) n++;
-    if (PIXEL_INK[c]) rects += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PIXEL_INK[c]}"/>`;
-    x += n;
-  } });
-  return `<svg viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
-}
-const CONDITION_ICONS = {
-  hull: pixelIcon([   // her hull side on: planking, a gunwale and a raised stern
-    '..........',
-    '.......kkk',
-    '.......klk',
-    'k......kwk',
-    'kkkkkkkkwk',
-    'klllllllwk',
-    'kwwwwwwwwk',
-    '.klllllllk',
-    '..kwwwwwk.',
-    '...kkkkk..',
-  ]),
-  sails: pixelIcon([  // a square sail bellied out on its yards, a pennant at the masthead
-    '....kr....',
-    '....krr...',
-    'kwwwwwwwwk',
-    '.ksssssSk.',
-    '.ksssssSk.',
-    '.ksssssSk.',
-    '..ksssSk..',
-    'kwwwwwwwwk',
-    '....kw....',
-    '....kw....',
-  ]),
-  crew: pixelIcon([   // a hand in a red bandana and a striped shirt, one eye under a patch
-    '...kkkk...',
-    '..krrrrk..',
-    '.krrrrrrkr',
-    '.kffffffk.',
-    '.kfkffkkk.',
-    '.kffffffk.',
-    '..kffffk..',
-    '.kkkffkkk.',
-    '.ksrsrsrk.',
-    '.ksrsrsrk.',
-  ]),
-  weight: pixelIcon([ // a cargo crate, cross-braced
-    '..........',
-    'kkkkkkkkkk',
-    'kllllllllk',
-    'kwlwwwwlwk',
-    'kwwlwwlwwk',
-    'kwwwllwwwk',
-    'kwwlwwlwwk',
-    'kwlwwwwlwk',
-    'kllllllllk',
-    'kkkkkkkkkk',
-  ]),
-  guns: pixelIcon([   // a gun on its carriage
-    '..........',
-    '..........',
-    'kkkkkkkkk.',
-    'kgggggggkk',
-    'kddddddddk',
-    'kkkkkkkkkk',
-    '.kwwwwwwk.',
-    '.kwwwwwwk.',
-    'kkk....kkk',
-    'kdk....kdk',
-  ]),
-  trim: pixelIcon([   // an hourglass: how she is now
-    'kkkkkkkkkk',
-    '.kssssssk.',
-    '..kyyyyk..',
-    '...kyyk...',
-    '....kk....',
-    '....kk....',
-    '...ksyk...',
-    '..ksyyyk..',
-    '.kyyyyyyk.',
-    'kkkkkkkkkk',
-  ]),
-};
 // the three kinds of shot, 8 by 8
 const SHOT_ICONS = {
   round: pixelIcon(['..kkkk..', '.kddddk.', 'kdggdddk', 'kdgddddk', 'kddddddk', 'kddddddk', '.kddddk.', '..kkkk..']),
@@ -441,9 +357,10 @@ export class Inventory {
     const entry = el.dataset.turned === '1' ? id + '~' : id, [w, h] = footprint(entry);
     // a lot partly used sells for its share
     const left = Number(el.dataset.left) || d.count || 1, wt = d.weight ?? w * h * 10, sale = Math.floor(sellPrice(id, this.profile?.traders) * (d.count ? left / d.count : 1));
-    const pop = this.pop ||= Object.assign(document.createElement('div'), { className: 'inventory-pop' });
+    // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
+    const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
   }
@@ -644,7 +561,7 @@ export class Inventory {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work ? ' modded' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${ITEMS[id].work ? `<b class="item-mods" title="${esc(ITEMS[id].work.map((w) => WORK[w].name).join(', '))}">+${ITEMS[id].work.length}</b>` : ''}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work?.length ? ' modded' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${slotPips(id)}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
     // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
@@ -730,7 +647,7 @@ export class Inventory {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
     // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
-    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}<div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,

@@ -32,7 +32,15 @@
   #speedLine { display: flex; gap: 6px; align-items: baseline; line-height: 1.2; }
   #speed { color: var(--val); font-weight: 400; font-size: 16px; }
   #spawnEnemy, #windAstern, #debugWreck, #goHome { font: inherit; color: var(--paperHi); background: var(--red); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
-  #debug { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; line-height: 1.5; }
+  /* the ship's panel and, under it, the debug tools, folded to their heading unless opened */
+  #leftCol { position: fixed; z-index: 2; top: 12px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+  #leftCol > .panel { position: relative; top: 0; left: 0; }
+  #shipBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; line-height: 1.5; }
+  #debugBox { width: 292px; line-height: 1.5; }
+  #debugToggle { display: block; width: 100%; font: inherit; text-align: left; color: var(--red); letter-spacing: 0.12em; background: transparent; border: 0; box-shadow: none !important; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #debugToggle:hover { color: var(--val); }
+  #debug { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  #debugBox.min #debug { display: none; }
   #freeCam { font: inherit; color: var(--paperHi); background: var(--seaInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #freeCam.on { background: var(--okInk); }
   #mute { font: inherit; color: var(--paperHi); background: var(--ink); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
@@ -63,22 +71,31 @@
   #homeMark svg { width: 22px; height: 22px; display: block; }
   #anchor { color: var(--ink); background: var(--red); padding: 0 6px; font-size: 10px; align-self: center; }
   #anchor:empty { display: none; }
-  #damage { top: 12px; left: 12px; width: 268px; line-height: 1.5; }
+  #damage { top: 12px; left: 12px; width: 292px; line-height: 1.5; }
   .dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .dhead b { color: var(--red); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; }
   .chip { padding: 0 6px; color: var(--ink); font-size: 10px; box-shadow: inset 0 0 0 1px var(--ink); }
   .chip.ok { background: var(--ok); } .chip.warn { background: var(--ochre); } .chip.bad { background: var(--bad); color: var(--paperHi); }
-  .dbody { display: grid; grid-template-columns: 52px 1fr; gap: 8px; }
-  #shipPlan { width: 52px; height: 150px; display: block; align-self: start; margin-top: 2px; image-rendering: pixelated; }
-  .rows { display: grid; gap: 3px; }
-  .row { display: grid; grid-template-columns: 1fr 62px; column-gap: 6px; align-items: center; }
+  .dbody { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+  /* her plan from above, on a patch of sea in a gilt frame (src/client/shipplan.js) */
+  #planBox { box-sizing: border-box; width: 92px; height: 196px; display: flex; align-items: center; justify-content: center; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated;
+    background: #2c6a82 padding-box; background-image: repeating-linear-gradient(180deg, transparent 0 7px, rgba(200, 230, 236, 0.16) 7px 8px, transparent 8px 13px), linear-gradient(#2f7189, #255c73); background-clip: padding-box; }
+  #shipPlan { display: block; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(10, 30, 40, 0.45)); }
+  .rows { display: grid; gap: 7px; }
+  .row { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 6px; row-gap: 2px; align-items: center; }
   .row[hidden] { display: none; }
+  .row .ico { grid-row: 1 / 3; width: 20px; height: 20px; display: block; }
+  .row .ico svg { width: 20px; height: 20px; display: block; }
+  .row .lbl { letter-spacing: 0.1em; text-transform: uppercase; font-size: 10px; line-height: 1.2; }
+  .row .num { color: var(--val); font-weight: 400; font-size: 10px; line-height: 1.2; }
   .row small { grid-column: 1 / -1; font-size: 8px; line-height: 1.4; opacity: 0.8; }
   .row.warn small { color: var(--val); opacity: 1; } .row.bad small { color: var(--red); opacity: 1; }
-  .row.bad > span { color: var(--red); }
+  .row.bad .lbl, .row.bad .num { color: var(--red); }
+  /* a gauge: a thin gold rim (src/client/gilt.js) round a dark recess, filled with red */
+  .gauge { grid-column: 2 / -1; height: 12px; box-sizing: border-box; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: #3a2616 padding-box; }
+  .gauge i { display: block; height: 100%; width: 100%; background: #b8321e; }
   .bar { height: 9px; border: 2px solid var(--ink); box-sizing: border-box; background: rgba(56, 38, 22, 0.12); }
   .bar i { display: block; height: 100%; width: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px); }
-  .row.ok .bar i { background-color: var(--ok); } .row.warn .bar i { background-color: var(--ochre); } .row.bad .bar i { background-color: var(--bad); }
   .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
   .facts b { color: var(--val); font-weight: 400; }
   .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
@@ -163,6 +180,34 @@
   #board button.alt { background: var(--paperHi); }
   #board button:disabled { background: var(--paperHi); opacity: 0.6; cursor: var(--saber, default); }
   body.inside #board { display: none; }
+  /* a ship or a place clicked at sea (src/client/shipcard.js, poiPinned in src/main.js): the same card, set out to read */
+  #board { z-index: 3; }
+  #board.card { text-align: left; width: 320px; max-height: calc(100vh - 200px); overflow-y: auto; }
+  #board.card h2 { padding-right: 18px; }
+  #board.card small { display: block; opacity: 0.8; margin-bottom: 3px; }
+  #board.card p { margin: 3px 0; }
+  #board.card .facts { opacity: 0.85; }
+  #board.card .hint { font-style: italic; opacity: 0.75; }
+  #board.card .bar.hull i { background: #c9854a; }
+  #board.card ul { margin: 3px 0; padding: 0; list-style: none; }
+  #board.card li::before { content: '▸ '; color: var(--red); }
+  #board.card li.no { opacity: 0.5; }
+  #board.card li.no::before { content: '· '; }
+  #board.card button { text-align: left; background: var(--ochre); }
+  #board.card button.alt { background: var(--paperHi); }
+  #board.card button.crown, #board.card button[data-board] { background: var(--red); }
+  #board.card button:disabled { opacity: 0.45; }
+  #board.card .row2 { display: flex; gap: 4px; }
+  #board.card .row2 button:first-child { flex: 1; }
+  #board.card .row2 button.alt { width: auto; white-space: nowrap; }
+  #board.card .row2 button { margin: 4px 0 2px; }
+  #board.card .market { margin: 4px 0 6px; }
+  #board.card .fill { height: 5px; background: rgba(56, 38, 22, 0.15); margin: 1px 0 5px; }
+  #board.card .fill i { display: block; height: 100%; background: var(--ochre); }
+  #board.card .raid { height: 7px; border: 2px solid var(--red); margin: 4px 0; }
+  #board.card .raid i { display: block; height: 100%; background: var(--red); }
+  #board button.close { position: absolute; top: -6px; right: -2px; width: auto; margin: 0; padding: 0 5px; background: transparent; box-shadow: none; font-size: 14px; line-height: 1.2; }
+  #board.card .search-bar { height: 6px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
   #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: var(--saber-hot, pointer); }
   #harbour button.alt { background: var(--paperHi); }
   #harbour .row2 { display: flex; gap: 4px; }
@@ -186,7 +231,7 @@
   #harbour .work.sel { background: rgba(166, 48, 30, 0.07); box-shadow: -6px 0 0 rgba(166, 48, 30, 0.07), 6px 0 0 rgba(166, 48, 30, 0.07); }
   #harbour button.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(56, 38, 22, 0.5); padding: 2px 7px; }
   /* ashore at your own cove: no helm, no guns */
-  body.inside #damage, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
+  body.inside #damage, body.inside #debugBox, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: var(--saber, crosshair); }
   body.inside #feed { display: none; }
   body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 120px); }
@@ -369,7 +414,7 @@
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow-y: auto; } .yard-left, .yard-right { overflow: visible; } }
   /* small screens: a smaller compass and wind dial, and the ship's panel without the plan and the explanations */
   @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #windVane { width: 78px; height: 39px; } #voyTime b, #speed { font-size: 13px; } #feed { top: 170px; } }
-  @media (max-height: 640px) { #shipPlan, .row small, #advice, #debug { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } #news { top: 50px; } }
+  @media (max-height: 640px) { #planBox, .row small, #advice, #debugBox { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } #news { top: 50px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }
     #keys { display: none; }
@@ -385,15 +430,16 @@
 <canvas id="aimLayer" aria-hidden="true"></canvas>
 
 
+<div id="leftCol">
 <div id="damage" class="panel" aria-label="Ship's condition">
   <div class="dhead"><b id="shipName">Frigate</b><span id="shipState" class="chip ok">Seaworthy</span></div>
   <div class="dbody">
-    <canvas id="shipPlan" aria-hidden="true"></canvas>
+    <div id="planBox"><canvas id="shipPlan" role="img" aria-label="Your ship from above: a part turns red where she is hurt"></canvas></div>
     <div class="rows">
-      <div class="row" data-row="hull"><span>Hull</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="sails"><span>Sails</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="fire" hidden><span>Fire</span><div class="bar"><i></i></div><small></small></div>
-      <div class="row" data-row="crew"><span>Crew</span><div class="bar"><i></i></div><small></small></div>
+      <div class="row" data-row="hull"><i class="ico" data-icon="hull"></i><span class="lbl">Hull</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
+      <div class="row" data-row="sails"><i class="ico" data-icon="sails"></i><span class="lbl">Sails</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
+      <div class="row" data-row="fire" hidden><i class="ico" data-icon="fire"></i><span class="lbl">Fire</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
+      <div class="row" data-row="crew"><i class="ico" data-icon="crew"></i><span class="lbl">Crew</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
     </div>
   </div>
   <div class="facts">
@@ -404,7 +450,12 @@
     <span>Anchors</span><b id="anchors">⚓⚓</b>
   </div>
   <p id="advice" hidden></p>
-  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
+  <div id="shipBtns"><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
+</div>
+<div id="debugBox" class="panel min" aria-label="Debug tools">
+  <button id="debugToggle" data-tap="debugBox" aria-expanded="false" title="Show or hide the debug tools">DEBUG ▸</button>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button></div>
+</div>
 </div>
 
 <div id="feed" class="panel" hidden aria-live="polite"></div>

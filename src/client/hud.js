@@ -31,25 +31,25 @@ const pct = (v) => Math.round(v * 100) + '%';
 export function shipReport(p) {
   const rows = {};
   const hullWord = p.hull >= 90 ? 'Sound' : p.hull >= 60 ? 'Holed' : p.hull >= 25 ? 'Badly holed' : 'Critical: zero hull means death';
-  rows.hull = { v: p.hull, text: `${Math.ceil(p.hull * p.stats.hullMax / 100)} / ${p.stats.hullMax} · ${hullWord}${p.hull <= 50 ? ' · Boardable' : ''}`, lvl: level(p.hull, 60, 25) };
+  rows.hull = { v: p.hull, num: `${Math.ceil(p.hull * p.stats.hullMax / 100)} / ${p.stats.hullMax}`, text: `${hullWord}${p.hull <= 50 ? ' · Boardable' : ''}`, lvl: level(p.hull, 60, 25) };
 
   const rig = p.rigging, down = p.mastNames.filter((m) => p.felled[m]);
   const rigWord = rig >= 0.9 ? 'Whole' : rig >= 0.55 ? 'Torn' : 'In rags';
   rows.sails = {
-    v: rig * 100, lvl: down.length ? 'bad' : level(rig * 100, 70, 40),
+    v: rig * 100, num: pct(rig), lvl: down.length ? 'bad' : level(rig * 100, 70, 40),
     text: (down.length ? down.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ') + ' mast down · ' : rigWord + ' · ') + pct(p.performance.speed) + ' speed · ' + pct(p.performance.turn) + ' turning',
   };
 
   const trend = p.fire > 0 ? p.fireTrend() : 0;
   rows.fire = {
-    v: p.fire * 100, lvl: trend > 0 ? 'bad' : 'warn',
+    v: p.fire * 100, num: pct(p.fire), lvl: trend > 0 ? 'bad' : 'warn',
     text: p.fire <= 0 ? '' : trend > 0 ? `Spreading! Magazine in ${clockWords((1 - p.fire) / trend)}` : `Being put out, ${clockWords(p.fire / -trend)}`,
   };
 
   const cf = p.crew / p.crewMax;
   rows.crew = {
-    v: cf * 100, lvl: level(cf * 100, 70, 40),
-    text: `${p.crew} of ${p.crewMax}` + (p.wounded ? ` · ${p.wounded} wounded` : '') + ` · Reload ${(p.reloadTime/p.hands).toFixed(1)}s (${pct(p.hands)} rate)`,
+    v: cf * 100, num: `${p.crew} / ${p.crewMax}`, lvl: level(cf * 100, 70, 40),
+    text: (p.wounded ? `${p.wounded} wounded · ` : '') + `Reload ${(p.reloadTime/p.hands).toFixed(1)}s (${pct(p.hands)} rate)`,
   };
 
   // the one thing most worth knowing, worst first

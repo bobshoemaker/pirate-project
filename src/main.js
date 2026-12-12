@@ -28,7 +28,8 @@ import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/vo
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner, welcome } from './sim/factions.js';
-import { decodeSnapshot } from './sim/protocol.js';
+import { decodeSnapshot, VIEW } from './sim/protocol.js';
+import { sightRays } from './sim/sight.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
@@ -37,6 +38,7 @@ import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
 import { drawnCoast } from './client/coast.js';
 import { placeHamlets, hamletStacks, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
+import { shipCard } from './client/shipcard.js';
 import { MARKETS, salePrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
 import { ITEMS } from './sim/inventory.js';
@@ -52,7 +54,10 @@ import { Haven } from './client/haven.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, WindVane, windFoul, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
+import { ShipPlan } from './client/shipplan.js';
+import { gaugeURL } from './client/gilt.js';
+import { CONDITION_ICONS } from './client/pixicons.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -142,6 +147,7 @@ const actions = {
   board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
+  debugBox: () => setDebugOpen(document.getElementById('debugBox').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
@@ -158,6 +164,15 @@ function setKeysMin(min) {
   try { localStorage.setItem('pirate.keysMin', min ? '1' : ''); } catch {}
 }
 try { if (localStorage.getItem('pirate.keysMin')) setKeysMin(true); } catch {}
+/** Opens the debug tools under the ship's panel, or folds them to their heading; remembered between visits. */
+function setDebugOpen(open) {
+  document.getElementById('debugBox').classList.toggle('min', !open);
+  const b = document.getElementById('debugToggle');
+  b.setAttribute('aria-expanded', String(open));
+  b.textContent = open ? 'DEBUG ▾' : 'DEBUG ▸';
+  try { localStorage.setItem('pirate.debugOpen', open ? '1' : ''); } catch {}
+}
+try { if (localStorage.getItem('pirate.debugOpen')) setDebugOpen(true); } catch {}
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -284,8 +299,12 @@ function endDrag(e) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
     if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
-  // at sea, a click on a ship that can be boarded brings up her card; a click anywhere else puts it away
-  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) boardPin = shipHover;
+  // at sea, a click on any ship, or on a place, wreck or the like, brings up its card (drawBoard); a click anywhere
+  // else puts it away. Cargo is searched or opened by its click (above), and its hover card says what is in it.
+  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) {
+    pin = shipHover != null ? { ship: shipHover } : hovered && hovered.kind !== 'crate' ? { poi: hovered } : null;
+    confirmScuttle = null;
+  }
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -434,14 +453,17 @@ function onSnapshot(snap) {
     byId.set(s.id, s);
     if (s.id === shipId) continue;
     let v = views.get(s.id);
-    if (!v || v.ship.cls !== s.cls) { v = makeView(s.cls, s.id); applyRemote(v.ship, s, s, 0); views.set(s.id, v); }
+    if (!v || v.ship.cls !== s.cls) {
+      v = makeView(s.cls, s.id); applyRemote(v.ship, s, s, 0); views.set(s.id, v);
+      v.fade = snaps.length ? 0 : 1;          // a ship coming into sight fades in out of the mist (what is there when we arrive is just there)
+    }
     v.seen = snap.t;
   }
   snaps.push({ t: snap.t, ships: byId });
   while (snaps.length > 30) snaps.shift();
   crates = snap.crates;
-  // ships that have sailed out of sight
-  for (const [id, v] of views) if (id !== shipId && snap.t - v.seen > 1.5) views.delete(id);
+  // a ship long out of sight that hasn't faded away yet (the fade normally sees to it: fadeViews)
+  for (const [id, v] of views) if (id !== shipId && snap.t - v.seen > 6) views.delete(id);
 }
 
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
@@ -627,7 +649,7 @@ function hullsNear() {
   const out = [];
   if (!me) return out;
   for (const [id, v] of views) {
-    if (id === shipId || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
+    if (id === shipId || v.lost || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
     if (Math.abs(v.x - me.x) < 120 && Math.abs(v.y - me.y) < 120) out.push({ x: v.x, y: v.y, heading: v.heading, half: v.ship.half, info: v.ship.info });
   }
   return out;
@@ -662,8 +684,28 @@ function interpolate(renderT) {
   for (const [id, v] of views) {
     if (id === shipId) continue;
     const sa = a.ships.get(id), sb = b.ships.get(id);
+    v.lost = !sa && !sb;
     if (sa && sb) applyRemote(v.ship, sa, sb, f);
     else if (sb || sa) applyRemote(v.ship, sb || sa, sb || sa, 0);
+  }
+}
+
+/**
+ * Ships come into sight and go out of it (src/sim/sight.js: land hides them, and the server stops sending them):
+ * one coming into sight fades in out of the mist; one gone out of it sails on as she was, fading away, and goes.
+ */
+const FADE_IN = 0.9, FADE_OUT = 1.2;      // seconds
+function fadeViews(dt) {
+  for (const [id, v] of views) {
+    if (id === shipId) { v.fade = 1; continue; }
+    v.fade ??= 1;
+    if (!v.lost) { v.fade = Math.min(1, v.fade + dt / FADE_IN); continue; }
+    const s = v.ship;
+    s.x += (Math.cos(s.heading) * s.speed - Math.sin(s.heading) * (s.slip || 0)) * dt;
+    s.y += (Math.sin(s.heading) * s.speed + Math.cos(s.heading) * (s.slip || 0)) * dt;
+    s.heading += (s.spin || 0) * dt;
+    v.fade -= dt / FADE_OUT;
+    if (v.fade <= 0) views.delete(id);
   }
 }
 
@@ -681,6 +723,7 @@ function update(dt, t) {
   stepInputs(dt);
   const renderT = serverNow() - INTERP;
   interpolate(renderT);
+  fadeViews(dt);
   queued.sort((a, b) => a.time - b.time);
   while (queued.length && queued[0].time <= renderT) playEvent(queued.shift());
   windAt(serverNow(), wind, windShift);
@@ -862,6 +905,22 @@ function drawBoardings(renderer, t) {
   }
 }
 
+/**
+ * How far we can see each way before the land hides the sea (src/sim/sight.js), for the water
+ * to mist over the rest. The same rule as the server's, which sends only the ships in sight.
+ * Worked out again when she has moved a little, or every so often.
+ */
+let sight = null;
+function sightNow(t) {
+  if (!me || !chart || window.__noSight) return null;
+  if (!sight || t - sight.t > 0.5 || Math.hypot(me.x - sight.x, me.y - sight.y) > 10) {
+    const rays = sightRays(chart, me.x, me.y, VIEW, 256);   // a new array each time: the renderer sends it on when it changes
+    for (let i = 0; i < rays.length; i++) if (rays[i] >= VIEW) rays[i] = 6e4;   // no land that way: all in sight
+    sight = { t, x: me.x, y: me.y, rays };
+  }
+  return sight;
+}
+
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -894,6 +953,7 @@ function draw(renderer, t) {
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
   const dot = 0.42;
   for (const v of views.values()) {
+    if ((v.fade ?? 1) < 0.5) continue;      // half gone into the mist: her oars and cable go with her
     // her oars, pulling (src/client/view.js oarPoints), drawn the same way
     if (v.oarRig) {
       cablePts.length = 0;
@@ -932,6 +992,7 @@ function draw(renderer, t) {
   renderer.render({
     outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
+    sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather (there is no weather event yet)
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -1074,7 +1135,7 @@ function enemyIn(poly) {
   };
   for (const [id, v] of views) {
     const o = v.ship;
-    if (id === shipId || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up
+    if (id === shipId || v.lost || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up; one gone into the mist is not there
     // a Crown captain's own navy (unless outlawed), or a pirate's fellow pirates, are friends
     if ((me.faction === 'crown' || me.faction === 'pirate') && o.faction === me.faction && !o.outlaw) continue;
     // anywhere on her hull: points from bow to stern, along her centreline and both sides
@@ -1165,7 +1226,7 @@ function showAtSea(msg) {
 }
 
 const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
-let damageState = '', planT = 0;
+let damageState = '';
 /** The ship's condition: a plan of her, each part in plain words, and the one thing most worth knowing. */
 let swivelFlash = 0;
 /** The swivel lamp: 'out' with no swivel shot aboard, 'fire' just as they fire, 'range' with a foe close enough, else ''. */
@@ -1175,7 +1236,7 @@ function swivelLamp(p) {
   if (performance.now() < swivelFlash) return 'fire';
   for (const [id, v] of views) {
     const o = v.ship;
-    if (id === shipId || o.gone || o.sinking || o.struck) continue;
+    if (id === shipId || v.lost || o.gone || o.sinking || o.struck) continue;
     if ((p.faction === 'crown' || p.faction === 'pirate') && o.faction === p.faction && !o.outlaw) continue;
     if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE) return 'range';
   }
@@ -1192,7 +1253,7 @@ function drawDamage(t) {
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
     p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
-  if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
+  shipPlan.draw(p, t);            // her plan from above: redrawn when a part is hurt, while it flashes and while she burns
   if (st === damageState) return;
   damageState = st;
   const r = shipReport(p);
@@ -1200,8 +1261,9 @@ function drawDamage(t) {
     const row = r.rows[k];
     if (k === 'fire') el.hidden = p.fire <= 0;
     el.className = 'row ' + row.lvl;
-    bar(el.children[1].firstChild, row.v);
-    if (el._t !== row.text) { el._t = row.text; el.children[2].textContent = row.text; }
+    bar(el.querySelector('.gauge i'), row.v);
+    if (el._t !== row.text) { el._t = row.text; el.querySelector('small').textContent = row.text; }
+    if (el._n !== row.num) { el._n = row.num; el.querySelector('.num').textContent = row.num; }
   }
   hud.shipState.textContent = r.state;
   hud.shipState.className = 'chip ' + r.stateLvl;
@@ -1227,7 +1289,6 @@ function drawDamage(t) {
     hud.dgSwivel.className = 'dg swivel ' + lamp;
   }
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
-  drawShipPlan(hud.shipPlan, p, t);
 }
 
 /** The nearest port that will have her, if any. */
@@ -1246,6 +1307,10 @@ function friendlyPort(x, y) {
 let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
+// the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
+document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
+for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
+const shipPlan = new ShipPlan(hud.shipPlan, [80, 184]);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);
 /**
@@ -1383,17 +1448,19 @@ function drawLabels(renderer) {
     }
     n++;
     el.hidden = false;
+    el.style.opacity = '';
     return el;
   };
   const W = renderer.w, H = renderer.h;
   if (inside?.active) { for (const el of labelPool) el.hidden = true; return; }
   for (const [id, v] of views) {
-    if (id === shipId || v.sunk > 30) continue;
+    if (id === shipId || v.sunk > 30 || (v.fade ?? 1) < 0.15) continue;
     const s = v.ship;
     const lh = s.info.masthead + 10;
     const [x, y] = renderer.project(cam, v.x, v.y, lh - Math.min(v.sunk, lh));
     if (x < -40 || y < -20 || x > W + 40 || y > H + 60) continue;
     const el = label();
+    if ((v.fade ?? 1) < 1) el.style.opacity = v.fade.toFixed(2);   // in and out of the mist with her
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;
@@ -1484,29 +1551,38 @@ function drawLabels(renderer) {
 const poiCardEl = $('poiCard');
 let hoverHtml = '', hovered = null;
 /**
- * A ship that can be boarded is picked out the same way: outlined in gold while the pointer is on her, and clicked,
- * she stays outlined and her boarding card comes up (drawBoard) until a left click anywhere else.
+ * Any ship in sight is picked out the same way: outlined in gold while the pointer is on her, and clicked, she stays
+ * outlined and her card comes up (drawBoard, src/client/shipcard.js) until a left click anywhere else. So does a place
+ * (a town, a fort, a derelict, castaways, a way out) clicked: its card stays up, with buttons for what can be done there.
+ * pin: { ship: id } or { poi: hit }, or null.
  */
-let shipHover = null, boardPin = null;
+let shipHover = null, pin = null, confirmScuttle = null;
 function findHover(renderer) {
   const busy = !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
   hovered = null; shipHover = null;
   if (busy) return;
-  const t = !profile?.boarding && profile?.target;
-  if (t && pointerOnShip(renderer, t.id)) { shipHover = t.id; return; }
+  // the ship under the pointer: of two, the one whose middle it is nearer
+  let best = Infinity;
+  for (const [id, v] of views) {
+    if (id === shipId || v.sunk > 30 || (v.fade ?? 1) < 0.15 || !pointerOnShip(renderer, id)) continue;
+    const [x, y] = renderer.project(cam, v.x, v.y, v.ship.half * 0.4), k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect(), dd = Math.hypot(r.left + x * k - mouse.x, r.top + y * k - mouse.y);
+    if (dd < best) { best = dd; shipHover = id; }
+  }
+  if (shipHover != null) return;
   if (!VOYAGE) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam, crates });
 }
 /** What to draw a line round: the ship hovered or picked, and the stacks of what is hovered, or a raft's dots. */
 function hoverOutline(renderer, t) {
-  const ships = [...new Set([shipHover, boardPin])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
-  const o = poiOutline(renderer, t);
-  if (!ships.length) return o;
-  return { stacks: [...(o?.stacks || []), ...ships], dots: o?.dots };
+  const ships = [...new Set([shipHover, pin?.ship])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
+  const o = poiOutline(renderer, t, hovered), q = pin?.poi && pin.poi !== hovered ? poiOutline(renderer, t, pin.poi) : null;
+  const stacks = [...(o?.stacks || []), ...(q?.stacks || []), ...ships];
+  if (!stacks.length && !o?.dots && !q?.dots) return null;
+  return { stacks, dots: o?.dots || q?.dots };
 }
-function poiOutline(renderer, t) {
-  const h = hovered;
+function poiOutline(renderer, t, h = hovered) {
   if (!h) return null;
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
   if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
@@ -1553,7 +1629,9 @@ function drawSearchBar(renderer) {
   searchBarEl.firstChild.style.width = (q.done * 100).toFixed(1) + '%';
 }
 function drawHover(renderer) {
-  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
+  // what is pinned has its card below already (drawBoard): no second one by the pointer
+  const same = pin?.poi && hovered && pin.poi.kind === hovered.kind && pin.poi.ref === hovered.ref;
+  const card = hovered && !same && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
   if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const [x, y] = renderer.project(cam, hovered.x, hovered.y, hovered.z);
@@ -1595,94 +1673,97 @@ function siteWords(q) {
   return q.hp > 0 ? `${kind} · ${Math.round(q.hp / q.hpMax * 100)}% · ${SITE_KINDS[q.kind].guns} guns` : `${kind} · silenced · ${q.loot} plunder`;
 }
 /** The panel on a voyage: the site she lies off, the landing party, the way out. */
+/**
+ * On a voyage there is no panel at the side: what used to be there is on the cards at the bottom (drawBoard). A place
+ * clicked (a town, a fort, a derelict, a way out) has its card pinned with what can be done there; and while something is
+ * under way (a landing party ashore, a party exploring, the boats at a derelict, the count at a way out) its card comes up
+ * by itself when nothing else is pinned. These build the cards' insides.
+ */
 function drawVoyagePanel() {
-  const p = me, v = profile?.voyage;
-  let q = null, bd = 900;
-  if (p && !v?.done) for (const s of voyage.sites) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; q = s; } }
-  // a derelict she lies near, or the one her boats are at
-  let wr = null, wd = WRECK_REACH * 2.5;
-  if (p && !v?.done) for (const w of flotsam.wrecks.values()) { const d = Math.hypot(w.x - p.x, w.y - p.y); if (d < wd || v?.task?.id === w.id && v.task.kind === 'salvage') { wd = d; wr = w; } }
-  const near = q && bd < LAND_RANGE, slow = p && p.speed <= LAND_SPEED;
+  if (!hud.harbour.hidden) hud.harbour.hidden = true;
+  harbourState = '';
+}
+const progress = (left, total) => `<div class="raid"><i style="width:${Math.round(100 * (1 - left / total))}%"></i></div><p>${left} s to go</p>`;
+/** A way out: holding her in its ring, or kept from it by a fight. */
+function exitSection() {
+  const v = profile?.voyage;
+  if (v?.exit?.blocked) return `<h2>${esc(v.exit.name)}</h2><p>Under fire: she can't get clear while she is in a fight with another captain. Break it off: ${v.engaged || 0} s with no shot between you, and the count can start.</p>`;
+  if (v?.exit) return `<h2>${esc(v.exit.name)}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`
+    + `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${coinAboard()} gold in the hold</p>`;
+  return '';
+}
+/** A derelict: salvaging her, or what it takes to. */
+function wreckSection(wr) {
+  const p = me, v = profile?.voyage, task = v?.task;
+  let html = `<h2>The ${esc(wr.name)}</h2>`;
+  if (task?.kind === 'salvage' && task.id === wr.id) return html + '<p>Your boats are picking her over. Keep her lying here.</p>' + progress(task.left, task.total);
+  if (wr.emptied) return html + '<p>A derelict, picked clean. She is going down.</p>';
+  if (wr.busy) return html + '<p>A derelict. Another crew is picking her over.</p>';
+  const d = p ? Math.hypot(wr.x - p.x, wr.y - p.y) : Infinity, alongside = d < WRECK_REACH, still = p && p.speed <= WRECK_SPEED;
+  html += `<p>A derelict, abandoned and riding low${alongside ? '' : `, ${miles(d)} off`}. There may be cargo and gold aboard her still.</p>`;
+  return html + btn(!alongside ? 'Bring her alongside to salvage' : !still ? 'Heave to to salvage' : 'Send the boats across · 14 s', { c: 'salvage', id: wr.id }, '', !alongside || !still || !!task || !!v?.landing);
+}
+/** A town, a village or a fort: trading, hiring, patching, exploring, raiding or storming it, and a party ashore there. */
+function siteSection(q) {
+  const p = me, v = profile?.voyage, task = v?.task, k = SITE_KINDS[q.kind];
+  const d = p ? Math.hypot(q.x - p.x, q.y - p.y) : Infinity, near = d < LAND_RANGE, slow = p && p.speed <= LAND_SPEED;
   const sh = profile?.ship, bag = profile?.inventory?.cargo || {};
-  const key = ['v', q?.id, q?.hp, q?.loot, q?.people, q?.sacked, q?.raider, q?.visitor, near, slow, v?.landing?.left, v?.exit?.left, v?.exit?.name, v?.exit?.blocked, v?.exit?.blocked && v.engaged,
-    Math.round(sh?.cargo || 0), sh?.crew, Math.round(sh?.hull || 0), profile?.gold, JSON.stringify(bag), v?.task?.left, v?.unwelcome?.join(), v?.explored?.join(),
-    wr?.id, wr?.emptied, wr?.busy, wd < WRECK_REACH, p && p.speed <= WRECK_SPEED].join(':');
-  if (key === harbourState) return;
-  harbourState = key;
-  hud.harbour.hidden = !(q || v?.exit || wr);
-  if (hud.harbour.hidden) return;
-  const k = q && SITE_KINDS[q.kind];
-  let html = '';
-  if (v?.exit?.blocked) {
-    html += `<h2>${v.exit.name}</h2><p>Under fire: she can't get clear while she is in a fight with another captain. Break it off: ${v.engaged || 0} s with no shot between you, and the count can start.</p>`;
-  } else if (v?.exit) {
-    html += `<h2>${v.exit.name}</h2><p>Hold her within the ring and she is clear of the chart, haul and all.</p>`;
-    html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.exit.left / EXIT_TIME))}%"></i></div><p>${v.exit.left} s to go · ${coinAboard()} gold in the hold</p>`;
+  const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
+  const settled = !!k.settled, unwelcome = v?.unwelcome?.includes(q.id), explored = v?.explored?.includes(q.id);
+  let html = `<h2>${esc(q.name)}</h2><small>${esc(q.kind === 'outpost' ? 'Outpost' : q.kind[0].toUpperCase() + q.kind.slice(1))} · ${near ? 'within hail' : miles(d) + ' off'}</small>`;
+  if (v?.landing && v.landing.name === q.name) {
+    html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>` + progress(v.landing.left, v.landing.total);
+    return html + btn('Call the party back (H)', { c: 'land' }, 'alt');
   }
-  const task = v?.task;
-  if (wr) {
-    html += `<h2>The ${esc(wr.name)}</h2>`;
-    if (task?.kind === 'salvage' && task.id === wr.id) {
-      html += '<p>Your boats are picking her over. Keep her lying here.</p>';
-      html += `<div class="raid"><i style="width:${Math.round(100 * (1 - task.left / task.total))}%"></i></div><p>${task.left} s to go</p>`;
-    } else if (wr.emptied) html += '<p>A derelict, picked clean. She is going down.</p>';
-    else if (wr.busy) html += '<p>A derelict. Another crew is picking her over.</p>';
+  if (sacked) return html + (settled ? '<p>Burned out: there is nobody left here.</p>' : '<p>Sacked: there is nothing left here.</p>');
+  if (settled) {
+    const m = MARKETS[q.kind];
+    html += `<p>${q.kind === 'town' ? 'A market town, with a yard and taverns.' : 'A fishing village.'} ${q.people ? `${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}</p>`;
+    if (task?.kind === 'explore' && task.id === q.id) html += '<p>Your party is ashore, looking about. Keep her lying here.</p>' + progress(task.left, task.total);
+    else if (q.raider) html += '<p class="hint">A landing party is fighting in its streets.</p>';
+    else if (unwelcome) html += '<p class="hint">They remember your last visit and will not deal with you.</p>';
+    else if (!near || !slow) html += `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to trade, hire men or send a party to look about.</p>`;
     else {
-      const alongside = wd < WRECK_REACH, still = p.speed <= WRECK_SPEED;
-      html += '<p>A derelict, abandoned and riding low. There may be cargo and gold aboard her still.</p>';
-      html += btn(!alongside ? 'Bring her alongside to salvage' : !still ? 'Heave to to salvage' : 'Send the boats across · 14 s', { c: 'salvage', id: wr.id }, '', !alongside || !still || !!task || !!v?.landing);
-    }
-  }
-  if (q) {
-    const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
-    const settled = !!k.settled, unwelcome = v?.unwelcome?.includes(q.id), explored = v?.explored?.includes(q.id);
-    html += `<h2>${q.name}</h2>`;
-    if (v?.landing) {
-      html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>`;
-      html += `<div class="raid"><i style="width:${Math.round(100 * (1 - v.landing.left / v.landing.total))}%"></i></div><p>${v.landing.left} s to go</p>`;
-      html += btn('Call the party back (H)', { c: 'land' }, 'alt');
-    } else if (sacked) {
-      html += settled ? '<p>Burned out: there is nobody left here.</p>' : '<p>Sacked: there is nothing left here.</p>';
-    } else if (settled) {
-      const m = MARKETS[q.kind];
-      html += `<p>${q.kind === 'town' ? 'A market town, with a yard and taverns.' : 'A fishing village.'} ${q.people ? `${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}</p>`;
-      if (task?.kind === 'explore' && task.id === q.id) {
-        html += '<p>Your party is ashore, looking about. Keep her lying here.</p>';
-        html += `<div class="raid"><i style="width:${Math.round(100 * (1 - task.left / task.total))}%"></i></div><p>${task.left} s to go</p>`;
-      } else if (q.raider) html += '<p class="hint">A landing party is fighting in its streets.</p>';
-      else if (unwelcome) html += '<p class="hint">They remember your last visit and will not deal with you.</p>';
-      else if (!near || !slow) html += `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to trade, hire men or send a party to look about.</p>`;
-      else {
-        // the market: what they'll buy from the hold, hands to hire, the carpenters
-        const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q.kind, id) > 0);
-        html += '<div class="market">';
-        for (const [id, n] of sells) {
-          const price = salePrice(q.kind, id), name = ITEMS[id].name.toLowerCase();
-          html += `<div class="row2">${btn(`Sell ${esc(name)} · ${price}`, { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 })}${n > 1 ? btn(`All ${n} · ${price * n}`, { c: 'deal', site: q.id, act: 'sell', item: id, n }, 'alt') : ''}</div>`;
-        }
-        if (!sells.length) html += '<p class="hint">Nothing in your hold they want to buy.</p>';
-        const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(profile.gold / m.hire));
-        html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
-        const pts = Math.min(10, m.patchTo - sh.hull), cost = Math.ceil(Math.max(0, pts) * m.patch);
-        html += btn(pts > 0 ? `Patch her hull +${Math.ceil(pts)}% · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as they can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || profile.gold < cost);
-        html += '</div>';
-        html += btn(explored ? 'Explored: nothing more to see' : `Send a party to look about · ${m.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || sh.crew < 6);
+      // the market: what they'll buy from the hold, hands to hire, the carpenters
+      const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q.kind, id) > 0);
+      html += '<div class="market">';
+      for (const [id, n] of sells) {
+        const price = salePrice(q.kind, id), name = ITEMS[id].name.toLowerCase();
+        html += `<div class="row2">${btn(`Sell ${esc(name)} · ${price}`, { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 })}${n > 1 ? btn(`All ${n} · ${price * n}`, { c: 'deal', site: q.id, act: 'sell', item: id, n }, 'alt') : ''}</div>`;
       }
-      if (!task && !q.raider) {
-        html += btn(near ? `Raid it · land an armed party · ${k.storm} s` : 'Bring her in closer to raid', { c: 'land' }, 'crown', !near || !slow);
-        html += `<p class="hint">About ${q.loot} in plunder, but its people fight, and it will never deal with you again.</p>`;
-      }
-    } else if (q.hp > 0) {
-      html += `<p>${k.guns} guns behind ${q.walls === 'laterite' ? 'red stone' : q.walls} walls, reaching ${miles(k.range)}. Batter them silent from the water, then land a party.</p>`;
-      html += `<div class="fill"><i style="width:${Math.round(q.hp / q.hpMax * 100)}%"></i></div>`;
-      html += `<p class="hint">About ${q.loot} in plunder${q.people ? `, and ${q.people} prisoner${q.people === 1 ? '' : 's'} in the cells who would sign on with you` : ''}.</p>`;
-    } else {
-      html += `<p>Her guns are silent. The garrison is still in there. About ${q.loot} in plunder${q.people ? `, and ${q.people} ${q.people === 1 ? 'prisoner to free' : 'prisoners to free'}` : ''}.</p>`;
-      html += btn(near ? `Land a party · ${k.storm} s` : 'Bring her in closer to land', { c: 'land' }, 'crown', !near || !slow);
-      html += `<p class="hint">${near && !slow ? 'Heave to or anchor first. ' : ''}The fight ashore costs crew; under a fifth of your men left and they are thrown back. Patrols nearby will come for you.</p>`;
+      if (!sells.length) html += '<p class="hint">Nothing in your hold they want to buy.</p>';
+      const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(profile.gold / m.hire));
+      html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
+      const pts = Math.min(10, m.patchTo - sh.hull), cost = Math.ceil(Math.max(0, pts) * m.patch);
+      html += btn(pts > 0 ? `Patch her hull +${Math.ceil(pts)}% · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as they can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || profile.gold < cost);
+      html += '</div>';
+      html += btn(explored ? 'Explored: nothing more to see' : `Send a party to look about · ${m.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || sh.crew < 6);
     }
+    if (!task && !q.raider) {
+      html += btn(near ? `Raid it · land an armed party · ${k.storm} s` : 'Bring her in closer to raid', { c: 'land' }, 'crown', !near || !slow);
+      html += `<p class="hint">About ${q.loot} in plunder, but its people fight, and it will never deal with you again.</p>`;
+    }
+    return html;
   }
-  hud.harbour.innerHTML = html;
+  if (q.hp > 0) {
+    html += `<p>${k.guns} guns behind ${q.walls === 'laterite' ? 'red stone' : q.walls} walls, reaching ${miles(k.range)}. Batter them silent from the water, then land a party.</p>`;
+    html += `<div class="fill"><i style="width:${Math.round(q.hp / q.hpMax * 100)}%"></i></div>`;
+    return html + `<p class="hint">About ${q.loot} in plunder${q.people ? `, and ${q.people} prisoner${q.people === 1 ? '' : 's'} in the cells who would sign on with you` : ''}.</p>`;
+  }
+  html += `<p>Her guns are silent. The garrison is still in there. About ${q.loot} in plunder${q.people ? `, and ${q.people} ${q.people === 1 ? 'prisoner to free' : 'prisoners to free'}` : ''}.</p>`;
+  html += btn(near ? `Land a party · ${k.storm} s` : 'Bring her in closer to land', { c: 'land' }, 'crown', !near || !slow);
+  return html + `<p class="hint">${near && !slow ? 'Heave to or anchor first. ' : ''}The fight ashore costs crew; under a fifth of your men left and they are thrown back. Patrols nearby will come for you.</p>`;
+}
+/** What is under way on a voyage, for its card when nothing is pinned: { html, key } or null. */
+function activityCard() {
+  const v = profile?.voyage;
+  if (!VOYAGE || !v || v.done) return null;
+  let html = '';
+  if (v.exit) html = exitSection();
+  else if (v.landing) { const q = voyage.sites.find((z) => z.name === v.landing.name); if (q) html = siteSection(q); }
+  else if (v.task?.kind === 'explore') { const q = voyage.sites.find((z) => z.id === v.task.id); if (q) html = siteSection(q); }
+  else if (v.task?.kind === 'salvage') { const wr = flotsam.wrecks.get(v.task.id); if (wr) html = wreckSection(wr); }
+  return html ? { key: html, html } : null;
 }
 const btn = (label, cmd, cls = '', disabled = false) => `<button data-cmd='${JSON.stringify(cmd)}' class="${cls}"${disabled ? ' disabled' : ''}>${label}</button>`;
 
@@ -1826,18 +1907,27 @@ function voyageEnd(ev) {
  */
 let boardState = '';
 function drawBoard() {
-  const b = profile?.boarding;
-  let t = !b && profile?.target;
-  // she is no longer the one to board (out of reach, taken, sunk, or the fight has begun): her card and outline go
-  if (boardPin != null && (!t || t.id !== boardPin || !views.has(boardPin))) boardPin = null;
-  // with a mouse the card shows once she is clicked (findHover); without one, a touch screen, it always shows
-  if (t && mouse && boardPin !== t.id) t = null;
-  const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
+  const b = profile?.boarding, t = !b && profile?.target;
+  // a ship picked that has gone (out of sight, sunk away) or a place that is no longer there: its card goes
+  if (pin?.ship != null && (!views.has(pin.ship) || views.get(pin.ship).sunk > 30 || views.get(pin.ship).lost)) pin = null;
+  if (inside?.active || !VOYAGE && pin?.poi) pin = null;
+  // without a mouse (a touch screen) the ship that can be boarded has her card up all the time
+  const showing = b ? null : pin || (t && !mouse ? { ship: t.id } : null);
+  let card = null;
+  if (showing?.ship != null) {
+    const v = views.get(showing.ship), info = names.get(showing.ship);
+    card = v && shipCard({ id: showing.ship, ship: v.ship, name: info?.name, player: info?.player, me, profile, treasure: voyage.treasure?.id, confirm: confirmScuttle, esc });
+  } else if (showing?.poi) card = poiPinned(showing.poi);
+  // nothing picked: what is under way on a voyage (a party ashore, the boats at a derelict, the count at a way out)
+  if (!b && !card) card = activityCard();
+  const key = JSON.stringify([b, card?.key]);
   if (key === boardState) return;
   boardState = key;
   const el = hud.board;
-  el.hidden = !b && !t;
+  el.hidden = !b && !card;
+  el.classList.toggle('card', !b && !!card);
   if (el.hidden) return;
+  if (!b) { el.innerHTML = card.html; return; }
   const bar = (cls, f) => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i></div>`;
   let html;
   if (b) {
@@ -1854,7 +1944,7 @@ function drawBoard() {
   el.innerHTML = html;
 }
 // a left click anywhere off the sea and off her card puts the card away too
-document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) boardPin = null; }, true);
+document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) pin = null; }, true);
 /**
  * Whether the mouse is over a ship as drawn: her hull's outline on the water,
  * stretched up the screen to her mastheads.
@@ -1872,7 +1962,36 @@ function pointerOnShip(renderer, id) {
   }
   return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
 }
-hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
+hud.board.addEventListener('click', (e) => {
+  const bt = e.target.closest('button:not(:disabled)');
+  if (!bt) return;
+  const d = bt.dataset;
+  if (d.board !== undefined) actions.board();
+  else if (d.close !== undefined) { pin = null; sound.ui('page', 0.5); }
+  else if (d.hold !== undefined) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(Number(d.hold)); }
+  else if (d.confirm !== undefined) confirmScuttle = Number(d.confirm);
+  else if (d.cmd) { net?.send({ t: 'cmd', ...JSON.parse(d.cmd) }); sound.ui('click'); confirmScuttle = null; }
+  boardState = '';
+});
+/**
+ * A place clicked at sea, pinned: a town, village or fort and a derelict have the card with all that can be done there
+ * (siteSection, wreckSection); the way out she is leaving by, its count; anything else its hover card (describePoi).
+ * Looked up afresh by id each time, as what the server says of them changes.
+ */
+function poiPinned(hit) {
+  const q = hit.ref, v = profile?.voyage;
+  let inner = '';
+  if (hit.kind === 'site') { const site = voyage.sites.find((z) => z.id === q.id); if (site) inner = siteSection(site); }
+  else if (hit.kind === 'wreck') { const wr = flotsam.wrecks.get(q.id); if (wr) inner = wreckSection(wr); }
+  else if (hit.kind === 'edge' && v?.exit && v.exit.name === q.name) inner = exitSection();
+  if (!inner) {
+    const c = describePoi(hit, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
+    if (!c) return null;
+    inner = poiCard(c, esc).replace('<h3>', '<h2>').replace('</h3>', '</h2>');
+  }
+  const html = `<button class="close" data-close aria-label="Close">×</button>` + inner;
+  return { key: html, html };
+}
 
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';

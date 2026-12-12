@@ -225,6 +225,8 @@
 .inventory-pop { position: fixed; z-index: 1001; width: 220px; padding: 9px 11px 10px; pointer-events: none; font: 10px/1.5 Silkscreen, ui-monospace, monospace; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--paperHi), inset 0 0 0 5px var(--edge), 3px 4px 0 rgba(56, 38, 22, 0.35); image-rendering: pixelated; }
 .inventory-pop small { display: block; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); }
 .inventory-pop strong { display: block; margin: 1px 0 2px; font-size: 11px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
+.inventory-pop .pop-grade { display: flex; align-items: center; gap: 6px; margin: 2px 0 1px; font-size: 9px; color: var(--val); }
+.inventory-pop .pop-grade .work-slots { display: inline-flex; gap: 1px; }
 .inventory-pop em { display: block; font-style: normal; color: var(--val); }
 .inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
 .inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 1px solid var(--rule); }
@@ -268,6 +270,8 @@
 #inventory .item-inspector strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }
+#inventory .inspector-grade { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 9px; color: var(--ink); }
+#inventory .inspector-grade .work-slots { margin-left: 0; }
 #inventory .inspector-actions { display: flex; gap: 10px 8px; flex-wrap: wrap; margin-top: 8px; }
 /*
  * The gilt controls: gold and red, from the doubloon painted in src/client/gilt.js, at 2 screen px to its pixel.
@@ -500,13 +504,15 @@
 /* turned a quarter clockwise: its shadow set against the turn, so it still falls down and to the right */
 #inventory .item-cell img.quarter, .inventory-drag-ghost img.quarter { transform: rotate(90deg); filter: drop-shadow(2px -2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .item-cell img.stood, .inventory-drag-ghost img.stood { position: absolute; max-width: none; object-fit: fill; filter: none; }
-/* a modded piece (Mara's workshop): how many mods it has (+1, +2) in its corner, and a gilt edge round its cell */
-#inventory .item-cell .item-mods { position: absolute; z-index: 2; left: 3px; bottom: 3px; padding: 0 3px; font-size: 7px; font-weight: normal; line-height: 10px; letter-spacing: 0.04em; color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 1px var(--ink); pointer-events: none; }
+/* a gun's or fitting's mod slots (one gold socket a slot, by its condition, painted in gilt.js), a red stone in each that holds a mod, and a gilt edge round a modded piece's cell */
+#inventory .item-cell .item-slots { position: absolute; z-index: 2; left: 4px; bottom: 4px; display: flex; gap: 1px; pointer-events: none; }
+#inventory .item-slots i, #inventory .work-slots i, .inventory-pop .work-slots i { display: block; width: 14px; height: 14px; background: var(--inv-slot-off) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 1px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .item-slots i.on, #inventory .work-slots i.on, .inventory-pop .work-slots i.on { background-image: var(--inv-slot-on); }
+#inventory .work-slots { display: inline-flex; gap: 1px; vertical-align: middle; margin: -3px 0 -3px 3px; }
 #inventory .item-cell.modded { box-shadow: inset 0 0 0 2px var(--ochre); }
 #inventory .work-pieces { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 #inventory .work-pieces .work-piece { font: inherit; font-size: 9px; padding: 3px 8px; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); cursor: var(--saber-hot, pointer); }
 #inventory .work-pieces .work-piece.active { box-shadow: inset 0 0 0 2px var(--ink); background: var(--ochre); }
-#inventory .work-pieces .mods, #inventory .work-piece-card .mods { color: var(--red); font-weight: normal; }
 #inventory .work-piece-card { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
 #inventory .work-piece-card img { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; }
 #inventory .work-piece-card h4 { margin: 0 0 4px; }

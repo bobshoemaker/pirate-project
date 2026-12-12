@@ -8,20 +8,17 @@
  *     markers for her heading, the wind, home and the nearest friendly port, and no words;
  *   - the wind vane beside it: a gust of wind and an arrow the way it blows,
  *     going from white to red the harder she is pointing into it;
- *   - the shipwright's plan of the ship, washed in colour by her condition.
+ *   (the ship's plan from above, in the ship's panel, is drawn in src/client/shipplan.js)
  */
 import { C, BAYER, hash, vnoise, Pix } from './pix.js';
 import { giltURL } from './gilt.js';
-import { level } from './hud.js';
 
 const WOOD = [[40, 22, 14], [66, 37, 21], [94, 55, 31], [124, 76, 42], [156, 101, 56], [190, 134, 78]];
 const BRASS = [[64, 42, 16], [108, 74, 26], [152, 110, 38], [194, 150, 56], [228, 192, 92], [250, 234, 168]];
 const PAPER = [C.paperLo, C.paper, C.paperHi];
 const SEAINK = [52, 92, 128];
 const EXIT_GREEN = [58, 128, 66], EXIT_LIGHT = [120, 186, 110];   // the way out, green as its rings on the chart
-const WASHES = { ok: [150, 176, 98], warn: [222, 178, 84], bad: [204, 104, 72] };
 const SEA = [116, 166, 186], SEAHI = [200, 230, 236];
-const FIRE = [[232, 96, 36], [255, 196, 90]];
 const LIGHT = [-0.6, -0.8];                 // the light comes from the top left, as on the ships
 
 const dither = (ramp, v, x, y) => ramp[Math.max(0, Math.min(ramp.length - 1, Math.floor(v * (ramp.length - 1) + BAYER[(y & 3) * 4 + (x & 3)])))];
@@ -370,68 +367,4 @@ export class WindVane {
     for (const [x, y, c] of fill) put(x, y, c);
     this.g.putImageData(this.img, 0, 0);
   }
-}
-
-// ---------------------------------------------------------------------------
-// The ship's plan
-// ---------------------------------------------------------------------------
-
-const PW = 26, PH = 75;
-
-/** A shipwright's plan of her, bow up, in ink and wash: the hull by its strength, masts and guns. */
-export function drawShipPlan(canvas, p, t) {
-  if (canvas.width !== PW) { canvas.width = PW; canvas.height = PH; }
-  const pix = new Pix(PW, PH), cx = PW / 2, top = 2, bot = PH - 6, half = 7.5;
-  // the hull's half-breadth along her length: a rounded bow, straight sides, a tucked-in stern
-  const breadth = (y) => {
-    const f = (y - top) / (bot - top);
-    if (f < 0 || f > 1) return -1;
-    if (f < 0.3) return half * Math.sqrt(f / 0.3) * (0.15 + 0.85 * Math.min(1, f / 0.3 + 0.2));
-    if (f > 0.9) return half * (1 - (f - 0.9) * 2.2);
-    return half;
-  };
-  const inside = (x, y) => { const b = breadth(y + 0.5); return b > 0 && Math.abs(x + 0.5 - cx) < b; };
-  const wash = WASHES[level(p.hull, 60, 25)];
-  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-    if (!inside(x, y)) continue;
-    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-    if (edge) { pix.plot(x, y, C.ink); continue; }
-    // deck planks run fore and aft; light from the upper left
-    let c = mix(C.paperHi, wash, 0.75);
-    if ((x - Math.round(cx)) % 3 === 0) c = mix(c, C.faded, 0.35);
-    if (x + 0.5 > cx + half - 2.5 && BAYER[(y & 3) * 4 + (x & 3)] < 0.5) c = mix(c, C.ink, 0.25);
-    pix.plot(x, y, c);
-  }
-  // guns along each side, outside the hull: ink when on their carriages, red when knocked off (port is +1, her left)
-  for (const side of [1, -1]) {
-    p.guns.forEach((a, i) => {
-      const y = Math.round(top + (bot - top) * (0.5 - a / (p.half * 2) * 0.9));
-      const x = side > 0 ? Math.floor(cx - breadth(y) - 1.5) : Math.ceil(cx + breadth(y) + 0.5);
-      const c = p.gunsUp[side][i] ? C.ink : C.red;
-      pix.plot(x, y, c); pix.plot(x + (side > 0 ? -1 : 1), y, c);
-    });
-  }
-  // masts, fore to aft: a ring washed by the state of her canvas, a red cross for one gone over the side
-  const n = p.mastNames.length;
-  p.mastNames.forEach((m, i) => {
-    const y = Math.round(top + (bot - top) * (0.26 + 0.48 * (n === 1 ? 0.35 : i / (n - 1))));
-    const x = Math.round(cx - 0.5);
-    const rigs = p.rigs.filter((r) => r.mast === m), hp = rigs.length ? rigs.reduce((a, r) => a + r.hp, 0) / rigs.length : 100;
-    if (p.felled[m]) {
-      for (let k = -2; k <= 2; k++) { pix.plot(x + k, y + k, C.red); pix.plot(x + k, y - k, C.red); }
-    } else {
-      pix.disc(x, y, 1.6, WASHES[level(hp, 70, 40)]);
-      pix.ring(x, y, 2.2, C.ink);
-    }
-  });
-  // fire on deck: pixels that flicker
-  if (p.fire > 0) {
-    const k = Math.min(1, p.fire * 2 + 0.25);
-    for (let i = 0; i < 9; i++) {
-      if (hash(i, Math.floor(t * 12), 4) > k) continue;
-      const fx = Math.round(cx + (hash(i, 1, 9) - 0.5) * half * 1.4), fy = Math.round(top + (bot - top) * (0.25 + hash(i, 2, 9) * 0.5));
-      pix.plot(fx, fy, FIRE[1]); pix.plot(fx, fy + 1, FIRE[0]); pix.plot(fx - 1, fy + 1, FIRE[0]); pix.plot(fx + 1, fy + 1, FIRE[0]);
-    }
-  }
-  canvas.getContext('2d').putImageData(pix.img, 0, 0);
 }

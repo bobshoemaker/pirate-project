@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import manifest from '../assets/manifest.js';
 import { fitLook, PLAIN, SHOWN, SHADED } from '../src/client/fitlook.js';
-import { CLASSES, UPGRADES, BATTERY, PLAYABLE, baseOf } from '../src/ships.js';
+import { CLASSES, UPGRADES, BATTERY, PLAYABLE, WORK, baseOf } from '../src/ships.js';
 
 test('a plain ship, or one whose loadout is not known, is drawn as her art is', () => {
   assert.equal(fitLook('frigate'), PLAIN);
@@ -85,11 +85,13 @@ test('a fitting that goes with a rig is cut out about the same mast, and is not 
 
 test('the parts in her battery and her fittings show on her, and a fitting stack is shaded by its own parts', async () => {
   const { fitPartsOf } = await import('../src/client/fitlook.js');
-  const look = fitLook({ cls: 'brig', battery: 'long#3+carriages+sights', upgrades: ['stern#3+eased+fine', 'ironbands+fine', 'spars'] });
-  assert.deepEqual(look.parts, [1, 0, 0, 1], 'sights and light carriages, by uLookParts\' order');
-  assert.deepEqual(look.fitParts.stern, [1, 1, 0]);
-  assert.equal(look.mark[2], 1, 'fine iron bands are brass');
+  const look = fitLook({ cls: 'brig', battery: 'long#3+carriages+sights', upgrades: ['stern#3+knees+treenails', 'ironbands+backing', 'spars'] });
+  assert.deepEqual(look.parts, [1, 0, 0, 1], 'sights (brass) and light carriages (pale), by uLookParts\' order');
+  assert.deepEqual(look.fitParts.stern, [1, 1, 0], 'iron knees (brass) and treenails (flecks)');
+  assert.equal(look.mark[2], 1, 'iron bands with a brass-marked part are brass');
   assert.deepEqual(fitPartsOf(look, 'stern'), [1, 1, 0]);
+  // every part shows somehow: a mark its kind has
+  for (const [w, W] of Object.entries(WORK)) assert.ok((W.stats ? ['brass', 'band', 'rope', 'pale'] : ['brass', 'fleck', 'pale']).includes(W.mark), w);
   assert.deepEqual(fitPartsOf(look, 'spars'), [0, 0, 0], 'a plain fitting');
   assert.deepEqual(fitPartsOf(look, undefined), [0, 0, 0], 'her hull and rigs');
   // a modified piece still looks as the plain one does otherwise

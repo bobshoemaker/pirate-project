@@ -1071,47 +1071,283 @@ def light_carriages() -> BA.Vol:
     return M.done()
 
 
-def fine_ironwork() -> BA.Vol:
-    """Fine ironwork laid out on a scrap of sailcloth: a hanging knee, a pair of brass-capped bolts and a hinge plate."""
-    M = Model(18, 18, 6)
-    slab(M, 1, 17, 1, 17, 0, 0.5, WHITE_CANVAS)
-    # the knee: an L of forged iron, its inner corner rounded
-    slab(M, 3, 5, 3, 14, 0.5, 2.0, GUN)
-    slab(M, 3, 14, 3, 5, 0.5, 2.0, GUN)
-    corner = (M.CX > 5) & (M.CY > 5) & (np.hypot(M.CX - 7, M.CY - 7) > 2.0) & (M.CX < 7) & (M.CY < 7) & (M.Z >= 0.5) & (M.Z < 2.0)
-    M.paint(corner, GUN[1])
-    dots(M, (M.X >= 3) & (M.X < 5) & (M.Y >= 3) & (M.Y < 14) & (M.Z < 2.0) & (M.Z >= 0.5), 3, BRASS[0])
-    for k, y in enumerate((9.5, 12.5)):                                           # bolts, their heads capped in brass
-        seg(M, (8.5, y, 1.2), (15.5, y, 1.2), 0.45, GUN[2])
-        M.paint((np.hypot(M.CY - y, M.CZ - 1.2) < 1.0) & (np.abs(M.CX - 8.2) < 0.4), BRASS[k])
-    slab(M, 10, 15, 4, 7, 0.5, 1.0, BRASS)                                          # the hinge plate
-    seg(M, (12.5, 4.0, 1.1), (12.5, 7.0, 1.1), 0.45, BRASS[1])
-    return M.done()
+# --------------------------------------------------------------------------
+# More parts: small things a captain fits herself, each in one cell. A few shapes, put together a different way for
+# each part, on a square of 18 units.
+# --------------------------------------------------------------------------
+FELT = ["#5a5048", "#4e463f"]
+TALLOW = ["#ece6cc", "#ddd3b4"]
+LEATHER = ["#6b4423", "#5c3a1e", "#764a27"]
+SILVER = ["#c8ccd2", "#b4b9c0"]
+PAPER = ["#e8dcc0", "#d9cba8"]
+BRICK = ["#a24a32", "#8e3f2b", "#b05238"]
+FLINT = ["#3a3a40", "#55555c"]
+FLANNEL = ["#c8b89a", "#b8a888"]
+WOOL = ["#8f8a7c", "#7f7a6d"]
+STEEL = ["#9aa0a8", "#8b9199"]
+SOOT = ["#2a2622", "#332e29"]
 
 
-def easing_gear() -> BA.Vol:
-    """Easing gear: a tub of tallow for greasing what binds, two brass rollers and a sheave to lighten the work."""
-    M = Model(18, 18, 8)
-    # the tub, open, the tallow pale inside
-    r = np.hypot(M.CX - 6, M.CY - 11)
-    M.paint((r <= 4.2) & (M.Z < 5.0), PLANK)
-    M.paint((r <= 4.2) & (r >= 3.6) & ((np.abs(M.Z - 1.2) < 0.3) | (np.abs(M.Z - 3.8) < 0.3)), GUN)    # its hoops
-    M.a[(r < 3.6) & (M.Z >= 3.6)] = 0
-    M.paint((r < 3.6) & (M.Z >= 3.4) & (M.Z < 3.8), ["#e8e0c4", "#ddd3b4"])             # the tallow
-    for k, y in enumerate((3.0, 6.0)):                                              # the rollers
-        seg(M, (10.0, y, 1.0), (16.5, y, 1.0), 1.0, BRASS[k])
-    disc_y(M, 13.5, 12.5, 2.4, 2.4, 0.6, BRASS, hub=GUN[0])                          # the sheave, stood on edge
-    return M.done()
+def chest(M, x0, x1, y0, y1, h, pal=OAK, trim=BRASS, lock=True):
+    """A chest with its lid shut: a dark line under the lid, brass at the corners and a lock plate facing the viewer."""
+    m = slab(M, x0, x1, y0, y1, 0, h, pal)
+    M.paint(m & (np.abs(M.Z - (h - 1.0)) < 0.26), DARK)
+    corner = m & (((M.X < x0 + 0.8) | (M.X >= x1 - 0.8)) & ((M.Y < y0 + 0.8) | (M.Y >= y1 - 0.8)))
+    M.paint(corner, trim)
+    if lock:
+        M.paint(m & (M.Y >= y1 - 0.5) & (np.abs(M.CX - (x0 + x1) / 2) < 0.8) & (M.Z >= h - 2.2) & (M.Z < h - 0.6), trim[0])
+    return m
 
 
-def light_frames() -> BA.Vol:
-    """Light frames: a bundle of pale pine battens and thin futtocks, lashed at each end."""
-    M = Model(18, 18, 6)
-    for k, (y, z) in enumerate(((5.0, 0), (8.0, 0), (11.0, 0), (6.5, 1.5), (9.5, 1.5), (8.0, 3.0))):
-        M.board(1.5, y, z, 15.0, 2.6, 1.5, seed=k, pal=PINE)
-    for x in (3.5, 14.0):
-        M.lashing(x, 3.6, 12.4, 0, 4, w=0.6)
-    return M.done()
+def tub(M, cx, cy, r, h, fill=None, pal=PLANK, hoop=GUN):
+    """An open tub, hooped, with what is in it showing at the top."""
+    d = np.hypot(M.CX - cx, M.CY - cy)
+    M.paint((d <= r) & (M.Z < h), pal)
+    M.paint((d <= r) & (d >= r - 0.6) & ((np.abs(M.Z - 0.8) < 0.3) | (np.abs(M.Z - (h - 1.0)) < 0.3)), hoop)
+    M.a[(d < r - 0.6) & (M.Z >= h - 0.6)] = 0
+    if fill:
+        M.paint((d < r - 0.6) & (M.Z >= h - 1.2) & (M.Z < h - 0.6), fill)
+
+
+def coil(M, cx, cy, rings=4, pal=ROPE, z0=0.0, step=1.1):
+    """A rope coiled down flat."""
+    r = np.hypot(M.CX - cx, M.CY - cy)
+    for k in range(rings):
+        M.paint((np.abs(r - (0.8 + step * k)) < 0.48) & (M.Z >= z0) & (M.Z < z0 + 1.0 + 0.2 * (k % 2)), pal)
+
+
+def book(M, x0, x1, y0, y1, h, cover):
+    """A bound book lying shut: its cover, and the pale edges of its pages."""
+    slab(M, x0, x1, y0, y1, 0, h, cover)
+    slab(M, x0 + 0.5, x1, y0 + 0.4, y1 - 0.4, 0.5, h - 0.5, PAPER)
+    slab(M, x0, x0 + 0.8, y0, y1, 0, h, cover[1:] or cover)              # the spine
+
+
+def bottle(M, cx, cy, r, h, pal, stopper=OAK_LIGHT):
+    d = np.hypot(M.CX - cx, M.CY - cy)
+    M.paint((d <= r) & (M.Z < h * 0.7), pal)
+    M.paint((d <= r * 0.45) & (M.Z >= h * 0.7) & (M.Z < h), pal)
+    M.paint((d <= r * 0.45) & (M.Z >= h) & (M.Z < h + 0.8), stopper)
+
+
+def sphere(M, cx, cy, cz, r, pal):
+    M.paint((M.CX - cx) ** 2 + (M.CY - cy) ** 2 + (M.CZ - cz) ** 2 <= r * r, pal)
+
+
+def axe(M, x0, y, L=13.0, head=GUN, z=0.7):
+    """An axe lying flat along x: an ash helve, an iron head at its far end, its edge toward the viewer."""
+    seg(M, (x0, y, z), (x0 + L, y, z), 0.5, PINE)
+    slab(M, x0 + L - 2.2, x0 + L, y - 1.0, y + 2.6, 0.2, 1.3, head)
+    slab(M, x0 + L - 2.6, x0 + L + 0.4, y + 2.2, y + 3.0, 0.2, 1.3, STEEL)
+
+
+def screwrod(M, p0, p1, r, pal=GUN, thread=BRASS):
+    m = seg(M, p0, p1, r, pal)
+    M.paint(m & (((M.IX + M.IY) // 2 + M.IZ) % 3 == 0), thread)
+
+
+def plate(M, x0, x1, y0, y1, z0, t, pal, rivet=None, every=2.5):
+    m = slab(M, x0, x1, y0, y1, z0, z0 + t, pal)
+    if rivet:
+        dots(M, m, every, rivet)
+    return m
+
+
+def fold(M, x0, x1, y0, y1, layers, pal, t=0.6):
+    """Cloth folded flat, a layer on a layer, each a little in from the last, a dark line between."""
+    for k in range(layers):
+        m = slab(M, x0 + 0.3 * k, x1 - 0.3 * k, y0 + 0.2 * k, y1 - 0.2 * k, k * t, (k + 1) * t, pal)
+        M.paint(m & (M.Z < k * t + 0.26), [hexs(c, 0.82) for c in pal])
+
+
+def hexs(c, k):
+    r, g, b = hexc(c)
+    return "#%02x%02x%02x" % (int(r * k), int(g * k), int(b * k))
+
+
+def wheel_flat(M, cx, cy, r, z0, pal=OAK, hub=GUN, spokes=0):
+    m = disc_z(M, cx, cy, z0, r, 1.0, pal)
+    d = np.hypot(M.CX - cx, M.CY - cy)
+    M.paint(m & (d >= r - 0.6), DARK if pal != STEEL else GUN)
+    if spokes:
+        a = np.arctan2(M.CY - cy, M.CX - cx)
+        M.a[m & (d > 1.2) & (d < r - 0.6) & (np.cos(a * spokes) < 0.3)] = 0
+    M.paint(m & (d <= 0.9), hub)
+
+
+# Each part's picture: what is laid out for it.
+def _icon(h, draw):
+    def make():
+        M = Model(18, 18, h)
+        draw(M)
+        return M.done()
+    return make
+
+
+def clear(M, mask):
+    M.a[mask] = 0
+
+
+PART_ICONS = {
+    # guns
+    "trucks": _icon(8, lambda M: ([disc_y(M, x, y, 3.2, 3.2, 0.8, OAK, hub=GUN[0]) for x, y in ((5, 5), (13, 5))],
+                                  [M.paint((np.hypot(M.CX - x, M.CZ - 3.2) >= 2.6) & (np.hypot(M.CX - x, M.CZ - 3.2) <= 3.2) & (np.abs(M.CY - 5) <= 0.8), GUN) for x in (5, 13)],
+                                  seg(M, (2, 12, 0.6), (16, 12, 0.6), 0.6, GUN))),
+    "gauge": _icon(5, lambda M: ([M.paint((np.abs(np.hypot(M.CX - x, M.CY - y) - r) < 0.55) & (M.Z < 0.8), GUN) for x, y, r in ((5, 5, 3.2), (12.5, 6, 2.6), (8, 13, 2.1))],
+                                 seg(M, (11, 13, 0.6), (16, 15, 0.6), 0.4, GUN[1]), M.ball(14.5, 12, 1.3, 1.3))),
+    "polished": _icon(6, lambda M: (seg(M, (2, 9, 1.2), (12.5, 9, 1.2), 0.5, PINE), disc_y(M, 13.5, 9, 2.2, 2.2, 1.0, WOOL),
+                                    fold(M, 3, 11, 12.5, 16.5, 2, TALLOW), sphere(M, 5, 4, 1.2, 1.4, BRASS))),
+    "chamber": _icon(7, lambda M: (seg(M, (3, 9, 3), (15, 9, 3), lambda t: 3.0 - 0.8 * t, BRONZE),
+                                   M.paint((np.hypot(M.CY - 9, M.CZ - 3) < 1.2) & (M.CX > 14.5), "#16171a"),
+                                   M.paint((np.abs(M.CX - 6) < 0.5) & (np.hypot(M.CY - 9, M.CZ - 3) <= 3.1), BRASS[1]))),
+    "rammers": _icon(4, lambda M: ([(seg(M, (1.5, y, 0.8), (16.5, y, 0.8), 0.5, PINE), disc_y(M, 16.2, y, 0.8, 1.1, 0.5, OAK),
+                                     slab(M, 8.6, 9.6, y - 0.6, y + 0.6, 0.2, 1.4, BRASS)) for y in (5, 9, 13)])),
+    "screws": _icon(6, lambda M: (screwrod(M, (3, 6, 1.0), (14, 6, 1.0), 0.9), screwrod(M, (3, 12, 1.0), (14, 12, 1.0), 0.9),
+                                  [wheel_flat(M, 15, y, 2.0, 0.0, BRASS, GUN[0], spokes=4) for y in (6, 12)])),
+    "rollers": _icon(5, lambda M: ([seg(M, (2, y, 1.1), (16, y, 1.1), 1.1, GUN[k % 3]) for k, y in enumerate((4, 7.5, 11, 14.5))],
+                                   [M.paint((np.abs(M.CX - x) < 0.4) & (M.Z >= 1.9), BRASS) for x in (2.2, 15.8)])),
+    "tillers": _icon(4, lambda M: ([(seg(M, (2, y, 0.8), (14, y, 0.8), 0.55, GUN[k]), sphere(M, 15, y, 0.8, 0.9, GUN[k])) for k, y in enumerate((5, 9.5, 14))])),
+    "pivots": _icon(6, lambda M: ([(seg(M, (x, y, 0.0), (x, y, 4.5), 0.7, GUN), disc_z(M, x, y, 1.0, 1.4, 0.6, BRASS)) for x, y in ((5, 5), (12, 6), (8.5, 13))],
+                                  tub(M, 14, 13.5, 2.4, 2.4, TALLOW))),
+    "yokes": _icon(5, lambda M: ([(seg(M, (x - 3, y, 0.6), (x + 3, y, 0.6), 0.5, GUN), seg(M, (x - 3, y, 0.6), (x - 3, y + 4, 0.6), 0.5, GUN),
+                                   seg(M, (x + 3, y, 0.6), (x + 3, y + 4, 0.6), 0.5, GUN), seg(M, (x, y, 0.6), (x, y - 3, 0.6), 0.55, GUN[1])) for x, y in ((5, 6), (13, 9))])),
+    "breeching": _icon(5, lambda M: (coil(M, 9, 9, 6, ["#8a6a40", "#7e5f38"], step=1.15), [M.paint((np.hypot(M.CX - x, M.CY - y) < 1.2) & (M.Z < 1.6), GUN) for x, y in ((2.5, 3), (15.5, 15))])),
+    "wads": _icon(6, lambda M: ([disc_z(M, 6, 6, k * 0.8, 3.0, 0.7, FELT[k % 2]) for k in range(5)], [disc_z(M, 13, 12, k * 0.8, 2.6, 0.7, FELT[k % 2]) for k in range(3)],
+                                 seg(M, (11, 4, 0.5), (16, 6, 0.5), 0.35, GUN))),
+    # hull
+    "treenails": _icon(4, lambda M: [seg(M, (2 + (k % 3) * 0.6, 2.5 + k * 2.2, 0.6 + (k % 2) * 0.9), (15 - (k % 2), 2.5 + k * 2.2, 0.6 + (k % 2) * 0.9), 0.55, KNEE) for k in range(7)]),
+    "knees": _icon(5, lambda M: (knee(M, 1.5, 1.5, False, 0), knee(M, 16.5, 5.5, True, 1), M.paint(M.a[..., 3] > 0, GUN),
+                                 M.paint((M.a[..., 3] > 0) & (M.IZ == M.IZ.max()) , BRASS))),
+    "seasoned": _icon(6, lambda M: ([M.board(1.5, y, z, 15.0, 2.6, 1.5, seed=k, pal=["#b89468", "#a8865c"]) for k, (y, z) in enumerate(((5.0, 0), (8.0, 0), (11.0, 0), (6.5, 1.5), (9.5, 1.5)))],
+                                    [M.lashing(x, 3.6, 12.4, 0, 3, w=0.6) for x in (3.5, 14.0)])),
+    "riders": _icon(6, lambda M: (M.board(1.5, 6, 0, 15, 3.0, 2.0, seed=1, pal=OAK), M.board(1.5, 12, 0, 15, 3.0, 2.0, seed=2, pal=OAK),
+                                  [M.paint((np.hypot(M.CX - x, M.CY - y) < 0.6) & (M.Z >= 1.6) & (M.Z < 2.2), GUN[0]) for x in (4, 9, 14) for y in (6, 12)])),
+    "shores": _icon(6, lambda M: (seg(M, (2, 4, 1.0), (16, 8, 1.0), 1.0, OAK_LIGHT), seg(M, (2, 12, 1.0), (16, 15, 1.0), 1.0, OAK_LIGHT),
+                                  [slab(M, x, x + 2.4, y - 1.2, y + 1.2, 0, 2.4, KNEE) for x, y in ((14.5, 5.5), (5, 9.5))])),
+    "caulking": _icon(7, lambda M: (tub(M, 6, 7, 4.2, 5.0, SOOT), coil(M, 13.5, 12.5, 3, ["#a8925e", "#98834f"]), seg(M, (10, 3, 0.6), (16, 6, 0.6), 0.45, GUN))),
+    "whitestuff": _icon(7, lambda M: (tub(M, 7, 8, 4.6, 5.0, TALLOW), seg(M, (12, 13, 0.8), (16.5, 15.5, 0.8), 0.5, PINE), disc_z(M, 12.2, 13.0, 0.3, 1.4, 0.8, TALLOW))),
+    "backing": _icon(5, lambda M: (M.board(1.5, 5, 0, 15, 4.0, 1.5, seed=0, pal=OAK), M.board(1.5, 9.5, 0, 15, 4.0, 1.5, seed=1, pal=OAK_LIGHT),
+                                   plate(M, 3, 15, 4, 11.5, 1.5, 0.6, GUN, GUN[2], 3.0), [seg(M, (x, 14.5, 0.6), (x + 3, 14.5, 0.6), 0.45, GUN[1]) for x in (3, 9)])),
+    "sloped": _icon(6, lambda M: [M.paint((M.CX > 2) & (M.CX < 16) & (np.abs(M.CY - 3 - k * 3.2) < 1.4) & (M.CZ < 0.5 + (M.CY - 1.5 - k * 3.2) * 0.9), OAK if k % 2 else OAK_LIGHT) for k in range(4)]),
+    "rolled": _icon(4, lambda M: [plate(M, 2 + k * 0.4, 16 - k * 0.4, 3 + k * 0.6, 15 - k * 0.6, k * 0.5, 0.5, STEEL, GUN[0], 3.0) for k in range(4)]),
+    "felt": _icon(5, lambda M: (fold(M, 2, 16, 4, 14, 4, ["#3e3226", "#463a2c"]), M.lashing(9, 3.5, 14.5, 0, 2.4, w=0.6))),
+    "thinsheet": _icon(4, lambda M: [plate(M, 2 + k * 0.3, 15.5 - k * 0.3, 3 + k * 0.8, 15 - k * 0.2, k * 0.5, 0.5, COPPER, COPPER[2], 2.5) for k in range(5)]),
+    "burnished": _icon(4, lambda M: (plate(M, 2, 13, 3, 12, 0, 0.6, ["#e08a52", "#d67f48"], "#f2b07a", 2.5), fold(M, 11, 16.5, 11, 16, 2, WOOL))),
+    "beak": _icon(6, lambda M: (M.paint((M.CX > 2) & (M.CX < 16) & (np.abs(M.CY - 9) < 4.5 * (1 - (M.CX - 2) / 14) + 0.4) & (M.Z < 2.6), BRONZE),
+                                 M.paint((np.abs(M.CX - 5) < 0.5) & (np.abs(M.CY - 9) < 3.6) & (M.Z >= 2.0) & (M.Z < 2.6), BRASS[1]))),
+    "spur": _icon(5, lambda M: (seg(M, (2, 9, 1.2), (15, 9, 1.2), lambda t: 1.4 * (1 - t) + 0.3, GUN),
+                                [seg(M, (x, 9, 1.2), (x - 2.4, 9 + s * 2.4, 1.2), 0.45, GUN[1]) for x in (8, 12) for s in (-1, 1)])),
+    "bowknees": _icon(5, lambda M: (knee(M, 1.5, 2.0, False, 0), knee(M, 16.5, 4.0, True, 1))),
+    "cutwater": _icon(6, lambda M: (M.paint((M.CX > 2) & (M.CX < 16) & (np.abs(M.CY - 9) < 1.2) & (M.CZ < 0.6 + 4.0 * np.sin(np.clip((M.CX - 2) / 14, 0, 1) * 1.6)), OAK_LIGHT),
+                                    M.paint((M.CX > 2) & (M.CX < 16) & (np.abs(M.CY - 9) < 1.3) & (M.CZ < 1.0), PINE))),
+    "copperlined": _icon(7, lambda M: (chest(M, 2, 11, 4, 12, 4.5, PLANK, COPPER),
+                                       plate(M, 3, 10, 5, 11, 4.5, 0.4, COPPER), plate(M, 12, 16.5, 10, 16, 0, 0.5, COPPER, COPPER[2], 2.0))),
+    "screens": _icon(5, lambda M: (fold(M, 2, 16, 3, 15, 3, WOOL), [M.paint((M.a[..., 3] > 0) & ((M.IX + 2 * M.IY) % 7 == 0) & (M.Z >= 1.2), "#6f6a60")])),
+    "blankets": _icon(6, lambda M: (fold(M, 2, 12, 3, 13, 4, ["#7a6e5c", "#6e6352"]), tub(M, 14, 13.5, 2.8, 3.2, ["#4a6a78", "#3e5e6c"]))),
+    "scuttles": _icon(4, lambda M: (slab(M, 2, 16, 2, 16, 0, 1.2, OAK),
+                                     slab(M, 5, 13, 5, 13, 0.6, 1.2, SOOT), [slab(M, x, x + 0.8, 4.2, 13.8, 1.2, 1.8, GUN) for x in (4.5, 12.6)],
+                                     M.paint((np.hypot(M.CX - 9, M.CY - 9) < 1.4) & (M.Z >= 1.2) & (M.Z < 1.8), BRASS))),
+    # rig
+    "boltropes": _icon(5, lambda M: (fold(M, 3, 16, 3, 13, 3, CANVAS), coil(M, 5, 13, 3, ROPE, z0=1.8))),
+    "flax": _icon(5, lambda M: (fold(M, 2, 16, 3, 15, 4, WHITE_CANVAS), M.lashing(5, 2.5, 15.5, 0, 2.8, w=0.6), M.lashing(13, 2.5, 15.5, 0, 2.8, w=0.6))),
+    "reefs": _icon(4, lambda M: (fold(M, 2, 16, 4, 14, 2, CANVAS), [seg(M, (x, 6, 1.4), (x + 0.6, 2.0, 0.6), 0.4, ROPE) for x in (4, 7, 10, 13)],
+                                 [seg(M, (x, 12, 1.4), (x - 0.6, 16.0, 0.6), 0.4, ROPE) for x in (4, 7, 10, 13)])),
+    "leeches": _icon(5, lambda M: (fold(M, 2, 16, 3, 15, 3, HEAVY_CANVAS), M.paint((M.a[..., 3] > 0) & ((M.CY < 4.2) | (M.CY > 13.8)) & (M.Z >= 0.6), ["#6e5c3e", "#64533a"]))),
+    "sheaves": _icon(5, lambda M: ([block(M, x, y, 0, k) for k, (x, y) in enumerate(((5, 5), (12.5, 5), (8.5, 12.5)))],
+                                   [disc_z(M, x, y, 0, 1.8, 0.7, BRASS) for x, y in ((14, 13), (15, 9))])),
+    "hemp": _icon(5, lambda M: (coil(M, 9, 9, 7, TAR, step=1.1),)),
+    "preventers": _icon(5, lambda M: (coil(M, 6.5, 7, 5, ROPE), deadeye(M, 14, 12, 0, 0), deadeye(M, 13.5, 4.5, 0, 1))),
+    "rigscrews": _icon(6, lambda M: ([(screwrod(M, (3, y, 1.2), (15, y, 1.2), 0.8, GUN), slab(M, 7.5, 10.5, y - 1.2, y + 1.2, 0.2, 2.2, GUN[1]),
+                                       M.paint((np.abs(np.hypot(M.CX - 2.2, M.CY - y) - 1.1) < 0.4) & (M.Z < 2.0), GUN)) for y in (5, 12.5)])),
+    "fishplates": _icon(4, lambda M: [plate(M, 2, 16, y - 1.5, y + 1.5, 0, 0.7, GUN, BRASS[0], 2.4) for y in (4.5, 9, 13.5)]),
+    "pinespars": _icon(6, lambda M: ([yard(M, 1, 17, y, 1.4 + (k % 2) * 1.6, 1.3, ["#e0c48e", "#d4b682"]) for k, y in enumerate((5.5, 9, 12.5, 7.2, 10.8))],
+                                     [M.lashing(x, 3.5, 14.5, 0, 4, w=0.6) for x in (4, 14)])),
+    "topmast": _icon(6, lambda M: (yard(M, 0.5, 17.5, 9, 2.0, 2.0, PINE), slab(M, 15, 17.5, 7.6, 10.4, 0.5, 3.6, PINE[1:]),
+                                   M.paint((np.abs(M.CX - 16.2) < 0.4) & (np.abs(M.CY - 9) < 1.6) & (M.Z >= 1.5) & (M.Z < 2.5), "#1c140e"))),
+    "woolding": _icon(5, lambda M: (M.board(1.5, 6, 0, 15, 3.0, 1.6, seed=0, pal=OAK_LIGHT), M.board(1.5, 10, 0, 15, 3.0, 1.6, seed=1, pal=OAK_LIGHT),
+                                    coil(M, 13.5, 14.5, 2, ROPE, z0=0), [M.lashing(x, 4, 12, 0, 2, w=0.55) for x in (5, 9, 13)])),
+    # deck guns
+    "travbeds": _icon(5, lambda M: (wheel_flat(M, 9, 9, 7.0, 0, OAK, GUN[0]), M.paint((np.abs(np.hypot(M.CX - 9, M.CY - 9) - 5.2) < 0.5) & (M.Z >= 0.6) & (M.Z < 1.2), BRASS),
+                                    slab(M, 5, 13, 7.5, 10.5, 1.0, 2.2, OAK_LIGHT))),
+    "chasetackle": _icon(5, lambda M: (coil(M, 6, 12, 4), block(M, 12.5, 5, 0, 0), block(M, 15, 9, 0, 1), seg(M, (12.5, 6, 0.8), (9, 10, 0.6), 0.45, ROPE))),
+    "chaseports": _icon(5, lambda M: (slab(M, 2, 16, 3, 15, 0, 1.4, CARRIAGE_RED),
+                                      slab(M, 6, 12, 6, 12, 0, 1.4, "#16171a"), [seg(M, (x, 4, 1.6), (x, 14, 1.6), 0.35, GUN) for x in (5.5, 12.5)])),
+    "chaselockers": _icon(6, lambda M: (chest(M, 2, 10, 4, 12, 4, OAK, GUN), [M.ball(x, y, 0.9, 0.9) for x, y in ((12, 5), (14, 5), (13, 7), (12.5, 13), (14.5, 12), (15, 14.5))])),
+    "wide": _icon(5, lambda M: (seg(M, (2, 9, 1.8), (15, 9, 1.8), lambda t: 1.2 + 1.2 * t ** 3, GUN), M.paint((np.hypot(M.CY - 9, M.CZ - 1.8) < 1.6) & (M.CX > 14.6), "#16171a"),
+                                M.paint((np.abs(M.CX - 14.6) < 0.5) & (np.hypot(M.CY - 9, M.CZ - 1.8) <= 2.5), BRASS))),
+    "longswivels": _icon(4, lambda M: [seg(M, (1, y, 1.1), (17, y, 1.1), lambda t: 1.0 - 0.3 * t, GUN[k]) for k, y in enumerate((6, 12))]),
+    "stocks": _icon(5, lambda M: ([(M.board(2, y, 0, 13, 2.6, 1.5, seed=k, pal=OAK_LIGHT), M.paint((np.hypot(M.CX - 13, M.CY - y) < 0.8) & (M.Z >= 1.0) & (M.Z < 2.0), GUN)) for k, y in enumerate((5, 12))])),
+    "cartridges": _icon(6, lambda M: [seg(M, (x, y, 1.3), (x + 5.5, y, 1.3), 1.3, FLANNEL) for x, y in ((2, 4), (9, 4), (2, 9), (9, 9), (5.5, 14))]),
+    "matchtubs": _icon(7, lambda M: (tub(M, 8, 9, 5.2, 5.4, ["#4a6a78", "#3e5e6c"]), [M.paint((np.abs(np.hypot(M.CX - 8, M.CY - 9) - 4.4) < 0.4) & (M.Z >= 5.0) & (M.Z < 5.6) & (np.cos(np.arctan2(M.CY - 9, M.CX - 8) * 3) > 0.7), ROPE)])),
+    "pans": _icon(4, lambda M: [(slab(M, x, x + 4, y, y + 2.4, 0, 0.8, BRASS), slab(M, x + 0.5, x + 3.5, y + 0.5, y + 1.9, 0.5, 0.8, BRASS[1])) for x, y in ((2, 3), (9, 3), (2, 9), (9, 9), (5.5, 14))]),
+    "flints": _icon(4, lambda M: (slab(M, 2, 16, 10, 16, 0, 0.6, LEATHER), [slab(M, x, x + 2.6, y, y + 1.8, 0, 1.2 if y < 10 else 1.8, FLINT) for x, y in ((2, 3), (6, 4), (10, 3), (13.5, 5), (4, 11.5), (9, 12.5))])),
+    "quills": _icon(3, lambda M: [seg(M, (2.5 + (k % 2), 2.5 + k * 1.8, 0.5), (15.5, 2.0 + k * 1.8, 0.5), 0.4, ["#efe6cf", "#e2d6b8"]) for k in range(8)]),
+    "grate": _icon(4, lambda M: (plate(M, 2, 16, 3, 15, 0, 0.8, GUN), [clear(M, (np.abs(M.CY - y) < 0.6) & (M.CX > 3) & (M.CX < 15)) for y in (5, 7.5, 10, 12.5)])),
+    "firebrick": _icon(6, lambda M: [slab(M, x, x + 4.4, y, y + 2.2, z, z + 1.4, BRICK) for z, (dx) in ((0, 0), (1.5, 1.2), (3.0, 0)) for x, y in ((2 + dx, 3), (7 + dx, 3), (2 + dx, 6), (7 + dx, 6), (12, 11 + z))]),
+    "bellows": _icon(6, lambda M: (M.paint((np.abs(M.CY - 9) < 4.5 * np.clip(1 - (M.CX - 2) / 12, 0.25, 1)) & (M.CX > 2) & (M.CX < 14) & (M.Z < 1.0), OAK_LIGHT),
+                                   M.paint((np.abs(M.CY - 9) < 4.2 * np.clip(1 - (M.CX - 2) / 12, 0.25, 1)) & (M.CX > 2.5) & (M.CX < 12) & (M.Z >= 1.0) & (M.Z < 2.6), LEATHER),
+                                   M.paint((np.abs(M.CY - 9) < 4.5 * np.clip(1 - (M.CX - 2) / 12, 0.25, 1)) & (M.CX > 2) & (M.CX < 14) & (M.Z >= 2.6) & (M.Z < 3.4), OAK_LIGHT),
+                                   seg(M, (13, 9, 1.6), (17, 9, 1.6), 0.5, BRASS))),
+    "doublewhip": _icon(5, lambda M: (block(M, 5, 5, 0, 0), block(M, 5, 9, 0, 1), coil(M, 12, 11, 4), seg(M, (6.2, 5, 0.8), (9, 9, 0.6), 0.4, ROPE))),
+    "hoses": _icon(4, lambda M: (coil(M, 9, 9, 6, LEATHER, step=1.2),)),
+    "axes": _icon(4, lambda M: (axe(M, 2, 3.5), axe(M, 2.5, 10.5))),
+    "grenadoes": _icon(5, lambda M: [(sphere(M, x, y, 1.6, 1.6, GUN), seg(M, (x, y, 3.0), (x + 0.6, y - 0.6, 3.9), 0.35, OAK_LIGHT)) for x, y in ((5, 5), (10, 5.5), (14, 9), (7, 11), (11.5, 14))]),
+    "nettings": _icon(3, lambda M: (M.paint((M.CX > 1.5) & (M.CX < 16.5) & (M.CY > 1.5) & (M.CY < 16.5) & (M.Z < 0.6) & ((np.abs(((M.CX + M.CY) % 3) - 1.5) < 0.35) | (np.abs(((M.CX - M.CY) % 3) - 1.5) < 0.35)), ROPE),)),
+    "chainlines": _icon(3, lambda M: (chain_path(M, [(2, 3), (16, 3), (16, 8), (2, 8), (2, 13), (16, 13)], 0.0),)),
+    "throwlines": _icon(4, lambda M: (coil(M, 9, 9, 7, ["#c8b07a", "#b8a06a"], step=1.05),)),
+    "flukes": _icon(5, lambda M: (grapnel(M, 3, 9, 0, 9.0, 0.0, 0), [M.paint((M.a[..., 3] > 0) & (M.CX > 13) & ((M.IX + M.IY) % 3 == 0), STEEL)])),
+    "bed": _icon(5, lambda M: (plate(M, 2, 16, 3, 15, 0, 1.2, GUN, GUN[2], 3.0), disc_z(M, 9, 9, 1.2, 4.0, 0.8, GUN[1]), M.paint((np.hypot(M.CX - 9, M.CY - 9) < 1.2) & (M.Z >= 1.2) & (M.Z < 2.6), GUN[0]))),
+    "plummet": _icon(4, lambda M: (M.paint((np.abs(np.hypot(M.CX - 3, M.CY - 3) - 11) < 0.7) & (M.CX > 2) & (M.CY > 2) & (M.Z < 0.8), BRASS),
+                                    seg(M, (3, 3, 0.5), (14, 3, 0.5), 0.5, BRASS[1]), seg(M, (3, 3, 0.5), (3, 14, 0.5), 0.5, BRASS[1]),
+                                    seg(M, (3, 3, 0.6), (10, 11, 0.6), 0.2, "#e8dcc0"), sphere(M, 10.5, 11.5, 1.0, 1.0, LEAD))),
+    "carcass": _icon(4, lambda M: [seg(M, (2.5, y, 0.6), (15.5, y + (k % 2) * 0.6, 0.6), 0.5, ["#8a3a24", "#7a3220"]) for k, y in enumerate((3, 5.5, 8, 10.5, 13, 15.5))]),
+    "heavycharge": _icon(7, lambda M: (keg(M, 6, 9, 3.2, 3.2, 10, 0), keg(M, 13, 9.5, 2.4, 2.4, 8, 1))),
+    "crane": _icon(8, lambda M: (seg(M, (4, 9, 0), (4, 9, 7), 0.8, OAK), seg(M, (4, 9, 7), (14, 9, 5.0), 0.6, OAK_LIGHT), seg(M, (14, 9, 5), (14, 9, 2.5), 0.25, ROPE),
+                                 sphere(M, 14, 9, 1.6, 1.6, GUN), slab(M, 2, 6.5, 6.5, 11.5, 0, 0.8, OAK))),
+    # specialists
+    "rum": _icon(8, lambda M: (keg(M, 7, 9, 3.0, 3.0, 10, 1), bottle(M, 14, 13, 1.4, 4.5, ["#3a5a3a", "#335233"]), bottle(M, 14.5, 5, 1.4, 4.5, ["#3a5a3a", "#335233"]))),
+    "articles": _icon(3, lambda M: (slab(M, 2.5, 15.5, 2, 16, 0, 0.4, PAPER), [slab(M, 4, 14 - (k % 3), 3.5 + k * 1.6, 4.0 + k * 1.6, 0.4, 0.6, "#3a2e22") for k in range(7)],
+                                    disc_z(M, 12.5, 14, 0.4, 1.2, 0.5, PAINT_RED))),
+    "quadrant": _icon(4, lambda M: (M.paint((np.hypot(M.CX - 3, M.CY - 15) < 11) & (M.CX > 3) & (M.CY < 15) & (np.hypot(M.CX - 3, M.CY - 15) > 9.6) & (M.Z < 0.7), BRASS),
+                                    seg(M, (3, 15, 0.4), (14, 15, 0.4), 0.5, BRASS[1]), seg(M, (3, 15, 0.4), (3, 4, 0.4), 0.5, BRASS[1]), seg(M, (3, 15, 0.7), (16, 15, 0.7), 0.6, OAK))),
+    "measures": _icon(6, lambda M: [(tub(M, x, y, r, h, SOOT, COPPER, COPPER[2]), seg(M, (x + r, y, h - 0.6), (x + r + 2, y, h - 0.6), 0.35, COPPER[2])) for x, y, r, h in ((5, 5, 3.0, 4.4), (12, 6, 2.4, 3.6), (7, 13, 2.0, 3.0))]),
+    "drillbook": _icon(3, lambda M: (book(M, 3, 15, 3, 15, 2.0, ["#5a2a20", "#4a2218"]), slab(M, 6, 12, 7, 11, 2.0, 2.2, GILT))),
+    "linstocks": _icon(4, lambda M: [(seg(M, (2, y, 0.6), (14, y, 0.6), 0.45, OAK_LIGHT), seg(M, (14, y, 0.6), (16.5, y + 1.2, 0.6), 0.35, GUN), seg(M, (14, y, 0.6), (16.5, y - 1.2, 0.6), 0.35, GUN),
+                                      sphere(M, 16.6, y + 1.3, 0.6, 0.5, "#e05a20")) for y in (5, 9.5, 14)]),
+    "toolchest": _icon(7, lambda M: (chest(M, 2, 13, 3, 11, 4.5, OAK_LIGHT, GUN), seg(M, (3, 14, 0.6), (15, 14, 0.6), 0.45, PINE), slab(M, 14, 16.5, 12.5, 15.5, 0.1, 1.2, STEEL),
+                                     seg(M, (14.5, 3, 0.6), (14.5, 10, 0.6), 0.4, STEEL))),
+    "plugs": _icon(5, lambda M: [seg(M, (x, y, 0.0), (x, y, 2.4), lambda t: 1.6 - 0.8 * t, KNEE) for x, y in ((4, 4), (9, 4), (14, 4.5), (6, 9), (11, 9.5), (4, 14), (9, 14), (14, 13.5))]),
+    "sparetimber": _icon(6, lambda M: ([M.board(1, y, z, 16, 2.8, 1.2, seed=k, pal=PLANK) for k, (y, z) in enumerate(((4, 0), (7, 0), (10, 0), (13, 0), (5.5, 1.2), (8.5, 1.2), (11.5, 1.2)))],)),
+    "palm": _icon(4, lambda M: (M.paint((((M.CX - 6) / 4.0) ** 2 + ((M.CY - 8) / 3.0) ** 2 <= 1) & (M.Z < 1.2), LEATHER), disc_z(M, 6, 6.2, 1.0, 1.0, 0.5, BRASS),
+                                 [seg(M, (11, y, 0.4), (16.5, y + 0.4, 0.4), 0.2, SILVER) for y in (4, 6, 8, 10, 12)], coil(M, 6, 14, 2, PAPER, step=0.8))),
+    "sparecanvas": _icon(7, lambda M: ([seg(M, (2, y, 2.0), (16, y, 2.0), 2.0, CANVAS) for y in (5, 9.5)], seg(M, (2, 14, 2.0), (16, 14, 2.0), 2.0, HEAVY_CANVAS),
+                                       [M.lashing(x, 2.5, 16.5, 0, 4, w=0.5) for x in (4, 14)])),
+    "twine": _icon(5, lambda M: ([disc_z(M, x, y, 0, 2.6, 2.2, ["#d8c89a", "#ccbc8e"]) for x, y in ((5, 5), (12, 6), (8, 13))], [disc_z(M, x, y, 2.2, 0.9, 0.4, "#16171a") for x, y in ((5, 5), (12, 6), (8, 13))],
+                                 tub(M, 14.5, 13.5, 2.2, 2.0, TALLOW))),
+    "medicine": _icon(7, lambda M: (chest(M, 2, 12, 3, 11, 4.5, ["#3e2a1a", "#46301e"], BRASS), [bottle(M, x, 14, 1.1, 3.8, GLASS) for x in (4, 7, 10)], bottle(M, 14.5, 7, 1.3, 4.0, ["#7a5a2a", "#6e5026"]))),
+    "amputation": _icon(3, lambda M: (slab(M, 2, 16, 3, 15, 0, 0.6, ["#5c1f18", "#4e1a14"]), slab(M, 4, 14, 5, 6.4, 0.6, 1.0, STEEL), slab(M, 4, 6.5, 4.6, 6.8, 0.6, 1.4, OAK),
+                                      seg(M, (4, 9.5, 0.9), (14, 9.5, 0.9), 0.3, STEEL), seg(M, (4, 12.5, 0.9), (12, 12.5, 0.9), 0.35, SILVER))),
+    "loblolly": _icon(6, lambda M: (tub(M, 6, 7, 4.0, 4.4, ["#8a2a20", "#7a2418"]), fold(M, 10, 16.5, 10, 16, 3, ["#e8e2d2", "#ddd6c4"]))),
+    "rifles": _icon(4, lambda M: [(seg(M, (2, y, 0.8), (16.5, y, 0.8), 0.4, GUN), M.paint((M.CX > 1.5) & (M.CX < 7) & (np.abs(M.CY - y) < 1.0 + 0.4 * (7 - M.CX) / 5) & (M.Z < 1.6), OAK)) for y in (5, 12)]),
+    "pouches": _icon(5, lambda M: [(slab(M, x, x + 5, y, y + 4, 0, 2.0, LEATHER), slab(M, x, x + 5, y + 2.6, y + 4, 2.0, 2.3, LEATHER[1:]), disc_z(M, x + 2.5, y + 3.4, 1.8, 0.6, 0.6, BRASS))
+                                    for x, y in ((2, 3), (10, 4), (6, 11))]),
+    "tops": _icon(6, lambda M: (M.paint((np.abs(M.CX - 9) <= 7) & (np.abs(M.CY - 9) <= 5) & (((M.CX - 9) / 7.5) ** 2 + ((M.CY - 4) / 10) ** 2 <= 1) & (M.Z < 1.0), OAK_LIGHT),
+                                 clear(M, np.hypot(M.CX - 9, M.CY - 9) < 1.6), [seg(M, (x, 13.6, 1.0), (x, 13.6, 4.0), 0.3, GUN) for x in (3, 9, 15)],
+                                 seg(M, (3, 13.6, 4.0), (15, 13.6, 4.0), 0.3, ROPE))),
+    "hammocks": _icon(5, lambda M: ([seg(M, (2, y, 1.2), (16, y, 1.2), 1.2, ["#d8ccae", "#cfc2a2"]) for y in (4, 7.5, 11)], [M.lashing(x, 2.5, 12.5, 0, 2.4, w=0.5) for x in (5, 9, 13)],
+                                    coil(M, 14, 15, 2, ROPE))),
+    "armschest": _icon(6, lambda M: (chest(M, 2, 11, 4, 12, 4, OAK, GUN), [seg(M, (12, y, 0.6), (17, y + 0.8, 0.6), 0.3, STEEL) for y in (4, 7)], seg(M, (12, 12, 0.6), (16, 14, 0.6), 0.45, OAK), slab(M, 15, 17, 13, 15.5, 0.2, 1.4, GUN))),
+    "call": _icon(4, lambda M: (seg(M, (3, 9, 1.2), (12, 9, 1.2), 0.6, SILVER), sphere(M, 13, 9, 1.4, 1.5, SILVER), seg(M, (6, 9, 0.6), (6, 13, 0.6), 0.35, SILVER), coil(M, 7, 14, 2, ["#2e3a5a", "#26324e"], step=0.9))),
+    "watchbill": _icon(4, lambda M: (slab(M, 2, 16, 2, 16, 0, 1.0, OAK_LIGHT), slab(M, 3, 15, 3, 15, 1.0, 1.2, PAPER), [slab(M, 4, 14, 4.5 + k * 2, 5.0 + k * 2, 1.2, 1.4, "#3a2e22") for k in range(5)],
+                                     [M.paint((np.hypot(M.CX - x, M.CY - 15.0) < 0.4) & (M.Z >= 1.0) & (M.Z < 1.6), BRASS) for x in (4, 14)])),
+    # the hold
+    "dunnage": _icon(5, lambda M: ([M.board(1.5, y, 0, 15, 2.0, 1.0, seed=k, pal=RAW) for k, y in enumerate((3, 6, 9, 12, 15))], [slab(M, x, x + 2, 2, 16, 1.0, 2.2, PLANK) for x in (4, 12)])),
+    "stowplan": _icon(3, lambda M: (slab(M, 1.5, 16.5, 2, 16, 0, 0.4, PAPER), [slab(M, x, x + 3.2, y, y + 2.4, 0.4, 0.6, "#7a5a3a") for x, y in ((3, 4), (7, 4), (11, 4), (4, 8), (9, 8), (6, 12))],
+                                    M.paint((M.Z >= 0.4) & (M.Z < 0.6) & ((np.abs(M.CY - 2.6) < 0.25) | (np.abs(M.CY - 15.4) < 0.25)) & (M.CX > 2) & (M.CX < 16), "#3a2e22"))),
+    "ballast": _icon(5, lambda M: [slab(M, x, x + 4.4, y, y + 2.2, z, z + 1.6, ["#5e5e64", "#55555b"]) for z, dx in ((0, 0), (1.6, 1.4)) for x, y in ((2 + dx, 3), (7 + dx, 3), (2 + dx, 6.5), (7 + dx, 6.5))] + [M.ball(13, 12, 1.6, 1.8), M.ball(9, 14, 1.4, 1.6)]),
+    "cargonets": _icon(4, lambda M: (M.paint((np.hypot(M.CX - 9, M.CY - 9) < 7.5) & (M.Z < 0.8) & ((np.abs(((M.CX + M.CY) % 2.6) - 1.3) < 0.3) | (np.abs(((M.CX - M.CY) % 2.6) - 1.3) < 0.3)), ["#a8925e", "#98834f"]),
+                                     M.paint((np.abs(np.hypot(M.CX - 9, M.CY - 9) - 7.5) < 0.5) & (M.Z < 1.2), ROPE))),
+}
 
 
 ITEMS = {
@@ -1150,16 +1386,9 @@ ITEMS = {
     "part_sights": sights_and_quoins,
     "part_tackle": quick_tackle,
     "part_carriages": light_carriages,
-    "part_fine": fine_ironwork,
-    "part_eased": easing_gear,
-    "part_lightened": light_frames,
+    **{"part_" + k: make for k, make in PART_ICONS.items()},
 }
 
-
-# --------------------------------------------------------------------------
-# What a part does to how a fitting looks, worked over its finished voxels (a: z, y, x, rgba, at the model's full size).
-# The fittings are all shapes, so these go by what is there: top edges, timber, open corners.
-# --------------------------------------------------------------------------
 
 def _tops(a):
     """Each column's highest voxel (-1 where it is empty), and the mask of those voxels."""
@@ -1180,89 +1409,192 @@ def _lum(a):
     return a[..., 0] * 0.3 + a[..., 1] * 0.59 + a[..., 2] * 0.11
 
 
-def fine_look(a):
-    """Fine ironwork: what it is made of is bound in brass along its top edges, a brighter stud every two units."""
+# --------------------------------------------------------------------------
+# What a part does to how a gun or a fitting looks, worked over its finished voxels (a: z, y, x, rgba, at the model's
+# full size). The pieces are all shapes, so these go by what is there: what each voxel is made of, top edges, and room
+# on top to stand a small model of the part itself.
+# --------------------------------------------------------------------------
+
+def _mat(a, name):
+    """The voxels of one material, by their color: wood, iron, bronze, copper, canvas or rope."""
+    occ = a[..., 3] > 0
+    r, g, b = (a[..., k].astype(np.float32) for k in range(3))
+    lum, spread = _lum(a), np.max(a[..., :3], -1).astype(np.float32) - np.min(a[..., :3], -1)
+    # cloth by how little color it has for how light it is (pine, as light, is far yellower), rope by its own colors
+    cloth = occ & (spread < 0.5 * lum) & (lum >= 105) & ~_is(a, PINE + KNEE + PLANK + RAW, 10)
+    rope = _is(a, ROPE + TAR + ["#8a6a40", "#7e5f38"], 6) & ~cloth
+    copper = occ & (r > 150) & (r - g > 60)
+    bronze = occ & _is(a, BRONZE + BRASS + GILT, 16)
+    if name == "rope":
+        return occ & rope
+    if name == "copper":
+        return copper
+    if name == "bronze":
+        return bronze
+    if name == "iron":
+        return occ & (spread < 30) & (lum < 125)
+    if name == "canvas":
+        return cloth & ~rope
+    if name == "wood":
+        return occ & (r > g) & (g > b) & (r - b > 25) & (lum < 190) & ~copper & ~bronze & ~rope
+    raise KeyError(name)
+
+
+def _tint(a, mask, col, k):
+    a[mask, :3] = np.clip(a[mask, :3] * (1 - k) + np.array(hexc(col), np.float32) * k, 0, 255).astype(np.uint8)
+
+
+def _edges(a):
+    """The top voxels that stand at an edge of a real surface."""
     top, at = _tops(a)
     low = np.full_like(top, 10 ** 6)
     for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         low = np.minimum(low, np.roll(np.roll(np.pad(top, 1, constant_values=-1), dy, 0), dx, 1)[1:-1, 1:-1])
-    # a real surface's edge, not the bumps of a rope's lay: at least three of the eight round it are as high
     flat = sum((np.roll(np.roll(np.pad(top, 1, constant_values=-9), dy, 0), dx, 1)[1:-1, 1:-1] == top).astype(int)
                for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
-    edge = at & (((top - low) >= 2) & (flat >= 3))[None] & (_lum(a) < 175) & ~_is(a, TAR + ROPE + CHAIN)
-    Z, Y, X = np.indices(a.shape[:3])
-    stud = edge & ((X + Y) % 4 == 0)
-    a[edge, :3] = np.array(hexc(BRASS[1]))
-    a[stud, :3] = np.array(hexc("#e6c565"))
+    return at & (((top - low) >= 2) & (flat >= 3))[None]
 
 
-def lightened_look(a):
-    """Light frames: its timber pale pine instead of oak, and lightening holes bored through its broad flat tops."""
-    occ = a[..., 3] > 0
-    r, g, b = (a[..., k].astype(np.float32) for k in range(3))
-    wood = occ & (r > g) & (g > b) & (r - b > 25) & (_lum(a) < 175)
-    pine = np.array(hexc(PINE[0]), np.float32)
-    a[wood, :3] = np.clip(a[wood, :3] * 0.5 + pine * 0.5, 0, 255).astype(np.uint8)
-    top, at = _tops(a)
-    H, L, W = a.shape[:3]
-    yy, xx = np.indices((L, W))
-
-    def bore(step, r2, give, grid=True):
-        made, taken = 0, []
-        spots = ([(cy, cx) for cy in range(step // 2, L - 2, step) for cx in range(step // 2, W - 2, step)] if grid
-                 else list(zip(*np.nonzero(top >= 3))))
-        for cy, cx in spots:
-                t = top[cy, cx]
-                if t < 3 or any((cy - y) ** 2 + (cx - x) ** 2 < step * step for y, x in taken):
-                    continue
-                disc = (yy - cy) ** 2 + (xx - cx) ** 2 <= r2
-                if (np.abs(top[disc] - t) > give).any() or not occ[t - 2][disc].all() or (_lum(a[t])[disc] >= 175).any():
-                    continue
-                taken.append((cy, cx))
-                for z, k in ((t, 0.22), (t - 1, 0.16)):
-                    m = disc & (top >= z)
-                    a[z][m, :3] = (a[z][m, :3] * k).astype(np.uint8)
-                made += 1
-        return made
-    # on broad flat tops a round hole every four units; failing those (a spar, a bundle) smaller ones on what is nearly flat
-    if bore(8, 2.6, 0) < 2:
-        bore(7, 1.2, 1, grid=False)
+def look_tint(material, col, k=0.55):
+    def go(a):
+        _tint(a, _mat(a, material), col, k)
+    return go
 
 
-def eased_look(a):
-    """Easing gear: a hooped tub of tallow set down by it, in whichever corner of its footprint stands lowest."""
-    occ = a[..., 3] > 0
-    top, _ = _tops(a)
-    H, L, W = a.shape[:3]
-    ys, xs = np.nonzero(occ.any(0))
-    R = 4.6                                                  # the tub's radius, in voxels
-    best = None
-    for cy in (ys.min() + R, ys.max() - R):
-        for cx in (xs.min() + R, xs.max() - R):
-            cy_, cx_ = min(max(cy, R + 1), L - R - 2), min(max(cx, R + 1), W - R - 2)
-            yy, xx = np.indices((L, W))
-            disc = (yy + 0.5 - cy_) ** 2 + (xx + 0.5 - cx_) ** 2 <= R * R
-            h = int(top[disc].max()) + 1
-            if best is None or h < best[0]:
-                best = (h, cy_, cx_)
-    h, cy, cx = best
-    Z, Y, X = np.indices(a.shape[:3])
-    d = np.hypot(Y + 0.5 - cy, X + 0.5 - cx)
-    tub = (d <= R) & (Z >= h) & (Z < h + 6)
-    shade = 0.9 + 0.16 * h3(X, Y, Z // 2, 3)
-    a[tub, :3] = (np.array(hexc(OAK_LIGHT[0]), np.float32) * shade[tub, None]).astype(np.uint8); a[tub, 3] = 255
-    hoop = tub & (d > R - 1.0) & ((Z == h + 1) | (Z == h + 4))
-    a[hoop, :3] = np.array(hexc(BRASS[0])); a[hoop, 3] = 255  # brass hoops, to catch the eye
-    a[(d < R - 1.0) & (Z == h + 5)] = 0                      # open on top, and the tallow pale inside
-    tallow = (d < R - 1.0) & (Z == h + 4)
-    a[tallow, :3] = np.array(hexc("#ece6cc")); a[tallow, 3] = 255
-    knob = (np.abs(X + 0.5 - cx - 1.2) < 0.8) & (np.abs(Y + 0.5 - cy) < 0.6) & (Z >= h + 4) & (Z < h + 8)
-    a[knob, :3] = np.array(hexc(BRASS[1])); a[knob, 3] = 255  # the brass spatula left standing in it
+def look_edge(col, material=None):
+    """Its top edges in another color: brass binding, a bolt-rope, a seam of pitch."""
+    def go(a):
+        m = _edges(a) & (_lum(a) < 200)
+        if material:
+            m &= _mat(a, material)
+        else:
+            m &= ~_is(a, TAR + ROPE + CHAIN)
+        a[m, :3] = np.array(hexc(col))
+    return go
 
 
-PART_LOOKS = {"fine": fine_look, "eased": eased_look, "lightened": lightened_look}
-# the order the parts' pictures are laid over the piece's: what recolors it first, what stands on it last
-PART_ORDER = ["carriages", "lightened", "bored", "tackle", "eased", "sights", "fine"]
+def look_studs(col=BRASS[1], material="iron"):
+    """Brass studs or caps on its tops, every two units."""
+    def go(a):
+        _, at = _tops(a)
+        Z, Y, X = np.indices(a.shape[:3])
+        m = at & _mat(a, material) & (X // 2 % 2 == 0) & (Y // 2 % 2 == 0)         # a unit's worth, every two
+        a[m, :3] = np.array(hexc(col))
+    return go
+
+
+def look_flecks(material, col, every=3):
+    """Pegs, flecks or points on its tops, on a grid."""
+    def go(a):
+        _, at = _tops(a)
+        Z, Y, X = np.indices(a.shape[:3])
+        m = at & _mat(a, material) & ((X // 2) % every == every // 2) & ((Y // 2) % every == every // 2)   # a unit each
+        a[m, :3] = np.array(hexc(col))
+    return go
+
+
+def look_bands(material, col, every=8, along=False, width=1):
+    """Bands across its tops (or along, for seams), every so many voxels."""
+    def go(a):
+        _, at = _tops(a)
+        Z, Y, X = np.indices(a.shape[:3])
+        q = Y if along else X
+        m = at & _mat(a, material) & (q % every < max(2, width))                 # no thinner than a unit
+        a[m, :3] = np.array(hexc(col))
+    return go
+
+
+def _mini(key, size):
+    """A part's own model, made small: its voxels sampled down so its longest side is `size`."""
+    v = PART_ICONS[key]()
+    src = v.a
+    H, L, W = src.shape[:3]
+    f = size / max(L, W)
+    h, l, w = max(1, round(H * f)), max(1, round(L * f)), max(1, round(W * f))
+    out = np.zeros((h, l, w, 4), np.uint8)
+    # each small voxel takes the first of the big ones it stands for that is there, so thin rods keep a voxel
+    k = int(math.ceil(1 / f))
+    for dz in range(k):
+        for dy in range(k):
+            for dx in range(k):
+                zi = np.minimum((np.arange(h) / f).astype(int) + dz, H - 1)
+                yi = np.minimum((np.arange(l) / f).astype(int) + dy, L - 1)
+                xi = np.minimum((np.arange(w) / f).astype(int) + dx, W - 1)
+                got = src[zi][:, yi][:, :, xi]
+                empty = out[..., 3] == 0
+                out[empty] = got[empty]
+    return out
+
+
+SLOT = {"i": 0, "n": 1}       # where along the piece this part's model stands: set for each piece as it is baked
+
+
+def look_place(key):
+    """The part itself, small, set down on the piece in a place of its own along its near side."""
+    def go(a):
+        occ = a[..., 3] > 0
+        top, _ = _tops(a)
+        H, L, W = a.shape[:3]
+        ys, xs = np.nonzero(occ.any(0))
+        n, i = max(1, SLOT["n"]), SLOT["i"]
+        span, depth = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
+        rows = 2 if depth >= 28 and n > 2 else 1               # a deep piece has a row along its far side too
+        cols = -(-n // rows)
+        size = int(max(8, min(20, span / cols - 1, depth * (0.45 if rows == 2 else 0.8))))
+        m = _mini(key, size)
+        h, l, w = m.shape[:3]
+        row, col = i % rows, i // rows
+        cx = int(xs.min() + (col + 0.5) * span / cols - w / 2)
+        cx = min(max(cx, 0), W - w)
+        cy = ys.max() - l - 1 if row == 0 else ys.min() + 1
+        cy = min(max(cy, 0), L - l)
+        z = int(top[cy:cy + l, cx:cx + w].max()) + 1
+        z = min(z, H - h)
+        sub = a[z:z + h, cy:cy + l, cx:cx + w]
+        put = m[..., 3] > 0
+        sub[put] = m[put]
+    return go
+
+
+def look_all(*fns):
+    def go(a):
+        for f in fns:
+            f(a)
+    return go
+
+
+PINE_PALE = "#d8b882"
+# How each part shows on what it is fitted to (those of the guns' parts not modeled on the guns themselves). A part with
+# no look of its own stands beside them as itself.
+PART_LOOKS = {
+    "polished": look_tint("bronze", "#e4b45e", 0.6),
+    "pivots": look_studs(BRASS[1], "iron"),
+    "yokes": look_tint("iron", STEEL[0], 0.5),
+    "treenails": look_flecks("wood", "#d8bc8a", 3),
+    "seasoned": look_tint("wood", PINE_PALE, 0.5),
+    "riders": look_bands("wood", OAK[2], 10, width=2),
+    "caulking": look_bands("wood", TAR[2], 4, along=True),
+    "whitestuff": look_flecks("wood", TALLOW[0], 2),
+    "sloped": look_bands("wood", OAK_LIGHT[0], 6, width=2),
+    "rolled": look_tint("iron", STEEL[0], 0.55),
+    "felt": look_edge(TAR[0]),
+    "thinsheet": look_tint("copper", "#e8a878", 0.45),
+    "burnished": look_all(look_tint("copper", "#f4a466", 0.6), look_edge(BRASS[0], "copper")),
+    "beak": look_tint("iron", BRONZE[1], 0.75),
+    "cutwater": look_edge(PINE_PALE, "wood"),
+    "copperlined": look_edge(COPPER[1]),
+    "boltropes": look_edge(ROPE[0], "canvas"),
+    "flax": look_tint("canvas", "#fbf6ea", 0.7),
+    "reefs": look_flecks("canvas", ROPE[1], 3),
+    "leeches": look_edge(HEAVY_CANVAS[0], "canvas"),
+    "hemp": look_tint("rope", TAR[0], 0.7),
+    "fishplates": look_bands("wood", GUN[0], 8, width=2),
+    "pinespars": look_tint("wood", PINE_PALE, 0.55),
+    "woolding": look_bands("wood", ROPE[0], 6, width=2),
+    "pans": look_studs(BRASS[0], "iron"),
+}
+# the parts of the guns modeled on the guns themselves (ACTIVE), and not worked over them
+HOOKED = {"sights", "bored", "tackle", "carriages"}
 
 
 def _parts_for():
@@ -1274,8 +1606,8 @@ def _parts_for():
     return json.loads(subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
 
 
-def _raw(make, parts=()):
-    """The model's voxels at its full size, with these parts on it."""
+def _raw(make, parts=(), place=False):
+    """The model's voxels at its full size, with these parts on it (place: each stands on it as itself, whatever its look)."""
     global ACTIVE
     ACTIVE = set(parts)
     got = {}
@@ -1286,11 +1618,15 @@ def _raw(make, parts=()):
     finally:
         Model.done, ACTIVE = done, set()
     a = got["a"]
-    if not parts or make.__name__ in BATTERY_MAKERS:
+    worked = [w for w in parts if w not in HOOKED]
+    if not worked:
         return a
-    a = np.concatenate([a, np.zeros((8,) + a.shape[1:], a.dtype)])      # head room for what stands on it
-    for w in parts:
-        PART_LOOKS[w](a)
+    a = np.concatenate([a, np.zeros((12,) + a.shape[1:], a.dtype)])     # head room for what stands on it
+    for w in worked:
+        was = a.copy()
+        (look_place(w) if place else PART_LOOKS.get(w, look_place(w)))(a)
+        if np.array_equal(was, a):                                      # nothing of what it works on: it stands by instead
+            look_place(w)(a)
     return a
 
 
@@ -1317,10 +1653,25 @@ def icons():
     for old in dest.glob("*+*.png"):
         old.unlink()
     for name, make in ITEMS.items():
-        parts = [w for w in PART_ORDER if w in takes.get(name, [])]
-        raws = {"": _raw(make)} | {w: _raw(make, [w]) for w in parts}
+        # laid over the piece's picture in this order: what recolors it first, what stands on it last
+        rank = lambda w: 0 if w == "carriages" else 1 if w in PART_LOOKS else 2 if w in HOOKED else 3
+        parts = sorted(takes.get(name, []), key=rank)
+        raws = {"": _raw(make)}
+        for k, w in enumerate(w for w in parts if w not in HOOKED):     # each part that is worked over it its own place
+            SLOT["i"], SLOT["n"] = k, len([x for x in parts if x not in HOOKED])
+            raws[w] = _raw(make, [w])
+        raws |= {w: _raw(make, [w]) for w in parts if w in HOOKED}
         Hm = max(r.shape[0] for r in raws.values())
         raws = {k: np.concatenate([r, np.zeros((Hm - r.shape[0],) + r.shape[1:], r.dtype)]) for k, r in raws.items()}
+        # a look that shows nothing in the picture (too fine, or on what can't be seen) has the part stand on it instead
+        worked = [x for x in parts if x not in HOOKED]
+        snap = lambda r: (lambda v: np.array(BS.bake_icon(np.array(v.strip().convert("RGBA")), np.array(BA.normals_strip(v).convert("RGBA")), v.W, v.L, v.H, 0, BS.RES)[0]))(_vol(r))
+        plain0 = snap(raws[""])
+        for k, w in enumerate(worked):
+            if np.array_equal(snap(raws[w]), plain0):
+                SLOT["i"], SLOT["n"] = k, len(worked)
+                r = _raw(make, [w], place=True)
+                raws[w] = np.concatenate([r, np.zeros((Hm - r.shape[0],) + r.shape[1:], r.dtype)])
         occ = np.any([r[..., 3] > 0 for r in raws.values()], axis=0)        # all of them, trimmed as Model.done trims
         zs, ys, xs = (np.nonzero(occ.any(axis=ax))[0] for ax in ((1, 2), (0, 2), (0, 1)))
         cut = lambda r: r[: zs.max() + 1, max(0, ys.min() - 1): ys.max() + 2, max(0, xs.min() - 1): xs.max() + 2]

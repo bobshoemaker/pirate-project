@@ -126,173 +126,184 @@ export default {
  "battery_light": {
   "flat": [
    74,
-   41,
+   46,
    25,
    0,
-   2,
+   7,
    60,
    31
   ],
   "turned": [
-   37,
-   73,
+   39,
+   77,
    55,
    6,
-   2,
+   6,
    24,
    49
   ],
   "parts": [
    "carriages",
-   "bored",
    "tackle",
-   "sights"
+   "bored",
+   "trucks",
+   "gauge"
   ]
  },
  "battery_falconet": {
   "flat": [
-   74,
-   37,
-   23,
+   71,
+   36,
+   16,
    0,
-   0,
+   5,
    61,
    26
   ],
   "turned": [
-   36,
-   70,
-   54,
-   10,
+   27,
+   67,
+   48,
+   0,
    0,
    18,
    50
   ],
   "parts": [
-   "carriages",
-   "bored",
-   "tackle",
-   "sights"
+   "polished",
+   "pivots",
+   "yokes",
+   "chamber",
+   "tillers"
   ]
  },
  "battery_medium": {
   "flat": [
    77,
-   71,
+   70,
    52,
    0,
-   3,
+   0,
    65,
    64
   ],
   "turned": [
    74,
-   77,
+   83,
    56,
    0,
-   3,
+   9,
    66,
    54
   ],
   "parts": [
    "carriages",
-   "bored",
    "tackle",
-   "sights"
+   "bored",
+   "trucks",
+   "gauge"
   ]
  },
  "battery_heavy": {
   "flat": [
    85,
-   81,
+   92,
    53,
    0,
-   2,
+   11,
    68,
    73
   ],
   "turned": [
-   78,
-   87,
+   86,
+   92,
    56,
    0,
-   3,
+   9,
    67,
    59
   ],
   "parts": [
    "carriages",
-   "bored",
    "tackle",
-   "sights"
+   "bored",
+   "trucks",
+   "gauge",
+   "breeching",
+   "wads"
   ]
  },
  "battery_long": {
   "flat": [
    82,
-   68,
+   74,
    49,
    0,
-   3,
+   7,
    70,
    60
   ],
   "turned": [
-   71,
-   78,
+   75,
+   82,
    56,
    0,
-   3,
+   7,
    62,
    58
   ],
   "parts": [
    "carriages",
-   "bored",
    "tackle",
-   "sights"
+   "bored",
+   "sights",
+   "trucks",
+   "gauge",
+   "rammers"
   ]
  },
  "battery_carronade": {
   "flat": [
    72,
-   63,
-   47,
-   2,
-   2,
+   69,
+   45,
+   0,
+   6,
    60,
    56
   ],
   "turned": [
-   64,
-   67,
-   53,
+   69,
+   74,
+   52,
    0,
-   2,
+   9,
    57,
    57
   ],
   "parts": [
-   "carriages",
    "bored",
-   "tackle",
-   "sights"
+   "gauge",
+   "screws",
+   "rollers",
+   "breeching",
+   "wads"
   ]
  },
  "battery_culverin": {
   "flat": [
    116,
-   71,
+   88,
    52,
    0,
-   0,
-   102,
+   14,
+   103,
    67
   ],
   "turned": [
-   76,
+   85,
    105,
-   82,
+   80,
    0,
    2,
    66,
@@ -300,173 +311,192 @@ export default {
   ],
   "parts": [
    "carriages",
-   "bored",
+   "polished",
    "tackle",
-   "sights"
+   "sights",
+   "trucks",
+   "chamber",
+   "rammers"
   ]
  },
  "upgrade_ribs": {
   "flat": [
    77,
-   86,
+   79,
    47,
    0,
-   7,
+   0,
    62,
    70
   ],
   "turned": [
-   78,
-   87,
+   74,
+   81,
    49,
    0,
-   7,
+   0,
    59,
    54
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "treenails",
+   "seasoned",
+   "riders",
+   "knees",
+   "shores"
   ]
  },
  "upgrade_ironbands": {
   "flat": [
    74,
-   65,
+   56,
    50,
    0,
-   10,
+   0,
    66,
    52
   ],
   "turned": [
-   73,
    68,
+   67,
    52,
    0,
-   1,
+   0,
    64,
    63
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "caulking",
+   "whitestuff",
+   "sloped",
+   "rolled",
+   "backing"
   ]
  },
  "upgrade_oak": {
   "flat": [
-   67,
-   37,
+   69,
+   36,
    26,
    0,
-   6,
+   5,
    64,
    28
   ],
   "turned": [
    38,
-   60,
+   54,
    50,
    0,
-   6,
+   0,
    32,
    52
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "treenails",
+   "seasoned",
+   "caulking",
+   "whitestuff",
+   "sloped",
+   "rolled",
+   "knees",
+   "backing"
   ]
  },
  "upgrade_copper": {
   "flat": [
    66,
-   34,
+   28,
    23,
    0,
-   6,
+   0,
    63,
    26
   ],
   "turned": [
-   35,
-   60,
+   32,
+   54,
    50,
    0,
-   6,
+   0,
    28,
    51
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "caulking",
+   "whitestuff",
+   "felt",
+   "thinsheet",
+   "burnished"
   ]
  },
  "upgrade_stern": {
   "flat": [
    70,
-   36,
+   31,
    25,
    0,
-   6,
+   1,
    66,
    28
   ],
   "turned": [
-   37,
-   63,
+   35,
+   57,
    52,
    0,
-   6,
+   0,
    30,
    55
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "treenails",
+   "seasoned",
+   "sloped",
+   "rolled",
+   "knees",
+   "backing"
   ]
  },
  "upgrade_bulkheads": {
   "flat": [
    68,
-   37,
+   29,
    23,
    0,
-   8,
+   0,
    64,
    26
   ],
   "turned": [
-   36,
-   65,
+   32,
+   57,
    50,
    0,
-   8,
+   0,
    28,
    54
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "treenails",
+   "seasoned",
+   "riders",
+   "knees",
+   "shores"
   ]
  },
  "upgrade_pumps": {
   "flat": [
    68,
-   30,
+   33,
    25,
    0,
-   0,
+   3,
    64,
    28
   ],
   "turned": [
-   34,
+   36,
    56,
    50,
    0,
@@ -475,34 +505,37 @@ export default {
    54
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "treenails",
+   "seasoned",
+   "riders",
+   "knees",
+   "shores"
   ]
  },
  "upgrade_magazine": {
   "flat": [
    73,
-   45,
+   51,
    26,
    0,
-   0,
+   5,
    66,
    41
   ],
   "turned": [
-   41,
-   64,
+   45,
+   69,
    52,
    0,
-   0,
+   6,
    32,
    60
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "copperlined",
+   "screens",
+   "blankets",
+   "scuttles"
   ]
  },
  "upgrade_maneuvering": {
@@ -517,23 +550,27 @@ export default {
   ],
   "turned": [
    34,
-   58,
+   57,
    53,
    0,
-   1,
+   0,
    30,
    54
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "boltropes",
+   "flax",
+   "reefs",
+   "leeches",
+   "hemp",
+   "pinespars",
+   "sheaves"
   ]
  },
  "upgrade_sprinter": {
   "flat": [
    73,
-   30,
+   29,
    20,
    0,
    0,
@@ -550,73 +587,82 @@ export default {
    55
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "boltropes",
+   "flax",
+   "reefs",
+   "leeches",
+   "hemp",
+   "sheaves"
   ]
  },
  "upgrade_racing": {
   "flat": [
-   109,
-   28,
+   110,
+   33,
    19,
    0,
-   0,
+   2,
    104,
    27
   ],
   "turned": [
    29,
-   90,
+   96,
    80,
    0,
-   0,
+   6,
    22,
    81
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "boltropes",
+   "flax",
+   "reefs",
+   "leeches",
+   "hemp",
+   "sheaves"
   ]
  },
  "upgrade_canvas": {
   "flat": [
    71,
-   45,
+   40,
    25,
    0,
-   5,
+   0,
    64,
    36
   ],
   "turned": [
-   41,
-   70,
+   39,
+   64,
    50,
    0,
-   6,
+   0,
    30,
    61
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "boltropes",
+   "flax",
+   "reefs",
+   "leeches",
+   "hemp",
+   "sheaves"
   ]
  },
  "upgrade_studding": {
   "flat": [
    73,
-   30,
+   29,
    25,
    0,
-   1,
+   0,
    70,
    25
   ],
   "turned": [
-   34,
+   33,
    61,
    55,
    0,
@@ -625,24 +671,28 @@ export default {
    57
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "boltropes",
+   "flax",
+   "reefs",
+   "leeches",
+   "hemp",
+   "pinespars",
+   "sheaves"
   ]
  },
  "upgrade_spars": {
   "flat": [
-   77,
-   42,
+   74,
+   32,
    20,
    0,
-   10,
+   0,
    68,
    27
   ],
   "turned": [
-   35,
-   66,
+   27,
+   65,
    53,
    0,
    0,
@@ -650,42 +700,48 @@ export default {
    60
   ],
   "parts": [
-   "lightened",
-   "eased"
+   "fishplates",
+   "pinespars",
+   "woolding",
+   "preventers",
+   "rigscrews",
+   "topmast"
   ]
  },
  "upgrade_slings": {
   "flat": [
    64,
-   27,
+   26,
    22,
    0,
-   1,
+   0,
    61,
    22
   ],
   "turned": [
-   30,
-   52,
+   29,
+   54,
    48,
    0,
-   0,
+   2,
    26,
    48
   ],
   "parts": [
-   "lightened",
-   "eased",
-   "fine"
+   "hemp",
+   "fishplates",
+   "sheaves",
+   "preventers",
+   "rigscrews"
   ]
  },
  "upgrade_tight": {
   "flat": [
-   68,
-   27,
+   67,
+   28,
    26,
    0,
-   0,
+   2,
    65,
    25
   ],
@@ -699,22 +755,25 @@ export default {
    50
   ],
   "parts": [
-   "eased",
-   "fine"
+   "hemp",
+   "fishplates",
+   "sheaves",
+   "preventers",
+   "rigscrews"
   ]
  },
  "upgrade_chasers": {
   "flat": [
    74,
-   36,
+   42,
    27,
    0,
-   0,
+   5,
    67,
    32
   ],
   "turned": [
-   37,
+   41,
    65,
    53,
    0,
@@ -723,7 +782,10 @@ export default {
    55
   ],
   "parts": [
-   "lightened"
+   "travbeds",
+   "chasetackle",
+   "chaseports",
+   "chaselockers"
   ]
  },
  "upgrade_swivels": {
@@ -746,16 +808,21 @@ export default {
    64
   ],
   "parts": [
-   "lightened"
+   "wide",
+   "longswivels",
+   "stocks",
+   "axes",
+   "grenadoes",
+   "nettings"
   ]
  },
  "upgrade_locks": {
   "flat": [
    70,
-   28,
+   32,
    23,
    0,
-   0,
+   3,
    67,
    26
   ],
@@ -769,8 +836,11 @@ export default {
    55
   ],
   "parts": [
-   "lightened",
-   "fine"
+   "pans",
+   "cartridges",
+   "matchtubs",
+   "flints",
+   "quills"
   ]
  },
  "swivel_shot_1": {
@@ -856,96 +926,109 @@ export default {
  "upgrade_furnace": {
   "flat": [
    69,
-   46,
+   59,
    26,
    0,
-   0,
+   12,
    65,
    40
   ],
   "turned": [
-   42,
-   68,
+   49,
+   78,
    51,
    0,
-   0,
+   10,
    32,
    65
   ],
   "parts": [
-   "lightened",
-   "eased"
+   "cartridges",
+   "matchtubs",
+   "grate",
+   "firebrick",
+   "bellows"
   ]
  },
  "upgrade_grapnels": {
   "flat": [
    68,
-   34,
+   31,
    27,
    0,
-   6,
+   3,
    65,
    26
   ],
   "turned": [
-   38,
-   59,
+   36,
+   53,
    51,
    0,
-   6,
+   0,
    33,
    48
   ],
   "parts": [
-   "lightened",
-   "eased"
+   "axes",
+   "grenadoes",
+   "nettings",
+   "chainlines",
+   "throwlines",
+   "flukes"
   ]
  },
  "upgrade_mortar": {
   "flat": [
    69,
-   45,
+   56,
    25,
    0,
-   0,
+   10,
    62,
    40
   ],
   "turned": [
-   39,
-   60,
+   46,
+   67,
    49,
    0,
-   0,
+   7,
    30,
    54
   ],
   "parts": [
-   "lightened"
+   "bed",
+   "plummet",
+   "carcass",
+   "heavycharge",
+   "crane"
   ]
  },
  "upgrade_hoist": {
   "flat": [
    73,
-   35,
+   38,
    27,
    0,
-   0,
+   3,
    70,
    30
   ],
   "turned": [
-   37,
-   60,
+   39,
+   63,
    55,
    0,
-   2,
+   5,
    33,
    56
   ],
   "parts": [
-   "lightened",
-   "eased"
+   "cartridges",
+   "matchtubs",
+   "doublewhip",
+   "hoses"
   ]
  },
  "upgrade_ram": {
@@ -968,8 +1051,10 @@ export default {
    57
   ],
   "parts": [
-   "lightened",
-   "eased"
+   "beak",
+   "cutwater",
+   "spur",
+   "bowknees"
   ]
  },
  "mortar_shell_1": {
@@ -1130,6 +1215,1986 @@ export default {
    0,
    21,
    33
+  ]
+ },
+ "part_trucks": {
+  "flat": [
+   37,
+   29,
+   17,
+   0,
+   0,
+   30,
+   27
+  ],
+  "turned": [
+   27,
+   36,
+   25,
+   0,
+   0,
+   19,
+   32
+  ]
+ },
+ "part_gauge": {
+  "flat": [
+   34,
+   25,
+   25,
+   0,
+   0,
+   31,
+   24
+  ],
+  "turned": [
+   32,
+   26,
+   26,
+   0,
+   0,
+   30,
+   24
+  ]
+ },
+ "part_polished": {
+  "flat": [
+   34,
+   28,
+   24,
+   0,
+   0,
+   29,
+   27
+  ],
+  "turned": [
+   32,
+   29,
+   24,
+   0,
+   0,
+   29,
+   23
+  ]
+ },
+ "part_chamber": {
+  "flat": [
+   35,
+   24,
+   13,
+   0,
+   0,
+   30,
+   18
+  ],
+  "turned": [
+   21,
+   39,
+   25,
+   0,
+   0,
+   14,
+   31
+  ]
+ },
+ "part_rammers": {
+  "flat": [
+   36,
+   22,
+   18,
+   0,
+   0,
+   34,
+   20
+  ],
+  "turned": [
+   23,
+   29,
+   27,
+   0,
+   0,
+   21,
+   26
+  ]
+ },
+ "part_screws": {
+  "flat": [
+   32,
+   20,
+   19,
+   0,
+   0,
+   30,
+   19
+  ],
+  "turned": [
+   24,
+   28,
+   25,
+   0,
+   0,
+   22,
+   27
+  ]
+ },
+ "part_rollers": {
+  "flat": [
+   36,
+   41,
+   29,
+   0,
+   0,
+   30,
+   34
+  ],
+  "turned": [
+   44,
+   35,
+   25,
+   0,
+   0,
+   38,
+   31
+  ]
+ },
+ "part_tillers": {
+  "flat": [
+   32,
+   22,
+   20,
+   0,
+   0,
+   30,
+   19
+  ],
+  "turned": [
+   27,
+   27,
+   25,
+   0,
+   0,
+   24,
+   24
+  ]
+ },
+ "part_pivots": {
+  "flat": [
+   31,
+   30,
+   23,
+   0,
+   0,
+   28,
+   28
+  ],
+  "turned": [
+   31,
+   31,
+   23,
+   0,
+   0,
+   27,
+   29
+  ]
+ },
+ "part_yokes": {
+  "flat": [
+   34,
+   20,
+   19,
+   0,
+   0,
+   32,
+   18
+  ],
+  "turned": [
+   24,
+   28,
+   26,
+   0,
+   0,
+   22,
+   26
+  ]
+ },
+ "part_breeching": {
+  "flat": [
+   35,
+   28,
+   25,
+   0,
+   0,
+   32,
+   26
+  ],
+  "turned": [
+   33,
+   30,
+   26,
+   0,
+   0,
+   30,
+   28
+  ]
+ },
+ "part_wads": {
+  "flat": [
+   29,
+   28,
+   21,
+   0,
+   0,
+   26,
+   26
+  ],
+  "turned": [
+   30,
+   29,
+   23,
+   0,
+   0,
+   25,
+   27
+  ]
+ },
+ "part_treenails": {
+  "flat": [
+   30,
+   26,
+   25,
+   0,
+   0,
+   28,
+   24
+  ],
+  "turned": [
+   32,
+   26,
+   23,
+   0,
+   0,
+   30,
+   24
+  ]
+ },
+ "part_knees": {
+  "flat": [
+   36,
+   30,
+   25,
+   0,
+   0,
+   32,
+   28
+  ],
+  "turned": [
+   34,
+   32,
+   26,
+   0,
+   0,
+   30,
+   30
+  ]
+ },
+ "part_seasoned": {
+  "flat": [
+   36,
+   26,
+   18,
+   0,
+   0,
+   32,
+   23
+  ],
+  "turned": [
+   25,
+   32,
+   26,
+   0,
+   0,
+   21,
+   30
+  ]
+ },
+ "part_riders": {
+  "flat": [
+   35,
+   20,
+   17,
+   0,
+   0,
+   32,
+   18
+  ],
+  "turned": [
+   23,
+   30,
+   26,
+   0,
+   0,
+   20,
+   28
+  ]
+ },
+ "part_shores": {
+  "flat": [
+   34,
+   27,
+   23,
+   0,
+   0,
+   31,
+   23
+  ],
+  "turned": [
+   31,
+   29,
+   26,
+   0,
+   0,
+   28,
+   27
+  ]
+ },
+ "part_caulking": {
+  "flat": [
+   34,
+   32,
+   24,
+   0,
+   0,
+   32,
+   31
+  ],
+  "turned": [
+   34,
+   35,
+   26,
+   0,
+   0,
+   29,
+   34
+  ]
+ },
+ "part_whitestuff": {
+  "flat": [
+   33,
+   31,
+   23,
+   0,
+   0,
+   30,
+   28
+  ],
+  "turned": [
+   33,
+   34,
+   25,
+   0,
+   0,
+   27,
+   30
+  ]
+ },
+ "part_backing": {
+  "flat": [
+   34,
+   24,
+   23,
+   0,
+   0,
+   32,
+   22
+  ],
+  "turned": [
+   29,
+   28,
+   26,
+   0,
+   0,
+   27,
+   27
+  ]
+ },
+ "part_sloped": {
+  "flat": [
+   34,
+   26,
+   23,
+   0,
+   0,
+   30,
+   23
+  ],
+  "turned": [
+   29,
+   32,
+   25,
+   0,
+   0,
+   27,
+   29
+  ]
+ },
+ "part_rolled": {
+  "flat": [
+   32,
+   21,
+   22,
+   0,
+   0,
+   30,
+   20
+  ],
+  "turned": [
+   27,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_felt": {
+  "flat": [
+   32,
+   22,
+   20,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   27,
+   26,
+   25,
+   0,
+   0,
+   24,
+   25
+  ]
+ },
+ "part_thinsheet": {
+  "flat": [
+   31,
+   21,
+   22,
+   0,
+   0,
+   29,
+   20
+  ],
+  "turned": [
+   27,
+   25,
+   24,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_burnished": {
+  "flat": [
+   33,
+   23,
+   23,
+   0,
+   0,
+   31,
+   22
+  ],
+  "turned": [
+   30,
+   25,
+   26,
+   0,
+   0,
+   28,
+   24
+  ]
+ },
+ "part_beak": {
+  "flat": [
+   34,
+   22,
+   19,
+   0,
+   0,
+   30,
+   20
+  ],
+  "turned": [
+   26,
+   30,
+   25,
+   0,
+   0,
+   22,
+   28
+  ]
+ },
+ "part_spur": {
+  "flat": [
+   31,
+   14,
+   11,
+   0,
+   0,
+   28,
+   10
+  ],
+  "turned": [
+   15,
+   29,
+   23,
+   0,
+   0,
+   12,
+   24
+  ]
+ },
+ "part_bowknees": {
+  "flat": [
+   36,
+   27,
+   22,
+   0,
+   0,
+   32,
+   25
+  ],
+  "turned": [
+   30,
+   32,
+   26,
+   0,
+   0,
+   26,
+   30
+  ]
+ },
+ "part_cutwater": {
+  "flat": [
+   36,
+   17,
+   8,
+   0,
+   0,
+   30,
+   15
+  ],
+  "turned": [
+   14,
+   28,
+   25,
+   0,
+   0,
+   8,
+   25
+  ]
+ },
+ "part_copperlined": {
+  "flat": [
+   32,
+   29,
+   22,
+   0,
+   0,
+   31,
+   28
+  ],
+  "turned": [
+   31,
+   32,
+   26,
+   0,
+   0,
+   26,
+   31
+  ]
+ },
+ "part_screens": {
+  "flat": [
+   32,
+   25,
+   22,
+   0,
+   0,
+   30,
+   23
+  ],
+  "turned": [
+   29,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_blankets": {
+  "flat": [
+   37,
+   28,
+   25,
+   0,
+   0,
+   33,
+   25
+  ],
+  "turned": [
+   33,
+   31,
+   27,
+   0,
+   0,
+   30,
+   28
+  ]
+ },
+ "part_scuttles": {
+  "flat": [
+   32,
+   26,
+   25,
+   0,
+   0,
+   30,
+   25
+  ],
+  "turned": [
+   32,
+   26,
+   25,
+   0,
+   0,
+   30,
+   25
+  ]
+ },
+ "part_boltropes": {
+  "flat": [
+   32,
+   27,
+   25,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   33,
+   29,
+   25,
+   0,
+   0,
+   30,
+   28
+  ]
+ },
+ "part_flax": {
+  "flat": [
+   32,
+   25,
+   23,
+   0,
+   0,
+   30,
+   24
+  ],
+  "turned": [
+   31,
+   26,
+   25,
+   0,
+   0,
+   28,
+   25
+  ]
+ },
+ "part_reefs": {
+  "flat": [
+   32,
+   26,
+   25,
+   0,
+   0,
+   30,
+   23
+  ],
+  "turned": [
+   32,
+   25,
+   25,
+   0,
+   0,
+   30,
+   24
+  ]
+ },
+ "part_leeches": {
+  "flat": [
+   32,
+   25,
+   22,
+   0,
+   0,
+   30,
+   23
+  ],
+  "turned": [
+   29,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_sheaves": {
+  "flat": [
+   31,
+   22,
+   20,
+   0,
+   0,
+   29,
+   21
+  ],
+  "turned": [
+   26,
+   26,
+   24,
+   0,
+   0,
+   24,
+   25
+  ]
+ },
+ "part_hemp": {
+  "flat": [
+   36,
+   28,
+   28,
+   0,
+   0,
+   34,
+   27
+  ],
+  "turned": [
+   36,
+   28,
+   28,
+   0,
+   0,
+   34,
+   27
+  ]
+ },
+ "part_preventers": {
+  "flat": [
+   35,
+   24,
+   23,
+   0,
+   0,
+   33,
+   23
+  ],
+  "turned": [
+   30,
+   27,
+   27,
+   0,
+   0,
+   28,
+   26
+  ]
+ },
+ "part_rigscrews": {
+  "flat": [
+   34,
+   23,
+   20,
+   0,
+   0,
+   31,
+   21
+  ],
+  "turned": [
+   26,
+   28,
+   26,
+   0,
+   0,
+   23,
+   24
+  ]
+ },
+ "part_fishplates": {
+  "flat": [
+   32,
+   22,
+   22,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   28,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_pinespars": {
+  "flat": [
+   39,
+   31,
+   20,
+   0,
+   0,
+   34,
+   28
+  ],
+  "turned": [
+   30,
+   37,
+   28,
+   0,
+   0,
+   24,
+   32
+  ]
+ },
+ "part_topmast": {
+  "flat": [
+   41,
+   18,
+   10,
+   0,
+   0,
+   36,
+   12
+  ],
+  "turned": [
+   15,
+   38,
+   29,
+   0,
+   0,
+   10,
+   33
+  ]
+ },
+ "part_woolding": {
+  "flat": [
+   35,
+   29,
+   24,
+   0,
+   0,
+   32,
+   28
+  ],
+  "turned": [
+   33,
+   30,
+   26,
+   0,
+   0,
+   29,
+   28
+  ]
+ },
+ "part_travbeds": {
+  "flat": [
+   32,
+   25,
+   25,
+   0,
+   0,
+   30,
+   24
+  ],
+  "turned": [
+   32,
+   25,
+   25,
+   0,
+   0,
+   30,
+   24
+  ]
+ },
+ "part_chasetackle": {
+  "flat": [
+   34,
+   24,
+   23,
+   0,
+   0,
+   32,
+   23
+  ],
+  "turned": [
+   29,
+   28,
+   26,
+   0,
+   0,
+   27,
+   27
+  ]
+ },
+ "part_chaseports": {
+  "flat": [
+   32,
+   23,
+   22,
+   0,
+   0,
+   30,
+   22
+  ],
+  "turned": [
+   28,
+   26,
+   25,
+   0,
+   0,
+   26,
+   25
+  ]
+ },
+ "part_chaselockers": {
+  "flat": [
+   34,
+   29,
+   22,
+   0,
+   0,
+   31,
+   25
+  ],
+  "turned": [
+   31,
+   32,
+   26,
+   0,
+   0,
+   26,
+   29
+  ]
+ },
+ "part_wide": {
+  "flat": [
+   37,
+   19,
+   11,
+   0,
+   0,
+   32,
+   15
+  ],
+  "turned": [
+   17,
+   34,
+   26,
+   0,
+   0,
+   12,
+   30
+  ]
+ },
+ "part_longswivels": {
+  "flat": [
+   37,
+   20,
+   16,
+   0,
+   0,
+   34,
+   16
+  ],
+  "turned": [
+   21,
+   32,
+   28,
+   0,
+   0,
+   18,
+   28
+  ]
+ },
+ "part_stocks": {
+  "flat": [
+   30,
+   21,
+   19,
+   0,
+   0,
+   28,
+   19
+  ],
+  "turned": [
+   24,
+   24,
+   23,
+   0,
+   0,
+   22,
+   23
+  ]
+ },
+ "part_cartridges": {
+  "flat": [
+   31,
+   28,
+   23,
+   0,
+   0,
+   27,
+   24
+  ],
+  "turned": [
+   32,
+   28,
+   23,
+   0,
+   0,
+   28,
+   25
+  ]
+ },
+ "part_matchtubs": {
+  "flat": [
+   29,
+   30,
+   19,
+   0,
+   0,
+   22,
+   27
+  ],
+  "turned": [
+   29,
+   31,
+   19,
+   0,
+   0,
+   22,
+   27
+  ]
+ },
+ "part_pans": {
+  "flat": [
+   26,
+   25,
+   24,
+   0,
+   0,
+   24,
+   24
+  ],
+  "turned": [
+   31,
+   21,
+   20,
+   0,
+   0,
+   29,
+   20
+  ]
+ },
+ "part_flints": {
+  "flat": [
+   33,
+   24,
+   23,
+   0,
+   0,
+   31,
+   23
+  ],
+  "turned": [
+   30,
+   26,
+   26,
+   0,
+   0,
+   28,
+   25
+  ]
+ },
+ "part_quills": {
+  "flat": [
+   30,
+   26,
+   25,
+   0,
+   0,
+   28,
+   24
+  ],
+  "turned": [
+   32,
+   24,
+   23,
+   0,
+   0,
+   30,
+   22
+  ]
+ },
+ "part_grate": {
+  "flat": [
+   32,
+   22,
+   22,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   28,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_firebrick": {
+  "flat": [
+   36,
+   34,
+   24,
+   0,
+   0,
+   31,
+   26
+  ],
+  "turned": [
+   34,
+   34,
+   26,
+   0,
+   0,
+   29,
+   31
+  ]
+ },
+ "part_bellows": {
+  "flat": [
+   35,
+   23,
+   17,
+   0,
+   0,
+   32,
+   20
+  ],
+  "turned": [
+   24,
+   33,
+   26,
+   0,
+   0,
+   20,
+   28
+  ]
+ },
+ "part_doublewhip": {
+  "flat": [
+   30,
+   22,
+   21,
+   0,
+   0,
+   28,
+   21
+  ],
+  "turned": [
+   27,
+   24,
+   23,
+   0,
+   0,
+   25,
+   23
+  ]
+ },
+ "part_hoses": {
+  "flat": [
+   34,
+   28,
+   26,
+   0,
+   0,
+   32,
+   27
+  ],
+  "turned": [
+   34,
+   28,
+   26,
+   0,
+   0,
+   32,
+   27
+  ]
+ },
+ "part_axes": {
+  "flat": [
+   31,
+   22,
+   20,
+   0,
+   0,
+   29,
+   20
+  ],
+  "turned": [
+   26,
+   26,
+   24,
+   0,
+   0,
+   24,
+   24
+  ]
+ },
+ "part_grenadoes": {
+  "flat": [
+   30,
+   29,
+   22,
+   0,
+   0,
+   26,
+   25
+  ],
+  "turned": [
+   30,
+   28,
+   22,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_nettings": {
+  "flat": [
+   34,
+   27,
+   26,
+   0,
+   0,
+   32,
+   26
+  ],
+  "turned": [
+   34,
+   27,
+   26,
+   0,
+   0,
+   32,
+   26
+  ]
+ },
+ "part_chainlines": {
+  "flat": [
+   36,
+   23,
+   22,
+   0,
+   0,
+   34,
+   22
+  ],
+  "turned": [
+   28,
+   29,
+   28,
+   0,
+   0,
+   26,
+   28
+  ]
+ },
+ "part_throwlines": {
+  "flat": [
+   34,
+   27,
+   26,
+   0,
+   0,
+   32,
+   26
+  ],
+  "turned": [
+   34,
+   27,
+   26,
+   0,
+   0,
+   32,
+   26
+  ]
+ },
+ "part_flukes": {
+  "flat": [
+   33,
+   13,
+   11,
+   0,
+   0,
+   30,
+   10
+  ],
+  "turned": [
+   14,
+   27,
+   25,
+   0,
+   0,
+   12,
+   22
+  ]
+ },
+ "part_bed": {
+  "flat": [
+   32,
+   23,
+   22,
+   0,
+   0,
+   30,
+   22
+  ],
+  "turned": [
+   28,
+   26,
+   25,
+   0,
+   0,
+   26,
+   25
+  ]
+ },
+ "part_plummet": {
+  "flat": [
+   29,
+   23,
+   23,
+   0,
+   0,
+   27,
+   22
+  ],
+  "turned": [
+   29,
+   23,
+   23,
+   0,
+   0,
+   27,
+   22
+  ]
+ },
+ "part_carcass": {
+  "flat": [
+   30,
+   26,
+   25,
+   0,
+   0,
+   28,
+   24
+  ],
+  "turned": [
+   32,
+   24,
+   23,
+   0,
+   0,
+   30,
+   22
+  ]
+ },
+ "part_heavycharge": {
+  "flat": [
+   31,
+   33,
+   19,
+   0,
+   0,
+   27,
+   27
+  ],
+  "turned": [
+   30,
+   34,
+   23,
+   0,
+   0,
+   22,
+   28
+  ]
+ },
+ "part_crane": {
+  "flat": [
+   34,
+   25,
+   11,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   17,
+   37,
+   25,
+   0,
+   0,
+   12,
+   33
+  ]
+ },
+ "part_rum": {
+  "flat": [
+   31,
+   32,
+   20,
+   0,
+   0,
+   26,
+   29
+  ],
+  "turned": [
+   31,
+   33,
+   22,
+   0,
+   0,
+   24,
+   30
+  ]
+ },
+ "part_articles": {
+  "flat": [
+   29,
+   24,
+   25,
+   0,
+   0,
+   28,
+   23
+  ],
+  "turned": [
+   31,
+   22,
+   23,
+   0,
+   0,
+   30,
+   21
+  ]
+ },
+ "part_quadrant": {
+  "flat": [
+   31,
+   22,
+   21,
+   0,
+   0,
+   29,
+   20
+  ],
+  "turned": [
+   27,
+   26,
+   24,
+   0,
+   0,
+   25,
+   24
+  ]
+ },
+ "part_measures": {
+  "flat": [
+   32,
+   31,
+   23,
+   0,
+   0,
+   27,
+   29
+  ],
+  "turned": [
+   33,
+   32,
+   23,
+   0,
+   0,
+   28,
+   29
+  ]
+ },
+ "part_drillbook": {
+  "flat": [
+   29,
+   25,
+   22,
+   0,
+   0,
+   26,
+   23
+  ],
+  "turned": [
+   29,
+   25,
+   22,
+   0,
+   0,
+   26,
+   23
+  ]
+ },
+ "part_linstocks": {
+  "flat": [
+   34,
+   23,
+   23,
+   0,
+   0,
+   32,
+   20
+  ],
+  "turned": [
+   29,
+   28,
+   26,
+   0,
+   0,
+   27,
+   26
+  ]
+ },
+ "part_toolchest": {
+  "flat": [
+   33,
+   30,
+   23,
+   0,
+   0,
+   31,
+   28
+  ],
+  "turned": [
+   32,
+   32,
+   26,
+   0,
+   0,
+   27,
+   30
+  ]
+ },
+ "part_plugs": {
+  "flat": [
+   30,
+   27,
+   23,
+   0,
+   0,
+   28,
+   25
+  ],
+  "turned": [
+   32,
+   27,
+   23,
+   0,
+   0,
+   28,
+   25
+  ]
+ },
+ "part_sparetimber": {
+  "flat": [
+   37,
+   23,
+   22,
+   0,
+   0,
+   34,
+   22
+  ],
+  "turned": [
+   28,
+   32,
+   28,
+   0,
+   0,
+   26,
+   30
+  ]
+ },
+ "part_palm": {
+  "flat": [
+   20,
+   22,
+   22,
+   0,
+   0,
+   18,
+   21
+  ],
+  "turned": [
+   26,
+   17,
+   26,
+   0,
+   0,
+   24,
+   16
+  ]
+ },
+ "part_sparecanvas": {
+  "flat": [
+   35,
+   35,
+   25,
+   0,
+   0,
+   30,
+   32
+  ],
+  "turned": [
+   36,
+   34,
+   25,
+   0,
+   0,
+   30,
+   30
+  ]
+ },
+ "part_twine": {
+  "flat": [
+   33,
+   27,
+   23,
+   0,
+   0,
+   30,
+   25
+  ],
+  "turned": [
+   31,
+   29,
+   25,
+   0,
+   0,
+   28,
+   27
+  ]
+ },
+ "part_medicine": {
+  "flat": [
+   35,
+   31,
+   23,
+   0,
+   0,
+   31,
+   29
+  ],
+  "turned": [
+   32,
+   33,
+   26,
+   0,
+   0,
+   27,
+   31
+  ]
+ },
+ "part_amputation": {
+  "flat": [
+   32,
+   22,
+   22,
+   0,
+   0,
+   30,
+   21
+  ],
+  "turned": [
+   28,
+   25,
+   25,
+   0,
+   0,
+   26,
+   24
+  ]
+ },
+ "part_loblolly": {
+  "flat": [
+   32,
+   31,
+   23,
+   0,
+   0,
+   30,
+   29
+  ],
+  "turned": [
+   32,
+   32,
+   25,
+   0,
+   0,
+   27,
+   31
+  ]
+ },
+ "part_rifles": {
+  "flat": [
+   34,
+   22,
+   19,
+   0,
+   0,
+   32,
+   20
+  ],
+  "turned": [
+   25,
+   29,
+   26,
+   0,
+   0,
+   22,
+   26
+  ]
+ },
+ "part_pouches": {
+  "flat": [
+   31,
+   26,
+   23,
+   0,
+   0,
+   28,
+   23
+  ],
+  "turned": [
+   30,
+   27,
+   23,
+   0,
+   0,
+   27,
+   25
+  ]
+ },
+ "part_tops": {
+  "flat": [
+   34,
+   21,
+   19,
+   0,
+   0,
+   30,
+   18
+  ],
+  "turned": [
+   24,
+   32,
+   25,
+   0,
+   0,
+   22,
+   30
+  ]
+ },
+ "part_hammocks": {
+  "flat": [
+   34,
+   29,
+   26,
+   0,
+   0,
+   31,
+   28
+  ],
+  "turned": [
+   34,
+   30,
+   26,
+   0,
+   0,
+   32,
+   28
+  ]
+ },
+ "part_armschest": {
+  "flat": [
+   35,
+   27,
+   21,
+   0,
+   0,
+   33,
+   25
+  ],
+  "turned": [
+   30,
+   33,
+   27,
+   0,
+   0,
+   25,
+   30
+  ]
+ },
+ "part_call": {
+  "flat": [
+   28,
+   20,
+   17,
+   0,
+   0,
+   25,
+   19
+  ],
+  "turned": [
+   22,
+   24,
+   21,
+   0,
+   0,
+   19,
+   20
+  ]
+ },
+ "part_watchbill": {
+  "flat": [
+   32,
+   26,
+   25,
+   0,
+   0,
+   30,
+   24
+  ],
+  "turned": [
+   32,
+   25,
+   25,
+   0,
+   0,
+   30,
+   24
+  ]
+ },
+ "part_dunnage": {
+  "flat": [
+   34,
+   29,
+   25,
+   0,
+   0,
+   32,
+   27
+  ],
+  "turned": [
+   33,
+   27,
+   26,
+   0,
+   0,
+   30,
+   26
+  ]
+ },
+ "part_stowplan": {
+  "flat": [
+   34,
+   24,
+   25,
+   0,
+   0,
+   32,
+   23
+  ],
+  "turned": [
+   31,
+   26,
+   26,
+   0,
+   0,
+   30,
+   25
+  ]
+ },
+ "part_ballast": {
+  "flat": [
+   32,
+   29,
+   23,
+   0,
+   0,
+   29,
+   25
+  ],
+  "turned": [
+   32,
+   28,
+   24,
+   0,
+   0,
+   28,
+   23
+  ]
+ },
+ "part_cargonets": {
+  "flat": [
+   36,
+   29,
+   28,
+   0,
+   0,
+   34,
+   28
+  ],
+  "turned": [
+   36,
+   29,
+   28,
+   0,
+   0,
+   34,
+   28
   ]
  }
 };

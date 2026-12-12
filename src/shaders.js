@@ -57,10 +57,10 @@ uniform vec3 uLookCloth;   // her sails' cloth, a multiplier
 uniform vec4 uLookBottom;  // rgb what covers her bottom, a how much
 uniform vec3 uLookSide;    // x an iron band every this many voxels along her (0 none), y her planking's shade, z a band's width
 uniform vec4 uLookMark;    // x gunlocks: brass at each gun's breech; y quick-setting sails: a red band across them; z brass iron bands
-uniform vec4 uLookParts;   // the parts in her battery: x sights (brass at each muzzle), y full charge (a copper band round the
-                           // barrel), z quick tackle (rope at the rear of each carriage), w light carriages (pale pine)
-uniform vec3 uLookFit;     // the parts in the fitting this stack draws: x fine ironwork (brass studs on its iron), y easing
-                           // gear (flecks of tallow), z light frames (its timber pale pine)
+uniform vec4 uLookParts;   // the parts in her battery, by their marks (src/client/fitlook.js): x brass at each muzzle, y a
+                           // copper band round the barrel, z rope at the rear of each carriage, w pale pine carriages
+uniform vec3 uLookFit;     // the parts in the fitting this stack draws, by their marks: x brass studs on its iron, y flecks
+                           // of tallow or pitch, z its timber pale pine
 bool fitLook(int kind, float g, ivec2 p, inout vec3 c) {
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
   if (kind == 10) {

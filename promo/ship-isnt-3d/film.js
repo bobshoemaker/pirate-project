@@ -20,12 +20,12 @@ function cue(phrase, nth = 0) {
 const endOf = (phrase, nth = 0) => { const want = phrase.split(/\s+/); const t = cue(phrase, nth); const i = words.findIndex((w) => w.s === t); return words[i + want.length - 1].e; };
 
 const T = {
-  its: cue("we're building"), pictures: cue('a hundred and sixteen'), stacked: cue('stacked like'),
-  p1: cue('why'), f1: cue('so we turn'), restack: cue('and restack'),
-  p2: cue('but now she'), f2: cue('so each slice'), twin: cue('hidden twin'), tells: cue('that tells'), faces: endOf('pixel faces'),
-  p3: cue('but the sails'), f3: cue('so wind'),
-  p4: cue('and she still'), f4: cue('so the water'), shadow: cue('adds shadow'), foam: cue('foam'),
-  pay: cue('a hundred and sixteen', 1), zero: cue('zero'), and: cue('our game has'), fight: cue('sail out'), follow: cue('follow to watch'),
+  its: cue("we're making"), pictures: cue('a hundred and sixteen'), stacked: cue('stacked like'),
+  p1: cue("you can't really"), f1: cue('but if you rotate'), restack: cue('and stack them'),
+  p2: cue('the problem is'), f2: cue('so every slice'), twin: cue('hidden twin'), tells: cue('that tells'), faces: endOf('is facing'),
+  p3: cue('but the sails'), f3: cue("so we've got"),
+  p4: cue("and she'd just"), f4: cue('if the sea'), shadow: cue('her shadow'), foam: cue('a bit of foam'),
+  pay: cue('a hundred and sixteen', 1), zero: cue('not one'), and: cue('there are twelve'), fight: cue('sail out'), follow: cue('follow along'),
   last: words[words.length - 1].e,
 };
 export const DURATION = T.last + 1.3;
@@ -113,23 +113,25 @@ for (let i = 1; i < N; i++) {
 
 // ---- captions: sense units, counted off against the words -------------------------------------
 const CHUNKS = [
-  ['This pirate ship', 3], ["isn't <b>3D!</b>", 2], ["We're building", 2], ['a pirate game', 3], ['where every ship', 3], ['is flat pictures:', 3],
-  ['<b>116</b> here,', 5], ['stacked like', 2], ['slices of bread.', 3],
-  ['Why?', 1], ["Pixel art can't turn.", 4], ['So we turn every slice,', 5], ['and restack them.', 3],
-  ['But now she looks flat.', 5], ['No sunlight!', 2], ['So each slice gets', 4], ['a <b>hidden twin,</b>', 3], ['that tells the sun', 4], ['which way', 2], ['every pixel faces.', 3],
-  ['Better!', 1], ['But the sails are', 4], ['stiff as plywood.', 3], ['So wind ripples', 3], ['through the cloth,', 3], ['pixel by pixel.', 3],
-  ['And she still sits', 4], ['on the sea', 3], ['like a sticker.', 3], ['So the water', 3], ['adds shadow,', 2], ['and foam.', 2],
-  ['<b>116</b> flat pictures.', 6], ['<b>Zero</b> 3D models!', 3], ['Our game has', 3], ['<b>twelve ships</b> like her.', 4],
-  ['Sail out,', 2], ['grab what you can,', 4], ['and get home <b>alive.</b>', 4], ['Follow to watch', 3], ['us build it.', 3],
+  ['This pirate ship', 3], ["isn't actually <b>3D.</b>", 3], ["We're making", 2], ['a pirate game,', 3], ['and every ship in it', 5], ['is a stack of', 4], ['flat drawings.', 2],
+  ["This one's", 2], ['<b>116</b> of them,', 6], ['stacked like', 2], ['sliced bread.', 2],
+  ["You can't really", 3], ['rotate pixel art,', 3], ['but if you rotate', 4], ['every slice', 2], ['and stack them', 3], ['back up,', 2], ['the whole ship <b>turns.</b>', 4],
+  ['The problem is', 3], ['it looks totally flat', 4], ['that way,', 2], ["like there's no sun.", 4],
+  ['So every slice', 3], ['has a <b>hidden twin</b>', 4], ['that tells the light', 4], ['which way', 2], ['each pixel is facing.', 4],
+  ['That helps,', 2], ['but the sails', 3], ['still look like plywood,', 4], ["so we've got wind", 4], ['rippling through', 2], ['the cloth.', 2],
+  ["And she'd just sit", 4], ['on the water', 3], ['like a sticker', 3], ["if the sea didn't", 4], ['draw her shadow', 3], ['and a bit of foam.', 5],
+  ["So that's", 2], ['<b>116</b> flat pictures,', 6], ['and <b>not one</b>', 3], ['3D model.', 2],
+  ['There are', 2], ['<b>twelve ships</b>', 2], ['like this in the game,', 5], ['and the whole point', 4], ['is to sail out,', 4], ['grab what you can,', 4], ['and make it home <b>alive.</b>', 5],
+  ['Follow along', 2], ['if you want to', 4], ['watch us build it.', 4],
 ];
 const CAPS = [];
 { let i = 0; for (const [html, n] of CHUNKS) { CAPS.push({ html, s: words[i].s, e: words[i + n - 1].e }); i += n; } if (i !== words.length) throw new Error('Captions count ' + i + ' words, the narration has ' + words.length); }
 for (let i = 0; i < CAPS.length; i++) CAPS[i].e = i + 1 < CAPS.length ? Math.min(CAPS[i + 1].s, CAPS[i].e + 0.45) : CAPS[i].e + 0.5;
 
 const CARDS = [
-  { p: T.p1, f: T.f1, end: T.p2, problem: "Pixel art can't turn", fix: 'Turn every slice. Restack.' },
-  { p: T.p2, f: T.f2, end: T.p3, problem: 'No sunlight', fix: 'A hidden twin for every slice' },
-  { p: T.p3, f: T.f3, end: T.p4, problem: 'Stiff sails', fix: 'Wind, pixel by pixel' },
+  { p: T.p1, f: T.f1, end: T.p2, problem: "Pixel art can't rotate", fix: 'Rotate every slice. Restack.' },
+  { p: T.p2, f: T.f2, end: T.p3, problem: 'Looks flat: no sun', fix: 'A hidden twin for every slice' },
+  { p: T.p3, f: T.f3, end: T.p4, problem: 'Sails like plywood', fix: 'Wind in the cloth' },
   { p: T.p4, f: T.f4, end: T.pay, problem: 'Sits like a sticker', fix: 'Shadow and foam' },
 ];
 
@@ -256,7 +258,7 @@ window.seek = (t) => {
 
   const big = $('big'), bOn = t >= T.zero && t < T.and;
   show(big, bOn);
-  if (bOn) { big.innerHTML = 'zero<br>3D models'; big.style.transform = `scale(${pop(t, T.zero)})`; }
+  if (bOn) { big.innerHTML = 'not one<br>3D model'; big.style.transform = `scale(${pop(t, T.zero)})`; }
 
   const fleet = $('fleet');
   show(fleet, k >= 0 && !cb);

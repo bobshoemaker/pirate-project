@@ -1,6 +1,6 @@
 # "This ship isn't 3D": a short for social media
 
-A 43-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
+A 47-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
 flat slices in a stack. It opens and closes on a real fight from the game, and in between it shows four problems and
 their fixes, one after another.
 
@@ -11,10 +11,11 @@ the game itself, played by a script.
 
 - `script.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
   (`audio/vo.json`). Every cue in the picture and the sound is looked up from those words, so a new recording re-times
-  the whole film. The take is the `eleven_v3` model at its middle setting, with no exclamation marks in the script and
-  no style push, because a voice that is urged on sounds like a machine selling something. It is sped up only slightly
-  afterward (`TEMPO`, 1.06 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`;
-  `RAW=1 python3 tts.py` redoes the tempo and timings from those without recording again.
+  the whole film. The script is written the way it would be said to a friend: long joined-up sentences, no slogans
+  and no exclamation marks. The take is the `eleven_v3` model at its middle setting with no style push, because a
+  voice that is urged on sounds like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
+  1.05 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`; `RAW=1 python3 tts.py`
+  redoes the tempo and timings from those without recording again.
 - `stackfilm.js`: the ship. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film
   needs: pull the stack apart, lay it flat, build it a slice at a time, and switch each step of the drawing off (light,
   wind, shadow, foam) on either side of a wipe. The water, cloth and fitting shaders are imported from the game.

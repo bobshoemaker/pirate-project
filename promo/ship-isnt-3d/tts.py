@@ -4,11 +4,11 @@ The API key is supplied by the environment's proxy; set ELEVENLABS_API_KEY to ru
 import base64, json, os, subprocess, sys
 voice = sys.argv[1] if len(sys.argv) > 1 else 'dXMWgAcdNr2pIYsy0SDv'
 model = os.environ.get('MODEL', 'eleven_v3')            # the one whose intonation sounds least read out
-tempo = float(os.environ.get('TEMPO', '1.06'))          # a touch quicker afterward; more than about 1.1 starts to sound processed
-seed = int(os.environ.get('SEED', '11'))
+tempo = float(os.environ.get('TEMPO', '1.05'))          # a touch quicker afterward; more than about 1.1 starts to sound processed
+seed = int(os.environ.get('SEED', '44'))
 text = open('script.txt').read().strip()
-# No style push and no exclamation marks in the script: both make the voice sound sold, not said.
-body = {"text": text, "model_id": model, "seed": seed, "voice_settings": {"stability": 0.5, "similarity_boost": 0.8, "speed": 1.1}}
+# No style push, and a script written the way it would be said aloud: both keep the voice from sounding sold.
+body = {"text": text, "model_id": model, "seed": seed, "voice_settings": {"stability": 0.5, "similarity_boost": 0.8, "speed": 1.12}}
 os.makedirs('audio', exist_ok=True)
 if os.environ.get('RAW'):                               # RAW=1: keep the take in audio/raw.mp3 and raw.json, only redo the tempo
     al = None

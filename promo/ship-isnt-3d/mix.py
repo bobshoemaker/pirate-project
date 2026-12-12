@@ -13,10 +13,10 @@ def cue(phrase, nth=0):
     raise SystemExit('No cue: ' + phrase)
 clips = json.load(open('battle/clips.json')) if os.path.exists('battle/clips.json') else {}
 last = words[-1]['e']; DUR = last + 1.3
-T = dict(its=cue("we're building"), pictures=cue('stacked like'), p1=cue('why'), f1=cue('so we turn'), restack=cue('and restack'),
-         p2=cue('but now she'), f2=cue('so each slice'), tells=cue('that tells'), p3=cue('but the sails'), f3=cue('so wind'),
-         p4=cue('and she still'), f4=cue('so the water'), shadow=cue('adds shadow'), foam=cue('foam'), zero=cue('zero'),
-         fleet=cue('our game has'), fight=cue('sail out'), pay=cue('a hundred and sixteen', 1))
+T = dict(its=cue("we're making"), pictures=cue('stacked like'), p1=cue("you can't really"), f1=cue('but if you rotate'), restack=cue('and stack them'),
+         p2=cue('the problem is'), f2=cue('so every slice'), tells=cue('that tells'), p3=cue('but the sails'), f3=cue("so we've got"),
+         p4=cue("and she'd just"), f4=cue('if the sea'), shadow=cue('her shadow'), foam=cue('a bit of foam'), zero=cue('not one'),
+         fleet=cue('there are twelve'), fight=cue('sail out'), pay=cue('a hundred and sixteen', 1))
 S = '../../assets/sfx/'
 # (file, at, volume)
 fx = [('paper_0', T['its'] - 0.1, 0.5), ('creak_1', T['its'], 0.35), ('page_0', T['pictures'] - 0.15, 0.4), ('loot_wood_0', T['p1'] - 0.5, 0.45),

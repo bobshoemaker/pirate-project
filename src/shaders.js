@@ -54,13 +54,16 @@ uniform vec4 uLookGun;     // rgb the barrels' metal (all 0: as drawn), a how ma
 uniform vec3 uLookCloth;   // her sails' cloth, a multiplier
 uniform vec4 uLookBottom;  // rgb what covers her bottom, a how much
 uniform vec3 uLookSide;    // x an iron band every this many voxels along her (0 none), y her planking's shade, z a band's width
+uniform vec4 uLookMark;    // x gunlocks: brass at each gun's breech; y quick-setting sails: a red band across them
 bool fitLook(int kind, float g, ivec2 p, inout vec3 c) {
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
   if (kind == 10) {
     if (g < 11.5 - uLookGun.a) return false;
     if (uLookGun.r + uLookGun.g + uLookGun.b > 0.0) c = uLookGun.rgb * clamp(lum / 0.18, 0.6, 1.5);
+    if (uLookMark.x > 0.5 && g > 9.5) c = vec3(0.9, 0.7, 0.28) * clamp(lum / 0.2, 0.8, 1.4);
   } else if (kind >= 1 && kind <= 4) {
     c = min(c * uLookCloth, vec3(1.0));
+    if (uLookMark.y > 0.5 && kind <= 2 && g > 34.0 && g < 72.0) c = vec3(0.72, 0.16, 0.12) * clamp(lum / 0.75, 0.7, 1.2);
   } else if (kind == 8) {
     c = mix(c, uLookBottom.rgb * clamp(lum / 0.15, 0.7, 1.4), uLookBottom.a);
   } else if (kind == 9) {

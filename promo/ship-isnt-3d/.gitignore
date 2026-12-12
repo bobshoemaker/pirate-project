@@ -1,0 +1,4 @@
+out/
+battle/*.png
+battle/*.log
+audio/*.mp3

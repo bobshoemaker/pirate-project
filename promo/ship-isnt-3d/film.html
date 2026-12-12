@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>This ship isn't 3D</title>
+<style>
+@font-face { font-family: "Silkscreen"; font-weight: 400; src: url(silkscreen-0.woff2) format("woff2"); }
+@font-face { font-family: "Silkscreen"; font-weight: 700; src: url(silkscreen-1.woff2) format("woff2"); }
+html, body { margin: 0; background: #000; overflow: hidden; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: "Silkscreen", monospace; color: #f3e9cf; text-transform: uppercase; }
+#clip { position: absolute; inset: 0; width: 1080px; height: 1920px; image-rendering: pixelated; }
+#flash { position: absolute; inset: 0; background: rgba(255, 255, 255, 0.985); }
+#c { position: absolute; inset: 0; width: 1080px; height: 1920px; image-rendering: pixelated; }
+.abs { position: absolute; left: 0; right: 0; text-align: center; }
+.ink { text-shadow: 6px 0 0 #0b1620, -6px 0 0 #0b1620, 0 6px 0 #0b1620, 0 -6px 0 #0b1620, 6px 6px 0 #0b1620, -6px 6px 0 #0b1620, 6px -6px 0 #0b1620, -6px -6px 0 #0b1620, 0 12px 0 rgba(0,0,0,.35); }
+#title { top: 505px; font-weight: 700; font-size: 118px; line-height: 124px; }
+#title b { color: #ffd34d; }
+#cap { top: 1400px; font-weight: 700; font-size: 74px; line-height: 84px; padding: 0 70px; }
+#cap b { color: #ffd34d; font-weight: 700; }
+#card { top: 205px; }
+#card .plate { display: inline-block; min-width: 760px; max-width: 940px; padding: 26px 34px 30px; background: rgba(15, 34, 48, 0.985); border: 6px solid #d9a441; box-shadow: 0 0 0 6px #0b1620, 0 14px 0 6px rgba(0,0,0,.35); }
+#card .tag { font-weight: 700; font-size: 44px; letter-spacing: 2px; }
+#card .tag.problem { color: #ff5a47; }
+#card .tag.fix { color: #7be07b; }
+#card .txt { margin-top: 12px; font-weight: 700; font-size: 62px; line-height: 70px; color: #f3e9cf; }
+#dots { margin-top: 18px; display: flex; gap: 14px; justify-content: center; }
+#dots i { width: 34px; height: 34px; background: #0b1620; border: 5px solid #d9a441; box-sizing: border-box; }
+#dots i.done { background: #7be07b; }
+#dots i.now { background: #ff5a47; }
+#count { top: 480px; left: 60px; right: auto; text-align: left; font-weight: 700; font-size: 150px; line-height: 150px; color: #ffd34d; }
+#count small { display: block; font-size: 46px; line-height: 54px; color: #f3e9cf; }
+#strip { top: 190px; height: 300px; background: rgba(15, 34, 48, 0.985); border-top: 6px solid #d9a441; border-bottom: 6px solid #d9a441; overflow: hidden; }
+#strip canvas { position: absolute; left: 0; top: 34px; image-rendering: pixelated; }
+#sun { position: absolute; width: 90px; height: 90px; background: rgba(255, 211, 77, 0.985); box-shadow: 0 0 0 8px #0b1620, 0 0 0 20px rgba(255, 211, 77, .35); }
+#strip .lab { position: absolute; left: 0; right: 0; bottom: 8px; font-size: 30px; color: #d9a441; text-align: center; }
+#wipe { position: absolute; top: 0; bottom: 0; width: 8px; background: rgba(255, 255, 255, 0.985); box-shadow: 0 0 0 4px #0b1620; }
+#inset { position: absolute; left: 50px; top: 560px; width: 250px; padding: 18px 0 14px; background: rgba(15, 34, 48, 0.985); border: 6px solid #d9a441; box-shadow: 0 0 0 6px #0b1620; text-align: center; font-size: 30px; color: #d9a441; }
+#inset canvas { image-rendering: pixelated; display: block; margin: 0 auto 8px; }
+#big { top: 560px; font-weight: 700; font-size: 150px; line-height: 150px; color: #ffd34d; }
+#fleet { top: 250px; font-weight: 700; font-size: 80px; line-height: 88px; }
+#fleet small { display: block; font-size: 46px; color: #ffd34d; }
+#end { top: 1390px; }
+#end .plate { display: inline-block; padding: 26px 44px; background: rgba(168, 40, 30, 0.985); border: 6px solid #d9a441; box-shadow: 0 0 0 6px #0b1620, 0 14px 0 6px rgba(0,0,0,.35); font-weight: 700; font-size: 64px; line-height: 74px; }
+#tick { top: 520px; font-weight: 700; font-size: 110px; color: #7be07b; }
+</style>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <canvas id="clip"></canvas>
+  <div id="flash"></div>
+  <div id="strip" class="abs"><canvas id="stripc"></canvas><div class="lab">the real file: frigate.png</div></div>
+  <div id="title" class="abs ink"></div>
+  <div id="card" class="abs"><div class="plate"><div class="tag"></div><div class="txt"></div><div id="dots"><i></i><i></i><i></i><i></i></div></div></div>
+  <div id="count" class="abs ink"></div>
+  <div id="wipe"></div>
+  <div id="sun"></div>
+  <div id="inset"><canvas id="insetc"></canvas><span></span></div>
+  <div id="tick" class="abs ink">fixed!</div>
+  <div id="big" class="abs ink"></div>
+  <div id="fleet" class="abs ink"></div>
+  <div id="cap" class="abs ink"></div>
+  <div id="end" class="abs"><div class="plate"></div></div>
+</div>
+<script type="module" src="film.js"></script>

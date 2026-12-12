@@ -1096,26 +1096,39 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     if SP:
         line((cx, bow - 14, df + 3), (cx, bow + 14 * SP, df + 12), C["mast"], thick=3)
         line((cx, bow + 12 * SP, df + 11), (cx, bow + 26 * SP, df + 17), C["mast"], thick=2)
+
+    def stem(z):
+        """The first clear voxel ahead of her stem at this height. The stem rakes, so low down it is well aft
+        of `bow`: a beak or a knee begun at `bow` there hangs in the air ahead of her."""
+        y = bow
+        while y > bow - 12 * R and not v.has(int(cx), y - 1, z):
+            y -= 1
+        return y if y > bow - 12 * R else bow
+
     BEAK = K.get("beak", 0) * R                                  # a beak: a long low platform out over the stem
-    for k in range(BEAK):
-        hw = max(1.0, 3.2 * R * (1 - k / BEAK) ** 0.7)
-        zb = 4 * R + int(k * 0.25)
+    for k in range(stem(4 * R) - bow if BEAK else 0, BEAK):      # (and back to the stem it is built out from)
+        kk = max(k, 0)
+        hw = max(1.0, 3.2 * R * (1 - kk / BEAK) ** 0.7)
+        zb = 4 * R + int(kk * 0.25)
         for x in range(int(cx - hw + 1), int(cx + hw + 1)):
             edge = abs(x + 0.5 - (cx + 0.5)) > hw - 1.5
-            v.set(x, bow + k, zb, C["cap"] if edge else C["deck_b"])
-            v.set(x, bow + k, zb - 1, C["accent"] if edge else C["fill"])
-            if edge:
-                v.set(x, bow + k, zb + 1, C["gold"])
+            for z, c in ((zb, C["cap"] if edge else C["deck_b"]), (zb - 1, C["accent"] if edge else C["fill"]),
+                         (zb + 1, C["gold"] if edge else None)):
+                if c and (k >= 0 or not v.has(x, bow + k, z)):
+                    v.set(x, bow + k, z, c)
     head = min(7 * R, df - R) if K.get("head", True) else 0
-    for z in range(3 * R, head):
+    reach = 2
+    for z in range(3 * R, head):                                  # the knee of the head, out from the stem
         reach = 2 + (z - 3 * R) // 3
-        for k in range(reach):
-            v.set(int(cx), bow + k, z, C["gold"])
-            v.set(int(cx) + 1, bow + k, z, C["gold"])
+        for y in range(bow if BEAK else stem(z), bow + reach):
+            for x in (int(cx), int(cx) + 1):
+                if not v.has(x, y, z):
+                    v.set(x, y, z, C["gold"])
     if head:
-        v.box(int(cx), int(cx) + 1, bow + 4, bow + 6, head, head + 2, C["gold"])   # the carved head
-        v.set(int(cx), bow + 6, head + 1, C["iron"])
-        v.set(int(cx) + 1, bow + 6, head + 1, C["iron"])
+        hy = bow + reach - 1 if head > 3 * R or BEAK else stem(head)   # the carved head, on the end of the knee
+        v.box(int(cx), int(cx) + 1, hy, hy + 2, head, head + 2, C["gold"])
+        v.set(int(cx), hy + 2, head + 1, C["iron"])
+        v.set(int(cx) + 1, hy + 2, head + 1, C["iron"])
     ya = y_at(0.86)
     catheads = {}
     for side in (-1, 1):
@@ -1124,19 +1137,24 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             continue
         x = (e[0] - 1) if side < 0 else (e[1] + 1)
         cz = rail(S(ya)) - 2
-        for k in range(4):                                        # cathead beam
+        for k in range(3):                                        # cathead beam
             v.set(x + side * k, ya, cz, C["spar"])
             v.set(x + side * k, ya + 1, cz, C["spar"])
-        ax = x + side * 2
+        # the bower is catted and fished: hauled up till its stock lies close under the beam, and lashed along
+        # the bow. Hung lower or further out, the stock shows as two lumps of wood adrift beside a small ship.
+        ax = x
         tg = (ANCHOR_S if side < 0 else ANCHOR_P, 0)             # slice -x is starboard
         for z in range(3, cz):                                    # shank
             v.set(ax, ya, z, C["iron"], tg)
             v.set(ax, ya + 1, z, C["iron"], tg)
-        for k in range(-4, 5):                                    # stock and crown
-            v.set(ax, ya + k, cz - 3, C["spar"], tg)
-        for k in range(1, 4):
-            v.set(ax, ya - k, 3 + k, C["iron_b"], tg)
-            v.set(ax, ya + 1 + k, 3 + k, C["iron_b"], tg)
+        for k in range(-4, 5):                                    # the stock, following the curve of the bow
+            ek = edge_x(ya + k, df)
+            xk = ax if not ek else (ek[0] - 1) if side < 0 else (ek[1] + 1)
+            v.set(xk, ya + k, cz - 1, C["spar"], tg)
+        for k in range(1, 4):                                     # the flukes
+            for yk in (ya - k, ya + 1 + k):
+                if not v.has(ax, yk, 3 + k):                      # (never a bite out of the planking)
+                    v.set(ax, yk, 3 + k, C["iron_b"], tg)
         # where its cable leaves the ship: art px forward of centre, across (+x), and up
         catheads["starboard" if side < 0 else "port"] = [
             round((ya + 1 - L / 2) / R, 2), round((ax + 0.5 - W / 2) / R, 2), round((cz - 1) / R, 2)]
@@ -1522,7 +1540,9 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     # headsails from the jib boom back towards the foremost mast. Their after edges
     # stop short of it: square sails hang ahead of their mast and belly out further,
     # and would otherwise cut through them.
-    fy = max(m[0] for m in masts.values())
+    fn = max(masts, key=lambda m: masts[m][0])                          # the foremost mast
+    fm = masts[fn]
+    fy = fm[0]
     for (clear, past, zl0, zl1, zh0, zh1) in K["headsails"]:
         ya_, yb_ = fy + clear * R, bow + past
         zl0, zl1, zh0, zh1 = zl0 * R, zl1 * R, zh0 * R, zh1 * R
@@ -1539,6 +1559,17 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 v.set(int(cx), y, z, col, (A, frac))
                 v.set(int(cx) + 1, y, z, col, (A, frac))
         line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])      # the stay it is hanked to
+        # ...and the stay runs on up to the mast it holds, though the sail stops short: otherwise, with her
+        # sails furled, it hangs in the air ahead of the mast. It goes by the board with that mast.
+        rise = (zh0 - zh1) / (yb_ - ya_)
+        for i in range(1, 400):
+            y, z = ya_ - i / 2, zh0 + rise * i / 2
+            if z > fm[1] or y < fy + 0.5 - rk(z, fn):                    # made fast to the mast, raked or not
+                break
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    if not v.has(int(cx) + dx, math.floor(y - 0.5) + dy, int(round(z))):
+                        v.set(int(cx) + dx, math.floor(y - 0.5) + dy, z, C["rope"], (MAST, MAST_IDS[fn]))
 
     # pennant streaming downwind from the truck, and the gilded truck itself
     my, mtop, _, _ = masts[K["pennant"]]

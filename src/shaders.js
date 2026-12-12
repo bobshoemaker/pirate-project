@@ -933,8 +933,8 @@ ${field ? `  float depth = fb.y, weed = fb.z;
 }`;
 export const WATER_FS = waterFS(false);
 
-// A light haze over the whole picture, thickening toward the edges of the screen,
-// drifting with the wind across the sea below. In art px, like everything else.
+// A haze over the whole picture, thickening toward the edges of the screen, drifting
+// with the wind across the sea below: for thick weather only. In art px, like everything else.
 export const MIST_FS = `#version 300 es
 precision highp float;
 precision highp int;

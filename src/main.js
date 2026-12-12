@@ -264,6 +264,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && aiming) { stopAim(false); e.preventDefault(); return; }
   if (e.code === 'KeyZ') { if (!e.repeat) startMortar(); e.preventDefault(); return; }
   if (e.code === 'Escape' && mortaring) { stopMortar(false); e.preventDefault(); return; }
+  // a ship or a place picked: X or Esc puts her card away. (X is the chase guns' key again once it is gone.)
+  if (pin && (e.code === 'KeyX' || e.code === 'Escape')) {
+    if (!e.repeat) { pin = null; confirmScuttle = null; sound.ui('page', 0.5); }
+    e.preventDefault(); return;
+  }
   if (freeCam) {                          // the pan keys move the camera, not the ship
     if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
     if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
@@ -2115,7 +2120,7 @@ function poiPinned(hit) {
     if (!c) return null;
     inner = poiCard(c, esc).replace('<h3>', '<h2>').replace('</h3>', '</h2>');
   }
-  const html = `<button class="close" data-close aria-label="Close">×</button>` + inner;
+  const html = `<button class="close" data-close aria-label="Close" title="Close (X or Esc)">×</button>` + inner;
   return { key: html, html };
 }
 

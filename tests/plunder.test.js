@@ -154,3 +154,20 @@ test('a ship carried by boarding has her stores in coin added to her hold, to be
   assert.ok(seen && seen.prize, 'a prize alongside has her hold open too');
   assert.ok(holdValue(m) >= worth - 1);
 });
+
+test('a sunk ship\'s cargo is shared out evenly among her crates: her coin in equal shares, her goods so each holds about as much', async () => {
+  const { dropCrates } = await import('../src/sim/plunder.js');
+  const w = { nextCrate: 1, t: 0, crates: new Map(), chart: null };
+  const lots = ['silk', 'spices', 'spices', 'pearls', 'jewels', 'fruit', ...goldEntries(301)];
+  const made = dropCrates(w, 0, 0, lots, 'Merchant ship', 3, true);
+  assert.equal(made.length, 3);
+  const coin = made.map((c) => goldIn(c.box.layout));
+  assert.deepEqual(coin.slice().sort(), [100, 100, 101], 'each crate an equal share of her 301 coin, the odd piece to one');
+  const room = made.map((c) => c.box.layout.filter(Boolean).filter((e) => !entryId(e).startsWith('coin')).length);
+  assert.ok(room.every((n) => n >= 1), 'every crate gets some of her goods');
+  const all = made.flatMap((c) => Object.entries(c.items)).reduce((b, [id, n]) => ({ ...b, [id]: (b[id] || 0) + n }), {});
+  assert.deepEqual({ silk: all.silk, spices: all.spices, pearls: all.pearls, jewels: all.jewels, fruit: all.fruit }, { silk: 1, spices: 2, pearls: 1, jewels: 1, fruit: 1 }, 'nothing lost or doubled');
+  // a little coin and nothing else is not spread thinner than a piece a crate
+  const few = dropCrates(w, 0, 0, goldEntries(2), 'Merchant ship', 3, true);
+  assert.deepEqual(few.map((c) => goldIn(c.box.layout)), [1, 1]);
+});

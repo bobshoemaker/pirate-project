@@ -226,17 +226,31 @@ test("a captain sunk leaves what was in her hold in her wreck, for another to se
   assert.ok(b.profile.inventory.layout.cargo.includes('round_shot_1@17'), 'taken aboard with 17 in it');
 });
 
-test('a ship with nothing aboard leaves no crate, and a crate emptied is gone', () => {
-  const a = atSea();
+test('every ship that sinks leaves a wreck crate, even empty; a wreck picked clean stays, and only a search shows it', () => {
+  const a = atSea(), b = atSea();
   const victim = atSea(), before = new Set(w.crates.keys());
   victim.ship.x = a.ship.x + 20; victim.ship.y = a.ship.y; victim.ship.cargo = 0;
   victim.ship.sinking = true; w.onSinking(victim.ship); w.onSinking(victim.ship);
-  assert.equal([...w.crates.values()].filter((c) => !before.has(c.id)).length, 0, 'nothing in her, nothing floats');
-  const id = crate(a, { repair: 1 });
+  const left = [...w.crates.values()].filter((c) => !before.has(c.id));
+  assert.equal(left.length, 1, 'nothing in her, and still one crate where she went down, once');
+  assert.deepEqual(left[0].items, {}); assert.ok(left[0].wreck);
+  ticks(1); assert.ok(w.crates.has(left[0].id), 'an empty wreck lies there');
+  // a wreck's crate emptied stays
+  const id = crate(a, { repair: 1 }); w.crates.get(id).wreck = true;
   w.command(a.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
   take(a, id, 'repair');
   assert.deepEqual(a.profile.inventory.cargo, { repair: 1 });
-  assert.ok(!w.crates.has(id), 'emptied, the crate is gone');
+  ticks(1); assert.ok(w.crates.has(id), 'emptied, the wreck stays');
+  // another captain sees nothing in it till she searches it, and then that it is empty
+  b.ship.x = a.ship.x; b.ship.y = a.ship.y; b.ship.speed = 0;
+  assert.equal(loot(b, id).items, null, 'not searched: nothing known');
+  w.command(b.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  assert.deepEqual(loot(b, id).items, {}, 'searched: picked clean');
+  // a crate adrift (not a wreck) emptied is gone
+  const adrift = crate(a, { repair: 1 });
+  w.command(a.id, { c: 'search', id: adrift }); ticks(SEARCH_TIME + 0.2);
+  take(a, adrift, 'repair');
+  assert.ok(!w.crates.has(adrift), 'emptied adrift, the crate is gone');
 });
 
 test('a lot in the loot box can have some split off into the box, once searched', () => {

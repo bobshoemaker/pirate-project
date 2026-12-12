@@ -479,8 +479,9 @@ function performCommand(world, p, msg, say) {
       // it leaves its own cells of the box empty, and nothing else in the box moves
       if (from >= 0) box.layout[from] = null;
       add(inv.cargo, msg.item, 1); add(c.items, msg.item, -1); inv.layout.cargo = cells;
-      // the last thing taken out of a crate: it is gone (a ship's hold stays with her, empty)
-      if (!Object.keys(c.items).length && !c.ship) world.crates.delete(c.id);
+      // the last thing taken out of a crate adrift: it is gone. A wreck's crate stays, picked clean, and only a search
+      // shows another captain so; a ship's hold stays with her, empty
+      if (!Object.keys(c.items).length && !c.ship && !c.wreck) world.crates.delete(c.id);
       return say(`${def.name} taken aboard`);
     }
     // something from the hold left in the loot, to make room for better
@@ -555,8 +556,8 @@ function performCommand(world, p, msg, say) {
     if (n < entryLeft(a)) src.cells[from] = withLeft(a, entryLeft(a) - n);
     else {
       src.cells[from] = null; add(src.count, entryId(a), -1);
-      // the last thing out of a crate: it is gone, as when taken (a ship's hold stays with her, empty)
-      if (crate && msg.bag === 'loot' && !Object.keys(crate.items).length && !crate.ship) world.crates.delete(crate.id);
+      // the last thing out of a crate adrift: it is gone, as when taken (a wreck's crate and a ship's hold stay, empty)
+      if (crate && msg.bag === 'loot' && !Object.keys(crate.items).length && !crate.ship && !crate.wreck) world.crates.delete(crate.id);
     }
     return say(`${n} put in`);
   }

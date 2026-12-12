@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
@@ -1242,6 +1242,11 @@ export class World {
     if (k) ship.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
     return k;
   }
+  /** Whether she has any of a kind of shot: a captain's own ship, in her hold; every other ship always has. */
+  hasShot(ship, kind) {
+    const p = ship.owner && this.players.get(ship.owner);
+    return !p || p.ship !== ship || ammoLeft(p.profile.inventory, kind) > 0;
+  }
   outOf(kind) { return `No ${AMMO[kind].name.toLowerCase()} left in the hold`; }
 
   /**
@@ -1252,7 +1257,7 @@ export class World {
   fireChasers(ship, aim = null, end = 0) {
     if (!ship.stats.chasers) return 'No chase guns fitted (the shipyard can fit them)';
     if (ship.reloadChase > 0 || ship.sinking) return null;
-    const ammoKind = allowedAmmo('long').includes(ship.ammo) ? ship.ammo : 'round';
+    const ammoKind = ship.ammo;      // whatever shot the broadside has loaded
     const ends = aim ? [aim.end] : end ? [end] : [1, -1];
     // the same shot as the broadside guns, from the same hold: the bow gun first if there is only one left
     const n = this.takeShot(ship, ammoKind, ends.length);
@@ -1268,7 +1273,7 @@ export class World {
    */
   shoot(ship, side, along, end = 0, aim = null, ammoKind = ship.ammo) {
     const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
-    const legalAmmo = allowedAmmo(end ? 'long' : ship.loadout.battery);
+    const legalAmmo = allowedAmmo(ship.loadout.battery);      // the chase guns fire what the broadside has loaded
     if (!legalAmmo.includes(ammoKind)) ammoKind = 'round';
     const ammo = AMMO[ammoKind], st = ship.stats;
     const gun = end ? CHASER : { power: st.power, falloff: st.falloff, speed: st.ballSpeed, range: st.range, spread: st.spread };
@@ -1491,7 +1496,7 @@ export class World {
       else lots = loseCoin([...lotsIn(holdOf(ship)), ...goldEntries(ship.cargo)], SUNK_LOSS);
       ship.cargo = 0;
       if (ship.hold) { ship.hold.items = {}; ship.hold.box = { size: 10, layout: [] }; }
-      dropCrates(this, ship.x, ship.y, lots, sourceOf(ship), crateCount(ship));
+      dropCrates(this, ship.x, ship.y, lots, sourceOf(ship), crateCount(ship), true);
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     if (!killer || killer === ship) return;
@@ -1663,7 +1668,7 @@ export class World {
         const lots = [...(c.items ? lotsIn(c) : []), ...goldEntries(c.value)];
         c.items = bagOf(lots); c.box = boxOf(lots); c.value = 0;
       }
-      if (!Object.keys(c.items).length) this.crates.delete(c.id);      // emptied: gone
+      if (!Object.keys(c.items).length && !c.wreck) this.crates.delete(c.id);      // emptied adrift: gone (a wreck's crate stays, picked clean)
     }
   }
 

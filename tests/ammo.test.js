@@ -6,6 +6,7 @@ import { World } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
 import { SEARCH_TIME, ITEMS, AMMO_SUPPLIES, entryId, entryLeft, withLeft, turnEntry, isTurned, ammoLeft, spendAmmo, initInventory } from '../src/sim/inventory.js';
 import { emptyHold } from './loot-helper.js';
+import { crewQuality } from '../src/sim/boarding.js';
 
 const w = new World({ freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } });
 const ticks = (s) => { for (let i = 0; i < Math.ceil(s / DT); i++) w.tick(); };
@@ -107,6 +108,17 @@ test('swivels fire swivel shot and nothing else: with none aboard they are silen
   stow(p, [null, 'swivel_shot_1@2']);
   s.swivelT = 0; w.smallArms(0.01);
   assert.equal(volleys(), 1); assert.equal(ammoLeft(inv, 'swivel'), 1, 'a charge a volley');
+});
+
+test('swivels strengthen boarders only with swivel shot aboard; an NPC always has it', () => {
+  const p = atSea(['swivels']), s = p.ship;
+  stow(p, [null, 'round_shot_1']);
+  const bare = crewQuality(s, w);
+  stow(p, [null, 'swivel_shot_1@1']);
+  assert.ok(Math.abs(crewQuality(s, w) / bare - 1.15) < 1e-9, 'loaded: 15% better boarders');
+  const npc = [...w.ships.values()].find((q) => !q.owner) || Object.assign(Object.create(Object.getPrototypeOf(s)), s, { owner: null });
+  npc.stats = { ...npc.stats, swivels: 1, marines: 0 };
+  assert.equal(crewQuality(npc, w), crewQuality(npc), 'an NPC never runs short');
 });
 
 test('a partly used lot keeps its count when left in loot and taken again, stored and loaded, and saved', () => {

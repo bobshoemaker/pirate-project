@@ -59,16 +59,18 @@ export function crateCount(ship) {
 
 /**
  * Crates with these lots in them, round (x, y): up to n, the lots shared out so each holds about as much room's worth,
- * and none empty. Each lies where it was put for world.wreckLife and is gone once emptied (World.updateCrates). Returns them.
+ * and none empty; with `always` (a ship gone down or given up), one crate even with nothing to put in it, so every wreck
+ * can be searched and only a search shows it empty. Each lies where it was put for world.wreckLife (the whole of a
+ * voyage), emptied or not (World.updateCrates). Returns them.
  */
-export function dropCrates(world, x, y, entries, source, n = 1) {
+export function dropCrates(world, x, y, entries, source, n = 1, always = false) {
   const lots = entries.filter(Boolean).sort((a, b) => area(b) - area(a));
   const k = Math.max(1, Math.min(n, lots.length));
   const parts = Array.from({ length: k }, () => ({ lots: [], room: 0 }));
   for (const e of lots) { const p = parts.reduce((a, b) => (b.room < a.room ? b : a)); p.lots.push(e); p.room += area(e); }
   const out = [], turn = Math.random() * Math.PI * 2;
   parts.forEach((part, i) => {
-    if (!part.lots.length) return;
+    if (!part.lots.length && !always) return;
     // a crate or two either side of where she went down, not on the shore
     let cx = x, cy = y;
     if (k > 1) {

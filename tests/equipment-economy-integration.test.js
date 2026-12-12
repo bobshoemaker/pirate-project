@@ -43,11 +43,13 @@ test('equipment integration: authoritative input enforces battery ammo before fi
  w.balls=[];w.shoot(s,1,0,0,null,'grape');assert.ok(w.balls.every(v=>v.kind==='round'));
 });
 
-test('equipment integration: chase guns have their own round/chain restriction and never inherit grape',()=>{
- const w=world(),s=ship(['chasers'],'carronade');s.ammo='grape';
- w.fireChasers(s);assert.equal(w.pending.length,2);assert.ok(w.pending.every(v=>v.ammoKind==='round'));
- for(const v of w.pending)w.shoot(v.ship,v.side,v.along,v.end,v.aim,v.ammoKind);
- assert.ok(w.balls.every(v=>v.kind==='round'));assert.equal(s.ammo,'grape');
+test('equipment integration: chase guns fire whatever shot the broadside has loaded, grape included',()=>{
+ for(const [battery,ammo] of [['carronade','grape'],['long','chain'],['medium','round']]){
+  const w=world(),s=ship(['chasers'],battery);s.ammo=ammo;
+  w.fireChasers(s);assert.equal(w.pending.length,2);assert.ok(w.pending.every(v=>v.ammoKind===ammo));
+  for(const v of w.pending)w.shoot(v.ship,v.side,v.along,v.end,v.aim,v.ammoKind);
+  assert.ok(w.balls.length&&w.balls.every(v=>v.kind===ammo),battery);assert.equal(s.ammo,ammo);
+ }
 });
 
 test('equipment integration: equipping a restricted battery preserves condition and replaces incompatible ammo',()=>{

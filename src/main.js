@@ -185,8 +185,8 @@ function currentAim() {
   const [x, y] = toWorld(mouse.x, mouse.y);
   return (me.stats.chasers && chaseAim(me, AMMO[chaseShot()], x, y)) || aimAt(me, AMMO[wantAmmo], x, y);
 }
-/** The chase guns are long guns: round or chain shot, as the broadside has loaded; round when it has grape. */
-const chaseShot = () => (allowedAmmo('long').includes(wantAmmo) ? wantAmmo : 'round');
+/** The chase guns fire whatever shot the broadside has loaded: round, chain or grape. */
+const chaseShot = () => wantAmmo;
 /** Which end of her the pointer is nearer, ahead (+1) or astern (-1), for X; 0 without a pointer. */
 function pointerEnd() {
   if (!me || !mouse || !toWorld) return 0;

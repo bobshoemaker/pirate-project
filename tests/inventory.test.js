@@ -122,7 +122,7 @@ test('legacy cargo overflow is preserved in the stash during one-time migration'
 test('fruit and jewelry sell, and cannons/hull/crew remain obtainable from loot tables', async () => {
   const {raidLoot}=await import('../src/sim/inventory.js');
   assert.equal(raidLoot('Merchant ship',0).battery_medium,1);
-  assert.equal(raidLoot('Pirate ship',0.9).upgrade_gunners,1);
+  assert.equal(raidLoot('Pirate ship',0.65).upgrade_gunners,1);
   assert.equal(raidLoot('Wreck',0).upgrade_stern,1);
   const p=make();p.profile.inventory.stash.fruit=1;p.profile.inventory.stash.jewels=1;
   const gold=p.profile.gold;cmd(p,'sell','fruit');cmd(p,'sell','jewels');assert.equal(p.profile.gold,gold+268);

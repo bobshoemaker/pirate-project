@@ -727,6 +727,7 @@ export class Voyage extends World {
     if (msg.c === 'land') return this.land(p, say);
     if (msg.c === 'deal' || msg.c === 'explore') return this.dealings(p, msg, say);
     if (msg.c === 'salvage') return this.salvage(p, msg, say);
+    if (msg.c === 'debugHome') return this.debugHome(p, say);
     if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
@@ -992,6 +993,13 @@ export class Voyage extends World {
     p.voyage.landing = null;
     const q = this.points.get(L.site);
     if (q && q.raider === p.ship.id) { q.raider = 0; q.raidEnd = how; if (send) this.siteChanged(q); }
+  }
+
+  /** Debug: home to the cove at once, as if she had got out by a way off the chart, with her hold and her prizes. */
+  debugHome(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (p.ship.sinking) return say('She is going down');
+    this.finish(p, 'escaped');
   }
 
   updateExit(p) {

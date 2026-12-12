@@ -143,7 +143,7 @@ export function collide(ships, near, now, contacts, emit, hit, touch, apart = ()
           for (const [s, st, other, ost] of [[a, sa, b, sb], [b, sb, a, sa]]) {
             const share = Math.sqrt(2 * mass(other) / (ma + mb));
             // an iron ram (a fitting): what she runs into bow first takes RAM_HARM the blow, and her own bow RAM_SELF of it
-            const ram = (st.part === 'bow' && s.stats?.ram ? RAM_SELF : 1) * (ost.part === 'bow' && other.stats?.ram ? RAM_HARM : 1);
+            const ram = (st.part === 'bow' && s.stats?.ram ? RAM_SELF * (s.stats.ramSelf ?? 1) : 1) * (ost.part === 'bow' && other.stats?.ram ? RAM_HARM * (other.stats.ramHarm ?? 1) : 1);
             const p = pts * st.k * share * ram * (s.hullScale ?? 1);
             if (p > 0.05) hit(s, s === rammed ? rammer : null, p, st.part, other, close);
           }

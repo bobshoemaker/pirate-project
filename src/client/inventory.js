@@ -30,15 +30,20 @@ function gridPitch(grid) {
  */
 const image = (entry) => {
   // coin looks a handful, a heap or a mound by how much is in the pile
-  // a modded piece looks as the plain one does (its mods are marked on its cell)
   const id = isGold(entry) ? coinArt(entryLeft(entry)) : plainItem(entryId(entry)), v = VIEWS[id];
+  // the parts in a gun or a fitting show on it (tools/build_equipment.py --icons): what each changes is a picture the
+  // size of the piece's own, laid over it in the order the views list them
+  const work = isGold(entry) ? [] : ITEMS[entryId(entry)]?.work || [];
   if (!v) {
     // a square thing with no model of its own turned: its picture a quarter round, so the turn shows
     const [w, h] = footprint(id), quarter = isTurned(entry) && w === h ? ' class="quarter"' : '';
-    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">`;
+    // a piece drawn flat (a crew or hold fitting) wears its parts as little pictures pinned in its lower corner
+    const pins = work.length ? `<span class="part-pins">${work.map((p) => `<img src="assets/inventory/part_${p}.png" alt="">`).join('')}</span>` : '';
+    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">${pins}`;
   }
-  const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
-  return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
+  const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat, end = isTurned(entry) ? '-turned' : '';
+  const pic = (file) => `<img class="stood" src="assets/inventory/${file}${end}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
+  return pic(id) + (v.parts || []).filter((p) => work.includes(p)).map((p) => pic(`${id}+${p}`)).join('');
 };
 /**
  * Stand each modeled thing in its cells, every one at the same size of voxel (VOX_PER_CELL to a cell's width), so a
@@ -698,7 +703,7 @@ export class Inventory {
     if (d.kind === 'part') {
       if (!here) return '';
       const into = lots((id) => ['battery', 'equipment'].includes(ITEMS[id]?.kind) && !fitWhy(id, s.item));
-      return `<div class="part-card"><small>Goes into ${d.on === 'battery' ? 'a battery of guns' : 'a fitting'}</small>${into.length
+      return `<div class="part-card"><small>Needs ${esc(d.fits)}</small>${into.length
         ? `<div class="part-list">${into.map(([b, i, id]) => button(`${pic(id)}<span>Into the ${esc(ITEMS[id].name.toLowerCase())}</span>${slotPips(id, 'work-slots')}`, 'fitInto', `data-bag="${b}" data-index="${i}" data-item="${id}"`)).join('')}</div>`
         : `<p>Nothing ${where} has a free socket it suits.</p>`}</div>`;
     }
@@ -713,7 +718,7 @@ export class Inventory {
     else if (here && d.work.length < d.grade) {
       const seen = new Set(), have = lots((id) => !!workOfPart(id) && !fitWhy(s.item, id)).filter(([, , id]) => !seen.has(id) && seen.add(id));
       below = have.length ? `<div class="part-list">${have.map(([b, i, id]) => button(`${pic(id)}<span>Fit ${esc(ITEMS[id].name.toLowerCase())}</span>`, 'fitPart', `data-part="${id}" data-bag="${b}" data-index="${i}" title="${esc(ITEMS[id].description)}"`)).join('')}</div>`
-        : `<p>No parts for it ${where}. It takes ${partsFor(s.item).map((w) => WORK[w].name.toLowerCase()).join(', ')}: Mara sells them, and they turn up at sea.</p>`;
+        : `<p>No parts for it ${where}. It takes ${partsFor(s.item).map((w) => WORK[w].name.toLowerCase()).join(', ')}: the traders sell most, and they turn up at sea.</p>`;
     }
     return `<div class="part-card"><small>Parts · ${d.work.length} of ${d.grade} socket${d.grade > 1 ? 's' : ''} filled</small><div class="part-sockets">${sockets}</div>${below}</div>`;
   }

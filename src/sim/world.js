@@ -23,7 +23,7 @@ import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
-import { launch, cleanAim, chaseLaunch, chaseAlong, CHASER, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, cleanMortar, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './guns.js';
+import { launch, cleanAim, chaseLaunch, chaseAlong, chaseArc, CHASER, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, cleanMortar, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './guns.js';
 import { think } from './ai.js';
 import { SLACK as SIGHT_SLACK } from './weather.js';
 import { VIEW } from './protocol.js';
@@ -721,7 +721,7 @@ export class World {
     if (inp.act === 'fire') {
       // aimed: one side, laid where the captain pointed; unaimed (a touch screen): both, square out
       // aimed ahead or astern (within the chase guns' narrow arc): that chase gun, laid where the captain pointed
-      const aim = cleanAim(inp.aim);
+      const aim = cleanAim(inp.aim, chaseArc(s));
       msg = aim?.end ? this.fireChasers(s, aim) : aim ? this.fireBroadsides(s, [aim.side], aim) : this.fireBroadsides(s);
     }
     else if (inp.act === 'mortar') msg = this.fireMortar(s, cleanMortar(inp.aim));
@@ -1326,7 +1326,7 @@ export class World {
     // the same shot as the broadside guns, from the same hold: the bow gun first if there is only one left
     const n = this.takeShot(ship, ammoKind, ends.length);
     if (!n) return this.outOf(ammoKind);
-    ship.reloadChase = CHASE_RELOAD;
+    ship.reloadChase = CHASE_RELOAD * ship.stats.chaseReload;
     this.pending.push(...ends.slice(0, n).map((e, i) => ({ ship, ammoKind, side: 0, end: e, along: chaseAlong(ship, e), aim, t: i * 0.15 })));
     return null;
   }
@@ -1341,11 +1341,11 @@ export class World {
     if (ship.lashed) return 'Your people are fighting hand to hand';
     if (ship.reloadMortar > 0) return 'The mortar is still loading';
     if (!this.takeShot(ship, 'bomb', 1)) return 'No mortar shells left in the hold';
-    ship.reloadMortar = MORTAR_RELOAD;
+    ship.reloadMortar = MORTAR_RELOAD * ship.stats.mortarReload;
     const aim = mortarAim(ship, at.x, at.y);
-    const off = (MORTAR_SCATTER * aim.d + BOMB_SLOP) * ship.performance.spread, a = rand(0, TAU), r = off * Math.sqrt(Math.random());
+    const off = (MORTAR_SCATTER * ship.stats.mortarScatter * aim.d + BOMB_SLOP) * ship.performance.spread, a = rand(0, TAU), r = off * Math.sqrt(Math.random());
     const L = mortarLaunch(ship, aim.x + Math.cos(a) * r, aim.y + Math.sin(a) * r);
-    const b = { id: this.nextBall++, x: L.x, y: L.y, z: L.z, x0: L.x, y0: L.y, vx: L.vx, vy: L.vy, vz: L.vz, g: L.g, from: ship, ammo: AMMO.round, kind: 'round', bomb: true, power: ship.weak || 1 };
+    const b = { id: this.nextBall++, x: L.x, y: L.y, z: L.z, x0: L.x, y0: L.y, vx: L.vx, vy: L.vy, vz: L.vz, g: L.g, from: ship, ammo: AMMO.round, kind: 'round', bomb: true, power: ship.weak || 1, bombHull: ship.stats.bombHull, bombFire: ship.stats.bombFire };
     this.balls.push(b);
     this.emit({ t: 'shot', ship: ship.id, side: 0, end: 0, mortar: true, x: r1(L.x), y: r1(L.y), z: L.z, ammo: 'round', battery: 'mortar', flash: 1.4, smoke: 1.8, recoil: 0.5, g: r1(L.g), balls: [[b.id, r1(b.vx), r1(b.vy), r1(b.vz)]] });
     return null;
@@ -1364,10 +1364,10 @@ export class World {
       const d = s === on ? 0 : Math.hypot(Math.max(0, Math.abs(al) - s.half), Math.max(0, Math.abs(ac) - s.info.beam));
       if (d > BOMB_R) continue;
       const k = s === on ? 1 : 1 - d / BOMB_R, power = b.power ?? 1;
-      s.hull = Math.max(0, s.hull - (s === on ? BOMB.direct : BOMB.near * k) * power * (s.hullScale ?? 1));
+      s.hull = Math.max(0, s.hull - (s === on ? BOMB.direct : BOMB.near * k) * power * (b.bombHull ?? 1) * (s.hullScale ?? 1));
       const r = { killed: loseCrew(s, poisson((s === on ? BOMB.crew : BOMB.nearCrew * k) * power * crowd(s))), events: [] };
       if (s === on) r.events.push({ text: 'A bomb bursts on deck!', big: true });
-      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (s.stats.fireStart ?? 1)) {
+      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (b.bombFire ?? 1) * (s.stats.fireStart ?? 1)) {
         if (s.fire <= 0) r.events.push({ text: 'Fire!', big: true });
         s.fire = Math.min(0.99, Math.max(s.fire, 0) + 0.25);
       }
@@ -1416,8 +1416,9 @@ export class World {
 
   /** Who a ship is fighting, if anyone near enough for small arms: she fired on them, or they on her, lately. */
   foeOf(s) {
-    let best = null, bd = MUSKET_RANGE;
-    for (const o of this.shipsNear(s.x, s.y, MUSKET_RANGE)) {
+    const reach = Math.max(MUSKET_RANGE * (s.stats.musketRange ?? 1), SWIVEL_RANGE * (s.stats.swivelRange ?? 1));
+    let best = null, bd = reach;
+    for (const o of this.shipsNear(s.x, s.y, reach)) {
       if (o === s || o.sinking || o.gone || (s.lashed && s.lashed === o.lashed)) continue;   // the two lashed together fight it out in the boarding itself
       const fighting = (s.aggro?.by === o.id && this.t - s.aggro.t < FIGHT_MEMORY) || (o.aggro?.by === s.id && this.t - o.aggro.t < FIGHT_MEMORY);
       if (!fighting) continue;
@@ -1443,13 +1444,14 @@ export class World {
         if (k) { this.report(foe, s, { killed: k, events: [{ text }] }); this.struck(foe, { from: s }); }
       };
       // a swivel volley takes a charge of swivel shot from her hold, and nothing else; with none, the swivels are silent
-      if (st.swivels && d < SWIVEL_RANGE && s.swivelT <= 0) {
-        s.swivelT = 3 / s.hands;
-        if (this.takeShot(s, 'swivel', 1)) volley(poisson((1.2 * smoothstep(SWIVEL_RANGE, 20, d) + 0.5) * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
+      const swivelReach = SWIVEL_RANGE * st.swivelRange;
+      if (st.swivels && d < swivelReach && s.swivelT <= 0) {
+        s.swivelT = 3 * st.swivelTime / s.hands;
+        if (this.takeShot(s, 'swivel', 1)) volley(poisson((1.2 * smoothstep(swivelReach, 20, d) + 0.5) * st.swivelHits * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
       }
-      if (st.marines && d < MUSKET_RANGE && s.musketT <= 0) {
-        s.musketT = 2.5;
-        volley(poisson(0.7 * s.crewFrac * crowd(foe)), 'Marines’ musketry', 5, 'muskets');
+      if (st.marines && d < MUSKET_RANGE * st.musketRange && s.musketT <= 0) {
+        s.musketT = 2.5 * st.musketTime;
+        volley(poisson(0.7 * s.crewFrac * st.musketHits * crowd(foe)), 'Marines’ musketry', 5, 'muskets');
       }
     }
   }
@@ -1542,7 +1544,7 @@ export class World {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const imp = {
           al, ac, z: b.z, top, dist: Math.hypot(b.x - b.x0, b.y - b.y0), dirAl: (b.vx * fx + b.vy * fy) / sp,
-          u: al * 31 / s.half, power: b.power, falloff: b.falloff, heated: b.hot ? HEAT_FIRE : 1,
+          u: al * 31 / s.half, power: b.power, falloff: b.falloff, heated: b.hot ? HEAT_FIRE * (b.from?.stats?.heatFire ?? 1) : 1,
         };
         const aboard = Math.abs(al) < s.half - 1 && Math.abs(ac) < s.info.beam - 0.5;
         if (aboard && b.z >= top && b.z < top + 4 && b.swept !== s) {

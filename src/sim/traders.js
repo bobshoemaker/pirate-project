@@ -1,15 +1,17 @@
 /** One catalog for server validation and merchant menus. */
 import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
-import { CLASSES } from '../ships.js';
+import { CLASSES, WORK } from '../ships.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
+/** The parts a trader sells (src/ships.js WORK sold), at the tier each is sold at. */
+const partStock = (t) => Object.keys(WORK).filter(w => WORK[w].sold?.[0]===t).map(w => ({item:'part_'+w,tier:WORK[w].sold[1]})).sort((a,b)=>a.tier-b.tier);
 export const TIERS = [0,100,300];
 export const TRADERS = {
- mara:{name:'Mara Vane',role:'Shipwright',greeting:'A sound hull. True guns. Come home in one piece.',offers:[...stock(1,'battery_light battery_medium battery_falconet'),...fittings(1,'stern canvas swivels grapnels'),...stock(1,'part_sights part_carriages part_lightened'),...stock(2,'battery_heavy battery_carronade battery_culverin'),...fittings(2,'oak bulkheads pumps magazine slings locks maneuvering sprinter ribs hoist furnace ram'),...stock(2,'part_bored part_tackle part_eased'),...stock(3,'battery_long'),...fittings(3,'copper chasers racing ironbands mortar'),...stock(3,'part_fine')],deliveries:[{fruit:4,pearls:1},{fruit:6,jewels:2}],tasks:['Workshop provisions','A commission in emerald']},
- inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair round_shot_1 chain_shot_1 grapeshot_1 swivel_shot_1 mortar_shell_1 planks_1'),...stock(2,'boost planks_2'),...stock(3,'repair_large planks_3')],deliveries:[{fruit:3},{fruit:6,pearls:2}],tasks:['Fresh provisions','A captain’s reserve']},
+ mara:{name:'Mara Vane',role:'Shipwright',greeting:'A sound hull. True guns. Come home in one piece.',offers:[...stock(1,'battery_light battery_medium battery_falconet'),...fittings(1,'stern canvas swivels grapnels'),...stock(2,'battery_heavy battery_carronade battery_culverin'),...fittings(2,'oak bulkheads pumps magazine slings locks maneuvering sprinter ribs hoist furnace ram'),...stock(3,'battery_long'),...fittings(3,'copper chasers racing ironbands mortar'),...partStock('mara')],deliveries:[{fruit:4,pearls:1},{fruit:6,jewels:2}],tasks:['Workshop provisions','A commission in emerald']},
+ inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair round_shot_1 chain_shot_1 grapeshot_1 swivel_shot_1 mortar_shell_1 planks_1'),...stock(2,'boost planks_2'),...stock(3,'repair_large planks_3'),...partStock('inez')],deliveries:[{fruit:3},{fruit:6,pearls:2}],tasks:['Fresh provisions','A captain’s reserve']},
  elias:{name:'Elias Rook',role:'Fleet broker',greeting:'Every hull has a future. Choose yours.',offers:[...stock(1,'sloop'),...stock(2,'brig'),...stock(3,'frigate')],deliveries:[{fruit:6,pearls:2},{fruit:8,jewels:3}],tasks:['Provision the dockyard','The admiral’s commission']},
- nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines')],deliveries:[{fruit:4,pearls:1},{fruit:6,pearls:2,jewels:1}],tasks:['Feed the dockhands','Win the veterans’ trust']},
- tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight')],deliveries:[{fruit:4,pearls:2},{fruit:6,jewels:2}],tasks:['A modest introduction','A valuable acquaintance']},
+ nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines'),...partStock('nessa')],deliveries:[{fruit:4,pearls:1},{fruit:6,pearls:2,jewels:1}],tasks:['Feed the dockhands','Win the veterans’ trust']},
+ tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')],deliveries:[{fruit:4,pearls:2},{fruit:6,jewels:2}],tasks:['A modest introduction','A valuable acquaintance']},
 };
 export const trader = id => Object.hasOwn(TRADERS,id) ? TRADERS[id] : null;
 export function progress(saved,id) {
@@ -23,6 +25,7 @@ export function initTraders(profile) {
 }
 export function ownerOf(id) {
  if(ITEMS[id]?.kind==='loot')return 'tom';
+ if(ITEMS[id]?.kind==='part'&&!WORK[id.slice(5)]?.sold)return 'tom';     // a part found at sea only: the fence buys it
  id=plainItem(id);      // a modified piece is bought back by whoever sells the plain one
  if(id==='upgrade_strongbox')return 'mara';
  return Object.keys(TRADERS).find(t=>TRADERS[t].offers.some(o=>o.item===id)) || null;

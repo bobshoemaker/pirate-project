@@ -1,6 +1,6 @@
 /**
  * Parts: a captain fits her own guns and fittings. Each part (src/ships.js WORK) is a thing of its own in the hold or
- * the stash, a 'part_<key>' item. It goes into a free socket of a battery or a fitting it suits, and comes out again
+ * the stash, a 'part_<key>' item. It goes into a free socket of a battery or a fitting with its mount (src/ships.js MOUNTS), and comes out again
  * whole, to go into another. A piece has as many sockets as its condition gives it (a worn one 1, a sound one 2, a
  * pristine one 3), and takes each kind of part once.
  *
@@ -11,7 +11,7 @@
  * Parts are fitted where the guns and fittings are fitted: at home in the stash or the hold, at sea in the hold only.
  * A piece fitted to the ship is taken off first.
  */
-import { BATTERY, UPGRADES, WORK, GRADES, workFits, withWork, workOf, gradeOf, baseOf, pieceId } from '../ships.js';
+import { BATTERY, UPGRADES, WORK, GRADES, MOUNTS, workFits, withWork, workOf, gradeOf, baseOf, pieceId } from '../ships.js';
 import { ITEMS, item, add, entryId, isTurned, turnEntry, putLot } from './inventory.js';
 
 export const PART = 'part_';
@@ -34,14 +34,17 @@ export function partsFor(id) {
   return pc ? Object.keys(WORK).filter((w) => workFits(w, pc.b, pc.u)) : [];
 }
 
+/** What a part goes on, in words: 'truck carriages', 'sails or running rigging'. */
+export const mountsOf = (w) => WORK[w].on.map((m) => MOUNTS[m]).join(' or ');
+
 /** Why a part (an item id) can't go into a piece (an item id) as it is now, or null if it can. */
 export function fitWhy(id, part) {
   const w = workOfPart(part), pc = pieceParts(id);
   if (!w) return 'That is not a part';
   if (!pc) return 'Parts go on guns and fittings';
-  if (WORK[w].on === 'battery' && !pc.b) return 'That part is for a battery of guns';
-  if (WORK[w].on === 'fitting' && pc.b) return 'That part is for a fitting, not the guns';
-  if (!workFits(w, pc.b, pc.u)) return 'That part would do nothing for this fitting';
+  if (WORK[w].stats && !pc.b) return `That part is for guns: it needs ${mountsOf(w)}`;
+  if (!WORK[w].stats && pc.b) return `That part is for a fitting, not the guns: it needs ${mountsOf(w)}`;
+  if (!workFits(w, pc.b, pc.u)) return `That part needs ${mountsOf(w)}`;
   const have = workOf(pc.piece), slots = gradeOf(pc.piece);
   if (have.includes(w)) return 'It has that part already';
   if (have.length >= slots) return `${GRADES[slots].name}: no socket free`;

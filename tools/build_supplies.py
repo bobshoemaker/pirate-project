@@ -594,12 +594,15 @@ INK = (24, 30, 42, 255)            # the outline round everything at sea
 SHADOW = (14, 22, 30, 92)          # what the stack throws on the boards under it, down and to the right
 
 
-def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float, res: int = 1):
+def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: float, res: int = 1, box=None, full=False):
     """One stack (strips of n slices, each w x h) seen as the camera sees it at sea but square on, turned deg degrees
     (0: as it lies in the strips, its top and its front face to the viewer; 90: a quarter turn), lit in the game's five
     flat steps, outlined, over the shadow it throws down and to the right. Every pixel is one voxel, as in the strips.
     Returns the picture cropped to what is drawn, the depth in pixels of its foot (the ground it stands on), and the
-    box [left, top, width, height] of the thing itself within the picture, without its shadow."""
+    box [left, top, width, height] of the thing itself within the picture, without its shadow. With box, the picture
+    is cropped to that box instead (so pictures of the same thing done another way line up); with full, it is not
+    cropped at all, and the box of what is drawn comes back in place of the thing's own (tools/build_equipment.py, for
+    its parts' overlays)."""
     from PIL import Image
     diag = int(math.ceil(math.hypot(w, h))) + 4
     cw, ch = diag + n + 6, int(math.ceil(diag * SQUASH)) + n + 8
@@ -644,7 +647,9 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     out[drawn] = obj[drawn]
     img = Image.fromarray(out, "RGBA")
     deep = (h if abs(ca) > abs(sa) else w) * SQUASH + 2
-    box = img.getbbox()
+    if full:
+        return img, int(math.ceil(deep)), img.getbbox()
+    box = box or img.getbbox()
     ob = Image.fromarray(obj, "RGBA").getbbox()                 # the thing itself, without its shadow
     own = [ob[0] - box[0], ob[1] - box[1], ob[2] - ob[0], ob[3] - ob[1]]
     return img.crop(box), int(math.ceil(deep)), own

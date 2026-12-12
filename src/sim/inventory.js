@@ -1,7 +1,7 @@
 import { traderCommand } from './traders.js';
 import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
-import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, MOUNTS, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf, pieceOf, pieceId } from '../ships.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
@@ -53,8 +53,11 @@ function upgradeItem(id) {
 /** A part (src/sim/parts.js): a thing of its own, a cell's worth, that goes into a gun's or a fitting's socket. */
 function partItem(w) {
   const W = WORK[w];
-  return { name: W.name, kind: 'part', on: W.on, size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
-    description: `${W.about} It goes into a free socket of ${W.on === 'battery' ? 'a battery' : 'a fitting'} and comes out again whole.` };
+  const fits = W.on.map((m) => MOUNTS[m]).join(' or ');
+  const pieces = [...Object.keys(BATTERY).filter((b) => workFits(w, BATTERY[b], null)).map((b) => BATTERY[b].name),
+    ...Object.keys(UPGRADES).filter((u) => workFits(w, null, UPGRADES[u])).map((u) => UPGRADES[u].name)];
+  return { name: W.name, kind: 'part', fits, ...(W.sold ? {} : { found: true }), size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
+    description: `${W.about} It needs ${fits}: ${pieces.join(', ')}. It goes into a free socket and comes out again whole.` };
 }
 /** What every battery and fitting item has: its condition (grade: how many mods it takes) and the mods on it (work). */
 function pieceFields(id, plain) { return { grade: gradeOf(id), work: workOf(id), ...(/[+#]/.test(id) ? { base: plain } : {}) }; }
@@ -405,6 +408,65 @@ export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }
 export function add(bag, id, n) { bag[id] = (bag[id] || 0) + n; if (!bag[id]) delete bag[id]; }
+/** Parts there once were, and no longer: what each was worth, paid back to a captain whose pieces had them. */
+const RETIRED_PARTS = { fine: 450, eased: 320, lightened: 240 };
+/**
+ * A piece's id as it may be written now, if it has parts in it that no longer go on it (from before parts had mounts):
+ * { id, parts (the keys of those taken out that are still parts), gold (what those that are not were worth) }, or null
+ * if it is fine as it is. Works on a bare piece ('medium+sights'), an item ('battery_medium+sights') or a laid-out cell
+ * ('battery_medium+sights~').
+ */
+export function mendPiece(entry) {
+  const m = typeof entry === 'string' ? /^(battery_|upgrade_)?([a-z]+(?:#[13])?(?:\+[a-z]+)+)(~?)$/.exec(entry) : null;
+  if (!m) return null;
+  const pc = pieceOf(m[2]), gun = Object.hasOwn(BATTERY, pc.base) && m[1] !== 'upgrade_', table = gun ? BATTERY : UPGRADES;
+  if (!Object.hasOwn(table, pc.base) || (m[1] === 'battery_' && !gun) || Object.hasOwn(table, m[2])) return null;
+  const keep = [];
+  for (const w of pc.work) if (keep.length < pc.grade && !keep.includes(w) && workFits(w, gun ? BATTERY[pc.base] : null, gun ? null : UPGRADES[pc.base])) keep.push(w);
+  const out = pc.work.filter((w) => !keep.includes(w));
+  return { id: (m[1] || '') + pieceId(pc.base, pc.grade, keep) + m[3], parts: out.filter((w) => Object.hasOwn(WORK, w)), gold: out.reduce((g, w) => g + (RETIRED_PARTS[w] || 0), 0) };
+}
+/**
+ * Once, for a captain from before parts had mounts: every piece of hers with a part in it that no longer goes on it has
+ * that part taken out, wherever the piece is (her stash, her hold, her ships' holds, fitted). A part that still is one
+ * goes into her stash, and one that no longer is, she is paid for. Each piece is paid for once, though her active ship
+ * is written down twice (her loadout and hold, and her fleet's record of them).
+ */
+export function mendParts(profile) {
+  const inv = profile.inventory;
+  if (!inv || inv.partsMended) return;
+  const refund = { parts: {}, gold: 0 };
+  const pay = (fix, n) => { for (const w of fix.parts) add(refund.parts, 'part_' + w, n); refund.gold += fix.gold * n; };
+  const bag = (b, paid) => {
+    if (!b || typeof b !== 'object') return;
+    for (const [id, n] of Object.entries(b)) {
+      const fix = mendPiece(id);
+      if (!fix || !Number.isSafeInteger(n) || n <= 0) continue;
+      delete b[id]; add(b, fix.id, n);
+      if (paid) pay(fix, n);
+    }
+  };
+  const cells = (list) => { if (Array.isArray(list)) list.forEach((e, i) => { const fix = mendPiece(e); if (fix) list[i] = fix.id; }); };
+  const loadout = (l, paid) => {
+    if (!l || typeof l !== 'object') return;
+    const fix = mendPiece(l.battery);
+    if (fix) { l.battery = fix.id; if (paid) pay(fix, 1); }
+    if (Array.isArray(l.upgrades)) l.upgrades = l.upgrades.map((id) => { const f = mendPiece(id); if (f && paid) pay(f, 1); return f ? f.id : id; });
+  };
+  bag(inv.stash, true); bag(inv.cargo, true);
+  for (const k of ['stash', 'cargo']) cells(inv.layout?.[k]);
+  loadout(profile.loadout, true);
+  const fleet = profile.fleet, active = fleet?.activeId;
+  for (const v of fleet ? [fleet.starter, ...(fleet.owned || [])] : []) {
+    if (!v) continue;
+    const paid = v.id !== active;              // the active ship's are her loadout and hold, paid for above
+    loadout(v.loadout, paid); bag(v.cargo, paid); cells(v.layout); loadout(v.condition?.loadout, false);
+  }
+  if (inv.raid) { loadout(inv.raid.ship?.loadout, false); for (const c of inv.raid.crates || []) bag(c.items, false); }
+  for (const [id, n] of Object.entries(refund.parts)) add(inv.stash, id, n);
+  if (refund.gold) profile.gold = (profile.gold || 0) + refund.gold;
+  inv.partsMended = true;
+}
 export function initInventory(profile) {
   if (!profile.inventory) {
     profile.loadout ||= defaultLoadout('sloop');
@@ -417,6 +479,7 @@ export function initInventory(profile) {
   // and, once swivels took only their own shot, a captain from before is given some for them
   if (!inv.swivelShotGiven) { inv.stash ||= {}; add(inv.stash, 'swivel_shot_1', 2); inv.swivelShotGiven = true; }
   unpackOldShot(inv);
+  mendParts(profile);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);
@@ -750,26 +813,27 @@ export function iconFor(id) {
 /**
  * One bonus per container; weights total 100 and are percentages. Basics keep delivery goods obtainable. Every gun
  * battery, fitting and part (bar the free light guns) is somewhere among them: a merchantman carries fittings and the
- * parts for them, a pirate guns and gun parts, a wreck a little of everything.
+ * parts for them, a pirate guns and gun parts, a wreck a little of everything. 'parts' is one part from the source's
+ * pool (LOOT_PARTS), each as likely as the next.
  */
 export const LOOT_TABLES = Object.freeze({
   'Merchant ship': {base:{fruit:2,pearls:1}, bonus:[
     ['battery_medium',10],['upgrade_canvas',6],['repair',20],['spices',18],['silk',11],['upgrade_maneuvering',4],
-    ['upgrade_sprinter',3],['upgrade_bulkheads',3],['battery_falconet',6],['upgrade_racing',1],['upgrade_copper',2],['part_lightened',3],
-    ['part_eased',2],['part_carriages',2],['part_sights',2],['upgrade_hoist',1],['upgrade_studding',1],['upgrade_quarters',1],
+    ['upgrade_sprinter',3],['upgrade_bulkheads',3],['battery_falconet',6],['upgrade_racing',1],['upgrade_copper',2],['parts',9],
+    ['upgrade_hoist',1],['upgrade_studding',1],['upgrade_quarters',1],
     ['upgrade_bosun',1],['upgrade_magazine',1],['upgrade_strongbox',1],['upgrade_sailmaker',1],
   ]},
   'Pirate ship': {base:{jewels:1,boost:1}, bonus:[
     ['upgrade_swivels',12],['battery_falconet',9],['battery_carronade',8],['battery_heavy',7],['battery_culverin',7],['upgrade_maneuvering',4],
     ['upgrade_sprinter',4],['upgrade_ribs',4],['upgrade_ironbands',3],['battery_long',3],['upgrade_gunners',8],['upgrade_racing',1],
-    ['upgrade_grapnels',5],['upgrade_hoist',3],['upgrade_furnace',2],['upgrade_mortar',1],['part_bored',3],['part_sights',3],
-    ['part_tackle',3],['part_carriages',2],['upgrade_chasers',1],['upgrade_locks',2],['upgrade_marines',2],['upgrade_slings',2],
+    ['upgrade_grapnels',5],['upgrade_hoist',3],['upgrade_furnace',2],['upgrade_mortar',1],['parts',11],
+    ['upgrade_chasers',1],['upgrade_locks',2],['upgrade_marines',2],['upgrade_slings',2],
     ['upgrade_tight',1],
   ]},
   Wreck: {base:{fruit:1,repair:1}, bonus:[
     ['upgrade_stern',8],['upgrade_carpenter',8],['upgrade_hold',8],['iron',21],['spices',9],['pearls',7],
     ['upgrade_pumps',5],['battery_medium',5],['upgrade_ribs',4],['upgrade_sprinter',3],['upgrade_ironbands',2],['battery_long',2],
-    ['jewels',3],['upgrade_ram',1],['upgrade_mortar',1],['part_fine',2],['part_lightened',2],['part_sights',1],
+    ['jewels',3],['upgrade_ram',1],['upgrade_mortar',1],['parts',5],
     ['upgrade_furnace',1],['upgrade_grapnels',1],['upgrade_spars',2],['upgrade_oak',1],['upgrade_surgeon',1],['upgrade_magazine',1],
     ['upgrade_chasers',1],
   ]},
@@ -826,12 +890,27 @@ export function moddedLoot(bag, chance, roll = Math.random) {
   }
   return out;
 }
+/** Specialists who fight, and the mounts of the deck guns and boarders: their parts are found aboard pirates. */
+const FIGHTING = new Set(['chaser', 'swivel', 'gunnery', 'locks', 'furnace', 'hoist', 'boarding', 'grapnels', 'mortar', 'gunners', 'marines']);
+const fighting = (w) => !!WORK[w].stats || WORK[w].on.some((m) => FIGHTING.has(m));
+/** The parts each kind of ship may carry: a merchant's are for hulls, rigs, hands and holds, a pirate's for guns, a wreck's anything. */
+export const LOOT_PARTS = Object.freeze({
+  'Merchant ship': Object.keys(WORK).filter((w) => !fighting(w)).map((w) => 'part_' + w),
+  'Pirate ship': Object.keys(WORK).filter(fighting).map((w) => 'part_' + w),
+  Wreck: Object.keys(WORK).map((w) => 'part_' + w),
+});
+/** What a bonus entry in a loot table may be: itself, or for 'parts' any part in the source's pool. */
+export const lootChoices = (source, id) => (id === 'parts' ? LOOT_PARTS[Object.hasOwn(LOOT_PARTS, source) ? source : 'Wreck'] : [id]);
 export function raidLoot(source, roll = Math.random()) {
   const table = Object.hasOwn(LOOT_TABLES,source) ? LOOT_TABLES[source] : LOOT_TABLES.Wreck;
   let pick = Math.max(0,Math.min(1-Number.EPSILON,Number.isFinite(roll)?roll:0))*100;
   const result = {...table.base};
   for (const [id,weight] of table.bonus) {
-    if (pick < weight) { add(result,id,1); return result; }
+    if (pick < weight) {
+      const choices = lootChoices(Object.hasOwn(LOOT_TABLES,source) ? source : 'Wreck', id);
+      add(result, choices[Math.min(choices.length - 1, Math.floor(pick / weight * choices.length))], 1);
+      return result;
+    }
     pick -= weight;
   }
   return result;

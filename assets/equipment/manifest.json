@@ -279,28 +279,796 @@
     "count": 14,
     "res": 2
   },
-  "part_fine": {
-    "file": "part_fine.png",
-    "normals": "part_fine_n.png",
-    "w": 34,
-    "h": 34,
+  "part_trucks": {
+    "file": "part_trucks.png",
+    "normals": "part_trucks_n.png",
+    "w": 30,
+    "h": 19,
+    "count": 14,
+    "res": 2
+  },
+  "part_gauge": {
+    "file": "part_gauge.png",
+    "normals": "part_gauge_n.png",
+    "w": 31,
+    "h": 30,
+    "count": 6,
+    "res": 2
+  },
+  "part_polished": {
+    "file": "part_polished.png",
+    "normals": "part_polished_n.png",
+    "w": 29,
+    "h": 29,
+    "count": 10,
+    "res": 2
+  },
+  "part_chamber": {
+    "file": "part_chamber.png",
+    "normals": "part_chamber_n.png",
+    "w": 30,
+    "h": 14,
+    "count": 13,
+    "res": 2
+  },
+  "part_rammers": {
+    "file": "part_rammers.png",
+    "normals": "part_rammers_n.png",
+    "w": 33,
+    "h": 21,
     "count": 5,
     "res": 2
   },
-  "part_eased": {
-    "file": "part_eased.png",
-    "normals": "part_eased_n.png",
-    "w": 31,
-    "h": 28,
-    "count": 11,
+  "part_screws": {
+    "file": "part_screws.png",
+    "normals": "part_screws_n.png",
+    "w": 30,
+    "h": 22,
+    "count": 5,
     "res": 2
   },
-  "part_lightened": {
-    "file": "part_lightened.png",
-    "normals": "part_lightened_n.png",
+  "part_rollers": {
+    "file": "part_rollers.png",
+    "normals": "part_rollers_n.png",
+    "w": 30,
+    "h": 36,
+    "count": 10,
+    "res": 2
+  },
+  "part_tillers": {
+    "file": "part_tillers.png",
+    "normals": "part_tillers_n.png",
+    "w": 30,
+    "h": 24,
+    "count": 4,
+    "res": 2
+  },
+  "part_pivots": {
+    "file": "part_pivots.png",
+    "normals": "part_pivots_n.png",
+    "w": 28,
+    "h": 27,
+    "count": 10,
+    "res": 2
+  },
+  "part_yokes": {
+    "file": "part_yokes.png",
+    "normals": "part_yokes_n.png",
+    "w": 32,
+    "h": 22,
+    "count": 3,
+    "res": 2
+  },
+  "part_breeching": {
+    "file": "part_breeching.png",
+    "normals": "part_breeching_n.png",
+    "w": 32,
+    "h": 30,
+    "count": 4,
+    "res": 2
+  },
+  "part_wads": {
+    "file": "part_wads.png",
+    "normals": "part_wads_n.png",
+    "w": 28,
+    "h": 25,
+    "count": 8,
+    "res": 2
+  },
+  "part_treenails": {
+    "file": "part_treenails.png",
+    "normals": "part_treenails_n.png",
+    "w": 28,
+    "h": 30,
+    "count": 5,
+    "res": 2
+  },
+  "part_knees": {
+    "file": "part_knees.png",
+    "normals": "part_knees_n.png",
+    "w": 32,
+    "h": 30,
+    "count": 7,
+    "res": 2
+  },
+  "part_seasoned": {
+    "file": "part_seasoned.png",
+    "normals": "part_seasoned_n.png",
     "w": 32,
     "h": 21,
+    "count": 8,
+    "res": 2
+  },
+  "part_riders": {
+    "file": "part_riders.png",
+    "normals": "part_riders_n.png",
+    "w": 32,
+    "h": 20,
+    "count": 5,
+    "res": 2
+  },
+  "part_shores": {
+    "file": "part_shores.png",
+    "normals": "part_shores_n.png",
+    "w": 31,
+    "h": 28,
+    "count": 5,
+    "res": 2
+  },
+  "part_caulking": {
+    "file": "part_caulking.png",
+    "normals": "part_caulking_n.png",
+    "w": 32,
+    "h": 29,
     "count": 10,
+    "res": 2
+  },
+  "part_whitestuff": {
+    "file": "part_whitestuff.png",
+    "normals": "part_whitestuff_n.png",
+    "w": 30,
+    "h": 27,
+    "count": 10,
+    "res": 2
+  },
+  "part_backing": {
+    "file": "part_backing.png",
+    "normals": "part_backing_n.png",
+    "w": 32,
+    "h": 27,
+    "count": 5,
+    "res": 2
+  },
+  "part_sloped": {
+    "file": "part_sloped.png",
+    "normals": "part_sloped_n.png",
+    "w": 30,
+    "h": 27,
+    "count": 7,
+    "res": 2
+  },
+  "part_rolled": {
+    "file": "part_rolled.png",
+    "normals": "part_rolled_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 4,
+    "res": 2
+  },
+  "part_felt": {
+    "file": "part_felt.png",
+    "normals": "part_felt_n.png",
+    "w": 30,
+    "h": 24,
+    "count": 5,
+    "res": 2
+  },
+  "part_thinsheet": {
+    "file": "part_thinsheet.png",
+    "normals": "part_thinsheet_n.png",
+    "w": 29,
+    "h": 26,
+    "count": 5,
+    "res": 2
+  },
+  "part_burnished": {
+    "file": "part_burnished.png",
+    "normals": "part_burnished_n.png",
+    "w": 31,
+    "h": 28,
+    "count": 3,
+    "res": 2
+  },
+  "part_beak": {
+    "file": "part_beak.png",
+    "normals": "part_beak_n.png",
+    "w": 30,
+    "h": 22,
+    "count": 6,
+    "res": 2
+  },
+  "part_spur": {
+    "file": "part_spur.png",
+    "normals": "part_spur_n.png",
+    "w": 28,
+    "h": 12,
+    "count": 7,
+    "res": 2
+  },
+  "part_bowknees": {
+    "file": "part_bowknees.png",
+    "normals": "part_bowknees_n.png",
+    "w": 32,
+    "h": 26,
+    "count": 7,
+    "res": 2
+  },
+  "part_cutwater": {
+    "file": "part_cutwater.png",
+    "normals": "part_cutwater_n.png",
+    "w": 30,
+    "h": 8,
+    "count": 10,
+    "res": 2
+  },
+  "part_copperlined": {
+    "file": "part_copperlined.png",
+    "normals": "part_copperlined_n.png",
+    "w": 31,
+    "h": 26,
+    "count": 10,
+    "res": 2
+  },
+  "part_screens": {
+    "file": "part_screens.png",
+    "normals": "part_screens_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 4,
+    "res": 2
+  },
+  "part_blankets": {
+    "file": "part_blankets.png",
+    "normals": "part_blankets_n.png",
+    "w": 33,
+    "h": 30,
+    "count": 7,
+    "res": 2
+  },
+  "part_scuttles": {
+    "file": "part_scuttles.png",
+    "normals": "part_scuttles_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 4,
+    "res": 2
+  },
+  "part_boltropes": {
+    "file": "part_boltropes.png",
+    "normals": "part_boltropes_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 6,
+    "res": 2
+  },
+  "part_flax": {
+    "file": "part_flax.png",
+    "normals": "part_flax_n.png",
+    "w": 30,
+    "h": 28,
+    "count": 5,
+    "res": 2
+  },
+  "part_reefs": {
+    "file": "part_reefs.png",
+    "normals": "part_reefs_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 4,
+    "res": 2
+  },
+  "part_leeches": {
+    "file": "part_leeches.png",
+    "normals": "part_leeches_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 4,
+    "res": 2
+  },
+  "part_sheaves": {
+    "file": "part_sheaves.png",
+    "normals": "part_sheaves_n.png",
+    "w": 29,
+    "h": 24,
+    "count": 3,
+    "res": 2
+  },
+  "part_hemp": {
+    "file": "part_hemp.png",
+    "normals": "part_hemp_n.png",
+    "w": 34,
+    "h": 34,
+    "count": 3,
+    "res": 2
+  },
+  "part_preventers": {
+    "file": "part_preventers.png",
+    "normals": "part_preventers_n.png",
+    "w": 33,
+    "h": 28,
+    "count": 3,
+    "res": 2
+  },
+  "part_rigscrews": {
+    "file": "part_rigscrews.png",
+    "normals": "part_rigscrews_n.png",
+    "w": 31,
+    "h": 23,
+    "count": 5,
+    "res": 2
+  },
+  "part_fishplates": {
+    "file": "part_fishplates.png",
+    "normals": "part_fishplates_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 2,
+    "res": 2
+  },
+  "part_pinespars": {
+    "file": "part_pinespars.png",
+    "normals": "part_pinespars_n.png",
+    "w": 34,
+    "h": 24,
+    "count": 10,
+    "res": 2
+  },
+  "part_topmast": {
+    "file": "part_topmast.png",
+    "normals": "part_topmast_n.png",
+    "w": 35,
+    "h": 10,
+    "count": 9,
+    "res": 2
+  },
+  "part_woolding": {
+    "file": "part_woolding.png",
+    "normals": "part_woolding_n.png",
+    "w": 32,
+    "h": 29,
+    "count": 6,
+    "res": 2
+  },
+  "part_travbeds": {
+    "file": "part_travbeds.png",
+    "normals": "part_travbeds_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 5,
+    "res": 2
+  },
+  "part_chasetackle": {
+    "file": "part_chasetackle.png",
+    "normals": "part_chasetackle_n.png",
+    "w": 32,
+    "h": 27,
+    "count": 3,
+    "res": 2
+  },
+  "part_chaseports": {
+    "file": "part_chaseports.png",
+    "normals": "part_chaseports_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 5,
+    "res": 2
+  },
+  "part_chaselockers": {
+    "file": "part_chaselockers.png",
+    "normals": "part_chaselockers_n.png",
+    "w": 31,
+    "h": 26,
+    "count": 8,
+    "res": 2
+  },
+  "part_wide": {
+    "file": "part_wide.png",
+    "normals": "part_wide_n.png",
+    "w": 32,
+    "h": 12,
+    "count": 10,
+    "res": 2
+  },
+  "part_longswivels": {
+    "file": "part_longswivels.png",
+    "normals": "part_longswivels_n.png",
+    "w": 34,
+    "h": 18,
+    "count": 5,
+    "res": 2
+  },
+  "part_stocks": {
+    "file": "part_stocks.png",
+    "normals": "part_stocks_n.png",
+    "w": 28,
+    "h": 22,
+    "count": 4,
+    "res": 2
+  },
+  "part_cartridges": {
+    "file": "part_cartridges.png",
+    "normals": "part_cartridges_n.png",
+    "w": 27,
+    "h": 28,
+    "count": 6,
+    "res": 2
+  },
+  "part_matchtubs": {
+    "file": "part_matchtubs.png",
+    "normals": "part_matchtubs_n.png",
+    "w": 22,
+    "h": 22,
+    "count": 12,
+    "res": 2
+  },
+  "part_pans": {
+    "file": "part_pans.png",
+    "normals": "part_pans_n.png",
+    "w": 24,
+    "h": 29,
+    "count": 2,
+    "res": 2
+  },
+  "part_flints": {
+    "file": "part_flints.png",
+    "normals": "part_flints_n.png",
+    "w": 31,
+    "h": 28,
+    "count": 4,
+    "res": 2
+  },
+  "part_quills": {
+    "file": "part_quills.png",
+    "normals": "part_quills_n.png",
+    "w": 28,
+    "h": 30,
+    "count": 3,
+    "res": 2
+  },
+  "part_grate": {
+    "file": "part_grate.png",
+    "normals": "part_grate_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 2,
+    "res": 2
+  },
+  "part_firebrick": {
+    "file": "part_firebrick.png",
+    "normals": "part_firebrick_n.png",
+    "w": 31,
+    "h": 29,
+    "count": 9,
+    "res": 2
+  },
+  "part_bellows": {
+    "file": "part_bellows.png",
+    "normals": "part_bellows_n.png",
+    "w": 32,
+    "h": 20,
+    "count": 7,
+    "res": 2
+  },
+  "part_doublewhip": {
+    "file": "part_doublewhip.png",
+    "normals": "part_doublewhip_n.png",
+    "w": 28,
+    "h": 25,
+    "count": 3,
+    "res": 2
+  },
+  "part_hoses": {
+    "file": "part_hoses.png",
+    "normals": "part_hoses_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 3,
+    "res": 2
+  },
+  "part_axes": {
+    "file": "part_axes.png",
+    "normals": "part_axes_n.png",
+    "w": 29,
+    "h": 24,
+    "count": 3,
+    "res": 2
+  },
+  "part_grenadoes": {
+    "file": "part_grenadoes.png",
+    "normals": "part_grenadoes_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 9,
+    "res": 2
+  },
+  "part_nettings": {
+    "file": "part_nettings.png",
+    "normals": "part_nettings_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 2,
+    "res": 2
+  },
+  "part_chainlines": {
+    "file": "part_chainlines.png",
+    "normals": "part_chainlines_n.png",
+    "w": 34,
+    "h": 26,
+    "count": 3,
+    "res": 2
+  },
+  "part_throwlines": {
+    "file": "part_throwlines.png",
+    "normals": "part_throwlines_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 3,
+    "res": 2
+  },
+  "part_flukes": {
+    "file": "part_flukes.png",
+    "normals": "part_flukes_n.png",
+    "w": 30,
+    "h": 12,
+    "count": 5,
+    "res": 2
+  },
+  "part_bed": {
+    "file": "part_bed.png",
+    "normals": "part_bed_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 6,
+    "res": 2
+  },
+  "part_plummet": {
+    "file": "part_plummet.png",
+    "normals": "part_plummet_n.png",
+    "w": 27,
+    "h": 27,
+    "count": 5,
+    "res": 2
+  },
+  "part_carcass": {
+    "file": "part_carcass.png",
+    "normals": "part_carcass_n.png",
+    "w": 28,
+    "h": 30,
+    "count": 3,
+    "res": 2
+  },
+  "part_heavycharge": {
+    "file": "part_heavycharge.png",
+    "normals": "part_heavycharge_n.png",
+    "w": 27,
+    "h": 22,
+    "count": 14,
+    "res": 2
+  },
+  "part_crane": {
+    "file": "part_crane.png",
+    "normals": "part_crane_n.png",
+    "w": 30,
+    "h": 12,
+    "count": 16,
+    "res": 2
+  },
+  "part_rum": {
+    "file": "part_rum.png",
+    "normals": "part_rum_n.png",
+    "w": 26,
+    "h": 24,
+    "count": 13,
+    "res": 2
+  },
+  "part_articles": {
+    "file": "part_articles.png",
+    "normals": "part_articles_n.png",
+    "w": 28,
+    "h": 30,
+    "count": 2,
+    "res": 2
+  },
+  "part_quadrant": {
+    "file": "part_quadrant.png",
+    "normals": "part_quadrant_n.png",
+    "w": 29,
+    "h": 25,
+    "count": 3,
+    "res": 2
+  },
+  "part_measures": {
+    "file": "part_measures.png",
+    "normals": "part_measures_n.png",
+    "w": 27,
+    "h": 28,
+    "count": 9,
+    "res": 2
+  },
+  "part_drillbook": {
+    "file": "part_drillbook.png",
+    "normals": "part_drillbook_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 5,
+    "res": 2
+  },
+  "part_linstocks": {
+    "file": "part_linstocks.png",
+    "normals": "part_linstocks_n.png",
+    "w": 32,
+    "h": 27,
+    "count": 3,
+    "res": 2
+  },
+  "part_toolchest": {
+    "file": "part_toolchest.png",
+    "normals": "part_toolchest_n.png",
+    "w": 31,
+    "h": 27,
+    "count": 9,
+    "res": 2
+  },
+  "part_plugs": {
+    "file": "part_plugs.png",
+    "normals": "part_plugs_n.png",
+    "w": 28,
+    "h": 28,
+    "count": 6,
+    "res": 2
+  },
+  "part_sparetimber": {
+    "file": "part_sparetimber.png",
+    "normals": "part_sparetimber_n.png",
+    "w": 34,
+    "h": 26,
+    "count": 5,
+    "res": 2
+  },
+  "part_palm": {
+    "file": "part_palm.png",
+    "normals": "part_palm_n.png",
+    "w": 31,
+    "h": 26,
+    "count": 3,
+    "res": 2
+  },
+  "part_sparecanvas": {
+    "file": "part_sparecanvas.png",
+    "normals": "part_sparecanvas_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 10,
+    "res": 2
+  },
+  "part_twine": {
+    "file": "part_twine.png",
+    "normals": "part_twine_n.png",
+    "w": 30,
+    "h": 28,
+    "count": 6,
+    "res": 2
+  },
+  "part_medicine": {
+    "file": "part_medicine.png",
+    "normals": "part_medicine_n.png",
+    "w": 31,
+    "h": 27,
+    "count": 10,
+    "res": 2
+  },
+  "part_amputation": {
+    "file": "part_amputation.png",
+    "normals": "part_amputation_n.png",
+    "w": 30,
+    "h": 26,
+    "count": 3,
+    "res": 2
+  },
+  "part_loblolly": {
+    "file": "part_loblolly.png",
+    "normals": "part_loblolly_n.png",
+    "w": 30,
+    "h": 27,
+    "count": 9,
+    "res": 2
+  },
+  "part_rifles": {
+    "file": "part_rifles.png",
+    "normals": "part_rifles_n.png",
+    "w": 32,
+    "h": 22,
+    "count": 4,
+    "res": 2
+  },
+  "part_pouches": {
+    "file": "part_pouches.png",
+    "normals": "part_pouches_n.png",
+    "w": 28,
+    "h": 27,
+    "count": 5,
+    "res": 2
+  },
+  "part_tops": {
+    "file": "part_tops.png",
+    "normals": "part_tops_n.png",
+    "w": 30,
+    "h": 22,
+    "count": 10,
+    "res": 2
+  },
+  "part_hammocks": {
+    "file": "part_hammocks.png",
+    "normals": "part_hammocks_n.png",
+    "w": 31,
+    "h": 31,
+    "count": 6,
+    "res": 2
+  },
+  "part_armschest": {
+    "file": "part_armschest.png",
+    "normals": "part_armschest_n.png",
+    "w": 33,
+    "h": 25,
+    "count": 8,
+    "res": 2
+  },
+  "part_call": {
+    "file": "part_call.png",
+    "normals": "part_call_n.png",
+    "w": 25,
+    "h": 19,
+    "count": 7,
+    "res": 2
+  },
+  "part_watchbill": {
+    "file": "part_watchbill.png",
+    "normals": "part_watchbill_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 4,
+    "res": 2
+  },
+  "part_dunnage": {
+    "file": "part_dunnage.png",
+    "normals": "part_dunnage_n.png",
+    "w": 32,
+    "h": 30,
+    "count": 5,
+    "res": 2
+  },
+  "part_stowplan": {
+    "file": "part_stowplan.png",
+    "normals": "part_stowplan_n.png",
+    "w": 32,
+    "h": 30,
+    "count": 2,
+    "res": 2
+  },
+  "part_ballast": {
+    "file": "part_ballast.png",
+    "normals": "part_ballast_n.png",
+    "w": 29,
+    "h": 28,
+    "count": 8,
+    "res": 2
+  },
+  "part_cargonets": {
+    "file": "part_cargonets.png",
+    "normals": "part_cargonets_n.png",
+    "w": 34,
+    "h": 34,
+    "count": 3,
     "res": 2
   }
 }

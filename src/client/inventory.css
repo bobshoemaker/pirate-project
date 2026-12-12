@@ -198,9 +198,8 @@
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
-/* a filled socket is boarded like the hold, so a fitting reads in it as it does there, dark wood under its outline */
-#inventory .fitting.filled { background: #3a2a1a var(--inv-boards0) 0 0 / 40px 40px; }
-#inventory .fitting.filled:hover:enabled { background-color: #4a3622; filter: brightness(1.12); }
+/* a filled socket is plain like an empty one: the fitting's model, filling it, is what shows */
+#inventory .fitting.filled:hover:enabled { filter: brightness(1.12); }
 #inventory .fitting { position: relative; overflow: hidden; }
 #inventory .fitting img.stood { position: absolute; max-width: none; object-fit: fill; }
 #inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }

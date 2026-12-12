@@ -1874,7 +1874,7 @@ function drawHarbour() {
   html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
   hud.harbour.innerHTML = html;
 }
-/** The pieces of eight in her hold. */
+/** The gold in her hold. */
 function coinAboard() { return goldIn(profile?.inventory?.layout?.cargo); }
 /** The same panel off a cove: your own stores, or someone else's to raid. */
 function drawBase() {

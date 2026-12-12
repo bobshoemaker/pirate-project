@@ -229,9 +229,9 @@ export const UPGRADES = {
     desc: 'Sail about 5 degrees closer to the wind, +20% helm response and +6% turn rate. -6% downwind drive. Suits tacking and precise firing passes.', mods: { upwind: 0.09, helmResponse: 1.2, turn: 1.06, downwind: 0.94 } },
   // guns
   chasers: { slot: 'guns', name: 'Chase guns', weight: 3, value: 800,
-    desc: 'A long gun in the bow and one in the stern (X): fight while you run.', mods: { chasers: 1 } },
+    desc: 'A long gun in the bow and one in the stern (X): fight while you run. They fire whatever shot the broadside has loaded.', mods: { chasers: 1 } },
   swivels: { slot: 'guns', name: 'Swivel guns', weight: 1, value: 400,
-    desc: 'Small guns on the rail that sweep an enemy’s deck when she comes close. They fire swivel shot, and nothing else.', mods: { swivels: 1 } },
+    desc: 'Small guns on the rail that sweep an enemy’s deck when she comes close. They fire swivel shot, and nothing else, and help boarders only with swivel shot aboard.', mods: { swivels: 1 } },
   locks: { slot: 'guns', name: 'Gunlocks', weight: 0.5, value: 600,
     desc: 'Flintlocks for the guns: 15% faster and tighter broadsides.', mods: { reload: 0.85, spread: 0.7 } },
   // crew

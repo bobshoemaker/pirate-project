@@ -110,31 +110,33 @@
 #inventory .slot-list, #inventory .hold-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #inventory .slot-list { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
 /* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it.
-   Its sockets go four to a line (five, smaller, where a part has more than four) and wrap after that. */
+   Its sockets go two to a line, and a third starts a line under them. */
 #inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
 #inventory .slot-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--rule); transition: background 0.15s; }
 #inventory .slot-row:hover, #inventory .slot-row:focus-within { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .slot-row:hover::before, #inventory .slot-row:focus-within::before { background: var(--red); }
 #inventory .slot-row small { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
 #inventory .slot-row small em { font-style: normal; color: var(--val); }
-#inventory .slot-sockets { display: flex; flex-wrap: wrap; gap: 4px; }
-#inventory .slot-row .fitting { width: 36px; height: 36px; border-width: 6px; }
-#inventory .slot-row.many .fitting { width: 28px; height: 28px; border-width: 4px; }
+#inventory .slot-sockets { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px; }
+/* the guns and most fittings are long things: every socket is twice as wide as high, however many a part has, so
+   what is fitted is drawn big enough to make out */
+#inventory .slot-row .fitting { width: 72px; height: 36px; border-width: 5px; padding: 1px; }
 #inventory .slot-row .slot-names { margin: 2px 0 0; font-size: 8px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--val); }
 #inventory .slot-row .slot-names.empty { color: var(--faded); }
 /* in a short window the names go (they are on each socket's tip, and in the note below when one is chosen) and the sockets are smaller */
 @container vessel (max-height: 480px) {
   #inventory .slot-row .slot-names { display: none; }
-  #inventory .slot-row .fitting { width: 30px; height: 30px; border-width: 5px; }
-  #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+  #inventory .slot-row .fitting { width: 52px; height: 26px; border-width: 4px; }
+  #inventory .slot-sockets { gap: 3px; }
+  #inventory .slot-row small { margin-bottom: 1px; }
 }
 /* shorter still: a part is one line, its name on the left and its sockets on the right, and the hold's hint goes */
 @container vessel (max-height: 360px) {
   #inventory .slot-list h4 { margin-bottom: 3px; }
   #inventory .slot-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 2px 10px; margin-bottom: 2px; }
   #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
-  #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
-  #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+  #inventory .slot-row .slot-sockets { justify-content: end; gap: 3px; }
+  #inventory .slot-row .fitting { width: 42px; height: 26px; border-width: 4px; }
   #inventory .hold-pane { --chrome: 60px; }
   #inventory .hold-pane .pane-hint { display: none; }
 }
@@ -189,7 +191,10 @@
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
-#inventory .fitting.filled { background: var(--paperHi); }
+/* a filled socket is plain like an empty one: the fitting's model, filling it, is what shows */
+#inventory .fitting.filled:hover:enabled { filter: brightness(1.12); }
+#inventory .fitting { position: relative; overflow: hidden; }
+#inventory .fitting img.stood { position: absolute; max-width: none; object-fit: fill; }
 #inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 #inventory .fitting > span { font-size: 16px; line-height: 1; color: var(--ochre); }
 
@@ -236,6 +241,8 @@
    the mark under the pointer (.drop-ghost) already shows where it would land and whether it fits */
 #inventory .compatible:not(.item-cell) { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
+/* the socket a fitting carried over its row would go in */
+#inventory .fitting.drop-socket { background: rgba(150, 176, 98, 0.85); outline: 2px solid rgba(238, 224, 182, 0.7); outline-offset: 1px; }
 #inventory.dragging .compatible:not(.item-cell):hover { background: rgba(150, 176, 98, 0.5); }
 /* the item carried is see-through, so the cells under it and the mark of where it would land show */
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.6; background: rgba(238, 224, 182, 0.3); box-shadow: inset 0 0 0 2px var(--ink); image-rendering: pixelated; }
@@ -253,7 +260,9 @@
 /* the chosen item's card: a note pinned by the item (inventory.js places it), over the page */
 #inventory .item-card { position: absolute; z-index: 7; width: min(330px, 86vw); }
 #inventory .item-inspector { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
-#inventory .item-inspector > img { flex: none; width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .item-inspector .inspector-pic { position: relative; flex: none; width: 48px; height: 48px; }
+#inventory .inspector-pic > img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .inspector-pic img.stood { position: absolute; max-width: none; object-fit: fill; }
 #inventory .item-inspector strong { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
 #inventory .item-inspector small { display: block; font-size: 8px; margin-bottom: 2px; }
 #inventory .item-inspector p { font-size: 9px; line-height: 1.6; color: var(--ink); margin: 4px 0 6px; }

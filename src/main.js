@@ -48,8 +48,7 @@ import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
-import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
-import { Inside } from './client/inside.js';
+import { Haven } from './client/haven.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
@@ -80,7 +79,7 @@ const hud = {
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
-  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
+  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'), purseGold: $('purseGold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
@@ -112,7 +111,7 @@ function selectAmmo(kind) {
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
-let inside = null;                      // ashore at your own cove (src/client/inside.js)
+let inside = null;                      // ashore at your own cove, walking about (src/client/haven.js)
 let seaCoves = null;                    // the coves seen from the sea (src/client/coves.js)
 const sound = new Soundscape();         // what it all sounds like (src/client/soundscape.js)
 
@@ -185,8 +184,8 @@ function currentAim() {
   const [x, y] = toWorld(mouse.x, mouse.y);
   return (me.stats.chasers && chaseAim(me, AMMO[chaseShot()], x, y)) || aimAt(me, AMMO[wantAmmo], x, y);
 }
-/** The chase guns are long guns: round or chain shot, as the broadside has loaded; round when it has grape. */
-const chaseShot = () => (allowedAmmo('long').includes(wantAmmo) ? wantAmmo : 'round');
+/** The chase guns fire whatever shot the broadside has loaded: round, chain or grape. */
+const chaseShot = () => wantAmmo;
 /** Which end of her the pointer is nearer, ahead (+1) or astern (-1), for X; 0 without a pointer. */
 function pointerEnd() {
   if (!me || !mouse || !toWorld) return 0;
@@ -282,7 +281,7 @@ function endDrag(e) {
   // at sea, a click on floating cargo within reach starts searching it (the server checks she is close and hove to); once searched, it opens the ledger
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active && hovered?.kind === 'crate' && profile?.nearbyLoot?.some((l) => l.id === hovered.ref.id)) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
-    if (loot.searched) { if (!inventory?.open) { inventory?.toggle(); sound.loot.open(); } } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
+    if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
   drag = null;
 }
@@ -453,11 +452,14 @@ function onMe(m) {
   if (prevMe && m.faction !== prevMe.faction && (m.faction === 'crown' || m.faction === 'pirate')) sound.say('vo_join', { prio: 3, sided: 1, delay: 0.6 });
   if (prevMe && m.outlaw > 0 && !(prevMe.outlaw > 0)) sound.say('vo_outlaw', { prio: 3, sided: 1, delay: 0.6 });
   sound.loot.update(prevMe, m, !!inventory?.open);      // a box searched and opened, things put down in the hold
+  // a search just done: the ledger opens on what is in it, to drag into the hold
+  const done = prevMe && (m.nearbyLoot || []).find((c) => c.searched && prevMe.nearbyLoot?.some((q) => q.id === c.id && !q.searched));
+  if (done) inventory?.showLoot(done.id, m);
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
     document.body.classList.toggle('inside', !!m.inside);
-    pending = []; held.clear(); harbourState = ''; worksOpen = false;
+    pending = []; held.clear(); harbourState = '';
   }
   if (m.base) {
     // kept as longitude and latitude, so it still holds if the chart's scale changes
@@ -1285,7 +1287,7 @@ function drawHud() {
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
   // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault, profile.inside].join(':') : '';
   const fight = v && !v.done ? v.engaged || 0 : 0;    // seconds till a fight with another captain is off her
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late, fight,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
@@ -1314,7 +1316,9 @@ function drawHud() {
     hud.who.title = ORIGINS[profile.origin] ? `A captain of ${ORIGINS[profile.origin].home}` : '';
     hud.fac.textContent = f.short;
     hud.fac.style.background = f.color;
+    // the purse is shown at home only: out on a voyage what counts is what is in the hold
     hud.gold.textContent = profile.gold;
+    hud.purseGold.hidden = !profile.inside;
     // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
     const coin = coinAboard();
     hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} gold` : ''}`;
@@ -1878,7 +1882,7 @@ function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
   const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
-    worksOpen, profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
+    profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
     profile.inside, inside?.panelKey(), JSON.stringify(b?.layout)].join(':');
   if (key === harbourState) return;
   harbourState = key;
@@ -1900,8 +1904,6 @@ function drawBase() {
     html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
   } else if (b && profile.inside) {
     html = inside.panel(profile, btn, bar);
-  } else if (b && worksOpen) {
-    html = drawWorks(b, btn);
   } else if (b) {
     html = `<h2>Your cove</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
     html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
@@ -1915,33 +1917,14 @@ function drawBase() {
     html += '</div>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
-    html += btn('Go ashore and build (H)', { c: 'enter' }, 'crown');
-    html += `<button data-works>Works at your cove${b.build ? ` · ${BUILDINGS.find((d) => d.id === b.build.id).name.toLowerCase()} ${clock(b.build.left)}` : ''}</button>`;
+    html += btn('Go ashore (H)', { c: 'enter' }, 'crown');
     html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
     const raids = b.log?.filter((e) => e.by) || [];
     if (raids.length) html += '<p class="hint">' + raids.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
   } else html = '';
   hud.harbour.innerHTML = html;
 }
-/** The works at her own cove: each building, what it does, and what the next level costs. One job at a time. */
-function drawWorks(b, btn) {
-  let html = `<h2>Works at your cove</h2><p>${profile.gold.toLocaleString('en')} gold. One job at a time; your people work on while you are at sea.</p>`;
-  for (const d of BUILDINGS) {
-    const n = b.lv[d.id] || 0, next = nextLevel(b.lv, d.id), here = b.build?.id === d.id;
-    html += `<div class="work"><div class="store"><span>${d.name}</span><span>${d.levels[n].name}</span></div>`;
-    html += `<p class="hint">Now ${effect(d.id, n)}${next ? `; next ${effect(d.id, next.n)}` : ''}</p>`;
-    if (here) {
-      html += `<div class="fill"><i style="width:${Math.round(100 * (1 - b.build.left / Math.max(1, b.build.total)))}%"></i></div><p class="hint">${next.name}: ${clock(b.build.left)} to go</p>`;
-    } else if (next) {
-      html += btn(`${next.name} · ${next.cost.toLocaleString('en')} · ${next.mins} min`, { c: 'build', b: d.id }, 'alt', !!b.build || profile.gold < next.cost);
-    } else html += '<p class="hint">Built as far as it goes.</p>';
-    html += '</div>';
-  }
-  html += '<button data-works>Back</button>';
-  return html;
-}
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-let worksOpen = false;
 
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
@@ -1961,7 +1944,6 @@ hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-voyages]')) { toggleVoyages(); return; }
-  if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) { net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) }); sound.ui('click'); }
 });
@@ -2104,9 +2086,6 @@ async function boot() {
   // a fitting's stack comes the first time our ship shows it (makeView)
   loadTex = load;
   await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && !manifest[n].fitting && (!manifest[n].voyage || VOYAGE)).map(load));
-  // the fine buildings for inside a cove come the first time a captain goes ashore
-  let lazy = null;
-  const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));
   showMsg(VOYAGE ? `Charting ${VOYAGE.name}…` : 'Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   let coast = polys;
@@ -2150,11 +2129,19 @@ async function boot() {
   inventory.onLaunch = () => toggleVoyages();
   inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
   seaCoves = new SeaCoves(chart, tex);
-  inside = new Inside({ renderer, tex, images, canvas, chart, held, loadLazy, makeView: (l) => makeView(l, -1), send: (cmd) => {
-    net?.send({ t: 'cmd', ...cmd });
-    if (cmd.c === 'build') sound.ui(cmd.x === undefined ? 'build' : 'hammer', 0.8);   // an upgrade starts, or a new building is set down
-    else if (cmd.c === 'move') sound.ui('hammer', 0.6);
-  }, toast });
+  // ashore at home: the traders are people at their places, and talking to one opens their wares
+  const openInventory = (tab, trader) => {
+    if (!inventory) return;
+    if (!inventory.open) inventory.toggle();
+    inventory.tab = tab; inventory.selected = null;
+    if (trader) { inventory.trader = trader; inventory.traderSection = 'stock'; }
+    sound.ui('paper', 0.7);
+  };
+  inside = new Haven({ renderer, canvas, held, makeView: (l) => makeView(l, -1), actions: {
+    trader: (id) => openInventory('merchant', id),
+    store: () => openInventory('stash'),
+    voyages: () => toggleVoyages(),
+  } });
   // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
   const start = VOYAGE ? voyage.edges[0] : ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;

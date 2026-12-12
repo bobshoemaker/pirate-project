@@ -662,7 +662,7 @@ export class Voyage extends World {
 
   /** A ship given up: what was in her hold (lots, and any plunder counted in gold) left in crates where she lies, to be searched. */
   spill(s, lots, value, source) {
-    dropCrates(this, s.x, s.y, [...lots, ...goldEntries(value)], source, crateCount(s));
+    dropCrates(this, s.x, s.y, [...lots, ...goldEntries(value)], source, crateCount(s), true);
   }
 
   /** Sunk on a voyage: the haul is lost, and the voyage is over (World calls this some seconds after she goes down). */

@@ -357,6 +357,66 @@ export default {
    "loot_lift_2.mp3"
   ]
  },
+ "split_shot": {
+  "files": [
+   "split_shot_0.mp3",
+   "split_shot_1.mp3"
+  ]
+ },
+ "merge_shot": {
+  "files": [
+   "merge_shot_0.mp3",
+   "merge_shot_1.mp3"
+  ]
+ },
+ "split_chain": {
+  "files": [
+   "split_chain_0.mp3",
+   "split_chain_1.mp3"
+  ]
+ },
+ "merge_chain": {
+  "files": [
+   "merge_chain_0.mp3",
+   "merge_chain_1.mp3"
+  ]
+ },
+ "split_balls": {
+  "files": [
+   "split_balls_0.mp3",
+   "split_balls_1.mp3"
+  ]
+ },
+ "merge_balls": {
+  "files": [
+   "merge_balls_0.mp3",
+   "merge_balls_1.mp3"
+  ]
+ },
+ "split_planks": {
+  "files": [
+   "split_planks_0.mp3",
+   "split_planks_1.mp3"
+  ]
+ },
+ "merge_planks": {
+  "files": [
+   "merge_planks_0.mp3",
+   "merge_planks_1.mp3"
+  ]
+ },
+ "split_coins": {
+  "files": [
+   "split_coins_0.mp3",
+   "split_coins_1.mp3"
+  ]
+ },
+ "merge_coins": {
+  "files": [
+   "merge_coins_0.mp3",
+   "merge_coins_1.mp3"
+  ]
+ },
  "loot_heavy": {
   "files": [
    "loot_heavy_0.mp3",

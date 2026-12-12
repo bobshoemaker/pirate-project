@@ -6,6 +6,7 @@ import { World } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
 import { SEARCH_TIME, ITEMS, AMMO_SUPPLIES, entryId, entryLeft, withLeft, turnEntry, isTurned, ammoLeft, spendAmmo, initInventory } from '../src/sim/inventory.js';
 import { emptyHold } from './loot-helper.js';
+import { crewQuality } from '../src/sim/boarding.js';
 
 const w = new World({ freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } });
 const ticks = (s) => { for (let i = 0; i < Math.ceil(s / DT); i++) w.tick(); };
@@ -109,6 +110,17 @@ test('swivels fire swivel shot and nothing else: with none aboard they are silen
   assert.equal(volleys(), 1); assert.equal(ammoLeft(inv, 'swivel'), 1, 'a charge a volley');
 });
 
+test('swivels strengthen boarders only with swivel shot aboard; an NPC always has it', () => {
+  const p = atSea(['swivels']), s = p.ship;
+  stow(p, [null, 'round_shot_1']);
+  const bare = crewQuality(s, w);
+  stow(p, [null, 'swivel_shot_1@1']);
+  assert.ok(Math.abs(crewQuality(s, w) / bare - 1.15) < 1e-9, 'loaded: 15% better boarders');
+  const npc = [...w.ships.values()].find((q) => !q.owner) || Object.assign(Object.create(Object.getPrototypeOf(s)), s, { owner: null });
+  npc.stats = { ...npc.stats, swivels: 1, marines: 0 };
+  assert.equal(crewQuality(npc, w), crewQuality(npc), 'an NPC never runs short');
+});
+
 test('a partly used lot keeps its count when left in loot and taken again, stored and loaded, and saved', () => {
   const p = atSea(), inv = p.profile.inventory;
   stow(p, [null, 'round_shot_1@17']);
@@ -153,6 +165,13 @@ test('some can be split off a lot into a lot of its own, and lots of shot put to
   cmd({ action: 'merge', bag: 'cargo', from: small, to: 1 });
   assert.equal(inv.layout.cargo[1], 'round_shot_1', 'full again'); assert.ok(!inv.layout.cargo[small], 'the lot emptied is gone');
   assert.equal(ammoLeft(inv, 'round'), 24);
+  // more than there is room for: the lot it goes into is filled, and the rest stays behind as a lot of its own
+  stow(p, [null, 'round_shot_1@20', null, null, 'round_shot_1@10']);
+  cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_1', 'filled'); assert.equal(inv.layout.cargo[4], 'round_shot_1@6', 'six left behind');
+  assert.equal(inv.cargo.round_shot_1, 2); assert.equal(ammoLeft(inv, 'round'), 30, 'none gained or lost');
+  cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });
+  assert.equal(inv.layout.cargo[4], 'round_shot_1@6', 'nothing goes into a full lot');
   // not across kinds
   stow(p, [null, 'round_shot_1@12', null, null, null, null, null, null, 'chain_shot_1@4']);
   cmd({ action: 'merge', bag: 'cargo', from: 8, to: 1 });

@@ -52,6 +52,12 @@ function standItems(root) {
     if (BW <= 0 || BH <= 0) continue;
     const w = +img.dataset.w, h = +img.dataset.h, foot = +img.dataset.foot;
     const [ox, oy, ow, oh] = (img.dataset.own || `0 0 ${w} ${h}`).split(' ').map(Number);
+    // in an equipment socket, or the picture on an item's card, the thing fills its box, as big as it will go, whatever cells it takes in a grid
+    if (box.classList.contains('fitting') || box.classList.contains('inspector-pic')) {
+      const k = Math.min((BW - 2) / ow, (BH - 2) / oh);
+      Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: BW / 2 - (ox + ow / 2) * k + 'px', top: BH / 2 - (oy + oh / 2) * k + 'px', bottom: 'auto' });
+      continue;
+    }
     const item = box.dataset.item, [cols, rows] = item ? footprint(box.dataset.turned === '1' ? item + '~' : item) : [1, 1];
     const cell = Math.min(BW / cols, BH / rows), edge = 2;
     const behind = !box.parentElement || box.getBoundingClientRect().top - box.parentElement.getBoundingClientRect().top > cell / 2;
@@ -331,6 +337,9 @@ export class Inventory {
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
   targetAt(x, y) {
     const under = document.elementFromPoint(x, y), hit = under?.closest('[data-target]');
+    // anywhere in a row of equipment slots, off its sockets: the socket it would go in (rowSocket)
+    const row = !hit?.classList.contains('fitting') && under?.closest('.slot-row[data-part]');
+    if (row) return this.rowSocket(row, x, y);
     // on the rule between cells the point is on the grid, or on the box round it (itself a place to drop on): the nearest cell
     const grid = under?.classList.contains('item-grid') ? under : hit && hit.dataset.index === undefined ? hit.querySelector('.item-grid') : null;
     if (!grid) return hit && this.root.contains(hit) ? hit : null;
@@ -340,6 +349,17 @@ export class Inventory {
       if (d < near) { near = d; best = cell; }
     }
     return best || (hit && this.root.contains(hit) ? hit : null);
+  }
+  /**
+   * The socket a fitting dropped (or a picked one clicked) anywhere in a row of equipment slots goes in: a free one if
+   * the row has one, else the one nearest the pointer, whose fitting it replaces.
+   */
+  rowSocket(row, x, y) {
+    const sockets = [...row.querySelectorAll('.fitting[data-target="equipment"]')];
+    const free = sockets.find((el) => !el.dataset.item);
+    if (free) return free;
+    const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2); };
+    return sockets.sort((a, b) => far(a) - far(b))[0] || null;
   }
   /**
    * Where a dragged thing would be put down at a point: what targetAt finds there, but over a grid the cell under the
@@ -402,8 +422,11 @@ export class Inventory {
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
     const t = under && this.dropAt(at[0], at[1]);
+    // over a row of equipment slots it can go in: the socket it would take is marked
+    for (const el of this.root.querySelectorAll('.drop-socket')) el.classList.remove('drop-socket');
+    if (t?.target === 'equipment' && this.accepts(src, t)) this.root.querySelector(`.fitting[data-slot="${t.slot}"][data-index="${t.index}"]`)?.classList.add('drop-socket');
     // over a lot of its line with room for more: that lot is marked, as what it would go into
-    if (t?.target === 'cargo' && this.mergeTarget(src, t)) return this.mark(t.turned === '1' ? t.item + '~' : t.item, Number(t.index), true);
+    if (this.mergeTarget(src, t)) return this.mark(t.target === 'stash' ? null : t.turned === '1' ? t.item + '~' : t.item, Number(t.index), true, t.target === 'loot');
     // over the hold or the loot box: where it would go among the rest, green if it fits
     const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
     this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
@@ -447,7 +470,7 @@ export class Inventory {
     this.ghost?.remove(); this.ghost = null; this.ghostGrid = null; this.lastPointer = null;
     this.mark(null);
     this.dragSource = null; this.root.classList.remove('dragging');
-    for (const el of this.root.querySelectorAll('.compatible')) el.classList.remove('compatible');
+    for (const el of this.root.querySelectorAll('.compatible, .drop-socket')) el.classList.remove('compatible', 'drop-socket');
     this.key = '';
   }
   source(d) { return { item: d.item, source: d.source, index: Number(d.index), turned: d.turned === '1' }; }
@@ -469,14 +492,23 @@ export class Inventory {
     }
     return false;
   }
-  /** A lot dropped on another of its line, in the same hold or stash, that has room for more: it is put into it. */
+  /**
+   * A lot dropped on another of its line that has room for more: as much as fits goes into it, the rest stays where it
+   * was. Within the hold, the stash or the loot box, or between the hold and the stash (at home) or the box.
+   */
   mergeTarget(source, t) {
-    if (!source || !t || !['cargo', 'stash'].includes(source.source) || t.target !== source.source || !t.item || Number(t.index) === source.index) return false;
-    const cells = this.profile?.inventory?.layout?.[source.source];
-    return canMerge(cells?.[source.index], cells?.[Number(t.index)]);
+    const from = source?.source, into = t?.target, bags = ['cargo', 'stash', 'loot'];
+    if (!bags.includes(from) || !bags.includes(into) || !t.item || (from === into && Number(t.index) === source.index)) return false;
+    if ((from === 'stash' || into === 'stash') && (from === 'loot' || into === 'loot')) return false;
+    const cells = (n) => n === 'loot' ? this.openLoot()?.box?.layout : this.profile?.inventory?.layout?.[n];
+    return canMerge(cells(from)?.[source.index], cells(into)?.[Number(t.index)]);
   }
   drop(source, target) {
-    if (this.mergeTarget(source, target)) { this.command({ action: 'merge', bag: source.source, from: source.index, to: Number(target.index) }); return; }
+    if (this.mergeTarget(source, target)) {
+      const loot = source.source === 'loot' || target.target === 'loot';
+      this.command({ action: 'merge', bag: source.source, into: target.target, from: source.index, to: Number(target.index), ...(loot ? { crate: this.crate } : {}) });
+      return;
+    }
     if (!this.accepts(source, target)) { this.onSound?.('deny'); this.notice = 'That item does not fit here.'; this.key = ''; return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
@@ -503,7 +535,11 @@ export class Inventory {
   command(cmd) { this.send({ c: 'inventory', ...cmd }); }
   click(e) {
     if (this.statsOpen && !e.target.closest('.vessel-stats')) { this.statsOpen = false; this.key = ''; this.update(this.profile); }
-    const el = e.target.closest('button'); if (!el || el.disabled) return;
+    let el = e.target.closest('button');
+    // a picked fitting, and a click anywhere in a row of slots: the socket it would go in there
+    const row = !el && this.selected && e.target.closest('.slot-row[data-part]');
+    if (row) el = this.rowSocket(row, e.clientX, e.clientY);
+    if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.action) {
       if (d.action === 'close') return this.toggle();
@@ -552,6 +588,13 @@ export class Inventory {
     this.selected = pick && (e.pointerType === 'touch' || this.actions(pick).length) ? pick : null;
     this.notice = ''; this.key = ''; this.update(this.profile);
   }
+  /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
+  showLoot(id, p = this.profile) {
+    if (this.dragSource || this.pointerItem) return;        // not out from under something being carried
+    this.crate = id; this.selected = null; this.hidePop();
+    if (!this.open) this.toggle();
+    this.key = ''; this.update(p);
+  }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
     if (this.open && !this.frame) this.frame = frameElement(this.root);
@@ -599,7 +642,7 @@ export class Inventory {
       }).join('');
       // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
       const names = fitted.map((id) => ITEMS[id].name).join(', ');
-      return `<div class="slot-row ${n > 4 ? 'many' : ''}" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
+      return `<div class="slot-row" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
     }).join('');
   }
   /**
@@ -645,7 +688,8 @@ export class Inventory {
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
-    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,
@@ -779,7 +823,7 @@ export class Inventory {
     if (this.home !== home) { this.vessel.setView('ship'); this.content.querySelector('.inventory-body').scrollTop = 0; }
     this.home = home;
     const P = this.parts;
-    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools"><span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
+    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools">${home ? `<span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>` : ''}${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
     P.ribbon.innerHTML = `<span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'ON A VOYAGE · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The voyage goes on while inventory is open.'}</span>`;
     P.title.innerHTML = `<div><small>I · YOUR VESSEL · ${home ? 'FITTINGS AND HOLD' : 'THE HOLD AT SEA'}</small><h3>${esc(CLASSES[s.cls].name)}${p.fleet?.activeId ? ' · ' + esc(p.fleet.activeId) : ''}</h3></div><span>${Math.ceil(s.hull)}% HULL · ${used} <em>/ ${s.holdMax} CELLS</em></span>`;
     const labels = { ship: 'Your ship' };

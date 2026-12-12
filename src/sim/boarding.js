@@ -71,11 +71,15 @@ const RISE_GRACE = 5;                 // seconds into a fight before anything st
 const RISE_FAR = [150, 600];          // px off her captain: from the first the prisoners grow bolder, by the second as bold as they get
 const RISEN_GONE = 900;               // px clear of her captain a risen prize has got away
 
-/** What kind of fighting men she carries. */
-export function crewQuality(s) {
+/**
+ * What kind of fighting men she carries. Swivels help only loaded: a captain's ship needs swivel shot in her hold
+ * (World.hasShot; without a world to ask, as when only the sums are wanted, they count).
+ */
+export function crewQuality(s, world = null) {
   const role = s.ai?.role;
   let q = s.prizeOf ? PRIZE_WEAK : s.owner ? 1 : role === 'trader' ? 0.6 : role === 'raider' ? 1.25 : role === 'navy' || role === 'escort' ? 1.1 : 1;
-  q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * (s.stats.swivels || 0);
+  const swivels = s.stats.swivels && (!world || world.hasShot(s, 'swivel')) ? s.stats.swivels : 0;
+  q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * swivels;
   if (s.stats.boarder) q *= BOARDER_FIERCE;
   return q;
 }
@@ -83,7 +87,7 @@ export function crewQuality(s) {
 /** The boarders' edge from the state of the two ships, up to three to one: above 1 when hers is the sounder hull. */
 export const hullEdge = (a, d) => clamp(((a.hull + 20) / (d.hull + 20)) ** 1.3, 1 / 3, 3);
 /** Each side's fighting strength: her men, what kind of men, and half the hull edge each way (so the edge counts once). */
-const strength = (s, edge) => s.crew * crewQuality(s) * Math.sqrt(edge);
+const strength = (s, edge, world) => s.crew * crewQuality(s, world) * Math.sqrt(edge);
 
 /** How near two ships must lie to board, centre to centre. */
 export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25;
@@ -223,7 +227,7 @@ export function updateBoarding(world, dt) {
     // decided already: the struggle on deck plays out a little longer before the colours come down
     if (b.decided) { if (b.round >= MIN_ROUNDS) b.decided(); continue; }
     const edge = hullEdge(a, d);
-    const fa = strength(a, edge), fd = strength(d, 1 / edge);
+    const fa = strength(a, edge, world), fd = strength(d, 1 / edge, world);
     // swivels loaded with their shot (a charge from her hold, if she is a captain's) sweep the deck as the boarders go over
     const swivels = b.round === 1 && a.stats.swivels && world.takeShot(a, 'swivel', 1) ? a.stats.swivels : 0;
     const opening = b.round === 1 ? poisson(1.5 * (swivels + (a.stats.marines || 0))) : 0;
@@ -235,7 +239,7 @@ export function updateBoarding(world, dt) {
     world.emit({ t: 'volley', ship: a.id, at: d.id, n: 4, x: Math.round(a.x), y: Math.round(a.y) });
     world.emit({ t: 'volley', ship: d.id, at: a.id, n: 3, x: Math.round(d.x), y: Math.round(d.y) });
     // her people break when they are cut to pieces or plainly beaten; the boarders give up sooner, being far from home
-    const fa2 = strength(a, edge), fd2 = strength(d, 1 / edge);
+    const fa2 = strength(a, edge, world), fd2 = strength(d, 1 / edge, world);
     const broke = d.crew <= 0 || d.crew < b.startD * 0.5 || (fd2 < fa2 * 0.5 && Math.random() < 0.35);
     const repelled = a.crew < b.startA * 0.55 || (fa2 < fd2 * 0.5 && Math.random() < 0.35);
     let end = null;
@@ -639,7 +643,7 @@ export function boardInfo(world, p) {
   const target = t ? {
     id: t.ship.id, name: t.ship.name, block: t.block, ours: a.crew, theirs: t.ship.crew,
     // her odds, roughly, as the fight's sums see them now
-    odds: Math.round(strength(a, hullEdge(a, t.ship)) / Math.max(0.5, strength(t.ship, 1 / hullEdge(a, t.ship))) * 100) / 100,
+    odds: Math.round(strength(a, hullEdge(a, t.ship), world) / Math.max(0.5, strength(t.ship, 1 / hullEdge(a, t.ship), world)) * 100) / 100,
     loot: plunderOf(t.ship),
   } : null;
   return { prizes: fleet, fleetInfo, target };

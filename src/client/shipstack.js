@@ -30,7 +30,7 @@
  */
 import manifest from '../../assets/manifest.js';
 import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../shaders.js';
-import { PLAIN, lookUniforms } from './fitlook.js';
+import { PLAIN, lookUniforms, fitPartsOf } from './fitlook.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
 export const LIFT = 1;           // screen units of lift per unit of height, as at sea
@@ -413,6 +413,7 @@ export class ShipGL {
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
     lookUniforms(gl, u, st.look || PLAIN);          // what her fittings change on her
     for (const part of this.parts) {
+      gl.uniform3f(u.uLookFit, ...fitPartsOf(st.look, part.s.m?.fitting));   // and the parts in a fitting, on its stack
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       gl.uniform1f(u.uVs, part.s.vs);
       const cl = part.cloth;

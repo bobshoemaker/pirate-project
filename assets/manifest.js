@@ -10,7 +10,8 @@
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
 // A hull's bare is the same stack with no hands on deck, for the inventory's portrait.
 // Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at
-// the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),
+// the muzzle to 11 at the breech, 12 the knob); kind 12 a gun's carriage (G 2 to 7 inboard from her side, + 10 its bed,
+// + 20 the step under the breech). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),
 // in the hull's own frame from slice zBase up, drawn with her when she has it fitted. <rig>_fit_<fitting> is one that
 // goes with a rig (rigOf): cut out about the same mast, with that rig's own entries, it turns with its yards.
 export default {
@@ -78,7 +79,8 @@ export default {
     "tags": "assets/frigate_t.png",
     "bare": {
       "file": "assets/frigate_bare.png",
-      "normals": "assets/frigate_bare_n.png"
+      "normals": "assets/frigate_bare_n.png",
+      "tags": "assets/frigate_bare_t.png"
     }
   },
   "frigate_fit_swivels": {
@@ -3949,7 +3951,8 @@ export default {
     "tags": "assets/xebec_t.png",
     "bare": {
       "file": "assets/xebec_bare.png",
-      "normals": "assets/xebec_bare_n.png"
+      "normals": "assets/xebec_bare_n.png",
+      "tags": "assets/xebec_bare_t.png"
     }
   },
   "xebec_fit_swivels": {

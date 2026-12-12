@@ -12,7 +12,8 @@ matching strip of normals.
 
 --icons bakes assets/inventory/<item>.png and <item>-turned.png for each, as
 tools/build_supplies.py --icons does for the supplies, and adds them to
-assets/inventory/views.js. Each model lies as it is stowed: long things along
+assets/inventory/views.js, and for each part a gun or fitting can take, the picture of what that part changes on
+it (<item>+<part>.png, laid over the piece's own by the ledger). Each model lies as it is stowed: long things along
 x, the length of the footprint, and the side the viewer sees at +y. Needs
 Pillow and NumPy.
 """
@@ -50,6 +51,12 @@ GILT = ["#d2a640", "#c0942f"]
 GLASS = ["#2a3a4a", "#344a5c"]
 CARRIAGE_RED = ["#7e3524", "#8c3d29", "#6e2e20"]   # red-ochre paint on the heavy carriages
 KNEE = ["#b08654", "#a27848"]                     # grown timber, a little weathered
+
+
+# The parts (src/sim/parts.js) fitted to the piece being built: a battery's are modeled on its guns (sights on each
+# barrel, a ladle laid by, tackle at each carriage, carriages of pale pine); a fitting's are worked over its finished
+# voxels by PART_LOOKS. Empty for the plain piece.
+ACTIVE: set = set()
 
 
 # --------------------------------------------------------------------------
@@ -126,6 +133,13 @@ def barrel(M: Model, x0, length, cy, cz, rb, rm, metal, rings=(0.32, 0.58), swel
     # the cascabel: a neck and a knob behind the breech
     seg(M, (x0 - 1.3, cy, cz), (x0, cy, cz), rb * 0.35, metal)
     M.paint((M.CX - (x0 - 1.8)) ** 2 + (M.CY - cy) ** 2 + (M.CZ - cz) ** 2 <= (rb * 0.42) ** 2, metal)
+    if "sights" in ACTIVE:
+        # a brass bead on the muzzle's swell and a notched brass leaf standing on the base ring, to lay her by
+        top_m, top_b = cz + rm + swell * 0.9 + cup, cz + rb + 0.3
+        M.paint((M.CX >= x0 + length - 1.3) & (M.CX <= x0 + length - 0.3) & (np.abs(M.CY - cy) < 0.55)
+                & (M.CZ >= top_m - 0.4) & (M.CZ <= top_m + 0.9), BRASS[0])
+        leaf = (M.CX >= x0 + 0.2) & (M.CX <= x0 + 1.2) & (np.abs(M.CY - cy) < 1.0) & (M.CZ >= top_b - 0.4) & (M.CZ <= top_b + 1.5)
+        M.paint(leaf & ~((np.abs(M.CY - cy) < 0.35) & (M.CZ > top_b + 0.7)), BRASS[1])
     # trunnions
     tx = x0 + length * 0.42
     seg(M, (tx, cy - rb - 0.8, cz - 0.2), (tx, cy + rb + 0.8, cz - 0.2), 0.75, metal)
@@ -141,7 +155,11 @@ def barrel(M: Model, x0, length, cy, cz, rb, rm, metal, rings=(0.32, 0.58), swel
 def truck_carriage(M: Model, x0, x1, cy, half, z_axle=2.4, wheel=2.4, cheek=4.6, seed=0, pal=PLANK, wheel_pal=None):
     """A ship's gun carriage: two stepped cheeks with a bed and transoms between them, two axletrees and four trucks.
     x0 the rear, x1 the front; the barrel's trunnions sit on the cheeks' highest step at the front."""
+    if "carriages" in ACTIVE:
+        pal, wheel_pal = PINE, None                      # light carriages: pale pine, whatever she had
     wheel_pal = wheel_pal or [pal[2], pal[0]]
+    if "tackle" in ACTIVE:
+        tackle(M, x0, cy, half, z_axle + 1.0)
     L = x1 - x0
     for side in (-1, 1):
         y = cy + side * half
@@ -165,6 +183,23 @@ def truck_carriage(M: Model, x0, x1, cy, half, z_axle=2.4, wheel=2.4, cheek=4.6,
             disc_y(M, ax, cy + side * (half + 1.3), z_axle, r, 0.6, wheel_pal, hub=GUN[0])
 
 
+def tackle(M: Model, xr, cy, half, z):
+    """Quick tackle: a block hooked to each cheek at the rear of a carriage, its fall led aft to the deck."""
+    for side in (-1, 1):
+        by = cy + side * (half + 0.3)
+        M.paint(((M.CX - xr - 0.4) / 1.0) ** 2 + ((M.CY - by) / 0.9) ** 2 + ((M.CZ - z) / 1.4) ** 2 <= 1.0, OAK_LIGHT)
+        M.paint((np.abs(M.CX - xr - 0.4) < 0.35) & (np.abs(M.CY - by) < 1.0) & (np.abs(M.CZ - z - 1.3) < 0.35), BRASS[0])
+        seg(M, (xr - 0.4, by, z - 0.3), (max(0.6, xr - 3.0), by + side * 0.8, 0.5), 0.45, ROPE)
+
+
+def ladle(M: Model, x0, x1, y):
+    """A powder ladle laid on the deck: an ash stave and a copper scoop open on top, for a full charge."""
+    seg(M, (x0, y, 0.7), (x1 - 6.0, y, 0.7), 0.55, PINE)
+    d = np.hypot(M.CY - y, M.CZ - 1.9)
+    M.paint((M.CX >= x1 - 6.2) & (M.CX <= x1) & (d <= 1.9) & (d >= 1.1) & (M.CZ <= 2.6), COPPER)
+    M.paint((M.CX >= x1 - 0.5) & (M.CX <= x1) & (d <= 1.9) & (M.CZ <= 2.6), COPPER[2])
+
+
 def gun_on_carriage(M: Model, x0, cy, length, rb, rm, metal, half=None, seed=0, pal=PLANK, **kw):
     """A gun on a truck carriage, breech at x0, sized from its barrel."""
     half = half if half is not None else rb + 1.4
@@ -179,6 +214,8 @@ def gun_on_carriage(M: Model, x0, cy, length, rb, rm, metal, half=None, seed=0, 
 def light_guns() -> BA.Vol:
     M = Model(36, 18, 12)
     gun_on_carriage(M, 4, 8.5, 26, 2.1, 1.5, GUN, seed=1)
+    if "bored" in ACTIVE:
+        ladle(M, 7, 35.6, 15.9)
     return M.done()
 
 
@@ -194,11 +231,16 @@ def falconets() -> BA.Vol:
     for side in (-1, 1):
         seg(M, (tx, cy + side * 2.2, cz - 0.2), (tx, cy + side * 2.2, 2.5), 0.5, GUN)
     # a trail of timber back to the deck, an axle and two tall wheels
-    seg(M, (tx + 1, cy, 3.0), (3.5, cy, 0.8), 1.0, PLANK)
-    slab(M, tx - 2, tx + 2, cy - 2.2, cy + 2.2, 2.0, 3.2, PLANK[1])
+    wood = PINE if "carriages" in ACTIVE else PLANK
+    seg(M, (tx + 1, cy, 3.0), (3.5, cy, 0.8), 1.0, wood)
+    slab(M, tx - 2, tx + 2, cy - 2.2, cy + 2.2, 2.0, 3.2, wood[1])
     seg(M, (tx, cy - 3.8, 3.2), (tx, cy + 3.8, 3.2), 0.5, DARK)
     for side in (-1, 1):
-        disc_y(M, tx, cy + side * 3.4, 3.2, 3.2, 0.5, [PLANK[2], PLANK[0]], hub=BRONZE[0])
+        disc_y(M, tx, cy + side * 3.4, 3.2, 3.2, 0.5, [wood[2], wood[0]], hub=BRONZE[0])
+    if "tackle" in ACTIVE:
+        tackle(M, 5.5, cy, 1.2, 1.8)
+    if "bored" in ACTIVE:
+        ladle(M, 8, 35.6, 15.6)
     return M.done()
 
 
@@ -211,6 +253,8 @@ def pair(M: Model, ys, fn):
 def medium_guns() -> BA.Vol:
     M = Model(36, 36, 13)
     pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 3.5 + (1 - i) * 1.5, y, 27, 2.6, 1.9, GUN, seed=i))
+    if "bored" in ACTIVE:
+        ladle(M, 8, 35.6, 17.5)
     return M.done()
 
 
@@ -219,6 +263,8 @@ def heavy_guns() -> BA.Vol:
     # fat-breeched pieces on heavy carriages painted red, as a ship's great guns were
     pair(M, (8, 27.5), lambda M, y, i: gun_on_carriage(M, 3.0 + (1 - i) * 1.2, y, 28, 3.9, 2.8, GUN, half=4.6,
                                                        rings=(0.2, 0.34, 0.5, 0.66), swell=0.8, seed=i, pal=CARRIAGE_RED))
+    if "bored" in ACTIVE:
+        ladle(M, 8, 35.6, 17.75)
     return M.done()
 
 
@@ -226,6 +272,8 @@ def long_guns() -> BA.Vol:
     M = Model(36, 36, 12)
     pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 2.5 + (1 - i) * 1.0, y, 31, 2.2, 1.45, GUN, half=3.3,
                                                      rings=(0.25, 0.5, 0.75), swell=0.4, seed=i))
+    if "bored" in ACTIVE:
+        ladle(M, 8, 35.6, 17.5)
     return M.done()
 
 
@@ -235,13 +283,16 @@ def carronade(M: Model, x0, cy, seed=0):
     length, rb, rm = 15, 3.4, 3.0
     cz = 5.6
     rails = (x0 + 1, x0 + 29)
+    wood = PINE if "carriages" in ACTIVE else PLANK
     for side in (-1, 1):
-        slab(M, rails[0], rails[1], cy + side * 2.6 - 0.8, cy + side * 2.6 + 0.8, 0.8, 2.4, PLANK[seed % 2])
+        slab(M, rails[0], rails[1], cy + side * 2.6 - 0.8, cy + side * 2.6 + 0.8, 0.8, 2.4, wood[seed % 2])
     for xx in (rails[0] + 1, rails[1] - 3):
-        slab(M, xx, xx + 2, cy - 3.6, cy + 3.6, 0.0, 1.0, PLANK[2])
-    slab(M, x0 + 4, x0 + 20, cy - 3.0, cy + 3.0, 2.4, 3.2, PLANK[1])            # the bed on the slide
-    disc_y(M, rails[0] + 2, cy - 4.0, 1.3, 1.3, 0.5, [PLANK[2]], hub=GUN[0])
-    disc_y(M, rails[0] + 2, cy + 4.0, 1.3, 1.3, 0.5, [PLANK[2]], hub=GUN[0])
+        slab(M, xx, xx + 2, cy - 3.6, cy + 3.6, 0.0, 1.0, wood[2])
+    slab(M, x0 + 4, x0 + 20, cy - 3.0, cy + 3.0, 2.4, 3.2, wood[1])            # the bed on the slide
+    disc_y(M, rails[0] + 2, cy - 4.0, 1.3, 1.3, 0.5, [wood[2]], hub=GUN[0])
+    disc_y(M, rails[0] + 2, cy + 4.0, 1.3, 1.3, 0.5, [wood[2]], hub=GUN[0])
+    if "tackle" in ACTIVE:
+        tackle(M, x0 + 3.0, cy, 3.4, 3.4)
     barrel(M, x0 + 5, length, cy, cz, rb, rm, GUN, rings=(0.12,), swell=0.0, cup=1.1, seed=seed)
     slab(M, x0 + 10, x0 + 13, cy - 0.9, cy + 0.9, 3.0, cz - rb + 0.6, GUN[1])        # the lug
     # the elevating screw behind the breech
@@ -252,6 +303,8 @@ def carronades() -> BA.Vol:
     M = Model(36, 36, 11)
     carronade(M, 2.5, 8.5, 0)
     carronade(M, 4.0, 27, 1)
+    if "bored" in ACTIVE:
+        ladle(M, 8, 35.6, 17.75)
     return M.done()
 
 
@@ -259,6 +312,8 @@ def culverins() -> BA.Vol:
     M = Model(54, 36, 13)
     pair(M, (7.5, 27.5), lambda M, y, i: gun_on_carriage(M, 4 + (1 - i) * 1.5, y, 46, 2.8, 1.8, BRONZE,
                                                        rings=(0.18, 0.36, 0.55, 0.75), swell=0.5, dolphins=True, seed=i))
+    if "bored" in ACTIVE:
+        ladle(M, 12, 53.6, 17.5)
     return M.done()
 
 
@@ -1101,9 +1156,207 @@ ITEMS = {
 }
 
 
+# --------------------------------------------------------------------------
+# What a part does to how a fitting looks, worked over its finished voxels (a: z, y, x, rgba, at the model's full size).
+# The fittings are all shapes, so these go by what is there: top edges, timber, open corners.
+# --------------------------------------------------------------------------
+
+def _tops(a):
+    """Each column's highest voxel (-1 where it is empty), and the mask of those voxels."""
+    occ = a[..., 3] > 0
+    H = a.shape[0]
+    top = np.where(occ.any(0), H - 1 - np.argmax(occ[::-1], axis=0), -1)
+    Z = np.arange(H)[:, None, None]
+    return top, occ & (Z == top[None])
+
+
+def _is(a, pal, tol=10):
+    """The voxels drawn in one of these colors (a rope's, a chain's: worked as they are, not bound in brass)."""
+    rgb = a[..., :3].astype(np.int16)
+    return np.any([(np.abs(rgb - np.array(hexc(c), np.int16)).max(-1) <= tol) for c in pal], axis=0)
+
+
+def _lum(a):
+    return a[..., 0] * 0.3 + a[..., 1] * 0.59 + a[..., 2] * 0.11
+
+
+def fine_look(a):
+    """Fine ironwork: what it is made of is bound in brass along its top edges, a brighter stud every two units."""
+    top, at = _tops(a)
+    low = np.full_like(top, 10 ** 6)
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        low = np.minimum(low, np.roll(np.roll(np.pad(top, 1, constant_values=-1), dy, 0), dx, 1)[1:-1, 1:-1])
+    # a real surface's edge, not the bumps of a rope's lay: at least three of the eight round it are as high
+    flat = sum((np.roll(np.roll(np.pad(top, 1, constant_values=-9), dy, 0), dx, 1)[1:-1, 1:-1] == top).astype(int)
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+    edge = at & (((top - low) >= 2) & (flat >= 3))[None] & (_lum(a) < 175) & ~_is(a, TAR + ROPE + CHAIN)
+    Z, Y, X = np.indices(a.shape[:3])
+    stud = edge & ((X + Y) % 4 == 0)
+    a[edge, :3] = np.array(hexc(BRASS[1]))
+    a[stud, :3] = np.array(hexc("#e6c565"))
+
+
+def lightened_look(a):
+    """Light frames: its timber pale pine instead of oak, and lightening holes bored through its broad flat tops."""
+    occ = a[..., 3] > 0
+    r, g, b = (a[..., k].astype(np.float32) for k in range(3))
+    wood = occ & (r > g) & (g > b) & (r - b > 25) & (_lum(a) < 175)
+    pine = np.array(hexc(PINE[0]), np.float32)
+    a[wood, :3] = np.clip(a[wood, :3] * 0.5 + pine * 0.5, 0, 255).astype(np.uint8)
+    top, at = _tops(a)
+    H, L, W = a.shape[:3]
+    yy, xx = np.indices((L, W))
+
+    def bore(step, r2, give, grid=True):
+        made, taken = 0, []
+        spots = ([(cy, cx) for cy in range(step // 2, L - 2, step) for cx in range(step // 2, W - 2, step)] if grid
+                 else list(zip(*np.nonzero(top >= 3))))
+        for cy, cx in spots:
+                t = top[cy, cx]
+                if t < 3 or any((cy - y) ** 2 + (cx - x) ** 2 < step * step for y, x in taken):
+                    continue
+                disc = (yy - cy) ** 2 + (xx - cx) ** 2 <= r2
+                if (np.abs(top[disc] - t) > give).any() or not occ[t - 2][disc].all() or (_lum(a[t])[disc] >= 175).any():
+                    continue
+                taken.append((cy, cx))
+                for z, k in ((t, 0.22), (t - 1, 0.16)):
+                    m = disc & (top >= z)
+                    a[z][m, :3] = (a[z][m, :3] * k).astype(np.uint8)
+                made += 1
+        return made
+    # on broad flat tops a round hole every four units; failing those (a spar, a bundle) smaller ones on what is nearly flat
+    if bore(8, 2.6, 0) < 2:
+        bore(7, 1.2, 1, grid=False)
+
+
+def eased_look(a):
+    """Easing gear: a hooped tub of tallow set down by it, in whichever corner of its footprint stands lowest."""
+    occ = a[..., 3] > 0
+    top, _ = _tops(a)
+    H, L, W = a.shape[:3]
+    ys, xs = np.nonzero(occ.any(0))
+    R = 4.6                                                  # the tub's radius, in voxels
+    best = None
+    for cy in (ys.min() + R, ys.max() - R):
+        for cx in (xs.min() + R, xs.max() - R):
+            cy_, cx_ = min(max(cy, R + 1), L - R - 2), min(max(cx, R + 1), W - R - 2)
+            yy, xx = np.indices((L, W))
+            disc = (yy + 0.5 - cy_) ** 2 + (xx + 0.5 - cx_) ** 2 <= R * R
+            h = int(top[disc].max()) + 1
+            if best is None or h < best[0]:
+                best = (h, cy_, cx_)
+    h, cy, cx = best
+    Z, Y, X = np.indices(a.shape[:3])
+    d = np.hypot(Y + 0.5 - cy, X + 0.5 - cx)
+    tub = (d <= R) & (Z >= h) & (Z < h + 6)
+    shade = 0.9 + 0.16 * h3(X, Y, Z // 2, 3)
+    a[tub, :3] = (np.array(hexc(OAK_LIGHT[0]), np.float32) * shade[tub, None]).astype(np.uint8); a[tub, 3] = 255
+    hoop = tub & (d > R - 1.0) & ((Z == h + 1) | (Z == h + 4))
+    a[hoop, :3] = np.array(hexc(BRASS[0])); a[hoop, 3] = 255  # brass hoops, to catch the eye
+    a[(d < R - 1.0) & (Z == h + 5)] = 0                      # open on top, and the tallow pale inside
+    tallow = (d < R - 1.0) & (Z == h + 4)
+    a[tallow, :3] = np.array(hexc("#ece6cc")); a[tallow, 3] = 255
+    knob = (np.abs(X + 0.5 - cx - 1.2) < 0.8) & (np.abs(Y + 0.5 - cy) < 0.6) & (Z >= h + 4) & (Z < h + 8)
+    a[knob, :3] = np.array(hexc(BRASS[1])); a[knob, 3] = 255  # the brass spatula left standing in it
+
+
+PART_LOOKS = {"fine": fine_look, "eased": eased_look, "lightened": lightened_look}
+# the order the parts' pictures are laid over the piece's: what recolors it first, what stands on it last
+PART_ORDER = ["carriages", "lightened", "bored", "tackle", "eased", "sights", "fine"]
+
+
+def _parts_for():
+    """Which parts each gun and fitting takes, from the game's own rules (src/sim/parts.js partsFor)."""
+    import subprocess
+    js = ("import { partsFor } from './src/sim/parts.js'; import { ITEMS } from './src/sim/inventory.js';"
+          "const o = {}; for (const id of Object.keys(ITEMS)) if (/^(battery|upgrade)_[a-z]+$/.test(id)) o[id] = partsFor(id);"
+          "console.log(JSON.stringify(o));")
+    return json.loads(subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+
+
+def _raw(make, parts=()):
+    """The model's voxels at its full size, with these parts on it."""
+    global ACTIVE
+    ACTIVE = set(parts)
+    got = {}
+    done = Model.done
+    Model.done = lambda self: (got.setdefault("a", self.a.copy()), done(self))[1]
+    try:
+        make()
+    finally:
+        Model.done, ACTIVE = done, set()
+    a = got["a"]
+    if not parts or make.__name__ in BATTERY_MAKERS:
+        return a
+    a = np.concatenate([a, np.zeros((8,) + a.shape[1:], a.dtype)])      # head room for what stands on it
+    for w in parts:
+        PART_LOOKS[w](a)
+    return a
+
+
+BATTERY_MAKERS = {"light_guns", "falconets", "medium_guns", "heavy_guns", "long_guns", "carronades", "culverins"}
+
+
+def _vol(a):
+    v = BA.Vol(a.shape[2], a.shape[1], a.shape[0])
+    v.a = np.ascontiguousarray(a)
+    v.t = np.zeros(a.shape[:3] + (2,), np.uint8)
+    return v
+
+
+def icons():
+    """Bake the inventory's pictures of every piece (as tools/build_supplies.py --icons does) and, for each part a gun or
+    fitting can take, the picture of what that part changes on it: assets/inventory/<item>+<part>.png (and -turned),
+    the same size as the piece's own and lined up with it, clear wherever the part changes nothing, so the ledger lays
+    the pictures of the parts in a piece over its own. views.js lists them under each piece's `parts`."""
+    from PIL import Image
+    dest = ROOT / "assets/inventory"
+    known = dest / "views.js"
+    views = json.loads(known.read_text().split("export default ", 1)[1].rstrip().rstrip(";")) if known.exists() else {}
+    takes = _parts_for()
+    for old in dest.glob("*+*.png"):
+        old.unlink()
+    for name, make in ITEMS.items():
+        parts = [w for w in PART_ORDER if w in takes.get(name, [])]
+        raws = {"": _raw(make)} | {w: _raw(make, [w]) for w in parts}
+        Hm = max(r.shape[0] for r in raws.values())
+        raws = {k: np.concatenate([r, np.zeros((Hm - r.shape[0],) + r.shape[1:], r.dtype)]) for k, r in raws.items()}
+        occ = np.any([r[..., 3] > 0 for r in raws.values()], axis=0)        # all of them, trimmed as Model.done trims
+        zs, ys, xs = (np.nonzero(occ.any(axis=ax))[0] for ax in ((1, 2), (0, 2), (0, 1)))
+        cut = lambda r: r[: zs.max() + 1, max(0, ys.min() - 1): ys.max() + 2, max(0, xs.min() - 1): xs.max() + 2]
+        vols = {k: _vol(cut(r)) for k, r in raws.items()}
+        views[name] = {}
+        drawn = set()
+        for key, deg, file in (("flat", 0, name), ("turned", 90, name + "-turned")):
+            strips = {k: (np.array(v.strip().convert("RGBA")), np.array(BA.normals_strip(v).convert("RGBA"))) for k, v in vols.items()}
+            v0 = vols[""]
+            bake = lambda k, **kw: BS.bake_icon(*strips[k], v0.W, v0.L, v0.H, deg, BS.RES, **kw)
+            boxes = [bake(k, full=True)[2] for k in vols]
+            box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+            img, foot, own = bake("", box=box)
+            img.save(dest / f"{file}.png", optimize=True)
+            views[name][key] = [img.width, img.height, foot, *own]
+            plain = np.array(img)
+            for w in parts:
+                pic = np.array(bake(w, box=box)[0])
+                pic[(pic == plain).all(-1)] = 0
+                if pic[..., 3].any():
+                    Image.fromarray(pic, "RGBA").save(dest / f"{name}+{w}{'-turned' if deg else ''}.png", optimize=True)
+                    drawn.add(w)
+        if drawn:
+            views[name]["parts"] = [w for w in parts if w in drawn]
+        print(f"{name}: {views[name]}")
+    known.write_text(
+        "// Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter\n"
+        "// (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without\n"
+        "// its shadow: left, top, width, height]; and for a gun or fitting, the parts that have a picture to lay over its own\n"
+        "// (<item>+<part>.png, and -turned).\n"
+        "export default " + json.dumps(views, indent=1) + ";\n")
+
+
 def main():
     if "--icons" in sys.argv:
-        return BS.icons(ROOT / "assets/equipment")
+        return icons()
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/equipment"
     out.mkdir(parents=True, exist_ok=True)
     only = [a for a in sys.argv[2:] if a in ITEMS]

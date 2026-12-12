@@ -60,9 +60,10 @@ export class ShipView {
     this.fits = look.fits.map((name) => {
       // one that goes with a rig is drawn as that rig is, turning with its yards: it takes everything else from it
       const rigOf = manifest[name]?.rigOf;
-      if (!rigOf) return { name, tex: this.texAll[name], anchor: this, ao: 0, look };
+      const fitting = manifest[name]?.fitting;           // which fitting it draws, for the parts in it (fitlook.js)
+      if (!rigOf) return { name, fitting, tex: this.texAll[name], anchor: this, ao: 0, look };
       const rig = this.rigs.find((r) => r.sim.name === rigOf);
-      return rig && Object.assign(Object.create(rig), { name, tex: this.texAll[name], onRig: true });
+      return rig && Object.assign(Object.create(rig), { name, fitting, tex: this.texAll[name], onRig: true });
     }).filter(Boolean);
     for (const r of this.rigs) r.look = look;
   }

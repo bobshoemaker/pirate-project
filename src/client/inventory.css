@@ -513,6 +513,9 @@
 #inventory .item-cell.stood.selected { background: rgba(238, 224, 182, 0.35); }
 /* turned a quarter clockwise: its shadow set against the turn, so it still falls down and to the right */
 #inventory .item-cell img.quarter, .inventory-drag-ghost img.quarter { transform: rotate(90deg); filter: drop-shadow(2px -2px 0 rgba(56, 38, 22, 0.35)); }
+/* a piece drawn flat wears the parts fitted in it as little pictures pinned in its lower corner, across from its sockets */
+#inventory .part-pins, .inventory-drag-ghost .part-pins { position: absolute; bottom: 3px; right: 3px; z-index: 1; display: flex; gap: 1px; pointer-events: none; }
+#inventory .part-pins img, .inventory-drag-ghost .part-pins img { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(1px 1px 0 rgba(56, 38, 22, 0.5)); }
 #inventory .item-cell img.stood, .inventory-drag-ghost img.stood { position: absolute; max-width: none; object-fit: fill; filter: none; }
 /* a gun's or fitting's part sockets (one gold socket each, by its condition, painted in gilt.js), a red stone in each that holds a mod, and a gilt edge round a modded piece's cell */
 #inventory .item-cell .item-slots { position: absolute; z-index: 2; left: 4px; bottom: 4px; display: flex; gap: 1px; pointer-events: none; }

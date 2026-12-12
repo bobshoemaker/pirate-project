@@ -264,6 +264,24 @@ export function flames(ship, view, dt, wind) {
   if (Math.random() < 0.5) air.push({ x, y, z: 6, vx: 0, vy: 0, vz: rand(4, 10), r0: 1.4, r1: 0.4, life: 0.5, age: 0, g: 0, col: [1, 0.55 + Math.random() * 0.3, 0.15] });
 }
 
+/**
+ * The smoke of a ship's smoke pots (a consumable): thick puffs boiling up all along her and round her, drifting slowly
+ * down the wind, so she lies in a bank of it while it lasts.
+ */
+export function smokeScreen(ship, view, dt, wind) {
+  let n = dt * 11;
+  while (n > 0) {
+    if (n < 1 && Math.random() >= n) break;
+    n -= 1;
+    const fx = Math.cos(view.heading), fy = Math.sin(view.heading), al = rand(-0.9, 0.9) * ship.half, ac = rand(-14, 14);
+    air.push({
+      x: view.x + fx * al - fy * ac, y: view.y + fy * al + fx * ac, z: rand(3, 9),
+      vx: wind.x * 6 + rand(-3, 3), vy: wind.y * 6 + rand(-3, 3), vz: rand(1, 4),
+      r0: rand(3, 5), r1: rand(9, 14), life: rand(2.4, 3.4), age: 0, g: 0, drag: 0.5, smoke: true,
+    });
+  }
+}
+
 export function update(dt) {
   for (const [id, b] of balls) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= b.g * dt;

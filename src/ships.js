@@ -255,7 +255,7 @@ const BASE_UPGRADES = {
   sailmaker: { slot: 'crew', name: 'Sailmaker', weight: 0, value: 600,
     desc: 'Patches shot-through canvas at sea, up to 70%.', mods: { sailmaker: 1 } },
   surgeon: { slot: 'crew', name: 'Surgeon', weight: 0, value: 700,
-    desc: 'Two in five casualties are wounded; one returns every 45 seconds. Does not replace dead crew.', mods: { surgeon: 0.4 } },
+    desc: 'Two in five more of the hurt are only wounded, and the wounded go back to their guns one every 45 seconds at sea; without a surgeon they lie below till port. Does not replace dead crew.', mods: { surgeon: 0.4 } },
   marines: { slot: 'crew', name: 'Marines', weight: 1, value: 800,
     desc: 'Musket fire into an enemy’s crew at close range.', mods: { marines: 1 } },
   bosun: { slot: 'crew', name: 'Bosun', weight: 0, value: 500,

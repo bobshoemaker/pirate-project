@@ -32,7 +32,7 @@ import { holdOf, holdValue, addToHold } from './plunder.js';
  */
 import { CLASSES } from '../ships.js';
 import { loseCrew, poisson } from '../damage.js';
-import { clamp, wrap, TAU, SAIL_SPEED } from './ship.js';
+import { clamp, wrap, TAU, SAIL_SPEED, STORE_USE } from './ship.js';
 
 export const BOARD_HULL = 50;        // hull (of 100) at or below which she can be boarded
 export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
@@ -84,7 +84,8 @@ export function crewQuality(s, world = null) {
   const swivels = s.stats.swivels && (!world || world.hasShot(s, 'swivel')) ? s.stats.swivels : 0;
   q *= 1 + 0.35 * (s.stats.marines || 0) + 0.15 * swivels;
   if (s.stats.boarder) q *= BOARDER_FIERCE;
-  return q * (s.stats.boardPower ?? 1);         // boarding axes, grenadoes, an arms chest (parts)
+  return q * (s.stats.boardPower ?? 1)          // boarding axes, grenadoes, an arms chest (parts)
+    * (s.grogLeft > 0 ? STORE_USE.grog.board : 1);   // a grog ration (a consumable)
 }
 
 /** The boarders' edge from the state of the two ships, up to three to one: above 1 when hers is the sounder hull. */

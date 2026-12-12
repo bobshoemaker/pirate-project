@@ -15,9 +15,9 @@ import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
-import { AMMO, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
+import { AMMO, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd, wetDeck } from '../damage.js';
 import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout, baseOf, BATTERY as SHIP_BATTERY, UPGRADES as SHIP_UPGRADES } from '../ships.js';
-import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
+import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME, STORE_USE } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
 import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
@@ -1342,13 +1342,28 @@ export class World {
     if (ship.reloadMortar > 0) return 'The mortar is still loading';
     if (!this.takeShot(ship, 'bomb', 1)) return 'No mortar shells left in the hold';
     ship.reloadMortar = MORTAR_RELOAD * ship.stats.mortarReload;
-    const aim = mortarAim(ship, at.x, at.y);
-    const off = (MORTAR_SCATTER * ship.stats.mortarScatter * aim.d + BOMB_SLOP) * ship.performance.spread, a = rand(0, TAU), r = off * Math.sqrt(Math.random());
+    const aim = mortarAim(ship, at.x, at.y), d = Math.max(1, Math.hypot(aim.x - ship.x, aim.y - ship.y));
+    const smoke = this.smokeAhead(ship, ship.x, ship.y, (aim.x - ship.x) / d, (aim.y - ship.y) / d);
+    const off = (MORTAR_SCATTER * ship.stats.mortarScatter * aim.d + BOMB_SLOP) * ship.performance.spread * smoke, a = rand(0, TAU), r = off * Math.sqrt(Math.random());
     const L = mortarLaunch(ship, aim.x + Math.cos(a) * r, aim.y + Math.sin(a) * r);
     const b = { id: this.nextBall++, x: L.x, y: L.y, z: L.z, x0: L.x, y0: L.y, vx: L.vx, vy: L.vy, vz: L.vz, g: L.g, from: ship, ammo: AMMO.round, kind: 'round', bomb: true, power: ship.weak || 1, bombHull: ship.stats.bombHull, bombFire: ship.stats.bombFire };
     this.balls.push(b);
     this.emit({ t: 'shot', ship: ship.id, side: 0, end: 0, mortar: true, x: r1(L.x), y: r1(L.y), z: L.z, ammo: 'round', battery: 'mortar', flash: 1.4, smoke: 1.8, recoil: 0.5, g: r1(L.g), balls: [[b.id, r1(b.vx), r1(b.vy), r1(b.vz)]] });
     return null;
+  }
+
+  /**
+   * How much worse shot fired from (x, y) the way (dx, dy) scatters for smoke: STORE_USE.smoke.scatter when it is laid
+   * toward a ship in smoke (smoke pots, a consumable) within range, near enough along that line; 1 when not.
+   */
+  smokeAhead(from, x, y, dx, dy) {
+    const sm = STORE_USE.smoke;
+    for (const s of this.grid ? this.shipsNear(x, y, sm.range) : this.ships?.values() || []) {
+      if (s === from || !(s.smokeLeft > 0) || s.sinking) continue;
+      const ox = s.x - x, oy = s.y - y, d = Math.hypot(ox, oy);
+      if (d <= sm.range && (ox * dx + oy * dy) / Math.max(1, d) > Math.cos(sm.cone)) return sm.scatter;
+    }
+    return 1;
   }
 
   /**
@@ -1367,7 +1382,7 @@ export class World {
       s.hull = Math.max(0, s.hull - (s === on ? BOMB.direct : BOMB.near * k) * power * (b.bombHull ?? 1) * (s.hullScale ?? 1));
       const r = { killed: loseCrew(s, poisson((s === on ? BOMB.crew : BOMB.nearCrew * k) * power * crowd(s))), events: [] };
       if (s === on) r.events.push({ text: 'A bomb bursts on deck!', big: true });
-      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (b.bombFire ?? 1) * (s.stats.fireStart ?? 1)) {
+      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (b.bombFire ?? 1) * (s.stats.fireStart ?? 1) * wetDeck(s)) {
         if (s.fire <= 0) r.events.push({ text: 'Fire!', big: true });
         s.fire = Math.min(0.99, Math.max(s.fire, 0) + 0.25);
       }
@@ -1396,7 +1411,7 @@ export class World {
     const g = GRAVITY * gun.speed * gun.speed;
     // laid guns scatter a little in elevation; unlaid ones fire anywhere in the shot's usual band
     const band = (ammo.vz[1] - ammo.vz[0]) / 2;
-    const crewScatter = ship.performance.spread, scatter = gun.spread * crewScatter;
+    const crewScatter = ship.performance.spread, scatter = gun.spread * crewScatter * this.smokeAhead(ship, x, y, dx, dy);
     const list = [];
     for (let k = 0; k < ammo.n; k++) {
       const spread = rand(-ammo.spread, ammo.spread) * scatter, out = ammo.speed * gun.speed * (gun.range || 1) * rand(1 - 0.06 * scatter, 1 + 0.06 * scatter);
@@ -1438,6 +1453,7 @@ export class World {
       const f = this.foeOf(s);
       if (!f) continue;
       const { foe, d } = f;
+      const hid = foe.smokeLeft > 0 ? 1 / STORE_USE.smoke.scatter : 1;      // firing blind into her smoke
       const volley = (n, text, puffs, kind) => {
         this.emit({ t: 'volley', ship: s.id, at: foe.id, n: puffs, kind, x: r1(s.x), y: r1(s.y) });
         const k = loseCrew(foe, n);
@@ -1447,11 +1463,11 @@ export class World {
       const swivelReach = SWIVEL_RANGE * st.swivelRange;
       if (st.swivels && d < swivelReach && s.swivelT <= 0) {
         s.swivelT = 3 * st.swivelTime / s.hands;
-        if (this.takeShot(s, 'swivel', 1)) volley(poisson((1.2 * smoothstep(swivelReach, 20, d) + 0.5) * st.swivelHits * crowd(foe)), 'Swivels sweep the deck', 3, 'swivels');
+        if (this.takeShot(s, 'swivel', 1)) volley(poisson((1.2 * smoothstep(swivelReach, 20, d) + 0.5) * st.swivelHits * crowd(foe) * hid), 'Swivels sweep the deck', 3, 'swivels');
       }
       if (st.marines && d < MUSKET_RANGE * st.musketRange && s.musketT <= 0) {
         s.musketT = 2.5 * st.musketTime;
-        volley(poisson(0.7 * s.crewFrac * st.musketHits * crowd(foe)), 'Marines’ musketry', 5, 'muskets');
+        volley(poisson(0.7 * s.crewFrac * st.musketHits * crowd(foe) * hid), 'Marines’ musketry', 5, 'muskets');
       }
     }
   }
@@ -1878,7 +1894,8 @@ export class World {
       const s = p.ship;
       if (p.inside) {
         s.repairCooldown = Math.max(0, (s.repairCooldown || 0) - dt);
-        s.boostLeft = 0;
+        s.mendCooldown = Math.max(0, (s.mendCooldown || 0) - dt);
+        s.boostLeft = 0; s.grogLeft = 0; s.smokeLeft = 0; s.douseLeft = 0;
         const b = this.bases.get(p.profile.base);
         p.atPort = null; p.atBase = b ? b.id : null;
         if (b) b.lastSeen = Date.now();

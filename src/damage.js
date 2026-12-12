@@ -36,6 +36,11 @@ export const MAST_OF = { fore: 'fore', main: 'main', mizzen: 'mizzen', spanker: 
 const mastOf = (rig) => rig.mast || MAST_OF[rig.part];
 /** A stat from the ship's loadout (see ships.js), 1 if she has none. */
 const S = (ship, k, d = 1) => ship.stats?.[k] ?? d;
+/** The share of the hands hurt who are only wounded, surgeon or no (a surgeon adds a share of its own: loseCrew). */
+export const WOUND_SHARE = 0.2;
+/** How often a fire takes on a deck wetted by fire buckets (douseLeft: STORE_USE in src/sim/ship.js), against a dry one. */
+export const WET_DECK = 0.5;
+export const wetDeck = (ship) => (ship.douseLeft > 0 ? WET_DECK : 1);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -69,14 +74,15 @@ export function crowd(ship) {
 export const sideName = (side) => (side < 0 ? 'starboard' : 'port');
 
 /**
- * Lose up to n hands; returns how many. With a surgeon aboard some of them
- * are only wounded, and come back to duty later (ship.wounded).
+ * Lose up to n hands; returns how many. Some of them are only wounded (ship.wounded): WOUND_SHARE of them in any
+ * ship, and more with a surgeon aboard. They lie below, out of the fight, till a surgeon sends them back to their
+ * guns, a surgeon's chest is opened (src/sim/inventory.js) or she makes port.
  */
 export function loseCrew(ship, n, rng = Math.random) {
   n = Math.min(n, ship.crew);
   ship.crew -= n;
-  const surgeon = S(ship, 'surgeon', 0);
-  if (surgeon > 0) for (let i = 0; i < n; i++) if (rng() < surgeon) ship.wounded = (ship.wounded || 0) + 1;
+  const share = Math.min(0.95, WOUND_SHARE + S(ship, 'surgeon', 0));
+  for (let i = 0; i < n; i++) if (rng() < share) ship.wounded = (ship.wounded || 0) + 1;
   return n;
 }
 
@@ -130,7 +136,7 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
       }
     }
     // burning wadding from close range; red-hot shot (a shot furnace) far more often
-    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * (hit.heated ?? 1) * S(ship, 'fireStart')) {
+    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * (hit.heated ?? 1) * S(ship, 'fireStart') * wetDeck(ship)) {
       if (ship.fire <= 0) out.events.push({ text: 'Fire!', big: true });
       ship.fire = Math.min(0.99, Math.max(ship.fire, 0) + 0.2);
     }

@@ -576,6 +576,153 @@ def gold(tier: int) -> BA.Vol:
     return M.done()
 
 
+# --------------------------------------------------------------------------
+# Stores for a fight: fire buckets, a bolt of canvas, a surgeon's chest, a spare
+# spar, a grog ration and smoke pots (consumables in src/sim/inventory.js)
+# --------------------------------------------------------------------------
+LEATHER = ["#5e3b22", "#6a4428", "#553420"]
+TAR = "#2a2420"
+WATER = ["#3f6f8a", "#4a7d98"]
+SAILCLOTH = ["#d8c49a", "#cdb88c", "#e0cea6"]
+CLAY = ["#a65a3a", "#b4663f", "#985033"]
+STAVE = ["#8a6238", "#7a5530", "#94693c"]
+HOOP = ["#3c3f46", "#474a52"]
+TIN = ["#a7adb5", "#959ba4"]
+LINT = ["#ece6d6", "#ddd6c4"]
+GLASS = ["#3d6b4a", "#47795a"]
+SPAR = ["#c9a36a", "#bb955e", "#d2ad76"]
+
+
+def _shade(M, m, cx, cy, cz, r, col, seed=0, amt=0.24):
+    """Paint mask m in col, lit from the upper left as the balls are, round (cx, cy, cz)."""
+    lit = ((M.CX[m] - cx) * -0.5 + (M.CY[m] - cy) * -0.5 + (M.CZ[m] - cz) * 0.7) / max(r, 1e-3)
+    base = np.array(hexc(col[seed % len(col)] if isinstance(col, list) else col), np.float32)
+    f = 0.88 + amt * np.clip(lit, -1, 1) + 0.05 * h3(M.IX[m], M.IY[m], M.IZ[m], seed)
+    M.paint(m, base[None, :] * f[:, None])
+
+
+def upright(M, cx, cy, z0, z1, r0, r1, col, seed=0, hollow=0.0, fill=None, fill_at=None, bands=(), band=HOOP, bulge=0.0):
+    """A round thing standing up: radius r0 at its foot, r1 at its top (a bucket widens, a cask bulges by bulge in the
+    middle). hollow: the wall's thickness, the rest open at the top (and filled to fill_at with fill). bands: heights
+    of hoops round it."""
+    t = np.clip((M.CZ - z0) / max(1e-3, z1 - z0), 0, 1)
+    r = r0 + (r1 - r0) * t + bulge * np.sin(np.pi * t)
+    d = np.hypot(M.CX - cx, M.CY - cy)
+    body = (d <= r) & (M.CZ >= z0) & (M.CZ < z1)
+    if hollow:
+        inner = body & (d < r - hollow) & (M.CZ >= z0 + 1)
+        if fill is not None:
+            M.paint(inner & (M.CZ < fill_at), fill)
+        body &= ~inner
+    _shade(M, body, cx, cy, (z0 + z1) / 2, max(r0, r1), col, seed)
+    for zb in bands:
+        ring = body & (np.abs(M.CZ - zb) < 0.6) & (d > r - 1.2)
+        M.paint(ring, band[seed % len(band)])
+
+
+def lying(M, x0, x1, cy, cz, r, col, seed=0, ends=None, taper=0.0):
+    """A round thing lying along x from x0 to x1, radius r (less taper toward x1); ends: colors for the end grain."""
+    t = np.clip((M.CX - x0) / max(1e-3, x1 - x0), 0, 1)
+    rr = r - taper * t
+    d = np.hypot(M.CY - cy, M.CZ - cz)
+    body = (d <= rr) & (M.CX >= x0) & (M.CX < x1)
+    _shade(M, body, (x0 + x1) / 2, cy, cz, r, col, seed)
+    if ends:
+        for xe in (x0, x1):
+            end = body & (np.abs(M.CX - xe) < 0.75)
+            ring = np.floor(d[end] * 1.2).astype(int) % 2
+            rgb = np.array([hexc(ends[k % len(ends)]) for k in ring], np.float32)
+            M.paint(end, rgb)
+    return body
+
+
+def fire_buckets() -> BA.Vol:
+    # two leather buckets standing, tarred black at the rims, one full of water, and a third tipped over beside them
+    M = Model(26, 26, 16)
+    upright(M, 8, 9, 0, 11, 3.6, 4.6, LEATHER, seed=0, hollow=1.0, fill=WATER, fill_at=9.5, bands=(1, 10.4), band=[TAR])
+    upright(M, 17.5, 8.5, 0, 11, 3.6, 4.6, LEATHER, seed=1, hollow=1.0, bands=(1, 10.4), band=[TAR])
+    # the rope handles, arched over each
+    for cx, cy in ((8, 9), (17.5, 8.5)):
+        a = np.hypot(M.CX - cx, M.CZ - 11) 
+        M.paint((np.abs(M.CY - cy) < 0.5) & (np.abs(a - 4.2) < 0.55) & (M.CZ > 11), ROPE[0])
+    lying(M, 6, 16, 19, 4.4, 4.0, LEATHER, seed=2, taper=-0.8)
+    M.paint((np.hypot(M.CY - 19, M.CZ - 4.4) < 4.6) & (np.abs(M.CX - 15.4) < 0.6), TAR)
+    return M.done()
+
+
+def canvas_bolt() -> BA.Vol:
+    # a fat roll of sailcloth lying on its side, the cloth's layers showing at its ends, lashed, with a ball of twine
+    M = Model(38, 20, 14)
+    body = lying(M, 3, 33, 10, 6.2, 6.0, SAILCLOTH, seed=0, ends=["#cbb68b", "#a8936a"])
+    # the seam where the outer turn ends, along its length
+    M.paint(body & (np.abs(M.CY - 5.2) < 0.45) & (M.CZ > 7), "#b29d72")
+    for x in (9, 27):
+        band = (np.abs(M.CX - x) < 0.8) & (np.hypot(M.CY - 10, M.CZ - 6.2) < 6.7) & ~body
+        M.paint(band, ROPE[0])
+    m = (M.CX - 35) ** 2 + (M.CY - 16) ** 2 + (M.CZ - 1.8) ** 2 <= 2.2 ** 2
+    M.paint(m, ["#8a7356", "#9a8262"])
+    return M.done()
+
+
+def surgeon_chest() -> BA.Vol:
+    # a stout chest, brass at the corners, with a roll of lint and a green bottle of laudanum on its lid
+    M = Model(34, 20, 16)
+    M.box(2, 29, 3, 16, 0, 8, STAVE)
+    M.box(2, 29, 3, 16, 9, 9, ["#6e4a2a"])                        # the lid
+    X, Y, Z = M.cell(M.X), M.cell(M.Y), M.cell(M.Z)
+    box = (X >= 2) & (X <= 29) & (Y >= 3) & (Y <= 16) & (Z <= 9)
+    corner = box & (((X <= 3) | (X >= 28)) & ((Y <= 4) | (Y >= 15)))
+    M.paint(corner, BRASS)
+    M.paint(box & (Z == 8), "#4a3220")                            # the line under the lid
+    M.paint(box & (np.abs(M.X - 16) < 1.5) & (Y == 3) & (Z >= 6) & (Z <= 8), BRASS)   # the hasp
+    for x in (0, 31):
+        M.box(x, x + 1, 8, 11, 5, 6, HOOP)                       # the iron handles at its ends
+    lying(M, 6, 15, 9.5, 12.4, 2.4, LINT, seed=0, ends=["#f2ede0", "#d0c8b3"])
+    upright(M, 22, 9.5, 10, 15, 1.9, 1.9, GLASS, seed=0)
+    upright(M, 22, 9.5, 15, 17, 0.8, 0.8, "#c9b48c")
+    return M.done()
+
+
+def spare_spar() -> BA.Vol:
+    # a long pale spar, tapering, with a coil of its rope and a block lying at its heel
+    M = Model(52, 16, 10)
+    lying(M, 3, 46, 7, 3.0, 2.8, SPAR, seed=0, ends=RAW, taper=0.9)
+    for x in (6, 40):
+        M.paint((np.abs(M.CX - x) < 0.6) & (np.hypot(M.CY - 7, M.CZ - 3.0) < 3.3), DARK)   # iron at the ends
+    d = np.hypot(M.CX - 47.5, M.CY - 10)
+    M.paint((d > 1.5) & (d < 3.6) & (M.CZ < 1.6), ROPE)
+    M.box(45, 47, 3, 5, 0, 2, PLANK[0])
+    return M.done()
+
+
+def grog() -> BA.Vol:
+    # a small cask on end, iron hoops, its bung, and a tin cup beside it
+    M = Model(22, 22, 18)
+    upright(M, 9, 9, 0, 13, 4.6, 4.6, STAVE, seed=0, bulge=1.0, bands=(1.2, 4.5, 8.5, 11.8))
+    # staves: a darker line every so often round it
+    ang = np.arctan2(M.CY - 9, M.CX - 9)
+    stave = (np.floor((ang + np.pi) / (2 * np.pi) * 14) % 2 == 0) & (M.a[..., 3] > 0) & (np.hypot(M.CX - 9, M.CY - 9) > 4.2) & (M.CZ < 13)
+    M.a[stave, :3] = (M.a[stave, :3].astype(np.float32) * 0.9).astype(np.uint8)
+    M.paint((np.hypot(M.CX - 10.5, M.CY - 8) < 0.9) & (np.abs(M.CZ - 13.2) < 0.6), DARK)
+    upright(M, 17, 16, 0, 3.5, 1.8, 2.0, TIN, seed=0, hollow=0.6)
+    return M.done()
+
+
+def smoke_pots() -> BA.Vol:
+    # three round clay pots, stoppered, each with a fuse of slow match standing out of its mouth
+    M = Model(24, 24, 15)
+    for k, (x, y) in enumerate([(7.5, 8), (16, 8.5), (11.5, 16)]):
+        m = (M.CX - x) ** 2 + (M.CY - y) ** 2 + ((M.CZ - 4.2) * 1.1) ** 2 <= 4.2 ** 2
+        _shade(M, m, x, y, 4.2, 4.2, CLAY, seed=k, amt=0.3)
+        M.paint((np.hypot(M.CX - x, M.CY - y) < 1.6) & (M.CZ >= 7.6) & (M.CZ < 9), TAR)     # the stopper, pitched
+        M.paint((np.abs(M.CX - x - 0.4) < 0.5) & (np.abs(M.CY - y) < 0.5) & (M.CZ >= 9) & (M.CZ < 10.5), ROPE[0])
+    # one of them lit: a wisp of gray smoke curling off its match
+    for i, (dx, dz, r) in enumerate([(0.6, 11.6, 1.3), (1.6, 13.0, 1.6)]):
+        m = (M.CX - 11.9 - dx) ** 2 + (M.CY - 16) ** 2 + (M.CZ - dz) ** 2 <= r * r
+        _shade(M, m, 11.9 + dx, 16, dz, r, ["#c9cdd2", "#b9bec5"], seed=i, amt=0.2)
+    return M.done()
+
+
 ITEMS = {
     # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
     "round_shot_1": lambda: round_shot(1),
@@ -585,6 +732,12 @@ ITEMS = {
     "mortar_shell_1": mortar_shells,
     **{f"planks_{t}": (lambda t=t: planks(t)) for t in (1, 2, 3)},
     **{f"gold_{t}": (lambda t=t: gold(t)) for t in (1, 2, 3)},
+    "fire_buckets": fire_buckets,
+    "canvas_bolt": canvas_bolt,
+    "surgeon_chest": surgeon_chest,
+    "spare_spar": spare_spar,
+    "grog": grog,
+    "smoke_pots": smoke_pots,
 }
 
 

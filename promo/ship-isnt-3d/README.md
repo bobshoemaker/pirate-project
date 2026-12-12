@@ -1,6 +1,6 @@
 # "This ship isn't 3D": a short for social media
 
-A 47-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
+A 54-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
 flat slices in a stack. It opens and closes on a real fight from the game, and in between it shows four problems and
 their fixes, one after another.
 
@@ -12,11 +12,11 @@ the game itself, played by a script.
 - `script.txt` and `perform.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
   (`audio/vo.json`). Every cue in the picture and the sound is looked up from those words, so a new recording re-times
   the whole film. The script is written the way it would be said to a friend: long joined-up sentences, no slogans
-  and no exclamation marks. What is sent to the voice is `perform.txt`: the same words, with a direction
-  for the tone in square brackets before some sentences ("[wry]", "[warm]"). The directions are not spoken. The take is
-  the `eleven_v3` model at its loosest setting (`STABILITY`, 0 unless set), where the voice's pitch moves most and it
-  follows the directions; there is still no style push and no added speed, because a voice that is urged on sounds
-  like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
+  and no exclamation marks. What is sent to the voice is `perform.txt`: the same words, written
+  for the ear. Capitals lean on a word and an ellipsis or a dash asks for a pause, so the pace changes from phrase to
+  phrase instead of running at one speed; a direction in square brackets ("[wry]"), which is not spoken, can set a
+  tone. The take is the `eleven_v3` model at its loosest setting (`STABILITY`, 0 unless set), where the voice's pitch
+  moves most; there is no style push, because a voice that is urged on sounds like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
   1.05 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`; `RAW=1 python3 tts.py`
   redoes the tempo and timings from those without recording again.
 - `src/client/shipsea.js`: the ship, shared with the home page. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film

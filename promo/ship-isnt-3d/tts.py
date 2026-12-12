@@ -1,20 +1,23 @@
 """Narration: script.txt spoken by the ElevenLabs voice given. Writes the take as it came (audio/raw.mp3, raw.json)
 and the one the film uses, slightly quicker, with a timing for every word (audio/vo.mp3, audio/vo.json).
-What is sent is perform.txt: the same words with a direction for the tone in square brackets before some sentences.
-The directions are not spoken, and the take is refused if its words are not the script's.
+What is sent is perform.txt: the same words, written for the ear. Capitals lean on a word, an ellipsis or a dash asks
+for a pause, and a direction in square brackets (not spoken) sets a tone. The take is refused if its words are not the
+script's.
 The API key is supplied by the environment's proxy; set ELEVENLABS_API_KEY to run it elsewhere."""
 import base64, json, os, re, subprocess, sys
 voice = sys.argv[1] if len(sys.argv) > 1 else 'dXMWgAcdNr2pIYsy0SDv'
 model = os.environ.get('MODEL', 'eleven_v3')            # the one whose intonation sounds least read out
 tempo = float(os.environ.get('TEMPO', '1.05'))          # a touch quicker afterward; more than about 1.1 starts to sound processed
-seed = int(os.environ.get('SEED', '22'))
+seed = int(os.environ.get('SEED', '33'))
 stability = float(os.environ.get('STABILITY', '0'))     # 0, 0.5 or 1: at 0 the voice moves most, and follows the directions
 plain = open('script.txt').read().split()
 text = open('perform.txt').read().strip()
 norm = lambda w: re.sub(r"[^a-z0-9']", '', w.lower())
 if [norm(w) for w in re.sub(r'\[[^\]]*\]', ' ', text).split()] != [norm(w) for w in plain]: sys.exit('perform.txt and script.txt differ in their words')
-# No style push and no raised speed: the directions ask for a change of tone from sentence to sentence, not for energy.
-body = {"text": text, "model_id": model, "seed": seed, "voice_settings": {"stability": stability, "similarity_boost": 0.8, "speed": 1.12}}
+# No style push. The pauses and the leaning on words are written into perform.txt, which is what lets the pace change
+# from phrase to phrase; the speed setting only keeps the whole from dragging.
+body = {"text": text, "model_id": model, "seed": seed,
+        "voice_settings": {"stability": stability, "similarity_boost": 0.8, "speed": float(os.environ.get('SPEED', '1.2'))}}
 os.makedirs('audio', exist_ok=True)
 if os.environ.get('RAW'):                               # RAW=1: keep the take in audio/raw.mp3 and raw.json, only redo the tempo
     al = None

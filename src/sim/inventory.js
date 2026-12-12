@@ -1,5 +1,5 @@
 import { traderCommand } from './traders.js';
-import { workshopCommand } from './workshop.js';
+import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf } from '../ships.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
@@ -36,6 +36,7 @@ const PLAIN_ITEMS = ({
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
   ...Object.fromEntries(Object.keys(BATTERY).map((id) => ['battery_' + id, batteryItem(id)])),
   ...Object.fromEntries(Object.keys(UPGRADES).map((id) => ['upgrade_' + id, upgradeItem(id)])),
+  ...Object.fromEntries(Object.keys(WORK).map((w) => ['part_' + w, partItem(w)])),
 });
 /**
  * A battery as an item, in any condition and with any mods (src/ships.js): it takes the plain one's room and picture,
@@ -48,6 +49,12 @@ function batteryItem(id) {
 function upgradeItem(id) {
   const v = UPGRADES[id], b = baseOf(id);
   return { name: UPGRADES[b].name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+b], ...modeled('upgrade_'+b), ...pieceFields(id, 'upgrade_' + b) };
+}
+/** A part (src/sim/parts.js): a thing of its own, a cell's worth, that goes into a gun's or a fitting's socket. */
+function partItem(w) {
+  const W = WORK[w];
+  return { name: W.name, kind: 'part', on: W.on, size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
+    description: `${W.about} It goes into a free socket of ${W.on === 'battery' ? 'a battery' : 'a fitting'} and comes out again whole.` };
 }
 /** What every battery and fitting item has: its condition (grade: how many mods it takes) and the mods on it (work). */
 function pieceFields(id, plain) { return { grade: gradeOf(id), work: workOf(id), ...(/[+#]/.test(id) ? { base: plain } : {}) }; }
@@ -84,11 +91,11 @@ function itemDef(k) {
  * Debug: what the debug panel can hand a captain, in its order: every battery, every fitting and every consumable,
  * plain. debugItem(id, grade) is the id of one in a condition (GRADES), or null for anything else.
  */
-export const DEBUG_KINDS = Object.freeze(['battery', 'equipment', 'consumable']);
+export const DEBUG_KINDS = Object.freeze(['battery', 'equipment', 'part', 'consumable']);
 export const debugItems = () => Object.keys(PLAIN_ITEMS).filter((id) => DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind));
 export function debugItem(id, grade = SOUND) {
   if (typeof id !== 'string' || !Object.hasOwn(PLAIN_ITEMS, id) || !DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind)) return null;
-  if (PLAIN_ITEMS[id].kind === 'consumable') return id;
+  if (PLAIN_ITEMS[id].kind === 'consumable' || PLAIN_ITEMS[id].kind === 'part') return id;
   const g = GRADES[grade] ? Number(grade) : SOUND, prefix = id.startsWith('battery_') ? 'battery_' : 'upgrade_';
   return prefix + withGrade(id.slice(prefix.length), g);
 }
@@ -682,11 +689,11 @@ function performCommand(world, p, msg, say) {
     }
     return;
   }
+  if (msg.action === 'fitPart' || msg.action === 'removePart') return partCommand(world, p, msg, say);
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
   if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);
-  if (msg.action === 'mod') return workshopCommand(world, p, msg, say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
   if (!def) return say('Unknown item');
   if (msg.action === 'load' || msg.action === 'unload') {
@@ -740,22 +747,31 @@ export function iconFor(id) {
   if (d.slot === 'hull' || d.slot === 'rig' || d.slot === 'hold') return 'hull';
   return d.kind === 'loot' ? 'jewels' : 'repair';
 }
-/** One bonus per container; weights total 100 and are percentages. Basics keep delivery goods obtainable. */
+/**
+ * One bonus per container; weights total 100 and are percentages. Basics keep delivery goods obtainable. Every gun
+ * battery, fitting and part (bar the free light guns) is somewhere among them: a merchantman carries fittings and the
+ * parts for them, a pirate guns and gun parts, a wreck a little of everything.
+ */
 export const LOOT_TABLES = Object.freeze({
   'Merchant ship': {base:{fruit:2,pearls:1}, bonus:[
-    ['battery_medium',12],['upgrade_canvas',8],['repair',24],['spices',20],['silk',12],
-    ['upgrade_maneuvering',5],['upgrade_sprinter',4],['upgrade_bulkheads',3],['battery_falconet',8],
-    ['upgrade_racing',2],['upgrade_copper',2],
+    ['battery_medium',10],['upgrade_canvas',6],['repair',20],['spices',18],['silk',11],['upgrade_maneuvering',4],
+    ['upgrade_sprinter',3],['upgrade_bulkheads',3],['battery_falconet',6],['upgrade_racing',1],['upgrade_copper',2],['part_lightened',3],
+    ['part_eased',2],['part_carriages',2],['part_sights',2],['upgrade_hoist',1],['upgrade_studding',1],['upgrade_quarters',1],
+    ['upgrade_bosun',1],['upgrade_magazine',1],['upgrade_strongbox',1],['upgrade_sailmaker',1],
   ]},
   'Pirate ship': {base:{jewels:1,boost:1}, bonus:[
-    ['upgrade_swivels',15],['battery_falconet',12],['battery_carronade',12],['battery_heavy',10],
-    ['battery_culverin',10],['upgrade_maneuvering',7],['upgrade_sprinter',7],['upgrade_ribs',7],
-    ['upgrade_ironbands',4],['battery_long',4],['upgrade_gunners',10],['upgrade_racing',2],
+    ['upgrade_swivels',12],['battery_falconet',9],['battery_carronade',8],['battery_heavy',7],['battery_culverin',7],['upgrade_maneuvering',4],
+    ['upgrade_sprinter',4],['upgrade_ribs',4],['upgrade_ironbands',3],['battery_long',3],['upgrade_gunners',8],['upgrade_racing',1],
+    ['upgrade_grapnels',5],['upgrade_hoist',3],['upgrade_furnace',2],['upgrade_mortar',1],['part_bored',3],['part_sights',3],
+    ['part_tackle',3],['part_carriages',2],['upgrade_chasers',1],['upgrade_locks',2],['upgrade_marines',2],['upgrade_slings',2],
+    ['upgrade_tight',1],
   ]},
   Wreck: {base:{fruit:1,repair:1}, bonus:[
-    ['upgrade_stern',12],['upgrade_carpenter',10],['upgrade_hold',10],['iron',20],['spices',10],
-    ['pearls',8],['upgrade_pumps',8],['battery_medium',6],['upgrade_ribs',5],['upgrade_sprinter',4],
-    ['upgrade_ironbands',2],['battery_long',2],['jewels',3],
+    ['upgrade_stern',8],['upgrade_carpenter',8],['upgrade_hold',8],['iron',21],['spices',9],['pearls',7],
+    ['upgrade_pumps',5],['battery_medium',5],['upgrade_ribs',4],['upgrade_sprinter',3],['upgrade_ironbands',2],['battery_long',2],
+    ['jewels',3],['upgrade_ram',1],['upgrade_mortar',1],['part_fine',2],['part_lightened',2],['part_sights',1],
+    ['upgrade_furnace',1],['upgrade_grapnels',1],['upgrade_spars',2],['upgrade_oak',1],['upgrade_surgeon',1],['upgrade_magazine',1],
+    ['upgrade_chasers',1],
   ]},
 });
 /**

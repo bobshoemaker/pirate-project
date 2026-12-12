@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { ITEMS, item, cleanBag, footprint, fittedLots, moddedLoot, lootGrades, gradeName } from '../src/sim/inventory.js';
+import { ITEMS, item, cleanBag, footprint, fittedLots, moddedLoot, lootGrades, gradeName, entryId, cargoWeight } from '../src/sim/inventory.js';
 import { BATTERY, UPGRADES, WORK, MAX_MODS, workFits, withWork, withGrade, gradeOf, computeStats, validLoadout, baseOf } from '../src/ships.js';
-import { workOptions } from '../src/sim/workshop.js';
+import { partsFor, fitWhy, partId } from '../src/sim/parts.js';
 import { TRADERS, progress, ownerOf } from '../src/sim/traders.js';
 
 const options = { freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } }, chart = new World(options).chart;
 const setup = () => { const w = new World({ ...options, chart }), p = w.join({}); return { w, p }; };
 const cmd = (w, p, msg) => w.command(p.id, { c: 'inventory', ...msg });
-const trust = (p, tier) => { p.profile.traders.mara = progress({ completed: ['mara_1', 'mara_2'].slice(0, tier - 1) }, 'mara'); };
 
 /** Every allowed set of mods on a plain piece, pristine (so with all three slots to fill): their ids, the plain one first. */
 function variants(id, plain, isBattery) {
@@ -19,7 +18,7 @@ function variants(id, plain, isBattery) {
   return out;
 }
 
-test('workshop: a piece is named by its condition and its mods in order, and only allowed ones are known', () => {
+test('parts: a piece is named by its condition and its mods in order, and only allowed ones are known', () => {
   assert.equal(withWork('long', 'sights'), 'long+sights');
   assert.equal(withWork('long+sights', 'bored'), 'long+bored+sights');
   assert.ok(Object.hasOwn(BATTERY, 'long+bored+sights'));
@@ -58,7 +57,7 @@ test('workshop: a piece is named by its condition and its mods in order, and onl
   assert.ok(computeStats({ cls: 'sloop', battery: 'medium', upgrades: ['ribs', 'ribs+fine'] }, 4).problems.some((x) => /twice/.test(x)));
 });
 
-test('workshop: no mods, even three on a pristine piece, make it much better than it was', () => {
+test('parts: no mods, even three on a pristine piece, make it much better than it was', () => {
   for (const id of Object.keys(BATTERY)) {
     const B = BATTERY[id];
     for (const v of variants(id, BATTERY, true)) {
@@ -87,46 +86,80 @@ test('workshop: no mods, even three on a pristine piece, make it much better tha
   assert.ok(best <= plain * 1.2, `best modded broadside ${best.toFixed(3)} against ${plain.toFixed(3)} plain`);
 });
 
-test('workshop: Mara mods a piece in the stash for gold and materials, where it lies, as far as she trusts you', () => {
-  const { w, p } = setup(), inv = p.profile.inventory;
-  inv.stash.battery_long = 1; inv.stash.iron = 3; p.profile.gold = 2000;
-  cmd(w, p, { action: 'move', source: 'stash', destination: 'stash', from: 0, to: 0 });     // lays the stash out
-  const at = inv.layout.stash.findIndex((e) => e === 'battery_long');
-  trust(p, 1);
-  cmd(w, p, { action: 'mod', item: 'battery_long', work: 'bored', index: at });
-  assert.equal(inv.stash.battery_long, 1, 'bored needs tier 2');
-  cmd(w, p, { action: 'mod', item: 'battery_long', work: 'sights', index: at });
-  assert.equal(inv.stash.battery_long, undefined);
-  assert.equal(inv.stash['battery_long+sights'], 1);
-  assert.equal(inv.layout.stash[at], 'battery_long+sights', 'it stays where it lay');
-  assert.equal(p.profile.gold, 2000 - WORK.sights.cost.gold);
-  assert.equal(inv.stash.iron, 2);
-  trust(p, 2);
-  cmd(w, p, { action: 'mod', item: 'battery_long+sights', work: 'bored' });
-  assert.equal(inv.stash['battery_long+bored+sights'], 1);
-  assert.equal(inv.stash.iron, undefined);
-  // as many as its condition has slots, none twice, and nothing she can't do
-  p.profile.gold = 5000; inv.stash.iron = 5; inv.stash.silk = 5; trust(p, 3);
-  const before = JSON.stringify(inv.stash);
-  cmd(w, p, { action: 'mod', item: 'battery_long+bored+sights', work: 'tackle' });
-  cmd(w, p, { action: 'mod', item: 'battery_long+bored+sights', work: 'fine' });
-  cmd(w, p, { action: 'mod', item: 'repair', work: 'fine' });
-  cmd(w, p, { action: 'mod', item: 'battery_heavy', work: 'bored' });
-  assert.equal(JSON.stringify(inv.stash), before);
-  // a fitting: fine work costs what its slot is worked with
-  inv.stash.upgrade_maneuvering = 1;
-  const opt = workOptions('upgrade_maneuvering', { stash: inv.stash, gold: p.profile.gold, tier: 3 }).find((o) => o.work === 'fine');
-  assert.equal(opt.cost.silk, 2);
-  cmd(w, p, { action: 'mod', item: 'upgrade_maneuvering', work: 'fine' });
-  assert.equal(inv.stash['upgrade_maneuvering+fine'], 1);
-  assert.equal(inv.stash.silk, 3);
-  // not away from home
-  p.inside = false;
-  cmd(w, p, { action: 'mod', item: 'upgrade_maneuvering+fine', work: 'eased' });
-  assert.equal(inv.stash['upgrade_maneuvering+fine'], 1);
+/** Lays a bag out (as the game does when it is first looked at) and gives the cell a thing lies in. */
+const cellOf = (w, p, bag, id) => { cmd(w, p, { action: 'move', source: bag, destination: bag, from: 0, to: 0 }); return p.profile.inventory.layout[bag].findIndex((e) => e && e.replace('~', '') === id); };
+
+test('parts: a part is a thing of its own, sold by Mara, that suits only what it was made for', () => {
+  for (const w of Object.keys(WORK)) {
+    const d = ITEMS[partId(w)];
+    assert.equal(d.kind, 'part'); assert.deepEqual(footprint(partId(w)), [1, 1]);
+    assert.equal(d.price, WORK[w].price); assert.equal(ownerOf(partId(w)), 'mara');
+    assert.equal(TRADERS.mara.offers.filter((o) => o.item === partId(w)).length, 1, w);
+  }
+  assert.deepEqual(partsFor('battery_long'), ['bored', 'sights', 'tackle', 'carriages']);
+  assert.deepEqual(partsFor('upgrade_ribs').sort(), ['eased', 'fine', 'lightened']);
+  assert.deepEqual(partsFor('jewels'), []);
+  assert.equal(fitWhy('battery_long', 'part_sights'), null);
+  assert.match(fitWhy('battery_long', 'part_fine'), /for a fitting/);
+  assert.match(fitWhy('upgrade_ribs', 'part_sights'), /battery/);
+  assert.match(fitWhy('upgrade_gunners', 'part_lightened'), /nothing/);
+  assert.match(fitWhy('battery_long+sights', 'part_sights'), /already/);
+  assert.match(fitWhy('battery_long#1+sights', 'part_bored'), /Worn: no socket free/);
+  assert.match(fitWhy('battery_long', 'jewels'), /not a part/);
+  // a piece is worth what it is, and the parts in it
+  assert.equal(ITEMS['battery_long+bored+sights'].price, ITEMS.battery_long.price + WORK.bored.price + WORK.sights.price);
 });
 
-test('workshop: a modified piece is fitted, and its mods make her so', () => {
+test('parts: a captain fits a part from the stash into a gun in the stash, where it lies, and takes it out again whole', () => {
+  const { w, p } = setup(), inv = p.profile.inventory;
+  inv.stash.battery_long = 1; inv.stash.part_sights = 1; inv.stash.part_bored = 1; inv.stash.part_fine = 1;
+  const at = cellOf(w, p, 'stash', 'battery_long'), sights = inv.layout.stash.indexOf('part_sights');
+  const before = p.profile.gold;
+  cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: 'part_sights', partBag: 'stash', partIndex: sights });
+  assert.equal(inv.layout.stash[at], 'battery_long+sights', 'it stays where it lay');
+  assert.equal(inv.stash['battery_long+sights'], 1); assert.ok(!inv.stash.battery_long); assert.ok(!inv.stash.part_sights);
+  assert.equal(inv.layout.stash[sights], null, 'the part is gone from its cell');
+  assert.equal(p.profile.gold, before, 'it costs nothing to fit');
+  cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: 'part_bored', partBag: 'stash', partIndex: inv.layout.stash.indexOf('part_bored') });
+  assert.equal(inv.layout.stash[at], 'battery_long+bored+sights');
+  // what doesn't suit is refused, and nothing changes
+  const was = JSON.stringify(inv);
+  cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: 'part_fine', partBag: 'stash', partIndex: inv.layout.stash.indexOf('part_fine') });
+  cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: 'part_bored', partBag: 'stash', partIndex: 0 });
+  cmd(w, p, { action: 'removePart', bag: 'stash', index: at, work: 'tackle' });
+  assert.equal(JSON.stringify(inv), was);
+  // out again: the part comes back into the stash, the gun is as it was without it
+  cmd(w, p, { action: 'removePart', bag: 'stash', index: at, work: 'sights' });
+  assert.equal(inv.layout.stash[at], 'battery_long+bored');
+  assert.equal(inv.stash.part_sights, 1);
+  assert.ok(inv.layout.stash.includes('part_sights'));
+});
+
+test('parts: at sea, only in the hold; at home, between the stash and the hold', () => {
+  const { w, p } = setup(), inv = p.profile.inventory;
+  inv.stash.upgrade_ribs = 1; inv.stash.part_fine = 1;
+  const at = cellOf(w, p, 'stash', 'upgrade_ribs');
+  cmd(w, p, { action: 'load', item: 'part_fine' });
+  assert.equal(inv.cargo.part_fine, 1);
+  // a part in the hold into a fitting in the stash, at home
+  cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: 'part_fine', partBag: 'cargo', partIndex: inv.layout.cargo.indexOf('part_fine') });
+  assert.equal(inv.layout.stash[at], 'upgrade_ribs+fine');
+  cmd(w, p, { action: 'load', item: 'upgrade_ribs+fine' });
+  w.command(p.id, { c: 'exit' });
+  assert.equal(p.inside, false);
+  const hold = inv.layout.cargo.findIndex((e) => e && e.startsWith('upgrade_ribs'));
+  assert.ok(hold >= 0);
+  // at sea: the stash is out of reach, the hold is not
+  inv.stash.part_eased = 1;
+  cmd(w, p, { action: 'fitPart', bag: 'cargo', index: hold, part: 'part_eased', partBag: 'stash', partIndex: 0 });
+  assert.equal(entryId(inv.layout.cargo[hold]), 'upgrade_ribs+fine');
+  cmd(w, p, { action: 'removePart', bag: 'cargo', index: hold, work: 'fine' });
+  assert.equal(entryId(inv.layout.cargo[hold]), 'upgrade_ribs');
+  assert.equal(inv.cargo.part_fine, 1, 'into the hold');
+  assert.ok(Math.abs(p.ship.itemCargoWeight - cargoWeight(inv.cargo)) < 1e-9);
+});
+
+test('parts: a modified piece is fitted, and its mods make her so', () => {
   const { w, p } = setup(), inv = p.profile.inventory;
   inv.stash['battery_medium+bored'] = 1;
   const before = p.ship.stats.power;
@@ -140,7 +173,7 @@ test('workshop: a modified piece is fitted, and its mods make her so', () => {
   assert.equal(inv.stash['battery_medium+bored'], 1);
 });
 
-test('workshop: a captain who loses a ship loses what she has fitted, and it floats up in her wreck', () => {
+test('parts: a captain who loses a ship loses what she has fitted, and it floats up in her wreck', () => {
   const lots = fittedLots({ cls: 'sloop', battery: 'long+bored', upgrades: ['ribs+fine', 'swivels'] });
   assert.deepEqual(lots.sort(), ['battery_long+bored', 'upgrade_ribs+fine', 'upgrade_swivels']);
   assert.deepEqual(fittedLots({ cls: 'sloop', battery: 'light', upgrades: [] }), [], 'the free light guns are not worth a crate');
@@ -155,7 +188,7 @@ test('workshop: a captain who loses a ship loses what she has fitted, and it flo
   assert.ok(baseOf('long+bored') === 'long');
 });
 
-test('workshop: a pirate’s guns and fittings are sometimes found modded, and nothing else is', () => {
+test('parts: a pirate’s guns and fittings are sometimes found with parts in, and nothing else is', () => {
   const bag = { battery_heavy: 2, upgrade_swivels: 1, upgrade_gunners: 1, jewels: 1 };
   assert.deepEqual(moddedLoot(bag, 0), bag);
   let i = 0;
@@ -168,18 +201,19 @@ test('workshop: a pirate’s guns and fittings are sometimes found modded, and n
   assert.ok(!Object.keys(out).some((id) => id.startsWith('jewels+')));
 });
 
-test('workshop: a worn piece takes one mod and a pristine one three', () => {
+test('parts: a worn piece has one socket and a pristine one three', () => {
   const { w, p } = setup(), inv = p.profile.inventory;
-  inv.stash['battery_heavy#1'] = 1; inv.stash['battery_long#3'] = 1; inv.stash.iron = 10; inv.stash.silk = 5; p.profile.gold = 10000; trust(p, 3);
-  cmd(w, p, { action: 'mod', item: 'battery_heavy#1', work: 'sights' });
-  cmd(w, p, { action: 'mod', item: 'battery_heavy#1+sights', work: 'bored' });
-  assert.equal(inv.stash['battery_heavy#1+sights'], 1, 'a worn piece has one slot');
-  for (const [at, wk] of [['battery_long#3', 'sights'], ['battery_long#3+sights', 'bored'], ['battery_long#3+bored+sights', 'tackle']]) cmd(w, p, { action: 'mod', item: at, work: wk });
+  inv.stash['battery_heavy#1'] = 1; inv.stash['battery_long#3'] = 1;
+  for (const k of ['sights', 'bored', 'tackle', 'carriages']) inv.stash[partId(k)] = 2;
+  const fit = (piece, k) => { const at = cellOf(w, p, 'stash', piece); cmd(w, p, { action: 'fitPart', bag: 'stash', index: at, part: partId(k), partBag: 'stash', partIndex: inv.layout.stash.indexOf(partId(k)) }); };
+  fit('battery_heavy#1', 'sights'); fit('battery_heavy#1+sights', 'bored');
+  assert.equal(inv.stash['battery_heavy#1+sights'], 1, 'a worn piece has one socket');
+  for (const [at, k] of [['battery_long#3', 'sights'], ['battery_long#3+sights', 'bored'], ['battery_long#3+bored+sights', 'tackle']]) fit(at, k);
   assert.equal(inv.stash['battery_long#3+bored+sights+tackle'], 1);
-  assert.match(workOptions('battery_long#3+bored+sights+tackle').find((o) => o.work === 'carriages').why, /no slot left/);
+  assert.match(fitWhy('battery_long#3+bored+sights+tackle', 'part_carriages'), /no socket free/);
 });
 
-test('workshop: guns and fittings found at sea come in any condition', () => {
+test('parts: guns and fittings found at sea come in any condition', () => {
   const seq = [0.1, 0.5, 0.9];
   let i = 0;
   const out = lootGrades({ battery_heavy: 3, jewels: 1 }, () => seq[i++]);

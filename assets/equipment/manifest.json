@@ -246,5 +246,61 @@
     "h": 34,
     "count": 11,
     "res": 2
+  },
+  "part_bored": {
+    "file": "part_bored.png",
+    "normals": "part_bored_n.png",
+    "w": 27,
+    "h": 26,
+    "count": 8,
+    "res": 2
+  },
+  "part_sights": {
+    "file": "part_sights.png",
+    "normals": "part_sights_n.png",
+    "w": 30,
+    "h": 33,
+    "count": 9,
+    "res": 2
+  },
+  "part_tackle": {
+    "file": "part_tackle.png",
+    "normals": "part_tackle_n.png",
+    "w": 31,
+    "h": 33,
+    "count": 6,
+    "res": 2
+  },
+  "part_carriages": {
+    "file": "part_carriages.png",
+    "normals": "part_carriages_n.png",
+    "w": 30,
+    "h": 20,
+    "count": 14,
+    "res": 2
+  },
+  "part_fine": {
+    "file": "part_fine.png",
+    "normals": "part_fine_n.png",
+    "w": 34,
+    "h": 34,
+    "count": 5,
+    "res": 2
+  },
+  "part_eased": {
+    "file": "part_eased.png",
+    "normals": "part_eased_n.png",
+    "w": 31,
+    "h": 28,
+    "count": 11,
+    "res": 2
+  },
+  "part_lightened": {
+    "file": "part_lightened.png",
+    "normals": "part_lightened_n.png",
+    "w": 32,
+    "h": 21,
+    "count": 10,
+    "res": 2
   }
 }

@@ -940,6 +940,125 @@ def iron_ram() -> BA.Vol:
     return M.done()
 
 
+# --------------------------------------------------------------------------
+# Parts: things a captain fits into a gun's or a fitting's sockets herself
+# (src/sim/parts.js). Each takes one cell.
+# --------------------------------------------------------------------------
+
+def full_charge_ladles() -> BA.Vol:
+    """Two powder ladles crossed: long copper scoops on ash staves, for a full charge of powder."""
+    M = Model(18, 18, 6)
+    for k, (p0, p1) in enumerate((((2.5, 3.5), (15.5, 14.5)), ((2.5, 14.5), (15.5, 3.5)))):
+        z = 1.0 + 1.4 * k
+        ux, uy = p1[0] - p0[0], p1[1] - p0[1]
+        L = math.hypot(ux, uy); ux, uy = ux / L, uy / L
+        mid = (p0[0] + ux * 9.5, p0[1] + uy * 9.5)
+        seg(M, (p0[0], p0[1], z), (mid[0], mid[1], z), 0.5, PINE)                    # the stave
+        # the scoop: a copper half-cylinder open on top, round its end of the stave
+        t = (M.CX - mid[0]) * ux + (M.CY - mid[1]) * uy
+        q = np.hypot(M.CX - (mid[0] + t * ux), M.CY - (mid[1] + t * uy))
+        d = np.hypot(q, M.CZ - (z + 0.2))
+        scoop = (t >= 0) & (t <= 5.2) & (d <= 1.9) & (d >= 1.2) & (M.CZ <= z + 0.9)
+        M.paint(scoop, COPPER)
+        M.paint((t >= 5.0) & (t <= 5.4) & (d <= 1.9) & (M.CZ <= z + 0.9), COPPER[2])   # its closed end
+    return M.done()
+
+
+def sights_and_quoins() -> BA.Vol:
+    """Two oak quoins, the wedges that lay a gun's elevation, each with its handle, and a brass sight bar between."""
+    M = Model(18, 18, 6)
+    for k, (y, col) in enumerate(((1.2, OAK_LIGHT), (12.6, KNEE))):
+        # a wedge: thick at the back, thin at its point, scored across its sloping face
+        t = np.clip((M.CX - 3) / 12, 0, 1)
+        wedge = (M.CX >= 3) & (M.CX <= 15) & (M.Y >= y) & (M.Y < y + 4.0) & (M.Z < 0.6 + 3.4 * (1 - t))
+        M.paint(wedge, col)
+        for sx in (6.0, 9.0, 12.0):
+            M.paint(wedge & (np.abs(M.CX - sx) < 0.3), OAK[2])
+        seg(M, (1.2, y + 2.0, 2.4), (3.2, y + 2.0, 2.4), 0.7, OAK[2])                 # the handle peg
+    # the sight: a bright brass bar on its block, a notched leaf standing at one end and a bead at the other
+    slab(M, 2.5, 15.5, 7.2, 10.8, 0, 1.0, OAK)
+    slab(M, 3, 15, 8.0, 10.0, 1.0, 1.8, BRASS)
+    slab(M, 13.6, 15.0, 8.0, 10.0, 1.8, 4.4, BRASS[0])
+    M.a[(M.X >= 13.6) & (M.X < 15.0) & (np.abs(M.CY - 9.0) < 0.45) & (M.Z >= 3.2)] = 0   # the notch
+    M.paint((np.hypot(M.CY - 9.0, M.CZ - 2.4) < 0.7) & (np.abs(M.CX - 3.6) < 0.5), BRASS[1])
+    return M.done()
+
+
+def quick_tackle() -> BA.Vol:
+    """Gun tackle: two oak blocks with brass sheaves, reeved with new rope coiled down beside them."""
+    M = Model(18, 18, 6)
+    r = np.hypot(M.CX - 11.5, M.CY - 11)
+    for k, rr in enumerate((1.4, 2.5, 3.6, 4.7)):                                   # the fall, coiled flat
+        M.paint((np.abs(r - rr) < 0.5) & (M.Z < 1.0 + 0.2 * (k % 2)), ROPE)
+    for k, (bx, by) in enumerate(((4.2, 4.0), (9.6, 3.2))):
+        body = ((M.CX - bx) / 2.0) ** 2 + ((M.CY - by) / 2.8) ** 2 <= 1.0
+        M.paint(body & (M.Z < 2.6), OAK if k else OAK_LIGHT)
+        M.paint(body & (M.Z >= 2.4) & (M.Z < 2.6) & (np.abs(M.CX - bx) < 0.5), "#16171a")        # the swallow
+        M.paint((np.abs(M.CX - bx) < 0.4) & (np.abs(M.CY - by) < 1.2) & (M.Z >= 2.6) & (M.Z < 3.0), BRASS)
+        M.paint(((M.CX - bx) ** 2 + (M.CY - by - 3.1) ** 2 < 0.7) & (M.Z < 1.6), GUN)           # the hook's eye
+    seg(M, (4.2, 6.6, 0.8), (7.0, 10.0, 0.6), 0.45, ROPE)                           # reeved, and led to the coil
+    seg(M, (9.6, 5.8, 0.8), (10.5, 8.0, 0.6), 0.45, ROPE)
+    return M.done()
+
+
+def light_carriages() -> BA.Vol:
+    """A light gun carriage's side, the cheek stepped down to the rear, on its two trucks: the pattern for the set."""
+    M = Model(18, 18, 9)
+    # the cheek: a stepped plank standing on edge along x
+    for x0, x1, top in ((2, 7, 7.0), (7, 11, 5.6), (11, 16, 4.2)):
+        slab(M, x0, x1, 7.5, 9.5, 1.6, top, PINE if x0 == 2 else PINE[1:])
+    M.paint((M.CX > 2) & (M.CX < 16) & (M.Y >= 7.5) & (M.Y < 9.5) & (np.abs(M.Z - 5.0) < 0.25) & (M.CX < 7), DARK)  # the trunnion's bed
+    for x in (4.5, 13.0):                                                          # the trucks, on an axle across
+        seg(M, (x, 4.0, 1.6), (x, 13.0, 1.6), 0.45, GUN)
+        for y in (5.0, 12.0):
+            disc_y(M, x, y, 1.8, 1.8, 0.6, OAK, hub=GUN[0])
+    M.paint((np.hypot(M.CX - 9, M.CY - 8.5) < 0.5) & (M.Z >= 5.6) & (M.Z < 6.0), GUN)  # a ringbolt for the tackle
+    return M.done()
+
+
+def fine_ironwork() -> BA.Vol:
+    """Fine ironwork laid out on a scrap of sailcloth: a hanging knee, a pair of brass-capped bolts and a hinge plate."""
+    M = Model(18, 18, 6)
+    slab(M, 1, 17, 1, 17, 0, 0.5, WHITE_CANVAS)
+    # the knee: an L of forged iron, its inner corner rounded
+    slab(M, 3, 5, 3, 14, 0.5, 2.0, GUN)
+    slab(M, 3, 14, 3, 5, 0.5, 2.0, GUN)
+    corner = (M.CX > 5) & (M.CY > 5) & (np.hypot(M.CX - 7, M.CY - 7) > 2.0) & (M.CX < 7) & (M.CY < 7) & (M.Z >= 0.5) & (M.Z < 2.0)
+    M.paint(corner, GUN[1])
+    dots(M, (M.X >= 3) & (M.X < 5) & (M.Y >= 3) & (M.Y < 14) & (M.Z < 2.0) & (M.Z >= 0.5), 3, BRASS[0])
+    for k, y in enumerate((9.5, 12.5)):                                           # bolts, their heads capped in brass
+        seg(M, (8.5, y, 1.2), (15.5, y, 1.2), 0.45, GUN[2])
+        M.paint((np.hypot(M.CY - y, M.CZ - 1.2) < 1.0) & (np.abs(M.CX - 8.2) < 0.4), BRASS[k])
+    slab(M, 10, 15, 4, 7, 0.5, 1.0, BRASS)                                          # the hinge plate
+    seg(M, (12.5, 4.0, 1.1), (12.5, 7.0, 1.1), 0.45, BRASS[1])
+    return M.done()
+
+
+def easing_gear() -> BA.Vol:
+    """Easing gear: a tub of tallow for greasing what binds, two brass rollers and a sheave to lighten the work."""
+    M = Model(18, 18, 8)
+    # the tub, open, the tallow pale inside
+    r = np.hypot(M.CX - 6, M.CY - 11)
+    M.paint((r <= 4.2) & (M.Z < 5.0), PLANK)
+    M.paint((r <= 4.2) & (r >= 3.6) & ((np.abs(M.Z - 1.2) < 0.3) | (np.abs(M.Z - 3.8) < 0.3)), GUN)    # its hoops
+    M.a[(r < 3.6) & (M.Z >= 3.6)] = 0
+    M.paint((r < 3.6) & (M.Z >= 3.4) & (M.Z < 3.8), ["#e8e0c4", "#ddd3b4"])             # the tallow
+    for k, y in enumerate((3.0, 6.0)):                                              # the rollers
+        seg(M, (10.0, y, 1.0), (16.5, y, 1.0), 1.0, BRASS[k])
+    disc_y(M, 13.5, 12.5, 2.4, 2.4, 0.6, BRASS, hub=GUN[0])                          # the sheave, stood on edge
+    return M.done()
+
+
+def light_frames() -> BA.Vol:
+    """Light frames: a bundle of pale pine battens and thin futtocks, lashed at each end."""
+    M = Model(18, 18, 6)
+    for k, (y, z) in enumerate(((5.0, 0), (8.0, 0), (11.0, 0), (6.5, 1.5), (9.5, 1.5), (8.0, 3.0))):
+        M.board(1.5, y, z, 15.0, 2.6, 1.5, seed=k, pal=PINE)
+    for x in (3.5, 14.0):
+        M.lashing(x, 3.6, 12.4, 0, 4, w=0.6)
+    return M.done()
+
+
 ITEMS = {
     "battery_light": light_guns,
     "battery_falconet": falconets,
@@ -972,6 +1091,13 @@ ITEMS = {
     "upgrade_mortar": mortar,
     "upgrade_hoist": powder_hoist,
     "upgrade_ram": iron_ram,
+    "part_bored": full_charge_ladles,
+    "part_sights": sights_and_quoins,
+    "part_tackle": quick_tackle,
+    "part_carriages": light_carriages,
+    "part_fine": fine_ironwork,
+    "part_eased": easing_gear,
+    "part_lightened": light_frames,
 }
 
 

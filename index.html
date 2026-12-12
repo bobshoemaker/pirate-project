@@ -77,7 +77,13 @@
   .chip.ok { color: var(--okInk); } .chip.warn { color: var(--val); } .chip.bad { color: var(--paperHi); background-color: #b8321e; }
   .dbody { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
   /* her plan from above, on the parchment with a white rim round her (src/client/shipplan.js) */
-  #planBox { width: 84px; height: 188px; display: flex; align-items: center; justify-content: center; }
+  #planBox { position: relative; width: 84px; height: 188px; display: flex; align-items: center; justify-content: center; }
+  /* while she burns, a pixel flame flickers in the corner of her plan (three shapes in a strip, stepped through) */
+  #planFire { position: absolute; top: 0; right: 0; width: 20px; height: 24px; overflow: hidden; filter: drop-shadow(0 0 3px rgba(255, 150, 40, 0.7)); }
+  #planFire svg { display: block; width: 60px; height: 24px; animation: plan-fire 0.42s steps(3) infinite; }
+  #planFire.fierce svg { animation-duration: 0.27s; }
+  @keyframes plan-fire { to { transform: translateX(-60px); } }
+  @media (prefers-reduced-motion: reduce) { #planFire svg { animation: none; } }
   #shipPlan { display: block; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.3)); }
   .rows { display: grid; gap: 7px; }
   .row { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 6px; row-gap: 2px; align-items: center; }
@@ -92,23 +98,24 @@
   .row.bad .lbl, .row.bad .num { color: var(--red); }
   /* the shot: a button for each kind with its picture and how much is left, the one loaded lit in gold */
   .shots { display: flex; gap: 4px; }
-  .shots button { display: flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; line-height: 1; color: var(--val); background: transparent; border: 0; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.3) !important; padding: 2px 5px 2px 3px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  .shots button { display: flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; line-height: 1; color: var(--val); background: transparent; border: 0; box-shadow: none !important; opacity: 0.4; transition: opacity 0.12s; padding: 2px 5px 2px 3px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   .shots button svg { width: 16px; height: 16px; display: block; }
-  .shots button.loaded { background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink) !important; color: var(--ink); }
+  .shots button:hover { opacity: 0.7; }
+  .shots button.loaded { opacity: 1; }   /* the one loaded at full strength, the others faded */
   .shots button.low b { color: var(--val); } .shots button.out b { color: var(--red); }
   .shots button[hidden] { display: none; }
   /* her anchors: one for each bower, a ghost with a red slash for one shot away */
-  .anchors { display: flex; gap: 4px; }
-  .anchors i { position: relative; width: 20px; height: 20px; display: block; }
-  .anchors i svg { width: 20px; height: 20px; display: block; }
+  .anchors { display: flex; gap: 8px; }
+  .anchors i { position: relative; width: 16px; height: 16px; display: block; }
+  .anchors i svg { width: 16px; height: 16px; display: block; }
   .anchors i.lost svg { opacity: 0.25; }
-  .anchors i.lost::after { content: ''; position: absolute; left: 9px; top: -1px; width: 2px; height: 22px; background: var(--red); transform: rotate(45deg); }
+  .anchors i.lost::after { content: ''; position: absolute; left: 7px; top: -1px; width: 2px; height: 18px; background: var(--red); transform: rotate(45deg); }
   /* every bar in the game is a gauge: a thin gold rim (src/client/gilt.js gaugeURL, set as --gauge by src/main.js) round
      a dark recess, filled with red; .thin for a slimmer one. Any new bar is drawn this way too (CLAUDE.md). */
   .bar, .gauge, .search-bar, #searchBar, #board.card .fill, #board.card .raid, #harbour .fill, #harbour .raid { box-sizing: border-box; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
   .bar i, .gauge i, .search-bar i, #searchBar i, #board.card .fill i, #board.card .raid i, #harbour .fill i, #harbour .raid i { display: block; height: 100%; width: 100%; background: var(--gaugeFill); }
   .bar.thin, .gauge.thin { height: 10px; }
-  .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
+  .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 4px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
   .facts b { color: var(--val); font-weight: 400; }
   .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
   .reloads { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -431,7 +438,7 @@
 <div id="damage" class="panel" aria-label="Ship's condition">
   <div class="dhead"><b id="shipName">Frigate</b><span id="shipState" class="chip ok">Seaworthy</span></div>
   <div class="dbody">
-    <div id="planBox"><canvas id="shipPlan" role="img" aria-label="Your ship from above: a part turns red where she is hurt"></canvas></div>
+    <div id="planBox"><canvas id="shipPlan" role="img" aria-label="Your ship from above: a part turns red where she is hurt"></canvas><i id="planFire" title="She is on fire" hidden></i></div>
     <div class="rows">
       <div class="row" data-row="hull"><i class="ico" data-icon="hull"></i><span class="lbl">Hull</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
       <div class="row" data-row="sails"><i class="ico" data-icon="sails"></i><span class="lbl">Sails</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>

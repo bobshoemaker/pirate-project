@@ -9,7 +9,7 @@ import { loadShip, pixels } from './shipstack.js';
 import { fitLook } from './fitlook.js';
 import { CLASSES } from '../ships.js';
 import { MASTS } from '../damage.js';
-import { BAYER, hash } from './pix.js';
+import { BAYER } from './pix.js';
 
 // what the art tags voxels as (tools/build_assets.py)
 const MAST = 6, GUN = 10;
@@ -17,15 +17,8 @@ const MAST = 6, GUN = 10;
 const HULL = 1, MASTED = 16, GUNS = 32;
 const plans = new Map();          // her plans made so far, by ship, fittings and sails
 const RED = [196, 36, 24];
-// a flame on her deck, 5 by 7, in two shapes it flickers between: dark red at its edge, orange, yellow, a white-hot heart
-const FLAME = [
-  ['..r..', '..or.', '.ryor', '.oyyo', 'royyo', 'oywyo', '.ooo.'],
-  ['.r...', '.ro..', '.oyr.', 'royo.', 'oyyyo', 'oywyo', '.ooo.'],
-];
-const FLAME_INK = { r: [150, 30, 18], o: [236, 110, 32], y: [255, 206, 84], w: [255, 248, 214] };
 const CANVAS = [236, 226, 198];   // her sails, seen from above: the canvas color, each voxel keeping its own light
-const STUMP = [92, 58, 30];
-const RIM = [255, 251, 238];       // the white rim round her       // what is left of a mast gone by the board
+const STUMP = [92, 58, 30];       // what is left of a mast gone by the board
 const FLASH = 0.6;                // s a part shows red brighter after it is struck
 const G = 4;                      // the groups a column keeps: her hull (0), and each mast with its canvas (1 to 3)
 
@@ -136,13 +129,7 @@ function view(plan, felled) {
     if ((x + 1 < W ? z[i + 1] : -1) < h - 3 || (y + 1 < H ? z[i + W] : -1) < h - 3) k *= 0.82;
     for (let j = 0; j < 3; j++) lit[i * 3 + j] = c[i * 3 + j] * k;
   }
-  // the places on her deck a fire can be drawn: her hull inside its rail
-  const decks = [];
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const i = y * W + x;
-    if (area[i] === HULL && z[i - 1] >= 0 && z[i + 1] >= 0 && z[i - W] >= 0 && z[i + W] >= 0) decks.push(i);
-  }
-  const v = { z, area, lit, decks };
+  const v = { z, area, lit };
   plan.views.set(felled, v);
   return v;
 }
@@ -193,7 +180,7 @@ export class ShipPlan {
     if (this.was) for (const k in parts) if (parts[k] > (this.was[k] ?? 0) + 0.004) this.flash[k] = t;
     this.was = parts;
     const flashing = Object.values(this.flash).some((s) => t - s < FLASH);
-    const sig = JSON.stringify(parts) + (p.fire > 0 ? Math.floor(t * 10) : '');
+    const sig = JSON.stringify(parts);
     if (!flashing && sig === this.sig && this.drawnAt >= 0) return;
     this.sig = sig; this.drawnAt = t;
     const { W, H } = plan, g = this.canvas.getContext('2d'), img = g.createImageData(W, H), d = img.data;
@@ -214,36 +201,6 @@ export class ShipPlan {
         [r, gg, b] = redden(r, gg, b, Math.max(0, Math.min(1, k)));
       }
       d[i * 4] = r; d[i * 4 + 1] = gg; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
-    }
-    // fire on her deck: little pixel flames, more of them the more she burns, each flickering between its two shapes
-    if (p.fire > 0) {
-      const cells = v.decks, n = Math.min(5, 1 + Math.floor(p.fire * 6)), spots = [];
-      for (let j = 0; spots.length < n && j < 40; j++) {
-        const i = cells[Math.floor(hash(j, 5, 11) * cells.length)];
-        if (i !== undefined && spots.every((q) => Math.abs(q % W - i % W) + Math.abs(((q / W) | 0) - ((i / W) | 0)) > 10)) spots.push(i);
-      }
-      spots.forEach((i, j) => {
-        const rows = FLAME[(Math.floor(t * 7 + j * 0.6)) % 2], fx = i % W - 2, fy = ((i / W) | 0) - rows.length + 1;
-        rows.forEach((row, y) => [...row].forEach((ch, x) => {
-          const c = FLAME_INK[ch], X = fx + x, Y = fy + y;
-          if (!c || X < 0 || Y < 0 || X >= W || Y >= H) return;
-          const k = (Y * W + X) * 4;
-          d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
-        }));
-      });
-    }
-    // a white rim a texel wide round her, so she stands off the parchment as a cut-out
-    const own = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) own[i] = d[i * 4 + 3] > 0 ? 1 : 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      if (own[i]) continue;
-      let near = false;
-      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const X = x + dx, Y = y + dy;
-        if (X >= 0 && Y >= 0 && X < W && Y < H && own[Y * W + X]) { near = true; break; }
-      }
-      if (near) { d[i * 4] = RIM[0]; d[i * 4 + 1] = RIM[1]; d[i * 4 + 2] = RIM[2]; d[i * 4 + 3] = 255; }
     }
     g.putImageData(img, 0, 0);
   }

@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>Stills for the home page</title>
 <!-- Not part of the site: tools/build_home_art.cjs opens this page to paint the home page's pictures of the ships
-     (home/img/ship-*.png, hero.png, share.png) with the same renderer the page itself uses. -->
+     (home/img/ship-*.png, hero.png, sea.png, share.png) with the same renderer the page itself uses. -->
 <style>body { margin: 0; background: #123; } canvas { image-rendering: pixelated; }</style>
 <canvas id="c"></canvas>
 <script type="module">
@@ -10,13 +10,13 @@ import { FilmGL, loadShip } from '../src/client/shipsea.js';
 import { SQUASH } from '../src/client/shipstack.js';
 const gl = new FilmGL(document.getElementById('c'));
 /** A ship on the sea, w by h px: at (x, y) as fractions of the picture, as large as fits `room` of it. Returns a PNG data URL. */
-window.still = async (art, w, h, { x = 0.5, y = 0.5, room = 1, yaw = 0.95, time = 2 } = {}) => {
+window.still = async (art, w, h, { x = 0.5, y = 0.5, room = 1, yaw = 0.95, time = 2, hide = false } = {}) => {
   if (!gl.models?.[art]) gl.addShip(await loadShip(art));
   gl.use(art);
   gl.resize(w, h);
   const hull = gl.parts[0].s, len = hull.h * hull.vs, top = gl.top;
   const k = room * Math.min(w / (len * 0.94), h / (len * SQUASH * 0.6 + top * 0.66));
-  gl.draw({ cam: [w * x, h * y + top * k * 0.36, k], yaw, time, drift: [0, 0], lively: 0.6, set: 1, px: 1, wind: 1 });
+  gl.draw({ cam: [w * x, h * y + top * k * 0.36, k], yaw, time, drift: [0, 0], lively: 0.6, set: 1, px: 1, wind: 1, hide, shadow: hide ? 0 : 1, foam: hide ? 0 : 1 });
   return gl.canvas.toDataURL('image/png');
 };
 window.ready = true;

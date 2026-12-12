@@ -10,14 +10,15 @@
 <meta property="og:image" content="img/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0f3966">
+<link rel="icon" type="image/png" href="img/ship-frigate.png">
 <link rel="preload" href="silkscreen-1.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* The game's own look (index.html): the chart-maker's palette, Silkscreen, paper panels in a gilt moulding, gold-rimmed
      gauges. The sprites behind --parch, --gauge, --plaque, --paperTile and --boards are painted by home.js. */
   @font-face { font-family: "Silkscreen"; font-weight: 400; font-display: swap; src: url(silkscreen-0.woff2) format("woff2"); }
   @font-face { font-family: "Silkscreen"; font-weight: 700; font-display: swap; src: url(silkscreen-1.woff2) format("woff2"); }
-  :root { --ink: #382616; --faded: #6b4f31; --red: #a6301e; --val: #7a3c14; --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
-    --ochre: #deb254; --gaugeRecess: #3a2616; --gaugeFill: #b8321e; --deep: #0f3966; --sea: #1d6f84; --foam: #f3e9cf;
+  :root { --ink: #382616; --faded: #5a4026; --red: #a6301e; --val: #7a3c14; --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
+    --ochre: #deb254; --gaugeRecess: #3a2616; --gaugeFill: #b8321e; --deep: #0f3966; --sea: #1d6f84; --foam: #f3e9cf; --alarm: #8c2414;
     --edge: clamp(16px, 3vw, 32px); scrollbar-color: var(--ochre) var(--ink); }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -55,44 +56,50 @@
   .sign { width: min(560px, 100%); }
   .hero .sign { grid-area: sign; justify-self: start; }
   .sign h2 { font-size: 24px; color: var(--val); }
-  .sign > p { margin-top: 6px; }
+  .sign .what { margin-top: 6px; }
   .sign label { display: block; margin-top: 14px; color: var(--faded); }
   .field { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
   .field input { flex: 1 1 220px; min-width: 0; font: inherit; color: var(--ink); caret-color: var(--red); background: var(--paperHi); border: 0; border-radius: 0;
     box-shadow: inset 0 0 0 2px var(--faded); padding: 10px 12px; }
   .field input::placeholder { color: var(--faded); opacity: 1; }
   .field input:hover { box-shadow: inset 0 0 0 2px var(--ink); }
+  .field input[aria-invalid="true"] { box-shadow: inset 0 0 0 3px var(--alarm); }
+  .err { order: 3; flex: 1 0 100%; color: var(--alarm); font-weight: 700; }
+  .err:empty { display: none; }
   button { font: inherit; font-weight: 700; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--ink), inset 0 -5px 0 rgba(122, 60, 20, 0.35);
     padding: 10px 18px 12px; cursor: pointer; transition: background-color 0.12s ease-out, transform 0.12s ease-out; }
-  button:hover { background: var(--paperHi); }
+  @media (hover: hover) { button:hover { background: #ecc56e; } }
   button:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px var(--ink); }
-  button:disabled, input:disabled { opacity: 0.55; cursor: default; }
+  button:disabled { opacity: 0.6; cursor: default; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
-  .note { margin-top: 10px; color: var(--faded); min-height: 1.6em; }
-  .note.bad { color: var(--red); }
-  .signed .note { color: var(--ink); font-weight: 700; }
-  .signed label, .signed .field { display: none; }
+  .note { margin-top: 10px; color: var(--faded); }
+  .done { margin-top: 8px; font-weight: 700; }
+  .done:focus-visible { outline: 0; }
+  .signed .what, .signed label, .signed .field, .signed .note { display: none; }
 
-  .pull { grid-area: pull; justify-self: end; align-self: end; width: min(400px, 100%); }
+  .pull { width: min(400px, 100%); }
+  .hero .pull { grid-area: pull; justify-self: end; align-self: end; }
   .pull label { display: block; font-weight: 700; color: var(--val); }
   .pull p { margin-top: 8px; color: var(--faded); }
   /* every bar in the game is a gauge: a gold rim round a dark recess, filled with red. This one is dragged. */
   .gauge { position: relative; height: 30px; margin-top: 6px; border: 6px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; }
-  .gauge i { display: block; height: 100%; width: 0; background: var(--gaugeFill); }
-  .gauge input { position: absolute; inset: -13px -6px; width: calc(100% + 12px); height: 44px; margin: 0; opacity: 0; cursor: ew-resize; }
+  .gauge i { display: block; height: 100%; width: max(4%, calc(var(--v, 0) * 1%)); background: var(--gaugeFill); }
+  .gauge b { position: absolute; top: 50%; left: clamp(11px, calc(var(--v, 0) * 1%), calc(100% - 11px)); width: 26px; height: 26px; margin: -13px 0 0 -13px; background: var(--knob) center / contain no-repeat; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.6)); }
+  .gauge input { position: absolute; inset: -13px -6px; width: calc(100% + 12px); height: 44px; margin: 0; opacity: 0; cursor: ew-resize; touch-action: none; }
   .gauge:has(input:focus-visible) { outline: 3px solid var(--red); outline-offset: 3px; }
   .aground .pull { display: none; }
 
   /* ---- the voyage: a chart, with the course plotted down it ---- */
   .voyage { background: var(--paper) var(--paperTile) 0 0 / 128px; image-rendering: pixelated; padding: clamp(64px, 9vw, 120px) var(--edge) clamp(56px, 8vw, 104px); box-shadow: inset 0 6px 0 var(--ink), inset 0 -6px 0 var(--ink); }
   .inner { max-width: 1120px; margin: 0 auto; }
-  .legs { position: relative; list-style: none; margin: clamp(32px, 5vw, 56px) 0 0; padding: 0; display: grid; gap: clamp(40px, 7vw, 88px); }
-  .legs::before { content: ""; position: absolute; left: 50%; top: 40px; bottom: 40px; border-left: 4px dashed rgba(56, 38, 22, 0.45); }
-  .leg { position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(20px, 4vw, 56px); align-items: center; }
-  .leg:nth-child(2) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
-  .leg:nth-child(2) .shot { order: 2; }
-  .leg p { margin-top: 10px; max-width: 34em; }
-  .shot { width: 100%; border: 4px solid var(--ink); background: var(--ink); filter: drop-shadow(5px 7px 0 rgba(56, 38, 22, 0.3)); }
+  .legs { list-style: none; margin: clamp(32px, 5vw, 56px) 0 0; padding: 0; display: grid; gap: clamp(40px, 7vw, 88px); }
+  .leg { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: clamp(20px, 4vw, 56px); align-items: center; }
+  .leg:nth-child(2) { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+  .leg:nth-child(2) picture { order: 2; }
+  .leg p { margin-top: 10px; max-width: 30em; }
+  /* screenshots of the game, cropped so that they show at their own size where the page is wide enough: smoothed if they must shrink */
+  .shot { width: 100%; image-rendering: auto; border: 4px solid var(--ink); background: var(--ink); filter: drop-shadow(5px 7px 0 rgba(56, 38, 22, 0.3)); }
+  .shot.px { image-rendering: pixelated; }
 
   /* ---- the fleet, on the boards of the hold ---- */
   .fleet { background: #32200f var(--boards) 0 0 / 128px; image-rendering: pixelated; color: var(--paperHi); padding: clamp(56px, 8vw, 104px) var(--edge); }
@@ -104,21 +111,27 @@
   .ships span { display: block; margin-top: 6px; }
 
   /* ---- the close ---- */
-  .aboard { background: var(--deep); color: var(--foam); padding: clamp(64px, 9vw, 120px) var(--edge) 0; }
+  .aboard { background: linear-gradient(rgba(9, 34, 56, 0.72), rgba(9, 34, 56, 0.72)), var(--deep) url(img/sea.png) center / cover; image-rendering: pixelated; color: var(--foam); padding: clamp(64px, 9vw, 120px) var(--edge) 0; }
   .aboard .inner { display: grid; justify-items: center; text-align: center; }
   .aboard > .inner > p { margin-top: 12px; max-width: 36em; }
   .aboard .sign { justify-self: center; text-align: left; margin-top: 28px; }
   footer { margin-top: clamp(56px, 8vw, 96px); padding: 20px 0 28px; border-top: 4px dashed rgba(243, 233, 207, 0.3); width: 100%; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; color: #b9cbd6; }
 
   @media (max-width: 860px) {
-    .hero { grid-template: "name" auto "pitch" auto "berth" minmax(200px, 1fr) "sign" auto "pull" auto / minmax(0, 1fr); min-height: 100svh; gap: 14px; }
-    .sign h2 { font-size: 20px; }
-    .field button { flex: 1 1 auto; }
-    .hero .pull, .hero .sign { justify-self: stretch; width: auto; }
+    .hero { grid-template: "name" auto "pitch" auto "berth" auto "pull" auto "sign" auto / minmax(0, 1fr); min-height: 0; gap: 12px; }
+    #berth { min-height: clamp(150px, 25svh, 250px); }
     h1 { font-size: 24px; }
-    .legs::before { display: none; }
+    .pitch { transition: opacity 0.1s linear; }
+    .hero .sign { justify-self: stretch; width: auto; }
+    .sign h2 { font-size: 16px; }
+    .err { order: 0; }
+    .field button { flex: 1 1 100%; }
+    /* the gauge sits on the sea right under her, where a thumb can pull it and still see her */
+    .hero .pull { justify-self: stretch; width: auto; border: 0; border-image: none; background: none; filter: none; padding: 0; }
+    .pull label { color: var(--foam); text-shadow: 2px 2px 0 #0b2a3c; }
+    .pull p { display: none; }
     .leg, .leg:nth-child(2) { grid-template-columns: minmax(0, 1fr); }
-    .leg:nth-child(2) .shot { order: 0; }
+    .leg:nth-child(2) picture { order: 0; }
     .ships { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 420px) { .ships { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -129,27 +142,29 @@
 <a class="skip" href="#sign">Skip to the sign-up form</a>
 
 <header class="hero" id="top">
-  <canvas id="sea" aria-label="The game's frigate under sail. Drag, or use the left and right arrow keys, to turn her."></canvas>
+  <canvas id="sea" role="img" aria-label="The game's frigate under sail. Drag, or use the left and right arrow keys, to turn her."></canvas>
   <div class="name">Pirate Project</div>
   <div class="pitch"><h1>Sail out, grab what you can, and make it home alive.</h1></div>
   <div id="berth"></div>
 
-  <form class="panel sign" id="sign" action="../signup" method="post">
+  <form class="panel sign" id="sign" action="../signup" method="post" novalidate>
     <h2>Sign on for early access</h2>
-    <p>A pixel-art pirate game for your browser, still being built. Be among the first aboard.</p>
+    <p class="what">A pixel-art pirate game for your browser, still being built.</p>
     <label for="email">Your email</label>
     <div class="field">
-      <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="captain@example.com">
+      <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="captain@example.com" aria-describedby="err1 note1">
+      <p class="err" id="err1" role="alert"></p>
       <button type="submit">Sign on</button>
     </div>
     <input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <p class="note" role="status">We'll only write when there's a berth for you.</p>
+    <p class="note" id="note1">We'll use your address only to tell you when early access opens.</p>
+    <p class="done" tabindex="-1" hidden>We'll write to you when early access opens.</p>
   </form>
 
   <div class="panel pull">
     <label for="pull">Pull her apart</label>
-    <div class="gauge"><i id="pullFill"></i><input id="pull" type="range" min="0" max="100" value="0" aria-describedby="pullNote"></div>
-    <p id="pullNote">She isn't 3D. She's 116 flat drawings in a stack. Drag her to turn her.</p>
+    <div class="gauge"><i></i><b></b><input id="pull" type="range" min="0" max="100" value="0" aria-describedby="pullNote"></div>
+    <p id="pullNote">She isn't 3D: her hull alone is 116 flat drawings in a stack. Drag the gauge to pull them apart, and drag her to turn her.</p>
   </div>
 </header>
 
@@ -159,21 +174,30 @@
       <h2 id="voyageH">How a voyage goes</h2>
       <ol class="legs">
         <li class="leg">
-          <img class="shot" src="img/cove.png" width="1200" height="748" alt="The quartermaster's ledger at the cove: the frigate beside her equipment slots, the grid of her hold, and the storehouse of gear left safe at home." loading="lazy">
+          <picture>
+            <source media="(max-width: 560px)" srcset="img/cove-s.png" width="350" height="416">
+            <img class="shot" src="img/cove.png" width="708" height="520" alt="The quartermaster's ledger at the cove: the frigate, her hull, sails, crew and weight, the slots for her cannons and gear, and the grid of her hold." loading="lazy">
+          </picture>
           <div>
             <h3>Fit her out at the cove</h3>
             <p>Your cove is home, and whatever you leave there is safe. Choose a ship, fit her guns and gear, and decide how much shot, timber and crew you're willing to risk.</p>
           </div>
         </li>
         <li class="leg">
-          <img class="shot" src="img/chart.png" width="756" height="666" alt="The voyage board: six waters to sail for, among them the Strait of Gibraltar, the Pearl River and the Strait of Malacca, each with a time limit." loading="lazy">
+          <picture>
+            <source media="(max-width: 560px)" srcset="img/chart-s.png" width="350" height="156">
+            <img class="shot" src="img/chart.png" width="708" height="292" alt="The voyage board, open at its two small waters: the Strait of Gibraltar and the Sound, fifteen minutes each." loading="lazy">
+          </picture>
           <div>
             <h3>Choose your water</h3>
             <p>There are six real stretches of sea to raid, from the Strait of Gibraltar to the Strait of Malacca. Each one has its forts, its shipping, and a clock that starts when you arrive.</p>
           </div>
         </li>
         <li class="leg">
-          <img class="shot" src="img/fight.png" width="1080" height="920" alt="A frigate under full sail firing a broadside at a schooner: smoke along her side, and the shot in the air between the two ships." loading="lazy">
+          <picture>
+            <source media="(max-width: 560px)" srcset="img/fight-s.png" width="350" height="460">
+            <img class="shot px" src="img/fight.png" width="708" height="920" alt="A frigate under full sail firing a broadside at a schooner: smoke along her side, and the shot in the air between the two ships." loading="lazy">
+          </picture>
           <div>
             <h3>Take what you can, then get her home</h3>
             <p>Merchantmen, patrols, pirates and forts all hold something worth having, and most of them shoot back. Plunder only counts once you've sailed it off the chart. Sink, or stay too long, and the ship is lost with everything aboard her.</p>
@@ -185,8 +209,8 @@
 
   <section class="fleet" aria-labelledby="fleetH">
     <div class="inner">
-      <h2 id="fleetH">Twelve ships, and not one of them is 3D</h2>
-      <p class="lede">Every ship is a stack of flat pixel drawings, turned and restacked as she sails. The frigate at the top of this page is 116 of them.</p>
+      <h2 id="fleetH">Twelve ships at sea, and not one of them is 3D</h2>
+      <p class="lede">Every ship is a stack of flat pixel drawings, turned and restacked as she sails. You can sail eleven of them. The twelfth, the trader, is there to be robbed.</p>
       <ul class="ships">
         <li><img src="img/ship-sloop.png" width="160" height="160" alt="" loading="lazy"><span>Sloop</span></li>
         <li><img src="img/ship-schooner.png" width="160" height="160" alt="" loading="lazy"><span>Schooner</span></li>
@@ -208,14 +232,16 @@
     <div class="inner">
       <h2 id="aboardH">There's a berth for you</h2>
       <p>The game is still being built. Leave your address and we'll write when you can come aboard.</p>
-      <form class="panel sign" action="../signup" method="post">
+      <form class="panel sign" action="../signup" method="post" novalidate>
         <label for="email2">Your email</label>
         <div class="field">
-          <input id="email2" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="captain@example.com">
+          <input id="email2" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="captain@example.com" aria-describedby="err2 note2">
+          <p class="err" id="err2" role="alert"></p>
           <button type="submit">Sign on</button>
         </div>
         <input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <p class="note" role="status">We'll only write when there's a berth for you.</p>
+        <p class="note" id="note2">We'll use your address only to tell you when early access opens.</p>
+        <p class="done" tabindex="-1" hidden>You're signed on. We'll write to you when early access opens.</p>
       </form>
       <footer>
         <span>Pirate Project, in development</span>

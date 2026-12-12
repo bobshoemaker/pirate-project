@@ -21,6 +21,7 @@ const SHIPS = ['sloop', 'schooner', 'brig', 'brigantine', 'xebec', 'dhow', 'junk
   fs.mkdirSync(OUT, { recursive: true });
   for (const s of SHIPS) await save(`ship-${s}.png`, s, 80, 80, { room: 0.92 });
   await save('hero.png', 'frigate', 480, 300, { x: 0.68, y: 0.46, room: 0.62 });        // what shows until the sea is drawn, or where it cannot be
+  await save('sea.png', 'frigate', 360, 200, { hide: true });                           // open water, behind the page's last section
   await save('share.png', 'frigate', 400, 210, { x: 0.5, y: 0.5, room: 0.86 });         // the picture a link to the page unfurls with
   await b.close();
 })();

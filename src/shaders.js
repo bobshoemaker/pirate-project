@@ -194,7 +194,7 @@ uniform int uMirror;
 uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher up (for stacks too big to sort whole)
 in vec2 vTex;
 flat in int vSlice;
-out vec4 o;
+layout(location=0) out vec4 o;
 layout(location=1) out vec4 oSee;   // how see-through she is here: 0 solid, toward 1 as she fades into the mist
 ${CLOTH_GLSL}
 ${LOOK_GLSL}

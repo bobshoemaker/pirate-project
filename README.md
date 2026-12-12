@@ -401,7 +401,7 @@ Merchantmen sail them both ways, but only roughly, the way real shipping keeps t
 
 ## Boarding and prizes
 
-Shoot an NPC ship down to **50% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, hovering the pointer over her brings up a card over the toasts with your men against hers, the odds and the plunder she carries (it stays a moment after the pointer leaves her, and while it is on the card; on a touch screen it always shows). Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
+Shoot an NPC ship down to **50% hull or less** and she can be boarded. Her label says "can be boarded (T)", and once she is near, she is outlined in gold while the pointer is on her, as a place you can land is. Click her and she stays outlined, and a card over the toasts shows your men against hers, the odds and the plunder she carries; a left click anywhere else puts it away (on a touch screen it always shows). Run alongside her, near and slow enough (within about 6 knots of her speed), and press **T**.
 
 **The war canoe is a boarder.** She follows the same 50% hull boarding threshold. Her men fight 30% harder than other boarders, and her built-in swivels and muskets sweep the deck as they go over. Coming in bow-on, small and quick, she is hard to hit. With a full crew she takes merchantmen every time, a pirate sloop nearly every time, a schooner four times in five, a brigantine about half the time and a brig rarely. A navy frigate throws her back every time unless the frigate is badly hurt. If she is thrown back she is lying alongside with half her crew gone and a hull that a few hits will sink.
 

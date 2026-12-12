@@ -283,6 +283,8 @@ function endDrag(e) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
     if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
+  // at sea, a click on a ship that can be boarded brings up her card; a click anywhere else puts it away
+  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) boardPin = shipHover;
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -1471,15 +1473,29 @@ function drawLabels(renderer) {
  */
 const poiCardEl = $('poiCard');
 let hoverHtml = '', hovered = null;
-function findHover() {
-  const busy = !VOYAGE || !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
-  hovered = null;
+/**
+ * A ship that can be boarded is picked out the same way: outlined in gold while the pointer is on her, and clicked,
+ * she stays outlined and her boarding card comes up (drawBoard) until a left click anywhere else.
+ */
+let shipHover = null, boardPin = null;
+function findHover(renderer) {
+  const busy = !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
+  hovered = null; shipHover = null;
   if (busy) return;
+  const t = !profile?.boarding && profile?.target;
+  if (t && pointerOnShip(renderer, t.id)) { shipHover = t.id; return; }
+  if (!VOYAGE) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam, crates });
 }
-/** What to draw a line round: the stacks of what is hovered, or a raft's dots. */
+/** What to draw a line round: the ship hovered or picked, and the stacks of what is hovered, or a raft's dots. */
 function hoverOutline(renderer, t) {
+  const ships = [...new Set([shipHover, boardPin])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
+  const o = poiOutline(renderer, t);
+  if (!ships.length) return o;
+  return { stacks: [...(o?.stacks || []), ...ships], dots: o?.dots };
+}
+function poiOutline(renderer, t) {
   const h = hovered;
   if (!h) return null;
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
@@ -1789,16 +1805,14 @@ function voyageEnd(ev) {
  * with the odds as the fight's sums see them; or the fight itself, our men
  * against hers. The rules are in src/sim/boarding.js.
  */
-let boardState = '', boardSeen = -1e9, overBoard = false;
-function drawBoard(renderer, now) {
+let boardState = '';
+function drawBoard() {
   const b = profile?.boarding;
   let t = !b && profile?.target;
-  // the card for a ship that can be boarded shows while the pointer is on her (and a moment after, or
-  // while it is on the card, to reach its button); without a mouse, a touch screen, it always shows
-  if (t && mouse) {
-    if (overBoard || pointerOnShip(renderer, t.id)) boardSeen = now;
-    else if (now - boardSeen > BOARD_LINGER) t = null;
-  }
+  // she is no longer the one to board (out of reach, taken, sunk, or the fight has begun): her card and outline go
+  if (boardPin != null && (!t || t.id !== boardPin || !views.has(boardPin))) boardPin = null;
+  // with a mouse the card shows once she is clicked (findHover); without one, a touch screen, it always shows
+  if (t && mouse && boardPin !== t.id) t = null;
   const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
   if (key === boardState) return;
   boardState = key;
@@ -1820,9 +1834,8 @@ function drawBoard(renderer, now) {
   }
   el.innerHTML = html;
 }
-hud.board.addEventListener('pointerenter', () => { overBoard = true; });
-hud.board.addEventListener('pointerleave', () => { overBoard = false; });
-const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
+// a left click anywhere off the sea and off her card puts the card away too
+document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) boardPin = null; }, true);
 /**
  * Whether the mouse is over a ship as drawn: her hull's outline on the water,
  * stretched up the screen to her mastheads.
@@ -2181,7 +2194,7 @@ async function boot() {
     renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
-    findHover();
+    findHover(renderer);
     draw(renderer, t);
     drawRaids(renderer);
     drawAim(renderer);
@@ -2194,7 +2207,7 @@ async function boot() {
     drawHover(renderer);
     drawSearchBar(renderer);
     drawHarbour();
-    drawBoard(renderer, now);
+    drawBoard();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

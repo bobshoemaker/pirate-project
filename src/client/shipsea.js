@@ -1,15 +1,15 @@
 /**
- * The film's ship: the game's own model (the slice strips in assets/), drawn by the inventory portrait's
- * renderer (src/client/shipstack.js) with extra controls a film needs and the game does not: the stack can be
- * pulled apart, laid flat, built up a slice at a time, and each step of how she is drawn (thickness, light,
- * wind, shadow and foam) can be switched off to show her without it, on either side of a wipe.
- * The shaders are that renderer's, with those controls added; the water, cloth and fitting code are imported
- * from the game unchanged.
+ * A ship on open water, outside the game: the home page (home/) sails one under its sign-up form, and the promo film
+ * (promo/ship-isnt-3d/) takes one apart. It is the game's own model (the slice strips in assets/), drawn by the
+ * inventory portrait's renderer (shipstack.js) with controls those two need and the game does not: the stack can be
+ * pulled apart, laid flat, built up a slice at a time, and each step of how she is drawn (thickness, light, wind,
+ * shadow and foam) can be switched off to show her without it, on either side of a wipe.
+ * The shaders are that renderer's, with those controls added; the water, cloth and fitting code are the game's, unchanged.
  */
 import manifest from '../../assets/manifest.js';
-import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../../src/shaders.js';
-import { PLAIN, lookUniforms } from '../../src/client/fitlook.js';
-import { SQUASH, LIFT, SUN, pixels, at } from '../../src/client/shipstack.js';
+import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../shaders.js';
+import { PLAIN, lookUniforms } from './fitlook.js';
+import { SQUASH, LIFT, SUN, pixels, at } from './shipstack.js';
 
 const UNIT = 2, AO = 10, CLOTH_ROOM = 8;
 

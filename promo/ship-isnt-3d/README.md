@@ -16,7 +16,7 @@ the game itself, played by a script.
   voice that is urged on sounds like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
   1.05 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`; `RAW=1 python3 tts.py`
   redoes the tempo and timings from those without recording again.
-- `stackfilm.js`: the ship. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film
+- `src/client/shipsea.js`: the ship, shared with the home page. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film
   needs: pull the stack apart, lay it flat, build it a slice at a time, and switch each step of the drawing off (light,
   wind, shadow, foam) on either side of a wipe. The water, cloth and fitting shaders are imported from the game.
 - `film.html` and `film.js`: the timeline. `window.seek(t)` draws the frame at `t` seconds: the ship, the captions,

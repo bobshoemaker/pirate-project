@@ -3,7 +3,7 @@
 <style>html,body{margin:0;background:#000}canvas{width:1080px;height:1920px;image-rendering:pixelated;display:block}</style>
 <canvas id="c"></canvas>
 <script type="module">
-import { FilmGL, loadShip } from './stackfilm.js';
+import { FilmGL, loadShip } from '../../src/client/shipsea.js';
 const q = Object.fromEntries(new URLSearchParams(location.search));
 const num = (k, d) => (k in q ? Number(q[k]) : d);
 const W = 540, H = 960;

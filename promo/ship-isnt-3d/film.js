@@ -2,7 +2,7 @@
  * "This ship isn't 3D": the film's timeline. Every cue is taken from the narration's word timings (audio/vo.json),
  * so a new recording re-times the film. window.seek(t) draws the frame at t seconds; capture.js steps through it.
  */
-import { FilmGL, loadShip } from './stackfilm.js';
+import { FilmGL, loadShip } from '../../src/client/shipsea.js';
 import manifest from '../../assets/manifest.js';
 
 const W = 540, H = 960, FPS = 30;

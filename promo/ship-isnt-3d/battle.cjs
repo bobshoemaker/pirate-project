@@ -32,7 +32,8 @@ const SHIM = () => {
 (async () => {
   const mode = process.argv[2] || 'scout';
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await b.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 1 });
+  const [VW, VH] = (process.env.VIEW || '540x960').split('x').map(Number);        // VIEW=1280x800 HUD=1: the game as a player sees it, for the home page
+  const ctx = await b.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
   p.on('pageerror', e => console.log('ERR', String(e).slice(0, 300)));
   p.on('console', m => { if (m.type() === 'error') console.log('CON', m.text().slice(0, 200)); });
@@ -45,10 +46,10 @@ const SHIM = () => {
   }
   console.log('loaded', await p.evaluate(() => !!(window.__game && window.__game.me)));
   for (let i = 0; i < 60; i++) await step(33);
-  await p.addStyleTag({ content: 'body > *:not(canvas) { display: none !important; } * { cursor: none !important; }' });
+  await p.addStyleTag({ content: (process.env.HUD ? '' : 'body > *:not(canvas) { display: none !important; } ') + '* { cursor: none !important; }' });
   await p.evaluate(() => { const g = window.__game; g.net.send({ t: 'cmd', c: 'debugAmmo' }); g.actions.sailUp(); g.actions.sailUp(); g.actions.spawnEnemy(); g.actions.spawnEnemy(); });
 
-  await p.mouse.move(270, 480);
+  await p.mouse.move(VW / 2, VH / 2);
   await p.mouse.wheel(0, -(Number(process.env.ZOOM) || 300));
   await p.evaluate(() => {
     window.__camSnap = true;
@@ -91,7 +92,7 @@ const SHIM = () => {
       if (space) heldFor++;
       // the pointer lies on the foe while the guns are laid, and short of her otherwise (so the game does not outline her)
       if (o.mx !== undefined) {
-        const k = space ? 1 : 0.45, x = 270 + (o.mx - 270) * k, y = 480 + (o.my - 480) * k;
+        const k = space ? 1 : 0.45, x = VW / 2 + (o.mx - VW / 2) * k, y = VH / 2 + (o.my - VH / 2) * k;
         await p.mouse.move(Math.max(5, Math.min(535, x)), Math.max(5, Math.min(955, y)));
       }
       await step(1000 / 30, k === EVERY - 1 && (f >= PRE - 30 || f % 5 === 0));

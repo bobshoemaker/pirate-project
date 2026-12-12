@@ -263,12 +263,18 @@ It needs ffmpeg. The raw takes are kept in `tools/.sfx-raw/`, outside git. How l
 
 One server runs one world for everyone, at 30 steps a second, and decides everything that happens: where every ship is, every hit roll, every port's allegiance. The browsers only send their captain's orders.
 
-- **Only what you can see.** Each browser gets a snapshot of the ships and floating cargo within about 1,300 art px, 15 times a second. Snapshots are binary, about 50 bytes a ship, so a captain costs around 15 kB/s. Shots, hits and splashes are sent as events to those near enough to see them, and the browser plays them out, cannonballs included.
+- **Only what you can see.** Each browser gets a snapshot of the ships and floating cargo within about 1,300 art px that no body of land hides from her (see Sight, below), 15 times a second. Snapshots are binary, about 50 bytes a ship, so a captain costs around 15 kB/s. Shots, hits and splashes are sent as events to those near enough to see them, and the browser plays them out, cannonballs included.
 - **Your own ship answers at once.** The browser sails your ship ahead of the server with the same code (prediction), and corrects itself quietly when the server's word arrives (reconciliation). Under 500 ms of round trip the corrections stay a few pixels.
 - **Everyone else is drawn smoothly**, 150 ms in the past, between two snapshots already received (interpolation).
 - **The world is cheap to run.** About 150 ships take some 0.6 ms a step on one core, so one server process has room for many hundreds of ships. A crowd in one place is the limit, not the size of the sea; see the plan below.
 
 A player is identified by a random token kept in the browser's local storage. There are no passwords yet.
+
+## Sight
+
+Land blocks the view. A line of sight that crosses more than 40 art px of land is blocked, so a ship in the lee of an island, or round a headland, can't be seen. A lookout still sees over a low cay, a sandspit or a thin point. The server applies the rule, so a ship hidden from you is never sent to your browser at all; your own prizes are always in sight. A ship in sight stays so until 24 more px of land are between you, so one at the limit doesn't flicker (`sees` and `BLOCK` in `src/sim/sight.js`; the filter is in `Host.broadcast`, `src/sim/host.js`). Floating cargo behind the land is hidden the same way. Ports, forts, towns and the coast itself are always on view.
+
+A ship that comes out from behind the land fades into view over about a second, pale at first and dithered in pixel by pixel, and one that goes behind it fades out the same way, sailing on as she was, her name and her oars fading with her (`fadeViews` in `src/main.js`, `uFade` in the stack shader). The water out of sight, in the land's shadow, lies under a pale, drifting mist with soft edges (`sightRays`, the same rule, worked out round your ship each time she has moved a few pixels and read by the water shader), and a very light haze thickens toward the edges of the screen everywhere (`MIST_FS`). It is a little thicker in northern waters and a little thinner in the Mediterranean (`haze` in `CLIMATES`, `src/sim/maps.js`). The NPC captains don't use the rule yet: they still see through land.
 
 ## Wind
 
@@ -469,6 +475,7 @@ Her people break once half of them are down, or sooner if they are plainly beate
   - `salvage.js`: a voyage's wrecks and castaways: where they turn up, salvaging, picking up survivors, and news of a wreck.
   - `factions.js`: the sides, who fires on whom, and who holds a port. The `garrison` side is a voyage's forts and patrols.
   - `host.js`: runs a World for connected players: fixed-rate steps, input queues, what each player can see.
+  - `sight.js`: what a captain can see: land blocks a line of sight (`sees`), and how far she sees each way (`sightRays`).
   - `protocol.js`: the messages, and the binary snapshot format.
 - `src/damage.js`: the hit model, which rolls what each shot does where it lands.
 - `src/ships.js`: ship classes, gun batteries and upgrades, and `computeStats()`, which turns a loadout into the numbers the game uses.

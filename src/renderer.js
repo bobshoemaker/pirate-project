@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 import { lookUniforms } from './client/fitlook.js';
 
@@ -122,6 +122,16 @@ export class Renderer {
     }
     this.composite = program(gl, FULL_VS, COMPOSITE_FS);
     this.outlineProg = program(gl, FULL_VS, OUTLINE_FS);
+    this.mistProg = program(gl, FULL_VS, MIST_FS);
+    // how far we see each way before the land hides the sea (src/sim/sight.js sightRays): one row, art px
+    this.sightTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.sightTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([1e4]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this._sightRays = null;
     this.landProg = program(gl, FULL_VS, LAND_FS);
     this.terrainProg = program(gl, FULL_VS, TERRAIN_FS);
     this.landBlit = program(gl, FULL_VS, LAND_BLIT_FS);
@@ -626,6 +636,7 @@ export class Renderer {
     const ah = s.anchorHide || [0, 0];
     gl.uniform2f(u.uAnchor, ah[0], ah[1]);
     gl.uniform1i(u.uOars, s.oarsLive ? 1 : 0);
+    gl.uniform1f(u.uFade, s.fade ?? s.anchor?.fade ?? 1);
     const mc = s.mastCut || [0, 0, 0];
     gl.uniform3f(u.uMasts, mc[0], mc[1], mc[2]);
     gl.uniform1f(u.uHoles, s.holes || 0);
@@ -901,6 +912,7 @@ export class Renderer {
     const ol = scene.outline && (scene.outline.stacks?.length || scene.outline.dots?.count) ? scene.outline : null;
     if (ol) this._outlineMask(scene, ol);
     this._water(scene, visible, shake);
+    if (scene.mist !== 0) this._mist(scene);
     if (ol) this._outline(ol, shake);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
@@ -926,6 +938,31 @@ export class Renderer {
     }
     this._drawDiscs(ol.dots, true, true);
     gl.viewport(0, 0, this.w, this.h);
+  }
+
+  /** The haze over the finished frame, thickening toward the screen's edges (MIST_FS). */
+  _mist(scene) {
+    const gl = this.gl, { cam } = scene, cw = this.canvas.width, ch = this.canvas.height;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(this.mistProg.p);
+    gl.bindVertexArray(this.quadVao);
+    const u = this.mistProg.u;
+    gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uCanvas, cw, ch);
+    gl.uniform1f(u.uScale, this.scale);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
+    gl.uniform1f(u.uThick, scene.mist ?? 1);
+    const tint = this.chart?.mist || [0.86, 0.9, 0.92];
+    gl.uniform3f(u.uTint, tint[0], tint[1], tint[2]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.BLEND);
   }
 
   /** The outline itself, over the finished frame. */
@@ -1053,6 +1090,15 @@ export class Renderer {
     gl.uniform2f(u.uSun, sun.x, sun.y);
     gl.uniform1i(u.uDetail, scene.waterDetail || 14);
     gl.uniform3fv(u.uSeaTint, this.chart?.sea || [1, 1, 1]);
+    // the sea out of our sight, behind the land (scene.sight: { x, y, rays } from src/sim/sight.js sightRays)
+    const sight = scene.sight;
+    if (sight && sight.rays !== this._sightRays) {
+      this._sightRays = sight.rays;
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, this.sightTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sight.rays.length, 1, 0, gl.RED, gl.FLOAT, sight.rays);
+    }
+    gl.uniform3f(u.uEye, sight?.x || 0, sight?.y || 0, sight ? 1 : 0);
     const bind = (unit, tex, loc) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1061,6 +1107,7 @@ export class Renderer {
     bind(0, this.targets.mask.tex, u.uMask);
     bind(1, this.hi.tex, u.uSprites);
     bind(2, this.targets.mirror.tex, u.uRefl);
+    bind(5, this.sightTex, u.uSight);
     if (fd) {
       const F = this.field;
       bind(3, F.a, u.uFieldA);

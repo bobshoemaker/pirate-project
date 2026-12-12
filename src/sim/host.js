@@ -8,6 +8,7 @@
  */
 import { DT } from './ship.js';
 import { encodeSnapshot, SEND_EVERY, VIEW, HEAR } from './protocol.js';
+import { sees } from './sight.js';
 
 /**
  * store: where profiles live between visits.
@@ -155,9 +156,13 @@ export class Host {
       const p = se.player;
       if (!p) continue;
       const s = p.ship;
-      const ships = w.shipsNear(s.x, s.y, VIEW).filter((o) => !o.gone || o === s);
+      // only what she can see: land hides ships and cargo behind it (src/sim/sight.js); her own prizes she always knows of
+      const seen = se.seen ||= new Set(), now = new Set();
+      const ships = w.shipsNear(s.x, s.y, VIEW).filter((o) => o === s || (!o.gone && (o.prizeOf === p.id || sees(w.chart, s.x, s.y, o.x, o.y, seen.has(o.id)))));
       if (!ships.includes(s)) ships.push(s);
-      const crates = w.cratesNear(s.x, s.y, VIEW);
+      for (const o of ships) now.add(o.id);
+      se.seen = now;
+      const crates = w.cratesNear(s.x, s.y, VIEW).filter((c) => sees(w.chart, s.x, s.y, c.x, c.y));
       // names of the ships they haven't seen before, or that have changed
       const info = [];
       for (const o of ships) {

@@ -39,13 +39,14 @@ export const SIZES = {
  * How the land is painted under each climate (the terrain shader's uClime):
  * moist shifts the country towards lush (+) or dry (-), palms how many palms
  * stand along the beaches (0..1), cliffs how much of the coast is cliff (+) or
- * beach (-). The sea's own colour shifts with it: sea is a tint on the deep water.
+ * beach (-). The sea's own colour shifts with it: sea is a tint on the deep water;
+ * haze how thick the mist lies toward the edges of the screen (1 as usual).
  */
 export const CLIMATES = {
-  tropical: { name: 'Tropical', moist: 0.08, palms: 1, cliffs: -0.04, sea: [1, 1, 1] },
-  subtropical: { name: 'Subtropical', moist: 0.04, palms: 0.45, cliffs: 0.02, sea: [0.95, 0.96, 0.8] },
-  mediterranean: { name: 'Mediterranean', moist: -0.2, palms: 0.12, cliffs: 0.14, sea: [0.75, 0.9, 1.08] },
-  northern: { name: 'Northern', moist: 0.05, palms: 0, cliffs: -0.08, sea: [0.56, 0.72, 0.76] },
+  tropical: { name: 'Tropical', moist: 0.08, palms: 1, cliffs: -0.04, sea: [1, 1, 1], haze: 1 },
+  subtropical: { name: 'Subtropical', moist: 0.04, palms: 0.45, cliffs: 0.02, sea: [0.95, 0.96, 0.8], haze: 1 },
+  mediterranean: { name: 'Mediterranean', moist: -0.2, palms: 0.12, cliffs: 0.14, sea: [0.75, 0.9, 1.08], haze: 0.8 },
+  northern: { name: 'Northern', moist: 0.05, palms: 0, cliffs: -0.08, sea: [0.56, 0.72, 0.76], haze: 1.5 },
 };
 
 /**

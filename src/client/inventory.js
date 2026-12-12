@@ -1,12 +1,12 @@
 import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
-import { traderMenu } from './traders.js';
+import { traderMenu, slotPips } from './traders.js';
 import { workOptions } from '../sim/workshop.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
-import { CLASSES, BATTERY, UPGRADES, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
@@ -644,7 +644,7 @@ export class Inventory {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work ? ' modded' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${ITEMS[id].work ? `<b class="item-mods" title="${esc(ITEMS[id].work.map((w) => WORK[w].name).join(', '))}">+${ITEMS[id].work.length}</b>` : ''}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work?.length ? ' modded' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${slotPips(id)}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
     // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
@@ -730,7 +730,7 @@ export class Inventory {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
     // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
-    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}<div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,

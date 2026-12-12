@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { ITEMS, item, cleanBag, footprint, fittedLots, moddedLoot } from '../src/sim/inventory.js';
-import { BATTERY, UPGRADES, WORK, MAX_MODS, workFits, withWork, computeStats, validLoadout, baseOf } from '../src/ships.js';
+import { ITEMS, item, cleanBag, footprint, fittedLots, moddedLoot, lootGrades, gradeName } from '../src/sim/inventory.js';
+import { BATTERY, UPGRADES, WORK, MAX_MODS, workFits, withWork, withGrade, gradeOf, computeStats, validLoadout, baseOf } from '../src/ships.js';
 import { workOptions } from '../src/sim/workshop.js';
 import { TRADERS, progress, ownerOf } from '../src/sim/traders.js';
 
@@ -11,19 +11,29 @@ const setup = () => { const w = new World({ ...options, chart }), p = w.join({})
 const cmd = (w, p, msg) => w.command(p.id, { c: 'inventory', ...msg });
 const trust = (p, tier) => { p.profile.traders.mara = progress({ completed: ['mara_1', 'mara_2'].slice(0, tier - 1) }, 'mara'); };
 
-/** Every allowed set of mods on a plain piece: its ids, plain one first. */
+/** Every allowed set of mods on a plain piece, pristine (so with all three slots to fill): their ids, the plain one first. */
 function variants(id, plain, isBattery) {
   const ws = Object.keys(WORK).filter((w) => workFits(w, isBattery ? plain[id] : null, isBattery ? null : plain[id]));
-  const out = [id];
-  for (const a of ws) { out.push(withWork(id, a)); for (const b of ws) if (b > a) out.push(withWork(withWork(id, a), b)); }
+  const out = [id], grow = (at, from) => { if (gradeOf(at) - (at.split('+').length - 1) <= 0) return; for (let i = from; i < ws.length; i++) { const n = withWork(at, ws[i]); out.push(n); grow(n, i + 1); } };
+  grow(withGrade(id, 3), 0);
   return out;
 }
 
-test('workshop: a modified piece is named by its mods in order, and only allowed ones are known', () => {
+test('workshop: a piece is named by its condition and its mods in order, and only allowed ones are known', () => {
   assert.equal(withWork('long', 'sights'), 'long+sights');
   assert.equal(withWork('long+sights', 'bored'), 'long+bored+sights');
   assert.ok(Object.hasOwn(BATTERY, 'long+bored+sights'));
-  for (const bad of ['long+sights+bored', 'long+bored+bored', 'long+fine', 'long+bored+sights+tackle', 'nothing+bored', 'long+']) assert.ok(!Object.hasOwn(BATTERY, bad), bad);
+  for (const bad of ['long+sights+bored', 'long+bored+bored', 'long+fine', 'long+bored+sights+tackle', 'nothing+bored', 'long+', 'long#2', 'long#4', 'long#1+bored+sights', 'long+bored#3']) assert.ok(!Object.hasOwn(BATTERY, bad), bad);
+  // condition: a worn piece takes one mod, a sound one two, a pristine one three
+  assert.ok(Object.hasOwn(BATTERY, 'long#1+bored') && Object.hasOwn(BATTERY, 'long#3+bored+sights+tackle'));
+  assert.equal(withWork('long#3+sights', 'bored'), 'long#3+bored+sights');
+  assert.equal(withGrade('long+bored', 1), 'long#1+bored');
+  assert.equal(withGrade('long#1', 2), 'long');
+  assert.equal(gradeName('battery_long#1'), 'Worn'); assert.equal(gradeName('battery_long'), 'Sound'); assert.equal(gradeName('upgrade_ribs#3'), 'Pristine');
+  assert.ok(item('battery_long#3').price > item('battery_long').price && item('battery_long#1').price < item('battery_long').price);
+  // the name a player sees is the plain one: condition and mods are shown beside it
+  assert.equal(item('battery_long#3+bored+sights').name, ITEMS.battery_long.name);
+  assert.equal(item('upgrade_ribs#1+fine').name, ITEMS.upgrade_ribs.name);
   assert.ok(Object.hasOwn(UPGRADES, 'ribs+eased+fine'));
   assert.ok(!Object.hasOwn(UPGRADES, 'ribs+bored'));
   assert.ok(!Object.hasOwn(UPGRADES, 'chasers+fine'), 'a count is not made a third more');
@@ -31,7 +41,7 @@ test('workshop: a modified piece is named by its mods in order, and only allowed
   assert.ok(!Object.hasOwn(UPGRADES, 'copper+eased') || UPGRADES.copper.mods.turn < 1);
   // only the plain ones are listed, and the tables can't be changed
   assert.equal(Object.keys(BATTERY).length, 7);
-  assert.ok(!Object.keys(ITEMS).some((k) => k.includes('+')));
+  assert.ok(!Object.keys(ITEMS).some((k) => /[+#]/.test(k)));
   assert.throws(() => { 'use strict'; BATTERY.long = null; });
   // as items: the plain one's room, picture and trader, and a value that counts the work
   const d = item('battery_long+bored');
@@ -48,7 +58,7 @@ test('workshop: a modified piece is named by its mods in order, and only allowed
   assert.ok(computeStats({ cls: 'sloop', battery: 'medium', upgrades: ['ribs', 'ribs+fine'] }, 4).problems.some((x) => /twice/.test(x)));
 });
 
-test('workshop: no mod or pair of mods makes a piece much better than it was', () => {
+test('workshop: no mods, even three on a pristine piece, make it much better than it was', () => {
   for (const id of Object.keys(BATTERY)) {
     const B = BATTERY[id];
     for (const v of variants(id, BATTERY, true)) {
@@ -95,7 +105,7 @@ test('workshop: Mara mods a piece in the stash for gold and materials, where it 
   cmd(w, p, { action: 'mod', item: 'battery_long+sights', work: 'bored' });
   assert.equal(inv.stash['battery_long+bored+sights'], 1);
   assert.equal(inv.stash.iron, undefined);
-  // two at most, none twice, and nothing she can't do
+  // as many as its condition has slots, none twice, and nothing she can't do
   p.profile.gold = 5000; inv.stash.iron = 5; inv.stash.silk = 5; trust(p, 3);
   const before = JSON.stringify(inv.stash);
   cmd(w, p, { action: 'mod', item: 'battery_long+bored+sights', work: 'tackle' });
@@ -156,4 +166,23 @@ test('workshop: a pirate’s guns and fittings are sometimes found modded, and n
   for (const id of Object.keys(out)) assert.ok(item(id), id);
   assert.ok(Object.keys(out).some((id) => id.startsWith('battery_heavy+')));
   assert.ok(!Object.keys(out).some((id) => id.startsWith('jewels+')));
+});
+
+test('workshop: a worn piece takes one mod and a pristine one three', () => {
+  const { w, p } = setup(), inv = p.profile.inventory;
+  inv.stash['battery_heavy#1'] = 1; inv.stash['battery_long#3'] = 1; inv.stash.iron = 10; inv.stash.silk = 5; p.profile.gold = 10000; trust(p, 3);
+  cmd(w, p, { action: 'mod', item: 'battery_heavy#1', work: 'sights' });
+  cmd(w, p, { action: 'mod', item: 'battery_heavy#1+sights', work: 'bored' });
+  assert.equal(inv.stash['battery_heavy#1+sights'], 1, 'a worn piece has one slot');
+  for (const [at, wk] of [['battery_long#3', 'sights'], ['battery_long#3+sights', 'bored'], ['battery_long#3+bored+sights', 'tackle']]) cmd(w, p, { action: 'mod', item: at, work: wk });
+  assert.equal(inv.stash['battery_long#3+bored+sights+tackle'], 1);
+  assert.match(workOptions('battery_long#3+bored+sights+tackle').find((o) => o.work === 'carriages').why, /no slot left/);
+});
+
+test('workshop: guns and fittings found at sea come in any condition', () => {
+  const seq = [0.1, 0.5, 0.9];
+  let i = 0;
+  const out = lootGrades({ battery_heavy: 3, jewels: 1 }, () => seq[i++]);
+  assert.deepEqual(out, { 'battery_heavy#1': 1, battery_heavy: 1, 'battery_heavy#3': 1, jewels: 1 });
+  assert.deepEqual(lootGrades({ 'battery_heavy+bored': 1 }, () => 0), { 'battery_heavy+bored': 1 }, 'what has been worked keeps its condition');
 });

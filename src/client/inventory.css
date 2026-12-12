@@ -118,7 +118,12 @@
 #inventory .slot-row small { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
 #inventory .slot-row small em { font-style: normal; color: var(--val); }
 #inventory .slot-sockets { display: flex; flex-wrap: wrap; gap: 4px; }
+/* the guns and most fittings are long things: a part with one or two sockets has them twice as wide as high, a part
+   with three a little wider than high, so what is fitted is drawn big enough to make out; four are square, and all
+   of them fit the column's width on one line */
 #inventory .slot-row .fitting { width: 36px; height: 36px; border-width: 6px; }
+#inventory .slot-row.wide .fitting { width: 72px; height: 36px; border-width: 5px; padding: 1px; }
+#inventory .slot-row.some .fitting { width: 48px; height: 36px; border-width: 5px; padding: 1px; }
 #inventory .slot-row.many .fitting { width: 28px; height: 28px; border-width: 4px; }
 #inventory .slot-row .slot-names { margin: 2px 0 0; font-size: 8px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--val); }
 #inventory .slot-row .slot-names.empty { color: var(--faded); }
@@ -126,6 +131,8 @@
 @container vessel (max-height: 480px) {
   #inventory .slot-row .slot-names { display: none; }
   #inventory .slot-row .fitting { width: 30px; height: 30px; border-width: 5px; }
+  #inventory .slot-row.wide .fitting { width: 56px; height: 30px; }
+  #inventory .slot-row.some .fitting { width: 38px; height: 30px; }
   #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
 }
 /* shorter still: a part is one line, its name on the left and its sockets on the right, and the hold's hint goes */
@@ -135,6 +142,8 @@
   #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
   #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
   #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
+  #inventory .slot-row.wide .fitting { width: 42px; height: 26px; }
+  #inventory .slot-row.some .fitting { width: 28px; height: 26px; }
   #inventory .hold-pane { --chrome: 60px; }
   #inventory .hold-pane .pane-hint { display: none; }
 }
@@ -189,7 +198,11 @@
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
 #inventory .fitting:hover:enabled { background: rgba(56, 38, 22, 0.4); }
-#inventory .fitting.filled { background: var(--paperHi); }
+/* a filled socket is boarded like the hold, so a fitting reads in it as it does there, dark wood under its outline */
+#inventory .fitting.filled { background: #3a2a1a var(--inv-boards0) 0 0 / 40px 40px; }
+#inventory .fitting.filled:hover:enabled { background-color: #4a3622; filter: brightness(1.12); }
+#inventory .fitting { position: relative; overflow: hidden; }
+#inventory .fitting img.stood { position: absolute; max-width: none; object-fit: fill; }
 #inventory .fitting img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 #inventory .fitting > span { font-size: 16px; line-height: 1; color: var(--ochre); }
 
@@ -236,6 +249,8 @@
    the mark under the pointer (.drop-ghost) already shows where it would land and whether it fits */
 #inventory .compatible:not(.item-cell) { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
+/* the socket a fitting carried over its row would go in */
+#inventory .fitting.drop-socket { background: rgba(150, 176, 98, 0.85); outline: 2px solid rgba(238, 224, 182, 0.7); outline-offset: 1px; }
 #inventory.dragging .compatible:not(.item-cell):hover { background: rgba(150, 176, 98, 0.5); }
 /* the item carried is see-through, so the cells under it and the mark of where it would land show */
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.6; background: rgba(238, 224, 182, 0.3); box-shadow: inset 0 0 0 2px var(--ink); image-rendering: pixelated; }

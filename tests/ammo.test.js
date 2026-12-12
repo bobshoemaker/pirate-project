@@ -153,6 +153,13 @@ test('some can be split off a lot into a lot of its own, and lots of shot put to
   cmd({ action: 'merge', bag: 'cargo', from: small, to: 1 });
   assert.equal(inv.layout.cargo[1], 'round_shot_1', 'full again'); assert.ok(!inv.layout.cargo[small], 'the lot emptied is gone');
   assert.equal(ammoLeft(inv, 'round'), 24);
+  // more than there is room for: the lot it goes into is filled, and the rest stays behind as a lot of its own
+  stow(p, [null, 'round_shot_1@20', null, null, 'round_shot_1@10']);
+  cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_1', 'filled'); assert.equal(inv.layout.cargo[4], 'round_shot_1@6', 'six left behind');
+  assert.equal(inv.cargo.round_shot_1, 2); assert.equal(ammoLeft(inv, 'round'), 30, 'none gained or lost');
+  cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });
+  assert.equal(inv.layout.cargo[4], 'round_shot_1@6', 'nothing goes into a full lot');
   // not across kinds
   stow(p, [null, 'round_shot_1@12', null, null, null, null, null, null, 'chain_shot_1@4']);
   cmd({ action: 'merge', bag: 'cargo', from: 8, to: 1 });

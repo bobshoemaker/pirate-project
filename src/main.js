@@ -1947,7 +1947,7 @@ function sailTo(id) {
 /** The condition the debug panel's equipment comes in (GRADES), and how it groups what it offers. */
 let dbgGrade = 2;
 const DEBUG_GROUPS = [['Guns', (it) => it.kind === 'battery'], ['Hull', (it) => it.slot === 'hull'], ['Rigging', (it) => it.slot === 'rig'],
-  ['Deck guns', (it) => it.slot === 'guns'], ['Crew', (it) => it.slot === 'crew'], ['Hold', (it) => it.slot === 'hold'], ['Supplies', (it) => it.kind === 'consumable']];
+  ['Deck guns', (it) => it.slot === 'guns'], ['Crew', (it) => it.slot === 'crew'], ['Hold', (it) => it.slot === 'hold'], ['Parts', (it) => it.kind === 'part'], ['Supplies', (it) => it.kind === 'consumable']];
 function toggleDebugPanel() {
   const el = document.getElementById('debugPanel');
   if (!DEBUG) { toast('Debug tools: launch from the menu with the debug panel ticked'); return; }
@@ -1966,7 +1966,7 @@ function toggleDebugPanel() {
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>'
       + '<h3>Weather · fog rolls in for two minutes; again to clear it</h3><div class="row"><button data-dbg-fog>Fog</button></div>')
     + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
-    + `</div><h3>Equipment · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
+    + `</div><h3>Equipment and parts · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
     + [[1, 'Worn'], [2, 'Sound'], [3, 'Pristine']].map(([g, n]) => `<button data-dbg-grade="${g}" class="${g === dbgGrade ? 'on' : ''}">${n}</button>`).join('')
     + '</div>' + DEBUG_GROUPS.map(([h, test]) => {
       const ids = debugItems().filter((id) => test(ITEMS[id]));

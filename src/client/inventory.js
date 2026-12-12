@@ -1,7 +1,7 @@
 import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu, slotPips } from './traders.js';
-import { workOptions } from '../sim/workshop.js';
+import { partsFor, fitWhy, workOfPart, partId } from '../sim/parts.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
@@ -340,6 +340,13 @@ export class Inventory {
     const heavy = t?.target === 'equipment' && this.accepts(src, t) && this.fitProblem(src, t);
     this.ghost?.classList.toggle('too-heavy', !!heavy);      // the thing carried lies over the socket: it goes red too
     if (t?.target === 'equipment' && this.accepts(src, t)) this.root.querySelector(`.fitting[data-slot="${t.slot}"][data-index="${t.index}"]`)?.classList.add(heavy ? 'too-heavy' : 'drop-socket');
+    // a part over a gun or fitting: the piece is marked, green if the part would go into it
+    const piece = t && this.pieceUnder(src, t);
+    if (piece && this.partDrop(src, piece)) {
+      const entry = this.profile.inventory.layout[piece.target][Number(piece.index)];
+      const ok = !fitWhy(piece.item, src.item) && (this.profile.inside || (src.source === 'cargo' && piece.target === 'cargo'));
+      return this.mark(piece.target === 'cargo' ? entry : null, Number(piece.index), ok, false);      // only the hold is drawn on
+    }
     // over a lot of its line with room for more: that lot is marked, as what it would go into
     if (this.mergeTarget(src, t)) return this.mark(t.target === 'stash' ? null : t.turned === '1' ? t.item + '~' : t.item, Number(t.index), true, t.target === 'loot');
     // over the hold or the loot box: where it would go among the rest, green if it fits
@@ -459,7 +466,29 @@ export class Inventory {
     const cells = (n) => n === 'loot' ? this.openLoot()?.box?.layout : this.profile?.inventory?.layout?.[n];
     return canMerge(cells(from)?.[source.index], cells(into)?.[Number(t.index)]);
   }
+  /** Whether a drop (or a click) is a part onto a gun or a fitting in the stash or the hold: the part is fitted into it. */
+  partDrop(source, target) {
+    target = this.pieceUnder(source, target);
+    return !!workOfPart(source?.item) && ['cargo', 'stash'].includes(source.source) && ['cargo', 'stash'].includes(target?.target) && !!target.item && ['battery', 'equipment'].includes(ITEMS[target.item]?.kind);
+  }
+  /** A part let go over any cell a gun or fitting covers goes to that piece, not only over its first cell. */
+  pieceUnder(source, target) {
+    if (!workOfPart(source?.item) || !['cargo', 'stash'].includes(target?.target) || target.index === undefined || target.index === '') return target;
+    const bag = target.target, at = Number(target.index), slots = this.profile?.inventory?.layout?.[bag] || [];
+    const ship = this.profile?.ship, plan = bag === 'cargo' && ship ? holdPlan(ship.cls, ship.holdMax) : null;
+    const i = slots.findIndex((e, n) => e && (cellsFor(e, n, bag, Infinity, plan || Infinity) || []).includes(at));
+    if (i < 0 || !['battery', 'equipment'].includes(ITEMS[entryId(slots[i])]?.kind)) return target;
+    return { ...target, item: entryId(slots[i]), index: String(i) };
+  }
   drop(source, target) {
+    target = this.pieceUnder(source, target);
+    if (this.partDrop(source, target)) {
+      const why = !this.profile?.inside && (source.source !== 'cargo' || target.target !== 'cargo') ? 'At sea, parts are fitted in the hold' : fitWhy(target.item, source.item);
+      if (why) { this.onSound?.('deny'); this.notice = why; this.key = ''; this.update(this.profile); return; }
+      this.command({ action: 'fitPart', bag: target.target, index: Number(target.index), part: source.item, partBag: source.source, partIndex: source.index });
+      this.selected = { item: target.item, source: target.target, index: Number(target.index), keep: true }; this.notice = ''; this.key = '';
+      return;
+    }
     if (this.mergeTarget(source, target)) {
       const loot = source.source === 'loot' || target.target === 'loot';
       this.command({ action: 'merge', bag: source.source, into: target.target, from: source.index, to: Number(target.index), ...(loot ? { crate: this.crate } : {}) });
@@ -506,9 +535,6 @@ export class Inventory {
       else if (d.action === 'traderSection') this.traderSection=d.section;
       else if (d.action === 'deliver') this.command({action:'deliver',trader:d.trader,contract:d.contract});
       else if (d.action === 'tradeSell') this.command({action:'sell',trader:d.trader,item:d.item,qty:Number(d.qty||1)});
-      else if (d.action === 'visitWorkshop') { this.tab='merchant'; this.trader='mara'; this.traderSection='workshop'; this.workItem=this.selected?.item; this.workIndex=this.selected?.index; this.selected=null; }
-      else if (d.action === 'workPick') { this.workItem=d.item; this.workIndex=Number(d.index); }
-      else if (d.action === 'workMod') { this.command({action:'mod',item:d.item,work:d.work,index:Number(d.index)}); this.workItem=null; }
       else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=ownerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
       else if (d.action === 'page') this.page = Math.max(0, this.page + Number(d.step));
       else if (d.action === 'launch') { this.toggle(); this.onLaunch?.(); }     // the voyage picker (main.js)
@@ -526,6 +552,17 @@ export class Inventory {
       else if (d.action === 'stats') this.statsOpen = !this.statsOpen;
       else if (d.action === 'selectShip') { this.command({action:'selectShip',item:d.item}); this.selected=null; }
       else if (d.action === 'ship' || d.action === 'buy') this.command({ action: d.action, item: d.item, trader:d.trader });
+      else if (this.selected && ['removePart', 'fitPart', 'fitInto'].includes(d.action)) {
+        // the piece stays picked, with its parts as they now are, to go on working on it
+        const s = this.selected;
+        if (d.action === 'removePart') this.command({ action: 'removePart', bag: s.source, index: s.index, work: d.work });
+        else if (d.action === 'fitPart') this.command({ action: 'fitPart', bag: s.source, index: s.index, part: d.part, partBag: d.bag, partIndex: Number(d.index) });
+        else {
+          this.command({ action: 'fitPart', bag: d.bag, index: Number(d.index), part: s.item, partBag: s.source, partIndex: s.index });
+          this.selected = { item: d.item, source: d.bag, index: Number(d.index) };
+        }
+        this.selected.keep = true;
+      }
       else if (this.selected) {
         const s = this.selected;
         if (d.action === 'unequip') this.command({ action: 'unequip', item: s.item, destination: this.profile?.inside ? 'stash' : 'cargo' });
@@ -539,6 +576,7 @@ export class Inventory {
       }
       this.key = ''; this.update(this.profile); return;
     }
+    if (this.selected && d.target && this.partDrop(this.selected, d) && !fitWhy(this.pieceUnder(this.selected, d).item, this.selected.item)) { this.drop(this.selected, d); return; }
     if (this.selected && d.target && this.accepts(this.selected, d)) {
       if (this.selected.source !== d.source || this.selected.index !== Number(d.index)) { this.drop(this.selected, d); return; }
     }
@@ -622,7 +660,6 @@ export class Inventory {
     if (!home && s.source === 'cargo') out.push(button('Throw overboard', 'overboard'));
     if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
     if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
-    if (home && s.source === 'stash' && ['battery', 'equipment'].includes(d.kind) && workOptions(s.item).length) out.push(button('Mod at Mara’s workshop', 'visitWorkshop'));
     return out;
   }
   /** The entry (with what is left in it) of a thing picked where it lies. */
@@ -647,11 +684,44 @@ export class Inventory {
     this.split = { key: r.dataset.key, n };
     if (b) { b.dataset.n = n; b.textContent = `Split off ${n}`; }
   }
+  /**
+   * The parts side of a card. A gun or fitting: its sockets (a part in each that holds one, with Take out) and the parts
+   * within reach that would go in a free one. A part: the guns or fittings within reach it would go into. Within reach is
+   * the stash and the hold at home, the hold at sea (src/sim/parts.js).
+   */
+  partsCard(s, p = this.profile) {
+    const d = s && ITEMS[s.item], inv = p?.inventory, home = p?.inside;
+    if (!d || !inv) return '';
+    const bags = home ? ['stash', 'cargo'] : ['cargo'], here = bags.includes(s.source), where = home ? 'in the stash or the hold' : 'in the hold';
+    const lots = (want) => bags.flatMap((b) => (inv.layout?.[b] || []).map((e, i) => [b, i, entryId(e)]).filter(([, , id]) => id && want(id)));
+    const pic = (id) => `<img src="assets/inventory/${iconFor(id)}.png" alt="">`;
+    if (d.kind === 'part') {
+      if (!here) return '';
+      const into = lots((id) => ['battery', 'equipment'].includes(ITEMS[id]?.kind) && !fitWhy(id, s.item));
+      return `<div class="part-card"><small>Goes into ${d.on === 'battery' ? 'a battery of guns' : 'a fitting'}</small>${into.length
+        ? `<div class="part-list">${into.map(([b, i, id]) => button(`${pic(id)}<span>Into the ${esc(ITEMS[id].name.toLowerCase())}</span>${slotPips(id, 'work-slots')}`, 'fitInto', `data-bag="${b}" data-index="${i}" data-item="${id}"`)).join('')}</div>`
+        : `<p>Nothing ${where} has a free socket it suits.</p>`}</div>`;
+    }
+    if (!['battery', 'equipment'].includes(d.kind) || !partsFor(s.item).length) return '';
+    const sockets = Array.from({ length: d.grade }, (_, i) => {
+      const w = d.work[i];
+      return w ? button(`${pic(partId(w))}<span>${esc(WORK[w].name)}</span>${here ? '<b>Take out</b>' : ''}`, 'removePart', `data-work="${w}" class="part-socket filled" title="${esc(WORK[w].desc)}"`, !here)
+        : '<span class="part-socket empty">Empty socket</span>';
+    }).join('');
+    let below = '';
+    if (s.source === 'equipped') below = '<p>Take it off the ship to change its parts.</p>';
+    else if (here && d.work.length < d.grade) {
+      const seen = new Set(), have = lots((id) => !!workOfPart(id) && !fitWhy(s.item, id)).filter(([, , id]) => !seen.has(id) && seen.add(id));
+      below = have.length ? `<div class="part-list">${have.map(([b, i, id]) => button(`${pic(id)}<span>Fit ${esc(ITEMS[id].name.toLowerCase())}</span>`, 'fitPart', `data-part="${id}" data-bag="${b}" data-index="${i}" title="${esc(ITEMS[id].description)}"`)).join('')}</div>`
+        : `<p>No parts for it ${where}. It takes ${partsFor(s.item).map((w) => WORK[w].name.toLowerCase()).join(', ')}: Mara sells them, and they turn up at sea.</p>`;
+    }
+    return `<div class="part-card"><small>Parts · ${d.work.length} of ${d.grade} socket${d.grade > 1 ? 's' : ''} filled</small><div class="part-sockets">${sockets}</div>${below}</div>`;
+  }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
     // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
-    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}<div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}<div class="inspector-actions">${acts.join('')}</div>${this.partsCard(s, p)}</div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,
@@ -764,8 +834,12 @@ export class Inventory {
     const { inventory: inv, ship: s } = p, home = p.inside;
     // what was picked is let go once it is no longer where it was picked from (the loot's box, or the hold or stash)
     const picked = this.selected, from = picked?.source === 'loot' ? this.openLoot()?.box?.layout : inv.layout?.[picked?.source];
-    if (picked && picked.source !== 'equipped' && entryId(from?.[picked.index]) !== picked.item) this.selected = null;
-    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, this.workItem, this.workIndex, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
+    if (picked && picked.source !== 'equipped' && entryId(from?.[picked.index]) !== picked.item) {
+      // a gun or fitting given a part or stripped of one is the same piece, with another id: it stays picked
+      const now = entryId(from?.[picked.index]);
+      if (picked.keep && now && plainItem(now) === plainItem(picked.item)) picked.item = now; else this.selected = null;
+    }
+    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');
@@ -819,7 +893,7 @@ export class Inventory {
     P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}</p><div class="vessel-acts">${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
     // At sea the right of the page is the loot adrift within reach, to search and take from (ordering prizes, src/client/prizes.js, is out of the ledger).
     // rebuilt only when it changes, so a click on it is not lost to a redraw between press and release
-    const storage = !home ? this.lootPane(p) : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection,this.workItem,this.workIndex) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
+    const storage = !home ? this.lootPane(p) : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
     if (storage !== this.storageHtml) { this.storageHtml = storage; P.storage.innerHTML = storage; }
     P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);
     P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;

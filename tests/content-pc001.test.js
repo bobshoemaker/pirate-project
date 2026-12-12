@@ -34,12 +34,19 @@ test('PC-007 weighted branches preserve contents and basics-first pickup order',
   assert.deepEqual(raidLoot('Other wreck',.9),raidLoot('Wreck',.9));
 });
 
-test('PC-007 generated average value and area match source reward budgets',()=>{
+// The budgets PC-007 set for each source: what is found may change as equipment is added, but its worth stays near these
+test('PC-007 generated average value and area stay near source reward budgets',()=>{
   for(const [source,value,cells] of [['Merchant ship',296.63,7.14],['Pirate ship',511.1,8.16],['Wreck',252.6,5.28]]) {
     let v=0,c=0;
     for(let i=0;i<100;i++){const bag=raidLoot(source,(i+.5)/100);v+=sale(bag);c+=occupiedSlots(bag);}
-    assert.ok(Math.abs(v/100-value)<1e-9,source+' value');assert.equal(c/100,cells,source+' cells');
+    assert.ok(Math.abs(v/100/value-1)<0.03,`${source} value ${(v/100).toFixed(2)} against ${value}`);
+    assert.ok(Math.abs(c/100/cells-1)<0.07,`${source} cells ${(c/100).toFixed(2)} against ${cells}`);
   }
+});
+
+test('every gun battery, fitting and part can be found at sea, bar the free light guns',()=>{
+  const sourced=new Set(Object.values(LOOT_TABLES).flatMap(t=>t.bonus.map(([id])=>id)));
+  for(const [id,d] of Object.entries(ITEMS))if(['battery','equipment','part'].includes(d.kind)&&id!=='battery_light')assert.ok(sourced.has(id),id);
 });
 
 test('PC-001 existing jewelry stock reprices and fitting round trips lose gold',()=>{
@@ -58,7 +65,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
   const {w,p,cmd}=setup('starter');cmd('load','repair',{qty:2});cmd('load','boost');w.command(p.id,{c:'exit'});
   const search=()=>{
     const id=w.nextCrate++;
-    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
+    w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.12)});
     searchAndTake(w,p,id);return id;
   };
   const first=search();assert.equal(w.crates.has(first),false);assert.equal(occupiedSlots(p.profile.inventory.cargo),8);
@@ -81,7 +88,7 @@ test('PC-001 partial World search keeps vertical carpenter and source remainder 
 
 test('PC-001 recovered carpenter fits from the hold at sea, at the correct station; deployed fitting is lost',()=>{
   const {w,p}=setup();w.command(p.id,{c:'exit'});
-  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.16)});
+  const id=w.nextCrate++;w.crates.set(id,{id,x:p.ship.x,y:p.ship.y,value:0,t0:w.t,source:'Wreck',items:raidLoot('Wreck',.12)});
   searchAndTake(w,p,id);
   const equip=slot=>w.command(p.id,{c:'inventory',action:'equip',item:'upgrade_carpenter',source:'cargo',slot,index:0});
   equip('rig');assert.deepEqual(p.ship.loadout.upgrades,[]);assert.equal(p.profile.inventory.cargo.upgrade_carpenter,1);

@@ -296,17 +296,23 @@ export const GRADES = { 1: { name: 'Worn', value: 0.7 }, 2: { name: 'Sound', val
 export const SOUND = 2;
 /** The most mods any piece takes: a pristine one's. */
 export const MAX_MODS = 3;
+/**
+ * The parts a captain fits to her own guns and fittings, each a thing in the hold or the stash (a 'part_<key>' item,
+ * src/sim/inventory.js) that goes into one of a piece's sockets and comes out again whole. on: what it fits, a battery
+ * or a fitting. A battery part changes the guns' numbers (stats, multiplied); a fitting part scales what the fitting
+ * gains her (share of a gain), what it costs her, or its weight. desc is said of a piece with it in, about of the part
+ * itself; price: what the part is worth, bought or sold.
+ * The keys are how a modded piece is written ('long+bored'), so they stay as they are.
+ */
 export const WORK = {
-  bored: { on: 'battery', name: 'Bored out', label: 'bored', desc: 'Bored out to a bigger ball: hits 10% harder, reloads 9% slower.', stats: { power: 1.1, reload: 1.09 }, cost: { gold: 250, iron: 2 } },
-  sights: { on: 'battery', name: 'Sights and quoins', label: 'sighted', desc: 'Sights and finer quoins: groups 15% tighter and reaches 5% farther.', stats: { spread: 0.85, range: 1.05 }, cost: { gold: 200, iron: 1 } },
-  tackle: { on: 'battery', name: 'Quick tackle', label: 'quick tackle', desc: 'Better tackle to run them out: reloads 8% faster, groups 6% looser.', stats: { reload: 0.92, spread: 1.06 }, cost: { gold: 220, silk: 1 } },
-  carriages: { on: 'battery', name: 'Light carriages', label: 'light carriages', desc: 'Lighter carriages: the guns weigh 20% less, and group 6% looser.', stats: { weight: 0.8, spread: 1.06 }, cost: { gold: 180, iron: 1 } },
-  fine: { on: 'fitting', name: 'Fine work', label: 'fine', desc: 'Fine work: what it gains her is a third more.', share: 0.4, amount: 2 },
-  eased: { on: 'fitting', name: 'Eased', label: 'eased', desc: 'Eased: what it costs her is halved.', share: 0.25, amount: 1 },
-  lightened: { on: 'fitting', name: 'Lightened', label: 'light', desc: 'Lightened: it weighs half as much.', share: 0.2, amount: 0 },
+  bored: { on: 'battery', name: 'Full-charge ladles', label: 'full charge', desc: 'Full-charge ladles: hits 10% harder, reloads 9% slower.', stats: { power: 1.1, reload: 1.09 }, about: 'Bigger powder ladles for a full charge: the guns hit 10% harder and reload 9% slower.', price: 300 },
+  sights: { on: 'battery', name: 'Sights and quoins', label: 'sighted', desc: 'Sights and quoins: groups 15% tighter and reaches 5% farther.', stats: { spread: 0.85, range: 1.05 }, about: 'Brass sights and finer quoins to lay the guns by: they group 15% tighter and reach 5% farther.', price: 260 },
+  tackle: { on: 'battery', name: 'Quick tackle', label: 'quick tackle', desc: 'Quick tackle: reloads 8% faster, groups 6% looser.', stats: { reload: 0.92, spread: 1.06 }, about: 'Better blocks and breeching to run the guns out: they reload 8% faster, but group 6% looser.', price: 280 },
+  carriages: { on: 'battery', name: 'Light carriages', label: 'light carriages', desc: 'Light carriages: the guns weigh 20% less, and group 6% looser.', stats: { weight: 0.8, spread: 1.06 }, about: 'Lighter gun carriages: the battery weighs 20% less, and groups 6% looser.', price: 220 },
+  fine: { on: 'fitting', name: 'Fine ironwork', label: 'fine', desc: 'Fine ironwork: what it gains her is a third more.', about: 'Better ironwork for a fitting: whatever it gains her is a third more.', price: 450 },
+  eased: { on: 'fitting', name: 'Easing gear', label: 'eased', desc: 'Easing gear: what it costs her is halved.', about: 'Easing gear for a fitting: whatever it costs her is halved.', price: 320 },
+  lightened: { on: 'fitting', name: 'Light frames', label: 'light', desc: 'Light frames: it weighs half as much.', about: 'Lighter frames and fastenings for a fitting: it weighs half as much.', price: 240 },
 };
-/** What the shipwright works a fitting of each slot with, from the stash. */
-const MATERIAL = { hull: 'iron', guns: 'iron', hold: 'iron', rig: 'silk', crew: 'pearls' };
 /** Which way each thing a fitting changes is better: up (1) or down (-1). What is not here is a count (a gun, a spare). */
 const BETTER = { hull: 1, armor: -1, speed: 1, turn: 1, accelerationMod: 1, inertia: -1, rakeResist: -1, fireStart: -1, fireRate: -1, helmResponse: 1, sailTime: -1, rigDamage: -1,
   downwind: 1, upwind: 1, yardCrit: -1, mastDamage: -1, handling: 1, reload: -1, spread: -1, crew: 1, repair: 1, surgeon: 1, hold: 1 };
@@ -336,19 +342,10 @@ export function workFits(w, b, u) {
   if (w === 'eased') return gains.some((g) => g < 0);
   return u.weight > 0;
 }
-/** What a mod costs at the shipwright's on a plain piece: { gold, and each thing she needs: how many }. */
-export function workCost(w, b, u) {
-  const m = WORK[w];
-  if (b) return { ...m.cost };
-  const out = { gold: Math.max(120, Math.round(u.value * m.share / 10) * 10) };
-  if (m.amount) out[MATERIAL[u.slot]] = m.amount;
-  return out;
-}
 /** The id of a piece with one more mod: in order, so the same piece is always written the same. */
 export const withWork = (id, w) => pieceId(baseOf(id), gradeOf(id), [...workOf(id), w]);
 /** The same piece in another condition. */
 export const withGrade = (id, g) => pieceId(baseOf(id), g, workOf(id));
-const workLabel = (work) => work.map((w) => WORK[w].label).join(', ');
 /** The parts of an id, if it is written as a piece of the table and its mods are allowed on it: in order, none twice, no more than its condition takes. */
 function allowedPiece(id, plain, isBattery) {
   const pc = pieceOf(id);
@@ -359,13 +356,14 @@ function allowedPiece(id, plain, isBattery) {
   }
   return pc;
 }
-const workValue = (work, b, u) => work.reduce((v, w) => v + workCost(w, b, u).gold, 0);
+/** What the parts in a piece are worth. */
+const workValue = (work) => work.reduce((v, w) => v + WORK[w].price, 0);
 function moddedBattery(id) {
   const pc = allowedPiece(id, BASE_BATTERY, true);
   if (!pc) return undefined;
   const { base, grade, work } = pc, B = BASE_BATTERY[base], out = { ...B, base, grade, work };
   for (const w of work) for (const [k, v] of Object.entries(WORK[w].stats)) out[k] *= v;
-  out.value = Math.round(B.value * GRADES[grade].value) + workValue(work, B);
+  out.value = Math.round(B.value * GRADES[grade].value) + workValue(work);
   out.desc = `${B.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim();
   return out;
 }
@@ -378,7 +376,7 @@ function moddedUpgrade(id) {
     const scale = g > 0 && work.includes('fine') ? 4 / 3 : g < 0 && work.includes('eased') ? 0.5 : 1;
     mods[k] = Math.round((ADDITIVE.has(k) ? v * scale : 1 + (v - 1) * scale) * 1000) / 1000;
   }
-  return { ...U, base, grade, work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: Math.round(U.value * GRADES[grade].value) + workValue(work, null, U),
+  return { ...U, base, grade, work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: Math.round(U.value * GRADES[grade].value) + workValue(work),
     desc: `${U.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim() };
 }
 /**

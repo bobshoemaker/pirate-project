@@ -19,6 +19,7 @@ const plans = new Map();          // her plans made so far, by ship, fittings an
 const RED = [196, 36, 24];
 const CANVAS = [236, 226, 198];   // her sails, seen from above: the canvas color, each voxel keeping its own light
 const STUMP = [92, 58, 30];       // what is left of a mast gone by the board
+const OUTLINE = [12, 8, 6];       // the black line drawn round her
 const FLASH = 0.6;                // s a part shows red brighter after it is struck
 const G = 4;                      // the groups a column keeps: her hull (0), and each mast with its canvas (1 to 3)
 
@@ -201,6 +202,17 @@ export class ShipPlan {
         [r, gg, b] = redden(r, gg, b, Math.max(0, Math.min(1, k)));
       }
       d[i * 4] = r; d[i * 4 + 1] = gg; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+    }
+    // a black outline round her: every empty texel next to her (sides and corners), in the padding the plan keeps
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (v.z[i] >= 0) continue;
+      let by = false;
+      for (let dy = -1; dy <= 1 && !by; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy;
+        if (X >= 0 && Y >= 0 && X < W && Y < H && v.z[Y * W + X] >= 0) { by = true; break; }
+      }
+      if (by) { d[i * 4] = OUTLINE[0]; d[i * 4 + 1] = OUTLINE[1]; d[i * 4 + 2] = OUTLINE[2]; d[i * 4 + 3] = 255; }
     }
     g.putImageData(img, 0, 0);
   }

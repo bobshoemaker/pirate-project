@@ -8,7 +8,7 @@
  */
 import manifest from '../../assets/manifest.js';
 import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../shaders.js';
-import { PLAIN, lookUniforms } from './fitlook.js';
+import { PLAIN, lookUniforms, fitPartsOf } from './fitlook.js';
 import { SQUASH, LIFT, SUN, pixels, at } from './shipstack.js';
 
 const UNIT = 2, AO = 10, CLOTH_ROOM = 8;
@@ -400,6 +400,7 @@ export class FilmGL {
     gl.uniform1i(u.uCol, 0); gl.uniform1i(u.uNrm, 1); gl.uniform1i(u.uTag, 2);
     lookUniforms(gl, u, st.look || PLAIN);
     for (const part of this.parts) {
+      gl.uniform3f(u.uLookFit, ...fitPartsOf(st.look, part.s.m?.fitting));
       [part.col, part.nrm, part.tag].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       gl.uniform1f(u.uVs, part.s.vs);
       const cl = part.cloth;

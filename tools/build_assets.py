@@ -135,6 +135,9 @@ MAST_IDS = dict(fore=1, main=2, mizzen=3)
 # G how far in from the muzzle a barrel's voxel is (1 at the muzzle to 11 at the breech, 12 the knob), so a short
 # battery can be drawn without the part that stands out of the port
 BOTTOM, SIDE, GUN = 8, 9, 10
+# a gun's carriage, so the parts in her battery can change it (src/client/fitlook.js): G how far inboard of her side it
+# is (2 to 7), plus 10 for the bed between the cheeks and 20 for the step under the breech
+CARRIAGE = 12
 # oars or paddles: the game hides these and draws them itself, pulling through their stroke (src/client/view.js
 # oarPoints); the inventory's portrait keeps them as built. The manifest's `oars` gives where each one's loom rests
 OAR = 11
@@ -866,11 +869,12 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             for k in range(2, 8):
                 x = wall - side * k
                 for yy in range(y, y + 4):
-                    v.set(x, yy, dw + 1, C["spar"] if yy in (y, y + 3) else C["hull_b"])
-                    if k in (2, 6) and yy in (y, y + 3):
-                        v.set(x, yy, dw + 1, C["iron"])
-                v.set(x, y + 1, dw + 2, C["hull_b"])
-                v.set(x, y + 2, dw + 2, C["hull_b"])
+                    cheek = yy in (y, y + 3)
+                    v.set(x, yy, dw + 1, C["spar"] if cheek else C["hull_b"], (CARRIAGE, k if cheek else k + 10))
+                    if k in (2, 6) and cheek:
+                        v.set(x, yy, dw + 1, C["iron"], (CARRIAGE, k))
+                v.set(x, y + 1, dw + 2, C["hull_b"], (CARRIAGE, k + 20))
+                v.set(x, y + 2, dw + 2, C["hull_b"], (CARRIAGE, k + 20))
             # the barrel, a little proud of the hull
             for k in range(-3, 8):
                 x = wall - side * k
@@ -4052,7 +4056,8 @@ def write_manifest(manifest: dict):
         "// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.\n"
         "// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.\n"
         "// Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at\n"
-        "// the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),\n"
+        "// the muzzle to 11 at the breech, 12 the knob); kind 12 a gun's carriage (G 2 to 7 inboard from her side, + 10 its bed,\n"
+        "// + 20 the step under the breech). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),\n"
         "// in the hull's own frame from slice zBase up, drawn with her when she has it fitted. <rig>_fit_<fitting> is one that\n"
         "// goes with a rig (rigOf): cut out about the same mast, with that rig's own entries, it turns with its yards.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"

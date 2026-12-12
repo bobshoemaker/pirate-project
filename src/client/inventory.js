@@ -30,15 +30,20 @@ function gridPitch(grid) {
  */
 const image = (entry) => {
   // coin looks a handful, a heap or a mound by how much is in the pile
-  // a modded piece looks as the plain one does (its mods are marked on its cell)
   const id = isGold(entry) ? coinArt(entryLeft(entry)) : plainItem(entryId(entry)), v = VIEWS[id];
+  // the parts in a gun or a fitting show on it (tools/build_equipment.py --icons): what each changes is a picture the
+  // size of the piece's own, laid over it in the order the views list them
+  const work = isGold(entry) ? [] : ITEMS[entryId(entry)]?.work || [];
   if (!v) {
     // a square thing with no model of its own turned: its picture a quarter round, so the turn shows
     const [w, h] = footprint(id), quarter = isTurned(entry) && w === h ? ' class="quarter"' : '';
-    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">`;
+    // a piece drawn flat (a crew or hold fitting) wears its parts as little pictures pinned in its lower corner
+    const pins = work.length ? `<span class="part-pins">${work.map((p) => `<img src="assets/inventory/part_${p}.png" alt="">`).join('')}</span>` : '';
+    return `<img src="assets/inventory/${iconFor(id)}.png"${quarter} alt="" draggable="false">${pins}`;
   }
-  const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat;
-  return `<img class="stood" src="assets/inventory/${id}${isTurned(entry) ? '-turned' : ''}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
+  const [w, h, foot, ox, oy, ow, oh] = isTurned(entry) ? v.turned : v.flat, end = isTurned(entry) ? '-turned' : '';
+  const pic = (file) => `<img class="stood" src="assets/inventory/${file}${end}.png" data-w="${w}" data-h="${h}" data-foot="${foot}" data-own="${ox} ${oy} ${ow} ${oh}" alt="" draggable="false">`;
+  return pic(id) + (v.parts || []).filter((p) => work.includes(p)).map((p) => pic(`${id}+${p}`)).join('');
 };
 /**
  * Stand each modeled thing in its cells, every one at the same size of voxel (VOX_PER_CELL to a cell's width), so a

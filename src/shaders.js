@@ -45,7 +45,9 @@ void main() {
 /**
  * What her fittings change on her (src/client/fitlook.js), for a stack shader: the voxels her art tags
  * (tools/build_assets.py) recolored, 8 her bottom, 9 her side's planking, 10 a gun's barrel (g: 1 at the muzzle to 11
- * at the breech, 12 the knob), and the cloth of her sails (1 to 4). fitLook() changes c, or says to leave the voxel
+ * at the breech, 12 the knob), 12 a gun's carriage (g: 2 to 7 inboard from her side, + 10 its bed, + 20 the step
+ * under the breech), the cloth of her sails (1 to 4), and in a stack drawn for a fitting what is untagged (0) by the
+ * parts in it. fitLook() changes c, or says to leave the voxel
  * out (false: a short gun stands no further out than her side). p is the texel in its slice (x across, y along her).
  * With every uniform as PLAIN has it she is left as drawn. Shared by STACK_FS and the inventory's portrait.
  */
@@ -54,13 +56,29 @@ uniform vec4 uLookGun;     // rgb the barrels' metal (all 0: as drawn), a how ma
 uniform vec3 uLookCloth;   // her sails' cloth, a multiplier
 uniform vec4 uLookBottom;  // rgb what covers her bottom, a how much
 uniform vec3 uLookSide;    // x an iron band every this many voxels along her (0 none), y her planking's shade, z a band's width
-uniform vec4 uLookMark;    // x gunlocks: brass at each gun's breech; y quick-setting sails: a red band across them
+uniform vec4 uLookMark;    // x gunlocks: brass at each gun's breech; y quick-setting sails: a red band across them; z brass iron bands
+uniform vec4 uLookParts;   // the parts in her battery: x sights (brass at each muzzle), y full charge (a copper band round the
+                           // barrel), z quick tackle (rope at the rear of each carriage), w light carriages (pale pine)
+uniform vec3 uLookFit;     // the parts in the fitting this stack draws: x fine ironwork (brass studs on its iron), y easing
+                           // gear (flecks of tallow), z light frames (its timber pale pine)
 bool fitLook(int kind, float g, ivec2 p, inout vec3 c) {
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
   if (kind == 10) {
     if (g < 11.5 - uLookGun.a) return false;
     if (uLookGun.r + uLookGun.g + uLookGun.b > 0.0) c = uLookGun.rgb * clamp(lum / 0.18, 0.6, 1.5);
     if (uLookMark.x > 0.5 && g > 9.5) c = vec3(0.9, 0.7, 0.28) * clamp(lum / 0.2, 0.8, 1.4);
+    if (uLookParts.x > 0.5 && g < 1.5) c = vec3(0.95, 0.76, 0.32) * clamp(lum / 0.2, 0.85, 1.4);
+    if (uLookParts.y > 0.5 && abs(g - 7.0) < 0.5) c = vec3(0.8, 0.43, 0.2) * clamp(lum / 0.2, 0.85, 1.4);
+  } else if (kind == 12) {
+    float k = mod(g, 10.0);
+    bool truck = g < 10.0 && (abs(k - 2.0) < 0.5 || abs(k - 6.0) < 0.5);
+    if (uLookParts.w > 0.5 && !truck) c = vec3(0.84, 0.68, 0.43) * clamp(lum / 0.3, 0.75, 1.2);
+    if (uLookParts.z > 0.5 && k > 6.5) c = vec3(0.7, 0.56, 0.36) * clamp(lum / 0.3, 0.75, 1.2);
+  } else if (kind == 0 && uLookFit.x + uLookFit.y + uLookFit.z > 0.0) {
+    float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    if (uLookFit.z > 0.5 && c.r > c.g && c.g > c.b && c.r - c.b > 0.1 && lum < 0.7) c = mix(c, vec3(0.79, 0.64, 0.42), 0.5);
+    if (uLookFit.x > 0.5 && lum < 0.32 && sat < 0.1 && (p.x + p.y) % 2 == 0) c = vec3(0.92, 0.74, 0.3) * clamp(lum / 0.2, 0.9, 1.4);
+    if (uLookFit.y > 0.5 && (p.x * 7 + p.y * 13) % 11 == 0) c = vec3(0.93, 0.89, 0.76);
   } else if (kind >= 1 && kind <= 4) {
     c = min(c * uLookCloth, vec3(1.0));
     if (uLookMark.y > 0.5 && kind <= 2 && g > 34.0 && g < 72.0) c = vec3(0.72, 0.16, 0.12) * clamp(lum / 0.75, 0.7, 1.2);
@@ -68,7 +86,7 @@ bool fitLook(int kind, float g, ivec2 p, inout vec3 c) {
     c = mix(c, uLookBottom.rgb * clamp(lum / 0.15, 0.7, 1.4), uLookBottom.a);
   } else if (kind == 9) {
     c *= uLookSide.y;
-    if (uLookSide.x > 0.0 && mod(float(p.y), uLookSide.x) < uLookSide.z) c = vec3(0.17, 0.18, 0.21) * clamp(lum / 0.2, 0.8, 1.3);
+    if (uLookSide.x > 0.0 && mod(float(p.y), uLookSide.x) < uLookSide.z) c = (uLookMark.z > 0.5 ? vec3(0.86, 0.68, 0.3) : vec3(0.17, 0.18, 0.21)) * clamp(lum / 0.2, 0.8, 1.3);
   }
   return true;
 }`;
@@ -223,6 +241,11 @@ void main() {
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
+  if (uHasTags == 0 && uLookFit.x + uLookFit.y + uLookFit.z > 0.0) {
+    vec3 d = c.rgb;                                // a fitting's stack has no tags: the parts in it shade the whole of it
+    fitLook(0, 0.0, p, d);
+    c.rgb = d;
+  }
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);

@@ -1,6 +1,7 @@
 // Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter
 // (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without
-// its shadow: left, top, width, height].
+// its shadow: left, top, width, height]; and for a gun or fitting, the parts that have a picture to lay over its own
+// (<item>+<part>.png, and -turned).
 export default {
  "round_shot_1": {
   "flat": [
@@ -124,122 +125,158 @@ export default {
  },
  "battery_light": {
   "flat": [
-   70,
-   35,
-   20,
+   74,
+   41,
+   25,
    0,
-   0,
-   59,
+   2,
+   60,
    31
   ],
   "turned": [
-   31,
-   66,
-   47,
-   0,
-   0,
+   37,
+   73,
+   55,
+   6,
+   2,
    24,
    49
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_falconet": {
   "flat": [
-   71,
-   31,
-   16,
+   74,
+   37,
+   23,
    0,
    0,
    61,
    26
   ],
   "turned": [
-   26,
-   67,
-   48,
-   0,
+   36,
+   70,
+   54,
+   10,
    0,
    18,
    50
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_medium": {
   "flat": [
    77,
-   68,
+   71,
    52,
    0,
-   0,
+   3,
    65,
    64
   ],
   "turned": [
    74,
-   73,
-   51,
+   77,
+   56,
    0,
-   0,
+   3,
    66,
    54
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_heavy": {
   "flat": [
    85,
-   79,
+   81,
    53,
    0,
-   0,
+   2,
    68,
    73
   ],
   "turned": [
    78,
-   84,
-   52,
+   87,
+   56,
    0,
-   0,
+   3,
    67,
-   60
+   59
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_long": {
   "flat": [
    82,
-   65,
+   68,
    49,
    0,
-   0,
-   71,
+   3,
+   70,
    60
   ],
   "turned": [
    71,
-   75,
+   78,
    56,
    0,
-   0,
+   3,
    62,
    58
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_carronade": {
   "flat": [
-   64,
-   61,
-   45,
-   0,
-   0,
-   61,
+   72,
+   63,
+   47,
+   2,
+   2,
+   60,
    56
   ],
   "turned": [
    64,
-   61,
-   48,
+   67,
+   53,
    0,
-   0,
+   2,
    57,
    57
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "battery_culverin": {
@@ -249,137 +286,173 @@ export default {
    52,
    0,
    0,
-   103,
+   102,
    67
   ],
   "turned": [
    76,
-   102,
-   80,
+   105,
+   82,
    0,
-   0,
+   2,
    66,
    83
+  ],
+  "parts": [
+   "carriages",
+   "bored",
+   "tackle",
+   "sights"
   ]
  },
  "upgrade_ribs": {
   "flat": [
    77,
-   79,
+   86,
    47,
    0,
-   0,
+   7,
    62,
    70
   ],
   "turned": [
-   74,
-   80,
+   78,
+   87,
    49,
    0,
-   0,
+   7,
    59,
    54
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_ironbands": {
   "flat": [
    74,
-   55,
+   65,
    50,
    0,
-   0,
+   10,
    66,
    52
   ],
   "turned": [
+   73,
    68,
-   67,
    52,
    0,
-   0,
+   1,
    64,
    63
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_oak": {
   "flat": [
    67,
-   31,
+   37,
    26,
    0,
-   0,
+   6,
    64,
    28
   ],
   "turned": [
-   35,
-   54,
+   38,
+   60,
    50,
    0,
-   0,
+   6,
    32,
    52
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_copper": {
   "flat": [
    66,
-   28,
+   34,
    23,
    0,
-   0,
+   6,
    63,
    26
   ],
   "turned": [
-   32,
-   54,
+   35,
+   60,
    50,
    0,
-   0,
+   6,
    28,
    51
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_stern": {
   "flat": [
    70,
-   30,
+   36,
    25,
    0,
-   0,
+   6,
    66,
    28
   ],
   "turned": [
-   34,
-   57,
+   37,
+   63,
    52,
    0,
-   0,
+   6,
    30,
    55
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_bulkheads": {
   "flat": [
    68,
-   29,
+   37,
    23,
    0,
-   0,
+   8,
    64,
    26
   ],
   "turned": [
-   32,
-   57,
+   36,
+   65,
    50,
    0,
-   0,
+   8,
    28,
    54
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_pumps": {
@@ -400,6 +473,11 @@ export default {
    0,
    30,
    54
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_magazine": {
@@ -413,13 +491,18 @@ export default {
    41
   ],
   "turned": [
-   39,
-   63,
+   41,
+   64,
    52,
    0,
    0,
    32,
    60
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_maneuvering": {
@@ -434,18 +517,23 @@ export default {
   ],
   "turned": [
    34,
-   57,
+   58,
    53,
    0,
-   0,
+   1,
    30,
    54
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_sprinter": {
   "flat": [
    73,
-   29,
+   30,
    20,
    0,
    0,
@@ -460,6 +548,11 @@ export default {
    0,
    23,
    55
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_racing": {
@@ -480,92 +573,116 @@ export default {
    0,
    22,
    81
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_canvas": {
   "flat": [
    71,
-   40,
+   45,
    25,
    0,
-   0,
+   5,
    64,
    36
   ],
   "turned": [
-   38,
-   64,
+   41,
+   70,
    50,
    0,
-   0,
+   6,
    30,
    61
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_studding": {
   "flat": [
    73,
-   29,
+   30,
    25,
    0,
-   0,
+   1,
    70,
    25
   ],
   "turned": [
-   33,
+   34,
    61,
    55,
    0,
    0,
    30,
    57
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_spars": {
   "flat": [
-   74,
-   32,
+   77,
+   42,
    20,
    0,
-   0,
+   10,
    68,
    27
   ],
   "turned": [
-   27,
-   65,
+   35,
+   66,
    53,
    0,
    0,
    24,
    60
+  ],
+  "parts": [
+   "lightened",
+   "eased"
   ]
  },
  "upgrade_slings": {
   "flat": [
    64,
-   26,
+   27,
    22,
    0,
-   0,
+   1,
    61,
    22
   ],
   "turned": [
-   29,
+   30,
    52,
    48,
    0,
    0,
    26,
    48
+  ],
+  "parts": [
+   "lightened",
+   "eased",
+   "fine"
   ]
  },
  "upgrade_tight": {
   "flat": [
-   67,
-   26,
+   68,
+   27,
    26,
    0,
    0,
@@ -580,6 +697,10 @@ export default {
    0,
    31,
    50
+  ],
+  "parts": [
+   "eased",
+   "fine"
   ]
  },
  "upgrade_chasers": {
@@ -600,6 +721,9 @@ export default {
    0,
    33,
    55
+  ],
+  "parts": [
+   "lightened"
   ]
  },
  "upgrade_swivels": {
@@ -620,6 +744,9 @@ export default {
    0,
    23,
    64
+  ],
+  "parts": [
+   "lightened"
   ]
  },
  "upgrade_locks": {
@@ -640,6 +767,10 @@ export default {
    0,
    27,
    55
+  ],
+  "parts": [
+   "lightened",
+   "fine"
   ]
  },
  "swivel_shot_1": {
@@ -740,26 +871,34 @@ export default {
    0,
    32,
    65
+  ],
+  "parts": [
+   "lightened",
+   "eased"
   ]
  },
  "upgrade_grapnels": {
   "flat": [
    68,
-   28,
+   34,
    27,
    0,
-   0,
+   6,
    65,
    26
   ],
   "turned": [
-   35,
-   53,
+   38,
+   59,
    51,
    0,
-   0,
+   6,
    33,
    48
+  ],
+  "parts": [
+   "lightened",
+   "eased"
   ]
  },
  "upgrade_mortar": {
@@ -780,6 +919,9 @@ export default {
    0,
    30,
    54
+  ],
+  "parts": [
+   "lightened"
   ]
  },
  "upgrade_hoist": {
@@ -794,12 +936,16 @@ export default {
   ],
   "turned": [
    37,
-   58,
+   60,
    55,
    0,
-   0,
+   2,
    33,
    56
+  ],
+  "parts": [
+   "lightened",
+   "eased"
   ]
  },
  "upgrade_ram": {
@@ -820,6 +966,10 @@ export default {
    0,
    34,
    57
+  ],
+  "parts": [
+   "lightened",
+   "eased"
   ]
  },
  "mortar_shell_1": {

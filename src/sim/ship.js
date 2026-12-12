@@ -154,7 +154,7 @@ export class Ship {
   get crewFrac() { return clamp(this.crew / Math.max(1, this.crewMax), 0, 1); }
   /** Crew efficiency governs loading, sail handling and the capstan, with a 25% floor. */
   get hands() { return this.performance.reload; }
-  get performance() { return performance(this.rigging, this.crewFrac, this.laden); }
+  get performance() { return performance(this.rigging, this.crewFrac, this.laden * (this.stats.cargoDrag ?? 1)); }
   /** Seconds till the broadside on this side (+1 port, -1 starboard) is loaded; each side is loaded on its own. */
   // Legacy saves used one reload timer for both broadsides.
   get reload() { return Math.max(this.reloadPort, this.reloadStbd); }
@@ -351,12 +351,13 @@ export class Ship {
       if (this.wreck.t > 8) { this.wreck = null; env.feed?.(this, this, 'Wreckage cut away'); }
     }
     // a sailmaker patches shot-through canvas, though not as good as new
-    if (st.sailmaker) for (const r of this.rigs) if (!r.felled && r.hp < 70) r.hp = Math.min(70, r.hp + 0.8 * w * dt);
+    const cap = 70 + (st.sailmakerCap || 0);         // spare canvas (a part) patches them nearer whole
+    if (st.sailmaker) for (const r of this.rigs) if (!r.felled && r.hp < cap) r.hp = Math.min(cap, r.hp + 0.8 * (st.sailmakerRate ?? 1) * w * dt);
     // with spare spars aboard, a jury mast goes up where one was shot away, once the wreck is clear
     const down = st.jury > 0 && this.spares > 0 && !this.wreck && this.mastNames.find((m) => this.felled[m]);
     if (down) {
       this.juryT += dt * w;
-      if (this.juryT > 25) {
+      if (this.juryT > 25 * (st.juryTime ?? 1)) {
         this.juryT = 0; this.spares--;
         this.felled[down] = false; this.masts[down] = 35;
         for (const r of this.rigs) if (r.mast === down) { r.felled = false; r.hp = 30; }
@@ -366,7 +367,7 @@ export class Ship {
     // the surgeon sends the wounded back to their guns one at a time
     if (this.wounded > 0) {
       this.woundT += dt * (1 - this.fire);
-      if (this.woundT > 45) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
+      if (this.woundT > 45 * (st.woundTime ?? 1)) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
     }
   }
 
@@ -426,7 +427,7 @@ export class Ship {
     else {
       const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
-      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden), -0.35) * this.performance.acceleration;
+      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden * (this.stats.cargoDrag ?? 1)), -0.35) * this.performance.acceleration;
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 * this.stats.accelerationMod : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));

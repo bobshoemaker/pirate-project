@@ -268,85 +268,269 @@ const BASE_UPGRADES = {
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Deck guns', crew: 'Specialists', hold: 'Hold' };
-const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure', 'heated', 'grapnels', 'mortar', 'hoist', 'ram']);
+const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure', 'heated', 'grapnels', 'mortar', 'hoist', 'ram', 'grapnelHull', 'sailmakerCap']);
 
 // ---------------------------------------------------------------------------
-// Workshop mods: a battery or a fitting improved by the shipwright (src/sim/workshop.js)
+// Parts: what a captain fits into her own guns and fittings (src/sim/parts.js)
 // ---------------------------------------------------------------------------
 /**
- * Every battery and fitting is in a condition, and the condition is how many mods it takes (its slots): a worn piece
+ * Every battery and fitting is in a condition, and the condition is how many parts it takes (its sockets): a worn piece
  * one, a sound one two, a pristine one three (GRADES). The traders sell sound pieces; what is found at sea comes in any
  * condition (src/sim/inventory.js lootGrades). Condition changes nothing else about a piece but what it is worth.
  *
- * A piece is named by its plain id, its condition after a '#' if it isn't sound, and its mods in alphabetical order,
- * each after a '+': 'long#3+bored+sights' is pristine long guns bored out and sighted, 'ribs+fine' sound reinforced
- * ribs of fine work, 'ribs#1' worn ones. The name is all there is to it, so a piece goes wherever a plain one does (the
- * stash, the hold, her fittings, a wreck, the fleet) and comes out the same. BATTERY and UPGRADES answer for any such
- * name that is allowed, with the numbers its mods give it; only the plain ones are listed (Object.keys). What a player
- * sees it called is the plain name: its condition and mods are shown beside it.
- *
- * Each mod is a gain with a price, as the fittings are, and none goes on a piece twice, so no mod makes a piece twice
- * as good: the test in tests/workshop.test.js keeps the best of them within bounds.
- * on: what it goes on (battery, or fitting); stats multiply a battery's own numbers; cost: gold and what the
- * shipwright needs from the stash. A fitting's mods work on what the fitting does (its own mods): fine work makes its
- * gains a third more, easing halves what it costs her, lightening halves its weight.
+ * A piece is named by its plain id, its condition after a '#' if it isn't sound, and its parts in alphabetical order,
+ * each after a '+': 'long#3+bored+sights' is pristine long guns with full-charge ladles and sights, 'ribs+knees' sound
+ * reinforced ribs with iron knees, 'ribs#1' worn ones. The name is all there is to it, so a piece goes wherever a plain
+ * one does (the stash, the hold, her fittings, a wreck, the fleet) and comes out the same. BATTERY and UPGRADES answer
+ * for any such name that is allowed, with the numbers its parts give it; only the plain ones are listed (Object.keys).
+ * What a player sees it called is the plain name: its condition and parts are shown beside it.
  */
 export const GRADES = { 1: { name: 'Worn', value: 0.7 }, 2: { name: 'Sound', value: 1 }, 3: { name: 'Pristine', value: 1.4 } };
 /** A piece in no other condition is sound. */
 export const SOUND = 2;
-/** The most mods any piece takes: a pristine one's. */
+/** The most parts any piece takes: a pristine one's. */
 export const MAX_MODS = 3;
+
 /**
- * The parts a captain fits to her own guns and fittings, each a thing in the hold or the stash (a 'part_<key>' item,
- * src/sim/inventory.js) that goes into one of a piece's sockets and comes out again whole. on: what it fits, a battery
- * or a fitting. A battery part changes the guns' numbers (stats, multiplied); a fitting part scales what the fitting
- * gains her (share of a gain), what it costs her, or its weight. desc is said of a piece with it in, about of the part
- * itself; price: what the part is worth, bought or sold.
- * The keys are how a modded piece is written ('long+bored'), so they stay as they are.
+ * Mounts: what a part is made to go on. Every gun and fitting has a few (PIECE_MOUNTS), some its own and some it shares
+ * with others of its kind (truck carriages: light, medium, heavy and long guns and culverins), and a part goes into any
+ * piece with its mount. The names finish "That part needs …".
  */
-export const WORK = {
-  bored: { on: 'battery', name: 'Full-charge ladles', label: 'full charge', desc: 'Full-charge ladles: hits 10% harder, reloads 9% slower.', stats: { power: 1.1, reload: 1.09 }, about: 'Bigger powder ladles for a full charge: the guns hit 10% harder and reload 9% slower.', price: 300 },
-  sights: { on: 'battery', name: 'Sights and quoins', label: 'sighted', desc: 'Sights and quoins: groups 15% tighter and reaches 5% farther.', stats: { spread: 0.85, range: 1.05 }, about: 'Brass sights and finer quoins to lay the guns by: they group 15% tighter and reach 5% farther.', price: 260 },
-  tackle: { on: 'battery', name: 'Quick tackle', label: 'quick tackle', desc: 'Quick tackle: reloads 8% faster, groups 6% looser.', stats: { reload: 0.92, spread: 1.06 }, about: 'Better blocks and breeching to run the guns out: they reload 8% faster, but group 6% looser.', price: 280 },
-  carriages: { on: 'battery', name: 'Light carriages', label: 'light carriages', desc: 'Light carriages: the guns weigh 20% less, and group 6% looser.', stats: { weight: 0.8, spread: 1.06 }, about: 'Lighter gun carriages: the battery weighs 20% less, and groups 6% looser.', price: 220 },
-  fine: { on: 'fitting', name: 'Fine ironwork', label: 'fine', desc: 'Fine ironwork: what it gains her is a third more.', about: 'Better ironwork for a fitting: whatever it gains her is a third more.', price: 450 },
-  eased: { on: 'fitting', name: 'Easing gear', label: 'eased', desc: 'Easing gear: what it costs her is halved.', about: 'Easing gear for a fitting: whatever it costs her is halved.', price: 320 },
-  lightened: { on: 'fitting', name: 'Light frames', label: 'light', desc: 'Light frames: it weighs half as much.', about: 'Lighter frames and fastenings for a fitting: it weighs half as much.', price: 240 },
+export const MOUNTS = {
+  // guns: what they stand on, and what they are cast in
+  truck: 'truck carriages', slide: 'slide carriages', yoke: 'swivel yokes',
+  iron: 'cast-iron guns', bronze: 'bronze guns', longbore: 'long barrels', great: 'a great bore',
+  // hull
+  timber: 'oak timbers', frame: 'inside framing', outer: 'outer planking', plating: 'armored sides', sheathing: 'copper sheathing',
+  bow: 'a ram bow', powder: 'a powder room',
+  // rig
+  canvas: 'sails', running: 'running rigging', standing: 'standing rigging', spar: 'spars', spare: 'spare spars',
+  // deck guns
+  chaser: 'chase guns', swivel: 'swivel guns', gunnery: 'the gun deck', locks: 'gunlocks', furnace: 'a shot furnace',
+  hoist: 'a powder hoist', boarding: 'boarders', grapnels: 'grapnels', mortar: 'a mortar',
+  // specialists and the hold
+  hands: 'hands aboard', gunners: 'a master gunner', carpenter: 'a carpenter', sailmaker: 'a sailmaker', surgeon: 'a surgeon',
+  marines: 'marines', quarters: 'quarters', bosun: 'a bosun', stowage: 'the hold',
 };
-/** Which way each thing a fitting changes is better: up (1) or down (-1). What is not here is a count (a gun, a spare). */
+/** The mounts of each gun and fitting, by its plain id. */
+export const PIECE_MOUNTS = {
+  light: ['truck', 'iron'], medium: ['truck', 'iron'], heavy: ['truck', 'iron', 'great'], long: ['truck', 'iron', 'longbore'],
+  carronade: ['slide', 'iron', 'great'], culverin: ['truck', 'bronze', 'longbore'], falconet: ['yoke', 'bronze'],
+  ribs: ['timber', 'frame'], bulkheads: ['timber', 'frame'], pumps: ['timber', 'frame'], oak: ['timber', 'outer', 'plating'],
+  stern: ['timber', 'plating'], ironbands: ['outer', 'plating'], copper: ['outer', 'sheathing'], ram: ['bow'], magazine: ['powder'],
+  maneuvering: ['canvas', 'running', 'spar'], sprinter: ['canvas', 'running'], racing: ['canvas', 'running'], canvas: ['canvas', 'running'],
+  studding: ['canvas', 'running', 'spar'], spars: ['standing', 'spar', 'spare'], slings: ['running', 'standing'], tight: ['running', 'standing'],
+  chasers: ['chaser'], swivels: ['swivel', 'boarding'], locks: ['gunnery', 'locks'], furnace: ['gunnery', 'furnace'], hoist: ['gunnery', 'hoist'],
+  grapnels: ['boarding', 'grapnels'], mortar: ['mortar'],
+  quarters: ['hands', 'quarters'], gunners: ['hands', 'gunners'], carpenter: ['hands', 'carpenter'], sailmaker: ['hands', 'sailmaker'],
+  surgeon: ['hands', 'surgeon'], marines: ['hands', 'marines', 'boarding'], bosun: ['hands', 'bosun'],
+  hold: ['stowage'], strongbox: ['stowage'],
+};
+for (const [id, m] of Object.entries(PIECE_MOUNTS)) (BASE_BATTERY[id] || BASE_UPGRADES[id]).mounts = m;
+
+/**
+ * The parts, each a thing in the hold or the stash (a 'part_<key>' item, src/sim/inventory.js) that goes into a free
+ * socket of a piece with one of its mounts (on), and comes out again whole. A gun part's stats multiply the battery's
+ * own numbers. A fitting part's mods go with the fitting's own, as a fitting's do (multiplied, or added for what is
+ * counted: ADDITIVE), and weight multiplies the fitting's weight. what: what it is; price: what it is worth, bought or
+ * sold; sold: the trader and the tier they sell it at (none: found at sea only); mark: how it shows on the ship
+ * (src/client/fitlook.js): on the guns brass, band, rope or pale; on a fitting brass, fleck or pale.
+ * The keys are how a piece with parts is written ('long+bored'), so they stay as they are.
+ */
+const P = (on, name, what, fx, price, sold, mark, extra = {}) => ({ on: on.split(' '), name, what, ...fx, price, sold, mark, ...extra });
+export const WORK = {
+  // --- guns ---
+  tackle: P('truck', 'Quick tackle', 'Better blocks and breeching to run the guns out.', { stats: { reload: 0.92, spread: 1.06 } }, 280, ['mara', 1], 'rope'),
+  carriages: P('truck', 'Light carriages', 'Lighter gun carriages, their cheeks cut thin.', { stats: { weight: 0.8, spread: 1.06 } }, 220, ['mara', 1], 'pale'),
+  trucks: P('truck', 'Iron-shod trucks', 'Carriage wheels shod in iron, that roll the guns out quicker.', { stats: { reload: 0.96, weight: 1.08 } }, 200, ['mara', 1], 'rope'),
+  bored: P('iron', 'Full-charge ladles', 'Bigger powder ladles for a full charge.', { stats: { power: 1.1, reload: 1.09 } }, 300, ['mara', 2], 'band'),
+  gauge: P('iron', 'Shot gauges', 'Iron rings each ball is passed through, so only true ones are loaded.', { stats: { spread: 0.9, reload: 1.04 } }, 240, ['mara', 2], 'brass'),
+  polished: P('bronze', 'Polished bores', 'Bores scoured bright, so the ball leaves them faster.', { stats: { speed: 1.08, falloff: 0.9, reload: 1.04 } }, 320, ['mara', 2], 'brass'),
+  chamber: P('bronze', 'Chambered breeches', 'A narrow powder chamber cast into each breech: the same charge burns harder.', { stats: { power: 1.08, spread: 1.06 } }, 340, null, 'band'),
+  sights: P('longbore', 'Sights and quoins', 'Brass sights and finer quoins to lay the guns by.', { stats: { spread: 0.85, range: 1.05 } }, 260, ['mara', 1], 'brass'),
+  rammers: P('longbore', 'Jointed rammers', 'Rammers that fold, to load a long barrel without running the gun right in.', { stats: { reload: 0.93, weight: 1.06 } }, 260, ['mara', 2], 'rope'),
+  screws: P('slide', 'Elevating screws', 'A brass screw under each breech in place of the quoin.', { stats: { range: 1.12, reload: 1.05 } }, 280, ['mara', 2], 'brass'),
+  rollers: P('slide', 'Slide rollers', 'Iron rollers under the slides, so the guns run in and out on their own.', { stats: { reload: 0.92, spread: 1.08 } }, 240, ['mara', 2], 'rope'),
+  tillers: P('yoke', 'Long tillers', 'Longer tillers to lay the swiveled guns by.', { stats: { spread: 0.88, reload: 1.05 } }, 180, ['mara', 1], 'pale'),
+  pivots: P('yoke', 'Bushed pivots', 'Pivots bushed in brass and greased, to swing and load quickly.', { stats: { reload: 0.93, spread: 1.05 } }, 160, ['mara', 1], 'brass'),
+  yokes: P('yoke', 'Forged yokes', 'Yokes forged thin instead of cast.', { stats: { weight: 0.8, falloff: 1.08 } }, 140, ['mara', 1], 'pale'),
+  breeching: P('great', 'Double breeching', 'A second breeching rope on each gun, to hold a heavier charge.', { stats: { power: 1.06, weight: 1.1 } }, 300, ['mara', 3], 'rope'),
+  wads: P('great', 'Felt wads', 'Felt wads rammed hard on the ball, so it keeps its punch.', { stats: { falloff: 0.88, reload: 1.05 } }, 260, null, 'band'),
+  // --- hull ---
+  treenails: P('timber', 'Locust treenails', 'Pegs of hard locust wood in place of iron, that never rust loose.', { mods: { hull: 1.04, speed: 0.99 } }, 260, ['mara', 1], 'fleck'),
+  knees: P('timber', 'Iron knees', 'Forged knees at every beam end.', { mods: { hull: 1.06 }, weight: 1.15 }, 340, ['mara', 2], 'brass'),
+  seasoned: P('timber', 'Seasoned timber', 'Timber dried for years: lighter, and nearly as strong.', { mods: { hull: 0.98 }, weight: 0.8 }, 240, ['mara', 1], 'pale'),
+  riders: P('frame', 'Riders and standards', 'Timbers bolted across the frames inside.', { mods: { hull: 1.06, turn: 0.98 } }, 320, ['mara', 2], 'brass'),
+  shores: P('frame', 'Breast shores', 'Shores wedged from side to side, to take a blow.', { mods: { armor: 0.95, speed: 0.99 } }, 280, ['mara', 2], 'pale'),
+  caulking: P('outer', 'Pitch and oakum', 'Every seam payed fresh, so she slips through the water.', { mods: { speed: 1.015 }, weight: 1.1 }, 220, ['mara', 1], 'fleck'),
+  whitestuff: P('outer', 'White stuff', 'Tallow, sulfur and resin on her bottom against weed.', { mods: { speed: 1.01, turn: 1.01, fireStart: 1.05 } }, 200, ['tom', 1], 'pale'),
+  backing: P('plating', 'Bolted backing', 'Timber backing bolted behind it, to stop what comes through.', { mods: { armor: 0.93 }, weight: 1.15 }, 360, ['mara', 2], 'brass'),
+  sloped: P('plating', 'Sloped strakes', 'Its strakes laid at a slant, so shot glances off.', { mods: { rakeResist: 0.85, armor: 0.97, turn: 0.99 } }, 340, ['mara', 3], 'pale'),
+  rolled: P('plating', 'Rolled plates', 'Iron rolled thinner and harder.', { mods: { armor: 1.05 }, weight: 0.75 }, 300, ['mara', 2], 'brass'),
+  felt: P('sheathing', 'Felt underlay', 'Tarred felt under the copper, to keep it tight.', { mods: { speed: 1.02 }, weight: 1.1 }, 300, ['mara', 2], 'fleck'),
+  thinsheet: P('sheathing', 'Thin sheets', 'Copper rolled thin.', { mods: { speed: 0.99 }, weight: 0.6 }, 220, ['mara', 1], 'pale'),
+  burnished: P('sheathing', 'Burnished sheets', 'Copper burnished smooth and bright.', { mods: { speed: 1.02, turn: 0.99 } }, 420, null, 'brass'),
+  beak: P('bow', 'Bronze beak', 'A cast bronze beak over the iron.', { mods: { ramHarm: 1.25 }, weight: 1.1 }, 420, null, 'brass'),
+  spur: P('bow', 'Barbed spur', 'A spur below the water that tears as it goes in.', { mods: { ramHarm: 1.15, speed: 0.99 } }, 300, ['mara', 2], 'fleck'),
+  bowknees: P('bow', 'Bow knees', 'Knees braced behind her stem, so her own bow takes less.', { mods: { ramSelf: 0.7 }, weight: 1.15 }, 280, ['mara', 2], 'pale'),
+  cutwater: P('bow', 'Fine cutwater', 'A cutwater faired fine, that parts the sea.', { mods: { speed: 1.015, ramHarm: 0.9 } }, 260, ['mara', 1], 'pale'),
+  copperlined: P('powder', 'Copper-lined boxes', 'Powder boxes lined in copper, that strike no spark.', { mods: { fireStart: 0.9 }, weight: 1.2 }, 300, ['mara', 2], 'brass'),
+  screens: P('powder', 'Fearnought screens', 'Wetted wool screens at the magazine door.', { mods: { fireRate: 0.85 }, weight: 1.2 }, 260, ['mara', 1], 'pale'),
+  blankets: P('powder', 'Wetted blankets', 'Blankets kept wet by the powder.', { mods: { fireStart: 0.9, reload: 1.02 } }, 200, ['mara', 1], 'fleck'),
+  scuttles: P('powder', 'Passing scuttles', 'Hatches cut so cartridges pass straight up to the guns.', { mods: { reload: 0.97, fireStart: 1.08 } }, 280, ['inez', 2], 'brass'),
+  // --- rig ---
+  boltropes: P('canvas', 'Bolt-ropes', 'Stout rope sewn round each sail’s edge.', { mods: { rigDamage: 0.9, sailTime: 1.05 } }, 240, ['mara', 1], 'pale'),
+  flax: P('canvas', 'Fine flax', 'Sails cut from fine flax.', { mods: { speed: 1.015, rigDamage: 1.08 } }, 320, ['mara', 2], 'pale'),
+  reefs: P('canvas', 'Reef points', 'An extra row of reef points.', { mods: { sailTime: 0.9, speed: 0.99 } }, 200, ['mara', 1], 'fleck'),
+  leeches: P('canvas', 'Doubled leeches', 'The sails’ edges doubled, where shot tears them.', { mods: { rigDamage: 0.92, speed: 0.995 } }, 220, ['tom', 1], 'fleck'),
+  sheaves: P('running', 'Brass sheaves', 'Blocks with brass sheaves that run free.', { mods: { handling: 1.06, sailTime: 0.96 } }, 360, ['mara', 3], 'brass'),
+  hemp: P('running', 'Tarred hemp', 'Rope tarred against rot and shot.', { mods: { rigDamage: 0.93, handling: 0.97 } }, 200, ['tom', 1], 'fleck'),
+  preventers: P('standing', 'Preventer stays', 'A second stay to each mast, should the first be shot away.', { mods: { mastDamage: 0.85, sailTime: 1.04 } }, 260, ['tom', 2], 'pale'),
+  rigscrews: P('standing', 'Rigging screws', 'Iron screws to set the shrouds up taut.', { mods: { upwind: 0.035, handling: 0.98 } }, 340, null, 'brass'),
+  fishplates: P('standing', 'Iron fish-plates', 'Plates bolted over the yards where they break.', { mods: { yardCrit: 0.85, turn: 0.99 } }, 240, ['mara', 1], 'brass'),
+  pinespars: P('spar', 'Pine spars', 'Spars of light pine instead of fir.', { mods: { mastDamage: 1.08 }, weight: 0.7 }, 220, ['tom', 1], 'pale'),
+  topmast: P('spare', 'Spare topmast', 'Another spar, enough for a second mast.', { mods: { jury: 1 }, weight: 1.3 }, 400, ['tom', 3], 'pale'),
+  woolding: P('spare', 'Fishes and woolding', 'Fishes cut ready and rope to woold them, to step a spare quicker.', { mods: { juryTime: 0.7 }, weight: 1.1 }, 260, ['tom', 2], 'fleck'),
+  // --- deck guns ---
+  travbeds: P('chaser', 'Traversing beds', 'Beds that turn, to train the chase guns wider.', { mods: { chaseArc: 1.4, chaseReload: 1.05 } }, 340, ['inez', 2], 'brass'),
+  chasetackle: P('chaser', 'Chase tackle', 'Tackle of their own for the chase guns.', { mods: { chaseReload: 0.8 }, weight: 1.1 }, 280, ['inez', 1], 'fleck'),
+  chaseports: P('chaser', 'Wide chase ports', 'The chase ports cut wider.', { mods: { chaseArc: 1.25, hull: 0.99 } }, 240, null, 'pale'),
+  chaselockers: P('chaser', 'Shot lockers forward', 'Lockers of shot by the chase guns.', { mods: { chaseReload: 0.9, hold: 0.98 } }, 220, ['inez', 1], 'brass'),
+  wide: P('swivel', 'Wide mouths', 'Swivels belled at the muzzle, to spread their shot.', { mods: { swivelHits: 1.25, swivelRange: 0.85 } }, 220, ['inez', 1], 'brass'),
+  longswivels: P('swivel', 'Long swivel barrels', 'Longer barrels for the swivels.', { mods: { swivelRange: 1.3, swivelHits: 0.9 } }, 260, ['inez', 2], 'brass'),
+  stocks: P('swivel', 'Pivot stocks', 'Stocks to swing and load the swivels by.', { mods: { swivelTime: 0.8 }, weight: 1.2 }, 200, ['inez', 1], 'pale'),
+  cartridges: P('gunnery', 'Flannel cartridges', 'Powder made up in flannel bags, ready to load.', { mods: { reload: 0.96, fireStart: 1.06 } }, 260, ['inez', 2], 'fleck'),
+  matchtubs: P('gunnery', 'Match tubs', 'Tubs of water to keep slow match in.', { mods: { fireStart: 0.92, reload: 1.02 } }, 180, ['inez', 1], 'fleck'),
+  pans: P('locks', 'Brass pans', 'Priming pans of brass, that do not rust.', { mods: { reload: 0.97 }, weight: 1.2 }, 280, ['inez', 2], 'brass'),
+  flints: P('locks', 'Spare flints', 'Knapped flints, and a hand to change them.', { mods: { spread: 0.95, reload: 1.01 } }, 200, ['inez', 1], 'fleck'),
+  quills: P('locks', 'Goose-quill tubes', 'Priming tubes of quill, quicker than loose powder.', { mods: { reload: 0.96, fireStart: 1.05 } }, 260, null, 'pale'),
+  grate: P('furnace', 'Larger grate', 'A bigger grate, that heats the shot hotter.', { mods: { heatFire: 1.25, fireStart: 1.08 } }, 300, ['inez', 2], 'fleck'),
+  firebrick: P('furnace', 'Firebrick lining', 'The furnace lined in firebrick.', { mods: { fireStart: 0.85 }, weight: 1.2 }, 280, ['inez', 1], 'pale'),
+  bellows: P('furnace', 'Bellows', 'Bellows for the furnace, to heat the shot quicker.', { mods: { reload: 0.96, handling: 0.98 } }, 240, ['inez', 2], 'brass'),
+  doublewhip: P('hoist', 'Double whip', 'The hoist rove as a double whip.', { mods: { reload: 0.97, fireStart: 1.03 } }, 220, ['inez', 1], 'fleck'),
+  hoses: P('hoist', 'Leather hoses', 'Leather hoses the cartridges are passed up in.', { mods: { fireStart: 0.9 }, weight: 1.2 }, 240, ['inez', 2], 'pale'),
+  axes: P('boarding', 'Boarding axes', 'Axes to cut through nettings and lines.', { mods: { boardPower: 1.12 }, weight: 1.2 }, 260, ['nessa', 1], 'brass'),
+  grenadoes: P('boarding', 'Grenadoes', 'Iron grenades, thrown down on her deck.', { mods: { boardPower: 1.1, fireStart: 1.05 } }, 280, ['inez', 2], 'fleck'),
+  nettings: P('boarding', 'Boarding nettings', 'Nets rigged above the rail, that boarders must cut through.', { mods: { boardPower: 1.08, speed: 0.995 } }, 220, ['nessa', 2], 'pale'),
+  chainlines: P('grapnels', 'Chain lines', 'Chain in place of rope, that cannot be cut.', { mods: { grapnelHull: 5 }, weight: 1.3 }, 300, ['inez', 2], 'brass'),
+  throwlines: P('grapnels', 'Long throw-lines', 'Longer lines, to throw farther.', { mods: { grapnelReach: 1.4, grapnelSpeed: 0.9 } }, 240, ['inez', 1], 'pale'),
+  flukes: P('grapnels', 'Barbed flukes', 'Barbs on each fluke, that hold when she pulls away.', { mods: { grapnelSpeed: 1.25, grapnelReach: 0.9 } }, 260, null, 'brass'),
+  bed: P('mortar', 'Iron bed', 'An iron bed for the mortar, that does not give.', { mods: { mortarScatter: 0.8 }, weight: 1.1 }, 340, ['inez', 2], 'brass'),
+  plummet: P('mortar', 'Mortar arc', 'A brass arc and plummet to lay the mortar by.', { mods: { mortarScatter: 0.88, mortarReload: 1.05 } }, 260, ['inez', 1], 'brass'),
+  carcass: P('mortar', 'Carcass fuses', 'Fuses that set the bomb burning where it falls.', { mods: { bombFire: 1.4, bombHull: 0.9 } }, 300, ['inez', 3], 'fleck'),
+  heavycharge: P('mortar', 'Heavy charge', 'A bigger bursting charge in each shell.', { mods: { bombHull: 1.2, mortarReload: 1.1 } }, 320, null, 'fleck'),
+  crane: P('mortar', 'Shell crane', 'A small crane to swing the shells up.', { mods: { mortarReload: 0.85 }, weight: 1.1 }, 280, ['inez', 2], 'pale'),
+  // --- specialists ---
+  rum: P('hands', 'Double rum ration', 'A second tot a day for every hand.', { mods: { handling: 1.03, reload: 0.98 } }, 260, ['nessa', 2], 'fleck'),
+  articles: P('hands', 'Fair articles', 'Shares written fair, so hands sign on and stay.', { mods: { crew: 1.04, handling: 0.98 } }, 300, ['nessa', 3], 'pale'),
+  quadrant: P('gunners', 'Gunner’s quadrant', 'A brass quadrant to lay each gun by.', { mods: { spread: 0.94, reload: 1.02 } }, 280, ['nessa', 1], 'brass'),
+  measures: P('gunners', 'Powder measures', 'Copper measures, for a charge the same every time.', { mods: { reload: 0.95, power: 0.98 } }, 240, ['nessa', 1], 'brass'),
+  drillbook: P('gunners', 'Gun-drill book', 'The great-gun exercise, written out and drilled.', { mods: { reload: 0.96, handling: 0.98 } }, 220, ['nessa', 2], 'pale'),
+  linstocks: P('gunners', 'Spare linstocks', 'A linstock lit at every gun.', { mods: { reload: 0.97, fireStart: 1.05 } }, 180, null, 'fleck'),
+  toolchest: P('carpenter', 'Carpenter’s chest', 'Augers, adzes and caulking irons.', { mods: { repair: 1.15 } }, 300, ['nessa', 1], 'brass'),
+  plugs: P('carpenter', 'Shot plugs', 'Tapered plugs, cut ready to drive into shot holes.', { mods: { hull: 1.03 } }, 240, ['nessa', 1], 'pale'),
+  sparetimber: P('carpenter', 'Spare timber', 'Planks and scantling stowed on deck.', { mods: { repair: 1.2, speed: 0.99 } }, 260, ['nessa', 2], 'pale'),
+  palm: P('sailmaker', 'Palm and needles', 'A sailmaker’s palm and a roll of needles.', { mods: { sailmakerRate: 1.3 } }, 220, ['nessa', 1], 'brass'),
+  sparecanvas: P('sailmaker', 'Spare canvas', 'Bolts of canvas to patch with.', { mods: { sailmakerCap: 15, speed: 0.995 } }, 280, ['nessa', 2], 'pale'),
+  twine: P('sailmaker', 'Waxed twine', 'Twine waxed to sew quick and hold.', { mods: { sailmakerRate: 1.15, rigDamage: 0.97 } }, 260, null, 'fleck'),
+  medicine: P('surgeon', 'Medicine chest', 'Bark, laudanum and lint.', { mods: { surgeon: 0.1 } }, 340, ['nessa', 2], 'brass'),
+  amputation: P('surgeon', 'Amputation kit', 'Saws and knives, and a tourniquet.', { mods: { woundTime: 0.75 } }, 300, ['nessa', 2], 'brass'),
+  loblolly: P('surgeon', 'Surgeon’s mate', 'A hand taken from the guns to help the surgeon.', { mods: { woundTime: 0.85, crew: 0.98 } }, 200, ['nessa', 1], 'fleck'),
+  rifles: P('marines', 'Rifled muskets', 'Muskets rifled to carry farther.', { mods: { musketRange: 1.3, musketTime: 1.2 } }, 360, null, 'brass'),
+  pouches: P('marines', 'Cartridge pouches', 'Paper cartridges in a pouch, to load quicker.', { mods: { musketTime: 0.8, musketHits: 0.9 } }, 240, ['nessa', 2], 'fleck'),
+  tops: P('marines', 'Fighting tops', 'Marksmen posted in the tops.', { mods: { musketHits: 1.25, rigDamage: 1.05 } }, 300, ['nessa', 3], 'pale'),
+  hammocks: P('quarters', 'Hammock rows', 'Hammocks slung closer.', { mods: { crew: 1.06 }, weight: 1.1 }, 240, ['nessa', 1], 'pale'),
+  armschest: P('quarters', 'Arms chest', 'Cutlasses and pistols for every hand.', { mods: { boardPower: 1.08 }, weight: 1.1 }, 260, ['nessa', 2], 'brass'),
+  call: P('bosun', 'Bosun’s call', 'A silver call the hands jump to.', { mods: { handling: 1.08, reload: 1.02 } }, 240, ['nessa', 1], 'brass'),
+  watchbill: P('bosun', 'Watch bill', 'Each hand’s station written down, for every evolution.', { mods: { sailTime: 0.92, reload: 1.02 } }, 220, ['nessa', 2], 'pale'),
+  // --- the hold ---
+  dunnage: P('stowage', 'Dunnage and shoring', 'Timber to wedge the cargo, so it does not shift.', { mods: { cargoDrag: 0.8, hold: 0.96 } }, 220, ['tom', 1], 'pale'),
+  stowplan: P('stowage', 'Stowage plan', 'Where everything goes, worked out.', { mods: { hold: 1.06, cargoDrag: 1.05 } }, 260, ['tom', 2], 'fleck'),
+  ballast: P('stowage', 'Trimmed ballast', 'Her ballast shifted to trim her.', { mods: { speed: 1.01, hold: 0.97 } }, 240, ['tom', 2], 'fleck'),
+  cargonets: P('stowage', 'Cargo nets', 'Nets to sling more in.', { mods: { hold: 1.04, cargoDrag: 1.03 } }, 200, ['tom', 1], 'pale'),
+};
+
+/** Which way each number a part changes is better: up (1) or down (-1); for the guns, and for the ship. */
+const GUN_BETTER = { power: 1, reload: -1, spread: -1, range: 1, weight: -1, speed: 1, falloff: -1 };
 const BETTER = { hull: 1, armor: -1, speed: 1, turn: 1, accelerationMod: 1, inertia: -1, rakeResist: -1, fireStart: -1, fireRate: -1, helmResponse: 1, sailTime: -1, rigDamage: -1,
-  downwind: 1, upwind: 1, yardCrit: -1, mastDamage: -1, handling: 1, reload: -1, spread: -1, crew: 1, repair: 1, surgeon: 1, hold: 1 };
-const gainOf = (k, v) => (ADDITIVE.has(k) ? v : v - 1) * (BETTER[k] || 0);       // > 0 a gain, < 0 a cost
+  downwind: 1, upwind: 1, yardCrit: -1, mastDamage: -1, handling: 1, reload: -1, spread: -1, power: 1, crew: 1, repair: 1, surgeon: 1, hold: 1, jury: 1, weight: -1,
+  chaseReload: -1, chaseArc: 1, swivelRange: 1, swivelHits: 1, swivelTime: -1, musketRange: 1, musketHits: 1, musketTime: -1, mortarReload: -1, mortarScatter: -1,
+  bombHull: 1, bombFire: 1, grapnelReach: 1, grapnelSpeed: 1, grapnelHull: 1, boardPower: 1, ramHarm: 1, ramSelf: -1, heatFire: 1, sailmakerRate: 1, sailmakerCap: 1,
+  juryTime: -1, woundTime: -1, cargoDrag: -1 };
+/** Whether a change is a gain (> 0) or a cost (< 0). */
+export const gainOf = (k, v, gun = false) => (ADDITIVE.has(k) && !gun ? v : v - 1) * ((gun ? GUN_BETTER : BETTER)[k] || 0);
+/** How a part's change is said: what it does more, and less, a % for the share. */
+const SAY = {
+  power: ['hits % harder', 'hits % softer'], reload: ['reloads % faster', 'reloads % slower'], spread: ['groups % tighter', 'groups % looser'],
+  range: ['reaches % farther', 'reaches % shorter'], weight: ['weighs % less', 'weighs % more'], falloff: ['keeps its punch % longer', 'loses its punch % sooner'],
+  hull: ['+% hull', '-% hull'], armor: ['% less hull damage', '% more hull damage'], turn: ['turns % quicker', 'turns % slower'],
+  accelerationMod: ['gathers way % quicker', 'gathers way % slower'], rakeResist: ['% less raking harm', '% more raking harm'],
+  fireStart: ['fires start % less often', 'fires start % more often'], fireRate: ['fires spread % slower', 'fires spread % faster'],
+  helmResponse: ['answers the helm % quicker', 'answers the helm % slower'], sailTime: ['sails set % faster', 'sails set % slower'],
+  rigDamage: ['sails take % less damage', 'sails take % more damage'], downwind: ['% faster before the wind', '% slower before the wind'],
+  yardCrit: ['yards break % less often', 'yards break % more often'], mastDamage: ['masts take % less damage', 'masts take % more damage'],
+  handling: ['sails and capstan % quicker', 'sails and capstan % slower'], crew: ['room for % more crew', 'room for % fewer crew'],
+  repair: ['repairs % faster', 'repairs % slower'], hold: ['% more hold', '% less hold'],
+  chaseReload: ['chase guns reload % faster', 'chase guns reload % slower'], chaseArc: ['chase guns train % wider', 'chase guns train % narrower'],
+  swivelRange: ['swivels reach % farther', 'swivels reach % shorter'], swivelHits: ['swivels hit % harder', 'swivels hit % softer'],
+  swivelTime: ['swivels fire % faster', 'swivels fire % slower'], musketRange: ['muskets reach % farther', 'muskets reach % shorter'],
+  musketHits: ['muskets hit % more', 'muskets hit % less'], musketTime: ['muskets fire % faster', 'muskets fire % slower'],
+  mortarReload: ['the mortar loads % faster', 'the mortar loads % slower'], mortarScatter: ['bombs fall % closer', 'bombs fall % wider'],
+  bombHull: ['bombs do % more harm', 'bombs do % less harm'], bombFire: ['bombs start % more fires', 'bombs start % fewer fires'],
+  grapnelReach: ['grapnels reach % farther', 'grapnels reach % shorter'], grapnelSpeed: ['grapnels hold at % more speed', 'grapnels hold at % less speed'],
+  boardPower: ['boarders fight % harder', 'boarders fight % weaker'], ramHarm: ['the ram does % more harm', 'the ram does % less harm'],
+  ramSelf: ['her bow takes % less', 'her bow takes % more'], heatFire: ['hot shot starts % more fires', 'hot shot starts % fewer fires'],
+  sailmakerRate: ['patches canvas % faster', 'patches canvas % slower'], juryTime: ['steps a spare % faster', 'steps a spare % slower'],
+  woundTime: ['the wounded return % sooner', 'the wounded return % later'], cargoDrag: ['a full hold slows her % less', 'a full hold slows her % more'],
+};
+const SAY_ADD = {
+  upwind: (v) => `points ${Math.round(v * 180 / Math.PI)}° closer to the wind`, jury: (v) => `${v} more spare`,
+  surgeon: (v) => `${Math.round(v * 100)}% more of the hurt are only wounded`, grapnelHull: (v) => `grapnels board at ${v}% more hull`,
+  sailmakerCap: (v) => `canvas patched up to ${v}% more`,
+};
+/** What a part does, in words: its gains first ('reloads 8% faster, groups 6% looser'). gun: said of a battery's numbers. */
+export function partSays(w) {
+  const W = WORK[w], gun = !!W.stats, fx = { ...(W.stats || W.mods) };
+  if (W.weight) fx.weight = W.weight;
+  const said = Object.entries(fx).map(([k, v]) => {
+    const g = gainOf(k, v, gun);
+    if (ADDITIVE.has(k) && !gun) return [g, SAY_ADD[k](v)];
+    const words = gun && k === 'speed' ? ['the ball flies % faster', 'the ball flies % slower'] : !gun && k === 'speed' ? ['% faster', '% slower'] : SAY[k];
+    return [g, words[g > 0 ? 0 : 1].replace('%', `${Math.round(Math.abs(v - 1) * 1000) / 10}%`)];
+  });
+  return said.sort((a, b) => b[0] - a[0]).map((s) => s[1]).join(', ');
+}
+for (const [w, W] of Object.entries(WORK)) {
+  W.desc = `${W.name}: ${partSays(w)}.`;
+  W.about = `${W.what} ${partSays(w).replace(/^./, (c) => c.toUpperCase())}.`;
+}
+/** The parts for a mount. */
+export const partsOn = (mount) => Object.keys(WORK).filter((w) => WORK[w].on.includes(mount));
+
 const PIECE = /^([a-z]+)(?:#([13]))?((?:\+[a-z]+)*)$/;
 /** A piece's id taken apart: { base, grade, work }, or null if it isn't written as one. */
 export function pieceOf(id) {
   const m = typeof id === 'string' ? PIECE.exec(id) : null;
   return m ? { base: m[1], grade: m[2] ? Number(m[2]) : SOUND, work: m[3] ? m[3].slice(1).split('+') : [] } : null;
 }
-/** The plain id of a piece, without its condition or mods: 'long#3+bored' is 'long'. */
+/** The plain id of a piece, without its condition or parts: 'long#3+bored' is 'long'. */
 export const baseOf = (id) => (typeof id === 'string' ? id.split(/[+#]/)[0] : id);
-/** The mods on a piece: 'long+bored+sights' has ['bored', 'sights']. */
+/** The parts in a piece: 'long+bored+sights' has ['bored', 'sights']. */
 export const workOf = (id) => pieceOf(id)?.work || [];
-/** A piece's condition (GRADES), which is how many mods it takes: a worn one 1, a sound one 2, a pristine one 3. */
+/** A piece's condition (GRADES), which is how many parts it takes: a worn one 1, a sound one 2, a pristine one 3. */
 export const gradeOf = (id) => pieceOf(id)?.grade ?? SOUND;
 /** A piece's id from its parts, written the one way it always is. */
 export const pieceId = (base, grade = SOUND, work = []) => base + (grade === SOUND ? '' : '#' + grade) + [...work].sort().map((w) => '+' + w).join('');
-/** Whether mod w may go on a plain battery (b, from the battery table) or fitting (u). */
+/** Whether part w goes on a plain battery (b, from the battery table) or fitting (u): it has the part's mount. */
 export function workFits(w, b, u) {
-  const m = Object.hasOwn(WORK, w) ? WORK[w] : null;
-  if (!m) return false;
-  if (b) return m.on === 'battery';
-  if (!u || m.on !== 'fitting') return false;
-  const gains = Object.entries(u.mods).map(([k, v]) => gainOf(k, v));
-  if (w === 'fine') return gains.some((g) => g > 0);
-  if (w === 'eased') return gains.some((g) => g < 0);
-  return u.weight > 0;
+  const m = Object.hasOwn(WORK, w) ? WORK[w] : null, piece = b || u;
+  return !!m && !!piece?.mounts && !!m.stats === !!b && m.on.some((x) => piece.mounts.includes(x));
 }
-/** The id of a piece with one more mod: in order, so the same piece is always written the same. */
+/** The id of a piece with one more part: in order, so the same piece is always written the same. */
 export const withWork = (id, w) => pieceId(baseOf(id), gradeOf(id), [...workOf(id), w]);
 /** The same piece in another condition. */
 export const withGrade = (id, g) => pieceId(baseOf(id), g, workOf(id));
-/** The parts of an id, if it is written as a piece of the table and its mods are allowed on it: in order, none twice, no more than its condition takes. */
+/** The parts of an id, if it is written as a piece of the table and its parts are allowed on it: in order, none twice, no more than its condition takes. */
 function allowedPiece(id, plain, isBattery) {
   const pc = pieceOf(id);
   if (!pc || !Object.hasOwn(plain, pc.base) || pc.work.length > pc.grade || pieceId(pc.base, pc.grade, pc.work) !== id) return null;
@@ -358,11 +542,12 @@ function allowedPiece(id, plain, isBattery) {
 }
 /** What the parts in a piece are worth. */
 const workValue = (work) => work.reduce((v, w) => v + WORK[w].price, 0);
+const round = (v) => Math.round(v * 10000) / 10000;
 function moddedBattery(id) {
   const pc = allowedPiece(id, BASE_BATTERY, true);
   if (!pc) return undefined;
   const { base, grade, work } = pc, B = BASE_BATTERY[base], out = { ...B, base, grade, work };
-  for (const w of work) for (const [k, v] of Object.entries(WORK[w].stats)) out[k] *= v;
+  for (const w of work) for (const [k, v] of Object.entries(WORK[w].stats)) out[k] = round(out[k] * v);
   out.value = Math.round(B.value * GRADES[grade].value) + workValue(work);
   out.desc = `${B.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim();
   return out;
@@ -370,13 +555,13 @@ function moddedBattery(id) {
 function moddedUpgrade(id) {
   const pc = allowedPiece(id, BASE_UPGRADES, false);
   if (!pc) return undefined;
-  const { base, grade, work } = pc, U = BASE_UPGRADES[base], mods = {};
-  for (const [k, v] of Object.entries(U.mods)) {
-    const g = gainOf(k, v);
-    const scale = g > 0 && work.includes('fine') ? 4 / 3 : g < 0 && work.includes('eased') ? 0.5 : 1;
-    mods[k] = Math.round((ADDITIVE.has(k) ? v * scale : 1 + (v - 1) * scale) * 1000) / 1000;
+  const { base, grade, work } = pc, U = BASE_UPGRADES[base], mods = { ...U.mods };
+  let weight = U.weight;
+  for (const w of work) {
+    for (const [k, v] of Object.entries(WORK[w].mods)) mods[k] = round(!Object.hasOwn(mods, k) ? v : ADDITIVE.has(k) ? mods[k] + v : mods[k] * v);
+    weight *= WORK[w].weight || 1;
   }
-  return { ...U, base, grade, work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: Math.round(U.value * GRADES[grade].value) + workValue(work),
+  return { ...U, base, grade, work, mods, weight: round(weight), value: Math.round(U.value * GRADES[grade].value) + workValue(work),
     desc: `${U.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim() };
 }
 /**
@@ -465,6 +650,10 @@ export function computeStats(loadout, guns) {
     rakeResist: 1, fireRate: 1, fireStart: 1,
     rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0, boarder: 0, heated: 0, grapnels: 0, mortar: 0, hoist: 0, ram: 0,
     surgeon: 0, sailmaker: 0, repair: 1,
+    // what parts change (src/ships.js WORK): the deck guns', boarders', ram's and specialists' own numbers
+    chaseReload: 1, chaseArc: 1, swivelRange: 1, swivelHits: 1, swivelTime: 1, musketRange: 1, musketHits: 1, musketTime: 1,
+    mortarReload: 1, mortarScatter: 1, bombHull: 1, bombFire: 1, grapnelReach: 1, grapnelSpeed: 1, grapnelHull: 0, boardPower: 1,
+    ramHarm: 1, ramSelf: 1, heatFire: 1, sailmakerRate: 1, sailmakerCap: 0, juryTime: 1, woundTime: 1, cargoDrag: 1,
     hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
     weight: B.weight * guns, value: C.value + B.value * guns,
   };

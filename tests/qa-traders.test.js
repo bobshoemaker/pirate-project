@@ -4,6 +4,9 @@ import {World} from '../src/sim/world.js';
 import {Host} from '../src/sim/host.js';
 import {ITEMS,footprint} from '../src/sim/inventory.js';
 import {TRADERS,ownerOf,progress,sellPrice,offerInfo} from '../src/sim/traders.js';
+import {WORK} from '../src/ships.js';
+// the parts each trader sells at each tier, as the catalog has them (src/ships.js WORK sold)
+const partsAt=(t,tier)=>Object.keys(WORK).filter(w=>WORK[w].sold?.[0]===t&&WORK[w].sold[1]===tier).map(w=>'part_'+w);
 const options={freeRoam:true,npcs:{trader:0,navy:0,raider:0}},chart=new World(options).chart;
 const setup=(profile={},saved)=>{const w=new World({...options,chart,saved}),p=w.join(profile);return {w,p};};
 const cmd=(w,p,msg)=>w.command(p.id,{c:'inventory',...msg});
@@ -11,7 +14,7 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const snapshot=(w,p)=>{w.me(p);return clone(p.profile);};
 const unlock=(w,p,id)=>{for(let i=0;i<2;i++){for(const [key,n]of Object.entries(TRADERS[id].deliveries[i]))p.profile.inventory.stash[key]=(p.profile.inventory.stash[key]||0)+n;cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});}};
 const expected={
- mara:[['battery_light','battery_medium','battery_falconet','upgrade_stern','upgrade_canvas','upgrade_swivels','upgrade_grapnels','part_sights','part_carriages','part_lightened'],['battery_heavy','battery_carronade','battery_culverin','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks','upgrade_maneuvering','upgrade_sprinter','upgrade_ribs','upgrade_hoist','upgrade_furnace','upgrade_ram','part_bored','part_tackle','part_eased'],['battery_long','upgrade_copper','upgrade_chasers','upgrade_racing','upgrade_ironbands','upgrade_mortar','part_fine']],
+ mara:[['battery_light','battery_medium','battery_falconet','upgrade_stern','upgrade_canvas','upgrade_swivels','upgrade_grapnels'],['battery_heavy','battery_carronade','battery_culverin','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks','upgrade_maneuvering','upgrade_sprinter','upgrade_ribs','upgrade_hoist','upgrade_furnace','upgrade_ram'],['battery_long','upgrade_copper','upgrade_chasers','upgrade_racing','upgrade_ironbands','upgrade_mortar']],
  inez:[['repair','round_shot_1','chain_shot_1','grapeshot_1','swivel_shot_1','mortar_shell_1','planks_1'],['boost','planks_2'],['repair_large','planks_3']],elias:[['sloop'],['brig'],['frigate']],
  nessa:[['upgrade_quarters','upgrade_carpenter'],['upgrade_gunners','upgrade_sailmaker','upgrade_surgeon','upgrade_bosun'],['upgrade_marines']],
  tom:[['upgrade_hold'],['upgrade_spars','upgrade_studding'],['upgrade_tight']]
@@ -20,10 +23,13 @@ const expected={
 test('QA traders: exactly five complete unique real-catalog stock mappings and no bought contract inputs',()=>{
  assert.deepEqual(Object.keys(TRADERS).sort(),Object.keys(expected).sort());const owners=new Map();
  for(const [id,tiers]of Object.entries(expected))for(let tier=1;tier<=3;tier++){
-  assert.deepEqual(TRADERS[id].offers.filter(o=>o.tier===tier).map(o=>o.item).sort(),tiers[tier-1].toSorted());
-  for(const item of tiers[tier-1]){assert.ok(!owners.has(item));owners.set(item,id);assert.equal(ownerOf(item),id);assert.ok(offerInfo(id,{item,tier}).price>=0);}
+  const want=[...tiers[tier-1],...partsAt(id,tier)];
+  assert.deepEqual(TRADERS[id].offers.filter(o=>o.tier===tier).map(o=>o.item).sort(),want.toSorted());
+  for(const item of want){assert.ok(!owners.has(item));owners.set(item,id);assert.equal(ownerOf(item),id);assert.ok(offerInfo(id,{item,tier}).price>=0);}
  }
- for(const [id,d]of Object.entries(ITEMS))if(d.kind!=='loot'&&d.kind!=='gold'&&id!=='upgrade_strongbox')assert.ok(owners.has(id),id);
+ // everything but loot, gold and the parts that are only found at sea (bought back by Old Tom)
+ for(const [id,d]of Object.entries(ITEMS))if(d.kind!=='loot'&&d.kind!=='gold'&&id!=='upgrade_strongbox'&&!d.found)assert.ok(owners.has(id),id);
+ for(const [id,d]of Object.entries(ITEMS))if(d.found)assert.equal(ownerOf(id),'tom');
  assert.ok(!owners.has('starter'));assert.ok(!owners.has('upgrade_strongbox'));
  for(const t of Object.values(TRADERS))for(const need of t.deliveries)for(const id of Object.keys(need))assert.ok(!owners.has(id));
 });

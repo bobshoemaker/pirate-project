@@ -281,7 +281,7 @@ function endDrag(e) {
   // at sea, a click on floating cargo within reach starts searching it (the server checks she is close and hove to); once searched, it opens the ledger
   else if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active && hovered?.kind === 'crate' && profile?.nearbyLoot?.some((l) => l.id === hovered.ref.id)) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
-    if (loot.searched) { if (!inventory?.open) { inventory?.toggle(); sound.loot.open(); } } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
+    if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
   drag = null;
 }
@@ -452,6 +452,9 @@ function onMe(m) {
   if (prevMe && m.faction !== prevMe.faction && (m.faction === 'crown' || m.faction === 'pirate')) sound.say('vo_join', { prio: 3, sided: 1, delay: 0.6 });
   if (prevMe && m.outlaw > 0 && !(prevMe.outlaw > 0)) sound.say('vo_outlaw', { prio: 3, sided: 1, delay: 0.6 });
   sound.loot.update(prevMe, m, !!inventory?.open);      // a box searched and opened, things put down in the hold
+  // a search just done: the ledger opens on what is in it, to drag into the hold
+  const done = prevMe && (m.nearbyLoot || []).find((c) => c.searched && prevMe.nearbyLoot?.some((q) => q.id === c.id && !q.searched));
+  if (done) inventory?.showLoot(done.id, m);
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }

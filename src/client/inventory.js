@@ -52,8 +52,8 @@ function standItems(root) {
     if (BW <= 0 || BH <= 0) continue;
     const w = +img.dataset.w, h = +img.dataset.h, foot = +img.dataset.foot;
     const [ox, oy, ow, oh] = (img.dataset.own || `0 0 ${w} ${h}`).split(' ').map(Number);
-    // in an equipment socket the thing fills the socket, as big as it will go, whatever cells it takes in a grid
-    if (box.classList.contains('fitting')) {
+    // in an equipment socket, or the picture on an item's card, the thing fills its box, as big as it will go, whatever cells it takes in a grid
+    if (box.classList.contains('fitting') || box.classList.contains('inspector-pic')) {
       const k = Math.min((BW - 2) / ow, (BH - 2) / oh);
       Object.assign(img.style, { width: w * k + 'px', height: h * k + 'px', left: BW / 2 - (ox + ow / 2) * k + 'px', top: BH / 2 - (oy + oh / 2) * k + 'px', bottom: 'auto' });
       continue;
@@ -588,6 +588,13 @@ export class Inventory {
     this.selected = pick && (e.pointerType === 'touch' || this.actions(pick).length) ? pick : null;
     this.notice = ''; this.key = ''; this.update(this.profile);
   }
+  /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
+  showLoot(id, p = this.profile) {
+    if (this.dragSource || this.pointerItem) return;        // not out from under something being carried
+    this.crate = id; this.selected = null; this.hidePop();
+    if (!this.open) this.toggle();
+    this.key = ''; this.update(p);
+  }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
     if (this.open && !this.frame) this.frame = frameElement(this.root);
@@ -681,7 +688,8 @@ export class Inventory {
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d || !acts.length) return '';
-    return `<div class="item-inspector">${image(s.item)}<div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong><div class="inspector-actions">${acts.join('')}</div></div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,

@@ -37,6 +37,9 @@ import { clamp, wrap, TAU, SAIL_SPEED } from './ship.js';
 export const BOARD_HULL = 50;        // hull (of 100) at or below which she can be boarded
 export const BOARDER_FIERCE = 1.3;   // a boarder's men fight this much harder
 export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her she may be going
+export const GRAPNEL_HULL = 65;      // grapnels (a fitting) board a ship still this sound
+const GRAPNEL_REACH = 40;            // px farther off they can be thrown
+const GRAPNEL_SPEED = 1.6;           // and at this much more difference of speed
 const ROUND = 1;                     // seconds a round of the fight takes
 const APPROACH = 6;                  // seconds at most to run in alongside her; she is lashed on then wherever she lies
 const PLANKS = 0.7;                  // seconds from lashing on to the first blows: the gangplanks run out
@@ -90,7 +93,7 @@ export const hullEdge = (a, d) => clamp(((a.hull + 20) / (d.hull + 20)) ** 1.3, 
 const strength = (s, edge, world) => s.crew * crewQuality(s, world) * Math.sqrt(edge);
 
 /** How near two ships must lie to board, centre to centre. */
-export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25;
+export const boardRange = (a, d) => Math.max(a.half, d.half) + a.info.beam + d.info.beam + 25 + (a.stats?.grapnels ? GRAPNEL_REACH : 0);
 
 /** What she is worth taken: her hold, and her stores and fittings. */
 export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STORES * (CLASSES[d.cls]?.value || 0)));     // her stores and specie go once: not again when a prize that rose is retaken
@@ -98,18 +101,18 @@ export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STO
 // (and a treasure galleon's treasure, src/sim/voyage.js, sold with her)
 export const prizeValue = (s) => Math.round(holdValue(s) + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
 
-/** The hull `a` must batter a ship down to before she can board her: 50% for every attacker. */
-export const boardHull = (a) => BOARD_HULL;
+/** The hull `a` must batter a ship down to before she can board her: 50%, or 65% with grapnels. */
+export const boardHull = (a) => (a.stats?.grapnels ? GRAPNEL_HULL : BOARD_HULL);
 
 /** Can `a` board this ship at all? (Not how near she is.) */
 export const boardable = (d, a) => !d.owner && !d.prizeOf && !d.sinking && !d.gone && d.hull > 0 && d.hull <= boardHull(a);
 
 /** Why `a` can't board `d` just now, or null if she can. */
 export function boardBlock(world, a, d) {
-  if (!boardable(d, a)) return d.hull > boardHull(a) ? `Batter her below ${BOARD_HULL}% first` : 'She can’t be boarded';
+  if (!boardable(d, a)) return d.hull > boardHull(a) ? `Batter her below ${boardHull(a)}% first` : 'She can’t be boarded';
   if (Math.hypot(d.x - a.x, d.y - a.y) > boardRange(a, d)) return 'Run alongside her to board';
   const rel = Math.hypot(Math.cos(a.heading) * a.speed - Math.cos(d.heading) * d.speed, Math.sin(a.heading) * a.speed - Math.sin(d.heading) * d.speed);
-  if (rel > BOARD_SPEED) return 'Match her speed to board';
+  if (rel > BOARD_SPEED * (a.stats?.grapnels ? GRAPNEL_SPEED : 1)) return 'Match her speed to board';
   if (a.crew < a.crewMax * 0.3) return 'Too few hands to board';
   if ([...world.boardings.values()].some((b) => b.d === d)) return 'She is already boarded';
   return null;
@@ -133,7 +136,7 @@ export function startBoarding(world, p, say) {
   const on = world.boardings.get(a.id);
   if (on) { endBoarding(world, on); return say('Cut the lashings! The boarders scramble back'); }
   const t = boardTarget(world, a);
-  if (!t) return say(a.stats.boarder ? 'Run alongside a ship to board her' : `Shoot a ship down below ${BOARD_HULL}% hull, then run alongside her to board`);
+  if (!t) return say(a.stats.boarder ? 'Run alongside a ship to board her' : `Shoot a ship down below ${boardHull(a)}% hull, then run alongside her to board`);
   if (t.block) return say(t.block);
   const d = t.ship;
   // she lies alongside the way she came up: on the other's heading, or bow to stern if she was heading the other way

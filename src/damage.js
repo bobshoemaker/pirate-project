@@ -129,7 +129,8 @@ export function resolveHull(ship, ammo, hit, rng = Math.random) {
         if (dismount(ship, s, hit.al)) out.events.push({ text: 'Gun dismounted' });
       }
     }
-    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * S(ship, 'fireStart')) {   // burning wadding from close range
+    // burning wadding from close range; red-hot shot (a shot furnace) far more often
+    if (rng() < c.fire * (hit.dist < 60 ? 2 : 1) * (hit.heated ?? 1) * S(ship, 'fireStart')) {
       if (ship.fire <= 0) out.events.push({ text: 'Fire!', big: true });
       ship.fire = Math.min(0.99, Math.max(ship.fire, 0) + 0.2);
     }

@@ -206,5 +206,45 @@
     "h": 27,
     "count": 13,
     "res": 2
+  },
+  "upgrade_furnace": {
+    "file": "upgrade_furnace.png",
+    "normals": "upgrade_furnace_n.png",
+    "w": 65,
+    "h": 32,
+    "count": 24,
+    "res": 2
+  },
+  "upgrade_grapnels": {
+    "file": "upgrade_grapnels.png",
+    "normals": "upgrade_grapnels_n.png",
+    "w": 65,
+    "h": 33,
+    "count": 5,
+    "res": 2
+  },
+  "upgrade_mortar": {
+    "file": "upgrade_mortar.png",
+    "normals": "upgrade_mortar_n.png",
+    "w": 62,
+    "h": 30,
+    "count": 26,
+    "res": 2
+  },
+  "upgrade_hoist": {
+    "file": "upgrade_hoist.png",
+    "normals": "upgrade_hoist_n.png",
+    "w": 70,
+    "h": 33,
+    "count": 14,
+    "res": 2
+  },
+  "upgrade_ram": {
+    "file": "upgrade_ram.png",
+    "normals": "upgrade_ram_n.png",
+    "w": 62,
+    "h": 34,
+    "count": 11,
+    "res": 2
   }
 }

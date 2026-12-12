@@ -209,6 +209,8 @@ const BASE_UPGRADES = {
     desc: '+10% hull and 15% hull damage reduction before penetration. -2% speed and -3% turn rate. Buys time to escape or repair.', mods: { armor: 0.85, hull: 1.1, speed: 0.98, turn: 0.97 } },
   pumps: { slot: 'hull', name: 'Internal bracing', weight: 1, value: 500,
     desc: '+15% hull with -1% speed. Lightweight reinforcement; no damage reduction.', mods: { hull: 1.15, speed: 0.99 } },
+  ram: { slot: 'hull', name: 'Iron ram', weight: 3, value: 900,
+    desc: 'An iron-shod beak at her bow. Running into a ship bow first does her twice the harm, and her own bow takes a third of it. -3% speed and -3% turn rate.', mods: { ram: 1, speed: 0.97, turn: 0.97 } },
   magazine: { slot: 'hull', name: 'Lined magazine', weight: 1, value: 500,
     desc: 'Fires start half as often and spread 40% slower. -2% turn rate. Fire protection, not general armor.', mods: { fireStart: 0.5, fireRate: 0.6, turn: 0.98 } },
   // rig
@@ -235,6 +237,14 @@ const BASE_UPGRADES = {
     desc: 'Small guns on the rail that sweep an enemy’s deck when she comes close. They fire swivel shot, and nothing else, and help boarders only with swivel shot aboard.', mods: { swivels: 1 } },
   locks: { slot: 'guns', name: 'Gunlocks', weight: 0.5, value: 600,
     desc: 'Flintlocks for the guns: 15% faster and tighter broadsides.', mods: { reload: 0.85, spread: 0.7 } },
+  furnace: { slot: 'guns', name: 'Shot furnace', weight: 2, value: 900,
+    desc: 'Heats round shot red-hot: a hull hit with it is five times as likely to start a fire. Broadsides reload 8% slower, and her own fires start 30% more often.', mods: { heated: 1, reload: 1.08, fireStart: 1.3 } },
+  grapnels: { slot: 'guns', name: 'Grapnels', weight: 1, value: 600,
+    desc: 'Grappling irons on the rail (T): board a ship still at 65% hull rather than 50%, from farther off and at a greater difference of speed. -1% speed.', mods: { grapnels: 1, speed: 0.99 } },
+  mortar: { slot: 'guns', name: 'Mortar', weight: 4, value: 1100,
+    desc: 'Lobs a bomb high over low land at the pointer (hold Z, let go to fire), out to half again a broadside’s reach, though not close aboard. It bursts on a deck, ignoring armor, and may start a fire. Slow to load and wild; each bomb takes a round shot from the hold.', mods: { mortar: 1 } },
+  hoist: { slot: 'guns', name: 'Powder hoist', weight: 1, value: 500,
+    desc: 'Changing the shot no longer means drawing loaded guns: the new shot is sent up at once. Her own fires start 10% more often.', mods: { hoist: 1, fireStart: 1.1 } },
   // crew
   quarters: { slot: 'crew', name: 'Extra quarters', weight: 2, value: 400,
     desc: 'Room for a quarter more crew. Recrew at home to fill new berths.', mods: { crew: 1.25 } },
@@ -258,7 +268,7 @@ const BASE_UPGRADES = {
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Deck guns', crew: 'Specialists', hold: 'Hold' };
-const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
+const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure', 'heated', 'grapnels', 'mortar', 'hoist', 'ram']);
 
 // ---------------------------------------------------------------------------
 // Workshop mods: a battery or a fitting improved by the shipwright (src/sim/workshop.js)
@@ -455,7 +465,7 @@ export function computeStats(loadout, guns) {
     upwind: 0, downwind: 1, sailTime: 1, handling: 1, helmResponse: 1, armor: 1,
     range: B.range, volleyGap: B.volleyGap, volleyJitter: B.volleyJitter, flash: B.flash, smoke: B.smoke, recoil: B.recoil,
     rakeResist: 1, fireRate: 1, fireStart: 1,
-    rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0, boarder: 0,
+    rigDamage: 1, yardCrit: 1, mastDamage: 1, jury: 0, chasers: 0, swivels: 0, marines: 0, boarder: 0, heated: 0, grapnels: 0, mortar: 0, hoist: 0, ram: 0,
     surgeon: 0, sailmaker: 0, repair: 1,
     hold: C.hold, secure: 0, guns, tonnage: C.tonnage,
     weight: B.weight * guns, value: C.value + B.value * guns,

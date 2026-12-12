@@ -6,7 +6,7 @@ const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {s
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
 const MODELED = new Set(['battery_light', 'battery_falconet', 'battery_medium', 'battery_heavy', 'battery_long', 'battery_carronade', 'battery_culverin',
-  ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks'].map((id) => 'upgrade_' + id)]);
+  ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks', 'furnace', 'grapnels', 'mortar', 'hoist', 'ram'].map((id) => 'upgrade_' + id)]);
 const modeled = (id) => MODELED.has(id) ? { icon: id } : {};
 const PLAIN_ITEMS = ({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },

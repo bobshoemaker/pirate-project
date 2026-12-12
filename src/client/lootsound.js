@@ -21,6 +21,7 @@ const MATERIAL = {
   fruit: 'crate', spices: 'crate', repair: 'crate', repair_large: 'crate',
   silk: 'cloth', boost: 'glass', iron: 'iron', coin: 'jewels',
   upgrade_ironbands: 'iron', upgrade_copper: 'iron', upgrade_slings: 'iron', upgrade_chasers: 'iron', upgrade_swivels: 'iron', upgrade_locks: 'iron',
+  upgrade_furnace: 'iron', upgrade_grapnels: 'iron', upgrade_mortar: 'iron', upgrade_hoist: 'iron', upgrade_ram: 'iron',
   upgrade_ribs: 'wood', upgrade_oak: 'wood', upgrade_spars: 'wood', upgrade_stern: 'wood', upgrade_bulkheads: 'wood', upgrade_pumps: 'wood',
   upgrade_maneuvering: 'cloth', upgrade_sprinter: 'cloth', upgrade_racing: 'cloth', upgrade_canvas: 'cloth', upgrade_studding: 'cloth', upgrade_tight: 'cloth',
 };

@@ -824,6 +824,122 @@ def gunlocks() -> BA.Vol:
     return M.done()
 
 
+def shot_furnace() -> BA.Vol:
+    """A shot furnace knocked down for stowing: a squat brick oven, its iron door open on a red-hot glow, a short
+    length of stovepipe beside it, and the long iron tongs for carrying the shot."""
+    M = Model(36, 18, 12)
+    BRICK = ["#a4472e", "#9a3f28", "#b04f34"]
+    x0, x1, y0, y1, h = 3, 21, 2, 15, 9
+    oven = slab(M, x0, x1, y0, y1, 0, h, BRICK)
+    course = oven & ((np.floor(M.Z) % 2 == 0) & (M.Z - np.floor(M.Z) < 0.34))
+    M.paint(course, "#d9c7a8")                                                     # the mortar between courses
+    arch = (np.abs(M.CX - 12) < 4.2) & (M.Y >= y1 - 0.5) & (M.Z < 5.5) & (M.Z >= 1)
+    M.a[arch & (M.Y >= y1 - 0.5)] = 0
+    M.paint((np.abs(M.CX - 12) < 4.0) & (M.Y >= y1 - 2.5) & (M.Y < y1 - 0.5) & (M.Z >= 1) & (M.Z < 5.2), ["#ff9a2e", "#ffb84a", "#f07a1c"])
+    for gx in (9.5, 12, 14.5):                                                    # the grate bars across the fire
+        slab(M, gx - 0.3, gx + 0.3, y1 - 3, y1, 1.0, 1.6, GUN)
+    slab(M, 7.5, 8.1, y1 - 0.2, y1 + 1.8, 0.8, 5.6, GUN)                           # the iron door, swung open
+    slab(M, x0 + 4, x1 - 4, y0 + 3, y1 - 3, h, h + 0.6, GUN)                       # an iron plate over the fire, to heat the shot on
+    for k, (bx, by) in enumerate(((10, 6.5), (13.5, 7), (12, 10))):
+        M.ball(bx, by, h + 1.4, 1.2, k)
+    seg(M, (27, 5, 2.4), (33, 5, 2.4), 2.2, GUN)                                     # the stovepipe, laid down
+    M.paint((np.abs(M.CX - 33) < 0.6) & ((M.CY - 5) ** 2 + (M.CZ - 2.4) ** 2 < 1.6 ** 2), "#16171a")
+    seg(M, (24, 11, 0.6), (34, 13.5, 0.6), 0.45, GUN)                                # the tongs
+    seg(M, (24, 12.4, 0.6), (34, 13.9, 0.6), 0.45, GUN[1])
+    M.ball(23.4, 11.7, 1.4, 1.3, 2)                                                 # and a ball in their jaws
+    return M.done()
+
+
+def grapnel(M: Model, cx, cy, z0, L=12.0, deg=0.0, seed=0):
+    """A grappling iron lying on its side: the shank with its ring, and four curved flukes at the crown."""
+    r = math.radians(deg)
+    ux, uy = math.cos(r), math.sin(r)
+    ex, ey = cx + ux * L, cy + uy * L
+    seg(M, (cx, cy, z0 + 0.8), (ex, ey, z0 + 0.8), 0.55, GUN)                       # the shank
+    ring = (np.abs(np.hypot(M.CX - (cx - ux * 1.3), M.CY - (cy - uy * 1.3)) - 1.1) < 0.35) & (np.abs(M.CZ - z0 - 0.8) < 0.4)
+    M.paint(ring, GUN[1])
+    for k, a in enumerate((-1.1, -0.45, 0.45, 1.1)):                                # the flukes, curling back
+        fx, fy = math.cos(r + a), math.sin(r + a)
+        p1 = (ex + fx * 2.4, ey + fy * 2.4, z0 + 0.8 + (0.9 if k in (1, 2) else 0))
+        seg(M, (ex, ey, z0 + 0.8), p1, 0.45, GUN)
+        seg(M, p1, (p1[0] - ux * 1.4, p1[1] - uy * 1.4, p1[2]), 0.4, GUN[k % 2])
+
+
+def grapnels() -> BA.Vol:
+    """Two grappling irons on a coil of their line, ready to be thrown at an enemy's rigging."""
+    M = Model(36, 18, 6)
+    r = np.hypot(M.CX - 9, M.CY - 9)
+    for k, rr in enumerate((2.0, 3.2, 4.4, 5.6, 6.8)):                              # the line, coiled down flat
+        M.paint((np.abs(r - rr) < 0.55) & (M.Z < 1.1 + 0.25 * (k % 2)), ROPE)
+    seg(M, (15.6, 9, 0.5), (21, 6.5, 0.5), 0.5, ROPE)                               # and led off to the irons
+    grapnel(M, 21.5, 6.2, 0, 9.0, -10, 0)
+    grapnel(M, 19.5, 12.5, 0, 9.0, 12, 1)
+    seg(M, (15.0, 11.5, 0.5), (19.0, 12.3, 0.5), 0.5, ROPE)
+    return M.done()
+
+
+def mortar() -> BA.Vol:
+    """A sea mortar on its bed: a squat, thick-walled iron pot cocked up in a heavy oak bed, its trunnions in iron
+    capsquares, a bomb with its fuse beside it."""
+    M = Model(36, 18, 14)
+    slab(M, 2, 22, 2, 16, 0, 3, OAK)                                                 # the bed
+    slab(M, 2, 22, 2, 16, 2.6, 3, OAK[1])
+    for y in (2.6, 14.6):                                                           # the cheeks holding the trunnions
+        slab(M, 7, 17, y, y + 1.0, 3, 7, OAK_LIGHT)
+        slab(M, 10.4, 13.6, y - 0.2, y + 1.2, 6.6, 7.4, GUN)                          # the capsquares
+    seg(M, (12, 3.4, 6.2), (12, 14.6, 6.2), 1.0, GUN)                                # the trunnions
+    # the pot: a short fat barrel cocked up at 45 degrees, its mouth wide and black
+    ax = np.array([math.cos(math.radians(45)), 0.0, math.sin(math.radians(45))], np.float32)
+    c0 = np.array([12 - 3.0, 9, 6.2 - 3.0], np.float32)
+    t = (M.CX - c0[0]) * ax[0] + (M.CY - c0[1]) * ax[1] + (M.CZ - c0[2]) * ax[2]
+    qx, qy, qz = M.CX - (c0[0] + t * ax[0]), M.CY - (c0[1] + t * ax[1]), M.CZ - (c0[2] + t * ax[2])
+    d = np.sqrt(qx * qx + qy * qy + qz * qz)
+    rr = 4.6 - 0.6 * np.sin(np.clip(t / 9, 0, 1) * math.pi)
+    body = (t >= 0) & (t <= 9) & (d <= rr)
+    M.paint(body, GUN)
+    M.paint(body & (np.abs(t - 7.6) < 0.5), GUN[2])                                  # the reinforcing ring
+    M.paint(body & (t > 8.4) & (d >= rr - 1.0), GUN[2])                               # the lip
+    M.a[body & (t > 6.0) & (d < rr - 1.3)] = 0                                      # the bore
+    M.paint((t >= 6.0) & (t < 6.5) & (d < rr - 1.3), "#16171a")
+    M.ball(28.5, 9, 3.2, 3.2, 1)                                                     # a bomb, with its wooden fuse
+    seg(M, (28.5, 9, 6.0), (28.5, 9, 7.6), 0.5, RAW[0])
+    return M.done()
+
+
+def powder_hoist() -> BA.Vol:
+    """A powder hoist taken down: the gallows' two posts and its beam, the block and whip, and a powder keg."""
+    M = Model(36, 18, 8)
+    slab(M, 1, 35, 2, 4, 0, 1.8, PINE)                                               # the beam
+    for x in (2, 26):                                                               # the two posts, shorter
+        slab(M, x, x + 8, 6, 8, 0, 1.8, PINE[1:])
+    slab(M, 15, 18.5, 1.6, 4.4, 1.8, 3.2, OAK)                                       # the block on the beam
+    M.paint((np.hypot(M.CX - 16.7, M.CY - 3) < 0.9) & (M.Z >= 3.2) & (M.Z < 3.6), BRASS)
+    for k, rr in enumerate((1.4, 2.4, 3.4)):                                        # the whip, coiled
+        M.paint((np.abs(np.hypot(M.CX - 21, M.CY - 12.5) - rr) < 0.45) & (M.Z < 0.9 + 0.2 * k), ROPE)
+    keg(M, 9, 13, 3.2, 3.1, 7.5, 1)                                                  # a keg to be swung up
+    seg(M, (34, 7, 0.5), (34, 16, 0.5), 0.45, GUN)                                   # its can hook
+    return M.done()
+
+
+def iron_ram() -> BA.Vol:
+    """An iron ram: a long, tapering beak of riveted plate to be fitted over her forefoot, its point blunt and bright,
+    and the straps that bolt it to her stem."""
+    M = Model(36, 18, 8)
+    t = np.clip((M.CX - 2) / 30, 0, 1)
+    half = 6.2 * (1 - t) + 0.9
+    hz = 4.6 * (1 - t) + 0.8
+    beak = (M.CX >= 2) & (M.CX <= 32) & (np.abs(M.CY - 9) <= half) & (M.Z < hz)
+    M.paint(beak, ["#3e434c", "#444952", "#393e46"])
+    M.paint(beak & (np.abs(M.CY - 9) > half - 0.6), "#5c626c")                       # its plate edges
+    M.paint(beak & (M.CX > 29), ["#9aa1ac", "#8a919b"])                               # the point, worn bright
+    dots(M, beak, 3, "#8a919b")                                                      # rivet heads
+    for x in (4, 9):                                                                # the straps to her stem
+        slab(M, x, x + 1.4, 1.0, 17.0, 0, 1.0, GUN)
+        for y in (1.6, 16.0):
+            M.paint((np.hypot(M.CX - x - 0.7, M.CY - y) < 0.5) & (M.Z >= 1.0) & (M.Z < 1.5), BRASS)
+    return M.done()
+
+
 ITEMS = {
     "battery_light": light_guns,
     "battery_falconet": falconets,
@@ -851,6 +967,11 @@ ITEMS = {
     "upgrade_chasers": chase_guns,
     "upgrade_swivels": swivel_guns,
     "upgrade_locks": gunlocks,
+    "upgrade_furnace": shot_furnace,
+    "upgrade_grapnels": grapnels,
+    "upgrade_mortar": mortar,
+    "upgrade_hoist": powder_hoist,
+    "upgrade_ram": iron_ram,
 }
 
 

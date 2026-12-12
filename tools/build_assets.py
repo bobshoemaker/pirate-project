@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -1776,6 +1777,12 @@ FIT_RED, FIT_GOLD = hexc("#b02a2c"), hexc("#e0b443")              # marines' red
 FIT_BOAT, FIT_BOAT_B, FIT_BOAT_IN = hexc("#2f6f6c"), hexc("#f0ead8"), hexc("#8a6440")   # the bosun's boat
 FIT_CASK, FIT_CRATE, FIT_CRATE_B = hexc("#8a5a30"), hexc("#d0ac70"), hexc("#7a5a34")
 FIT_STRONG, FIT_STRONG_B = hexc("#3a2a1e"), hexc("#f2c84a")       # an ironbound strongbox, its gilt corners and lock
+FIT_BRICK, FIT_BRICK_B = hexc("#a4472e"), hexc("#7c3322")         # the shot furnace's brickwork, and its courses
+FIT_GLOW, FIT_SOOT = hexc("#ff9a2e"), hexc("#26221f")                # its fire, and the soot at its chimney's mouth
+FIT_MORTAR, FIT_MORTAR_B = hexc("#22242a"), hexc("#4a4e58")           # the mortar's black iron, and the light on it
+FIT_POWDER = hexc("#3b2a1c")                                           # a powder keg, brass hooped
+FIT_BRASS = hexc("#d2a843")
+FIT_RAM, FIT_RAM_B = hexc("#3e434c"), hexc("#7d848f")                 # the iron ram, and its rivets and edge
 
 
 def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
@@ -1829,10 +1836,15 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
         x = int(round(cx + off * half)) - 1
         taken[ym - int(span * 0.25):ym + int(span * 0.25), x:x + 4] = True
 
+    slots = slots_of(getattr(hull, "cls", ""))
+    claiming = {"slot": None}                              # the slot the fitting being placed goes in
+
     def spot(s0, s1, where, wmax, lmax, wmin=3, lmin=4):
         """The biggest clear patch of deck, up to wmax across and lmax along, between s0 and s1 along her (0 stern,
         1 bow), on her port or starboard side ('port', 'star', clear of the centreline; +x is her port side) or on it
         ('mid'). Claims it and returns (x0, y0, w, l), or None if there is not wmin by lmin clear there."""
+        if claiming["slot"] and not slots.get(claiming["slot"], 1):
+            return None                                    # she can't carry it: it takes no room from what she can
         rows = []
         for y in range(Y(s0), Y(s1) + 1):
             lo, hi = inner(y)
@@ -1920,6 +1932,7 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
                         v.set(x + dx, y, z, FIT_TRUSS_B)
                     v.set(x + dx, y, top + 1, FIT_IRON)
     items["pumps"] = done(v)
+    claiming["slot"] = "hull"
     # watertight bulkheads: her hatches battened down under black tarpaulins, iron bars across
     v = vol()
     for s0, s1 in ((0.18, 0.5), (0.5, 0.86)):
@@ -2052,6 +2065,7 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
             if (y // 6) % 2 == 0:
                 v.set(x, y, railz(y) - 3, FIT_RED)          # it hangs in folds
     items["marines"] = done(v)
+    claiming["slot"] = "crew"
     # master gunner: round shot in garlands inside her bulwarks, and a pyramid of it either side of a mast
     v = vol()
     for y in range(Y(0.3), Y(0.7), 2):
@@ -2068,6 +2082,7 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
                 for dy in range(lev, k - lev):
                     v.set(x0 + dx, y0 + dy, deck(y0 + dy) + 1 + lev, FIT_SHOT_B if (dx + dy + lev) % 3 == 0 else FIT_SHOT)
     items["gunners"] = done(v)
+    claiming["slot"] = "hold"
     # strongbox: a great ironbound chest on her quarterdeck, gilt at its corners and its lock
     v = vol()
     at = place(0.04, 0.3, "mid", n(9), n(7) + 1, 4, 4)
@@ -2084,6 +2099,7 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
         for dz in (3, 4, 5):                                          # the lock, facing forward
             v.set(x0 + w // 2, y0 + l, deck(y0) + dz, FIT_STRONG_B)
     items["strongbox"] = done(v)
+    claiming["slot"] = "crew"
     # carpenter's crew: a stack of fresh-sawn planks, a workbench and a red tool chest, on her deck aft
     v = vol()
     at = place(0.04, 0.26, "port", n(8) + 1, n(14), 5, 7)
@@ -2158,8 +2174,10 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
     run = max(runs, key=lambda r: len(r) + (len(r) // 2 + 6 if between(r) else 0), default=[])
     l = min(len(run), n(22))
     at = (cx - w // 2 + (0 if w % 2 else 1) - 1, run[0] + (len(run) - l) // 2) if l >= 8 else None
+    boat = None
     if at:
         x0, y0 = at
+        boat = (x0, y0, w, l)
         bc = x0 + (w - 1) / 2
         for y in range(y0, y0 + l):
             t = (y - y0) / (l - 1)
@@ -2181,6 +2199,7 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
                 for z in range(deck(y) + 1, zb):
                     v.set(int(bc), y, z, FIT_BENCH)         # a chock under her
     items["bosun"] = done(v)
+    claiming["slot"] = "hold"
     # extra hold: a great heap of deck cargo forward to port, casks on their sides two tiers high and pale crates
     # stacked three high beside them, all under a lashed cargo net
     v = vol()
@@ -2214,6 +2233,163 @@ def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
             for x in range(x0 - 1, x0 + w + 1):
                 v.set(x, y, deck(y) + max(tops.get((x, y), 1), 1) + 1, FIT_ROPE)
     items["hold"] = done(v)
+    claiming["slot"] = "guns"
+    if boat:                                               # nothing of the deck guns' under the boat
+        taken[boat[1]:boat[1] + boat[3], boat[0] - 1:boat[0] + boat[2] + 1] = True
+    r_ = max(5, n(7)) + 1                                  # nor among the fire buckets round her mainmast
+    taken[max(0, main - r_):main + r_ + 1, cx - r_:cx + r_ + 1] = True
+    items.update(gun_deck_fittings(hull, occ, across, along, Y, deck, railz, inner, cx, n, wl, place, vol, done, taken))
+    return items
+
+
+def slots_of(art: str) -> dict:
+    """How many fittings of each slot a ship of this art can carry, from the classes in src/ships.js (the most of any
+    class drawn with it)."""
+    text = (ROOT / "src/ships.js").read_text()
+    arts = list(re.finditer(r"art: '(\w+)'", text))
+    found = []
+    for i, m in enumerate(arts):
+        if m.group(1) == art:
+            k = re.search(r"slots: \{([^}]*)\}", text[m.end(): arts[i + 1].start() if i + 1 < len(arts) else len(text)])
+            if k:
+                found.append({a: int(b) for a, b in re.findall(r"(\w+): (\d+)", k.group(1))})
+    return {k: max(f.get(k, 0) for f in found) for k in found[0]} if found else {}
+
+
+def gun_deck_fittings(hull, occ, across, along, Y, deck, railz, inner, cx, n, wl, place, vol, done, taken) -> dict:
+    """The deck guns' fittings that stand on her (shot furnace, mortar, powder hoist, grapnels) and the iron ram at her
+    bow: claimed after the rest (deck_fittings), so that what was there keeps its place. On a deck too crowded for
+    another (a war canoe's, with one deck gun's place), one may take the room another of them took, as only one of
+    them can be fitted there."""
+    g, L = hull.geo, hull.L
+    items = {}
+    before = taken.copy()
+    gun_slots = slots_of(getattr(hull, "cls", "")).get("guns", 2)
+
+    def place(*a, _place=place):
+        at = _place(*a)
+        if not at and gun_slots <= 1:
+            taken[:] = before
+            at = _place(*a)
+        return at
+    # shot furnace: a squat brick oven amidships to starboard, its fire glowing at the mouth, a chimney above it
+    v = vol()
+    at = place(0.3, 0.7, "star", n(7), n(8), 4, 5)
+    if at:
+        x0, y0, w, l = at
+        top = 6
+        for y in range(y0, y0 + l):
+            for x in range(x0, x0 + w):
+                for dz in range(1, top + 1):
+                    course = dz % 2 == 0 or (x + y + dz) % 4 == 0
+                    v.set(x, y, deck(y) + dz, FIT_BRICK_B if course else FIT_BRICK)
+        for dz in (2, 3):                                             # the fire, at its mouth facing forward
+            for x in range(x0 + 1, x0 + w - 1):
+                v.set(x, y0 + l - 1, deck(y0) + dz, FIT_GLOW)
+        cxx, cyy = x0 + w // 2 - 1, y0 + l // 2 - 1                    # the chimney
+        for dz in range(top + 1, top + 9):
+            for x in (cxx, cxx + 1):
+                for y in (cyy, cyy + 1):
+                    v.set(x, y, deck(y) + dz, FIT_SOOT if dz >= top + 7 else FIT_BRICK_B if dz % 2 else FIT_BRICK)
+    items["furnace"] = done(v)
+    # mortar: a squat black pot on a heavy bed amidships, its wide mouth open to the sky
+    v = vol()
+    at = place(0.36, 0.66, "mid", n(9), n(9), 5, 5)
+    if at:
+        x0, y0, w, l = at
+        k = min(w, l)
+        bx, by = x0 + (w - k) // 2, y0 + (l - k) // 2
+        for y in range(by, by + k):                                    # the bed, a block of oak
+            for x in range(bx, bx + k):
+                for dz in (1, 2):
+                    v.set(x, y, deck(y) + dz, FIT_BENCH if (x - bx) % 3 else FIT_RIDER)
+        c = (k - 1) / 2
+        for dz in range(3, 3 + max(4, k - 1)):                         # the pot: wide at the base and the lip
+            t = (dz - 3) / max(1, k - 2)
+            r = c * (0.95 - 0.25 * math.sin(math.pi * min(1.0, t)))
+            for y in range(by, by + k):
+                for x in range(bx, bx + k):
+                    d = math.hypot(x - bx - c, y - by - c)
+                    if d <= r + 0.3:
+                        lip = dz == 2 + max(4, k - 1)
+                        hollow = lip and d < r - 1.2
+                        v.set(x, y, deck(y) + dz, FIT_SOOT if hollow else FIT_MORTAR_B if (x - bx < c and y - by > c) else FIT_MORTAR)
+    items["mortar"] = done(v)
+    # powder hoist: a tall gallows over a hatch abaft the mainmast, a powder keg swung up on its whip
+    v = vol()
+    at = place(0.16, 0.5, "port", n(8), n(8), 4, 4)
+    if at:
+        x0, y0, w, l = at
+        for y in range(y0, y0 + l):                                    # the hatch and its coaming
+            for x in range(x0, x0 + w):
+                edge = x in (x0, x0 + w - 1) or y in (y0, y0 + l - 1)
+                v.set(x, y, deck(y) + 1, FIT_BENCH if edge else FIT_SOOT)
+        hh = 14
+        xm = x0 + w // 2
+        for y in (y0, y0 + l - 1):                                     # two posts and a beam across them
+            for dz in range(2, hh + 1):
+                v.set(xm, y, deck(y) + dz, FIT_BENCH)
+        for y in range(y0, y0 + l):
+            v.set(xm, y, deck(y) + hh + 1, FIT_RIDER)
+        ym = y0 + l // 2
+        v.set(xm, ym, deck(ym) + hh, FIT_IRON)                         # the block, and the whip down to the keg
+        for dz in range(10, hh):
+            v.set(xm, ym, deck(ym) + dz, FIT_ROPE)
+        for dz in range(4, 10):                                        # the keg, hooped in brass, swung up
+            for dx in (-2, -1, 0, 1, 2):
+                for dy in (-2, -1, 0, 1, 2):
+                    if abs(dx) + abs(dy) < 3 or (dz in (6, 7) and max(abs(dx), abs(dy)) < 2):
+                        v.set(xm + dx, ym + dy, deck(ym) + dz, FIT_BRASS if dz in (4, 9) or abs(dx) + abs(dy) == 2 and dz in (5, 8) else FIT_POWDER)
+    items["hoist"] = done(v)
+    # grapnels: four-pronged irons standing ready on their lines, the lines coiled down on her deck, one each side aft
+    v = vol()
+    for side in ("star", "port"):
+        at = place(0.14, 0.5, side, 6, 6, 4, 4)
+        if not at:
+            continue
+        x0, y0, w, l = at
+        c = ((w - 1) / 2, (l - 1) / 2)
+        for y in range(y0, y0 + l):                                    # the coil of line
+            for x in range(x0, x0 + w):
+                d = math.hypot(x - x0 - c[0], y - y0 - c[1])
+                if d <= c[0] + 0.4:
+                    v.set(x, y, deck(y) + 1, FIT_ROPE if d > 0.9 else FIT_BENCH)
+                    if d > c[0] - 0.8:
+                        v.set(x, y, deck(y) + 2, FIT_ROPE)
+        xm, ym = x0 + w // 2, y0 + l // 2                              # the iron stood on it, flukes up and out
+        for dz in range(2, 8):
+            v.set(xm, ym, deck(ym) + dz, FIT_IRON)
+        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            v.set(xm + dx, ym + dy, deck(ym) + 7, FIT_IRON_B)
+            v.set(xm + 2 * dx, ym + 2 * dy, deck(ym) + 8, FIT_IRON)
+            v.set(xm + 2 * dx, ym + 2 * dy, deck(ym) + 9, FIT_IRON_B)
+        items["grapnels"] = done(v)
+    # iron ram: an iron-shod beak at her forefoot, running out ahead of her at the waterline, strapped up her stem
+    v = vol()
+    top = None
+    for z in range(wl, wl + 4):
+        r = along(cx, z)
+        if r:
+            top = max(top or 0, r[1])
+    if top is not None:
+        lr = max(5, n(12))
+        for i in range(lr + 3):
+            y = top - 2 + i
+            t = max(0.0, (i - 2) / lr)
+            half = 2.2 * (1 - t) + 0.4
+            hz = 2.6 * (1 - t) + 0.6
+            zc = wl + 1
+            for x in range(int(cx - half - 1), int(cx + half + 2)):
+                for z in range(int(zc - hz), int(zc + hz) + 1):
+                    if abs(x - cx) <= half and abs(z - zc) <= hz:
+                        edge = abs(x - cx) > half - 1 or i == lr + 2
+                        v.set(x, y, z, FIT_RAM_B if edge and (i % 3 == 0 or i == lr + 2) else FIT_RAM)
+        for z in range(wl + 3, deck(L - 1) + 1, 2):                    # iron straps up her stem
+            r = along(cx, z)
+            if r:
+                for x in (cx - 1, cx, cx + 1):
+                    v.set(x, r[1] + 1, z, FIT_RAM)
+    items["ram"] = done(v)
     return items
 
 
@@ -3904,6 +4080,7 @@ def main():
         # the same hull with nobody aboard, for the inventory's portrait: what was under each hand is put back
         bare = bares[name] = items[name].trimmed()
         if name != "trader":                                    # what she can have fitted that shows on her
+            hull.cls = name
             for fit, (fv, z0) in fitting_items(hull).items():
                 items[f"{name}_fit_{fit}"] = fv
                 extra[f"{name}_fit_{fit}"] = dict(fitting=fit, fitOf=name, zBase=z0)

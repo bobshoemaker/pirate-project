@@ -228,7 +228,8 @@ export function mastFall(x, y, z, dx, dy) {
 export function muzzle(ev, rx, ry, wind, dx = 0, dy = 0) {
   const x = ev.x + dx, y = ev.y + dy, z = ev.z;
   const flash = ev.flash || 1, smoke = ev.smoke || 1;
-  for (const [id, vx, vy, vz] of ev.balls) balls.set(id, { x, y, z, vx, vy, vz, g: ev.g || GRAVITY, ammo: AMMO[ev.ammo] });
+  // red-hot shot from a shot furnace glows; a mortar's bomb is bigger, its fuse burning
+  for (const [id, vx, vy, vz] of ev.balls) balls.set(id, { x, y, z, vx, vy, vz, g: ev.g || GRAVITY, ammo: AMMO[ev.ammo], hot: !!ev.hot, bomb: !!ev.mortar });
   air.push({ x, y, z, vx: 0, vy: 0, vz: 0, r0: 3.2 * flash, r1: 1.5 * flash, life: 0.08 * Math.sqrt(flash), age: 0, col: [1, 0.78, 0.3], g: 0 });
   for (let i = 0; i < Math.round(4 * smoke); i++) {
     const s = rand(12, 55);
@@ -400,8 +401,10 @@ export function draw(renderer, cam, sun, b) {
   for (const ball of balls.values()) {
     const [x, y] = renderer.project(cam, ball.x, ball.y, ball.z);
     if (x < -12 || y < -40 || x > W + 12 || y > H + 12) continue;
-    const br = ball.ammo.r;
-    b.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, br, br, 0.1, 0.1, 0.13, 0.6);
+    const br = ball.bomb ? 2 : ball.ammo.r;
+    if (ball.hot) b.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, br + 0.6, br + 0.6, 1, 0.42, 0.1, 0.6);
+    else b.air.add(Math.round(x) + 0.5, Math.round(y) + 0.5, br, br, 0.1, 0.1, 0.13, 0.6);
+    if (ball.bomb && Math.random() < 0.7) b.air.add(Math.round(x) + 1.5, Math.round(y) - 1.5, 0.7, 0.7, 1, 0.85, 0.35, 0.6);   // the fuse
     const [sx, sy] = renderer.project(cam, ball.x - sun.x * ball.z * SHADOW_LEN, ball.y - sun.y * ball.z * SHADOW_LEN);
     b.shadows.add(sx, sy, 1.6, 1.6 * SQUASH, 1, 0, 0, 1);
   }

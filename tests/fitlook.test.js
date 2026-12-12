@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import manifest from '../assets/manifest.js';
-import { fitLook, PLAIN, SHOWN } from '../src/client/fitlook.js';
-import { CLASSES } from '../src/ships.js';
+import { fitLook, PLAIN, SHOWN, SHADED } from '../src/client/fitlook.js';
+import { CLASSES, UPGRADES, BATTERY, PLAYABLE, baseOf } from '../src/ships.js';
 
 test('a plain ship, or one whose loadout is not known, is drawn as her art is', () => {
   assert.equal(fitLook('frigate'), PLAIN);
@@ -12,7 +12,7 @@ test('a plain ship, or one whose loadout is not known, is drawn as her art is', 
 });
 
 test('the battery, the hull and the rig change her look, and the fittings that show are stacks of her own', () => {
-  const look = fitLook({ cls: 'frigate', battery: 'culverin', upgrades: ['copper', 'ironbands', 'racing', 'swivels', 'chasers', 'pumps'] });
+  const look = fitLook({ cls: 'frigate', battery: 'culverin', upgrades: ['copper', 'ironbands', 'racing', 'swivels', 'chasers'] });
   assert.notDeepEqual(look.gun.slice(0, 3), [0, 0, 0], 'culverins are bronze');
   assert.equal(look.bottom[3], 1, 'copper covers her bottom');
   assert.ok(look.side[0] > 0, 'iron bands down her side');
@@ -34,4 +34,51 @@ test('every class but the trader has a stack for each fitting that shows, and he
     }
     assert.ok(manifest[`${c.art}_fit_swivels`], `${cls} can show swivels`);
   }
+});
+
+// What each fitting looks like on her, taken one at a time, as fitLook gives it: so two can be told apart.
+const lookOf = (cls, battery, upgrades) => {
+  const l = fitLook({ cls, battery, upgrades });
+  return JSON.stringify({ ...l, fits: l.fits.map((f) => f.replace(`${CLASSES[cls].art}_`, '')) });
+};
+
+test('every fitting shows on her, on every class that can take it, each its own way', () => {
+  const fittings = Object.keys(UPGRADES).filter((id) => id === baseOf(id));
+  for (const id of fittings) assert.ok(SHOWN.includes(id) || SHADED.includes(id), `${id} shows`);
+  for (const cls of PLAYABLE) {
+    const plain = lookOf(cls, 'medium', []), seen = new Map();
+    for (const id of fittings) {
+      if (!CLASSES[cls].slots[UPGRADES[id].slot]) continue;          // a class with no socket for it never has it
+      const look = lookOf(cls, 'medium', [id]);
+      assert.notEqual(look, plain, `${id} shows on a ${cls}`);
+      assert.ok(!seen.has(look), `${id} looks like ${seen.get(look)} on a ${cls}`);
+      seen.set(look, id);
+      if (SHOWN.includes(id)) for (const f of fitLook({ cls, battery: 'medium', upgrades: [id] }).fits) assert.ok(existsSync(manifest[f].file), `${f} is there`);
+    }
+  }
+});
+
+test('every battery looks its own: its metal and how far its guns run out', () => {
+  const batteries = Object.keys(BATTERY).filter((id) => id === baseOf(id));
+  const seen = new Map();
+  for (const id of batteries) {
+    const look = lookOf('brig', id, []);
+    assert.ok(!seen.has(look), `${id} looks like ${seen.get(look)}`);
+    seen.set(look, id);
+  }
+});
+
+test('a fitting that goes with a rig is cut out about the same mast, and is not a rig of her own', () => {
+  const look = fitLook({ cls: 'brig', battery: 'medium', upgrades: ['studding', 'slings'] });
+  const onRigs = look.fits.filter((f) => manifest[f].rigOf);
+  assert.ok(onRigs.length >= 3, 'studding sails on each square rig, slings on every yard');
+  for (const f of onRigs) {
+    const rig = manifest[manifest[f].rigOf];
+    assert.equal(rig.parent, 'brig');
+    assert.equal(manifest[f].parent, undefined);
+    assert.equal(manifest[f].along, rig.along, 'about the same mast');
+    assert.equal(manifest[f].kind, rig.kind);
+  }
+  // a ship with no square yards shows studding sails as a spritsail under her bow
+  assert.deepEqual(fitLook({ cls: 'xebec', battery: 'medium', upgrades: ['studding'] }).fits, ['xebec_fit_studding']);
 });

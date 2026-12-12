@@ -1269,6 +1269,54 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                     put(my, xr, yr, z, col, (group, round(frac * 255)))
                 prev[xr] = yy
 
+        # what two fittings add to every square sail, each into a volume of its own in the rig's frame (into_fit)
+        def studding():
+            # a studding sail out beyond each leech, on a boom run out past the yardarm; it sets and furls with her sail
+            sw = max(3.0, 0.42 * hw_top)
+            bot = z_top - max(3, int(rows * 0.8))
+            for side in (-1, 1):
+                for xr in halves(hw_top + 1, hw_top + 2 + sw):
+                    for yr in (4, 4.5):
+                        put(my, side * xr, yr, z_top, C["spar"])
+                prev = {}
+                for z in range(bot, z_top):
+                    t = (z - z_bot) / rows
+                    edge = math.floor(lerp(hw_bot, hw_top, t))
+                    w_ = sw * (0.75 + 0.25 * (z - bot) / max(1, z_top - bot))
+                    b = bulge * 0.8 * math.sin(math.pi / 2 * min(1.0, (1 - t) * 1.7))
+                    yy = 6 + int(round(b))
+                    frac = (z_top - 1 - z) / max(1, rows - 1)
+                    for xr in halves(edge + 1, edge + 1 + w_):
+                        col = C["sail_b"] if int(xr) % 4 == 0 else C["sail"]
+                        if z == bot or xr > edge + w_ - 0.6:
+                            col = shade(C["sail_c"], 0.97)
+                        lo, hi = min(yy, prev.get(xr, yy)), max(yy, prev.get(xr, yy)) + 1.5
+                        for yr in halves(lo, hi):
+                            put(my, side * xr, yr, z, col, (group, round(frac * 255)))
+                        prev[xr] = yy
+
+        def slings():
+            # the yard hung from the mast by two iron chains, an iron truss at its middle and iron bands at the yardarms
+            for xr in (-2, -1.5, 1.5, 2):
+                for k in range(8):
+                    put(my, xr, 4.5 - k * 0.4, z_top + 2 + k, FIT_IRON if k % 2 else FIT_IRON_B)
+            for side in (-1, 1):
+                for xr in (hw_top - 1, hw_top - 0.5, hw_top + 0.5, hw_top + 1):
+                    ring = abs(xr) % 1 == 0
+                    for yr in (3, 3.5, 5.5, 6):
+                        put(my, side * xr, yr, z_top, FIT_IRON)
+                        put(my, side * xr, yr, z_top + 1, FIT_IRON_B if ring else FIT_IRON)
+                    for yr in (4, 4.5, 5):
+                        put(my, side * xr, yr, z_top - 1, FIT_IRON)
+                        put(my, side * xr, yr, z_top + 2, FIT_IRON_B)
+            for xr in halves(-1.5, 1.5):
+                for yr in (3, 3.5, 5.5, 6):
+                    for dz in (0, 1):
+                        put(my, xr, yr, z_top + dz, FIT_IRON_B)
+
+        into_fit("studding", studding)
+        into_fit("slings", slings)
+
 
     # ---- standing rigging: shrouds from the chainplates up to each top
     shroud = (88, 70, 54)
@@ -1325,6 +1373,21 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     GROUP = dict(A=A, B=B)
     hull = v
     rigs = []
+    rig_fits = {}           # what fittings add to the rig being built: {fitting: Vol in the rig's frame}
+
+    def into_fit(fit, draw):
+        """Run draw (which sets voxels with put, line and the rest) into a fitting's own volume for the rig being
+        built, so it can be drawn with that rig, turning with its yards, only when the fitting is fitted."""
+        nonlocal v
+        keep = v
+        if fit not in rig_fits:
+            rig_fits[fit] = Vol(W, L, H)
+            rig_fits[fit].res = R
+        v = rig_fits[fit]
+        try:
+            draw()
+        finally:
+            v = keep
 
     def begin_rig():
         nonlocal v
@@ -1335,7 +1398,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         nonlocal v
         rigs.append(dict(name=name, vol=v, mast_y=mast_y, kind=kind, sails=list(sails), reach=reach,
                          mast=mast_name, drive=K["drive"].get(name, 0), delay=K["delay"].get(name, 0.5),
-                         braceRate=K["brace"].get(name), gaff=gaff))
+                         braceRate=K["brace"].get(name), gaff=gaff, fits=dict(rig_fits)))
+        rig_fits.clear()
         v = hull
 
     def sails_of(specs, my_):
@@ -1417,6 +1481,20 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
 
         gx, gy = cx + 0.5, zy - 3 - (gn - 1) - rk(PEAK)
         flag_z = None
+        def gaff_slings(zy=zy, THROAT=THROAT, PEAK=PEAK, gn=gn):
+            # a chain from the mast down to the jaws of the gaff (a lateen's yard), iron bands at the jaws and the peak
+            for k in range(9):
+                z = THROAT + 10 - k
+                for dx in (-1, 1):
+                    line((cx + 0.5 + dx, zy - 1 - k * 0.25 - rk(z), z), (cx + 0.5 + dx, zy - 1 - k * 0.25 - rk(z), z),
+                         FIT_IRON if k % 2 else FIT_IRON_B, thick=1)
+            for i, zc in ((0, THROAT + 1), (gn - 1, PEAK + 1)):
+                y = zy - 3 - i
+                for yy in (y, y - 1):
+                    for dx, dz in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, 1), (1, 1), (-1, -1), (1, -1)):
+                        line((cx + 0.5 + dx, yy - rk(zc + dz), zc + dz), (cx + 0.5 + dx, yy - rk(zc + dz), zc + dz), FIT_IRON, thick=1)
+
+        into_fit("slings", gaff_slings)
         if gi == len(K["gaffs"]) - 1 and dress["ensign"]:
             # the ensign flies from a short staff at the gaff's peak, above the
             # sail, so it clears the leech and everything on the deck
@@ -1574,13 +1652,16 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     # the shell where nothing has since been built on it or cut out of it
     hull.shell = dict(mat=np.where((hull.a == bare).all(-1), mat, 0), strake=strake)
     # where her decks and rail are along her, for the fittings that stand on them (fitting_items)
-    hull.geo = dict(cx=cx, y0=y0, bow=bow, deck=[deck_h(S(y)) for y in range(L)], rail=[rail(S(y)) for y in range(L)])
+    hull.geo = dict(cx=cx, y0=y0, bow=bow, deck=[deck_h(S(y)) for y in range(L)], rail=[rail(S(y)) for y in range(L)],
+                    masts=masts, square=bool(K["square"]))
     return hull, rigs
 
 
 FIT_IRON, FIT_IRON_B = hexc("#2a2c33"), hexc("#3c3f48")
 FIT_SPAR, FIT_SPAR_B = hexc("#7a5230"), hexc("#6a4628")      # tarred spare spars, dark against her pale deck
+FIT_SPAR_END = hexc("#e8e0cc")                                    # their ends painted white
 FIT_ROPE = hexc("#e2cf9c")
+C_SPAR = hexc("#4a3020")                                          # yards and the jigger's mast, as her own spars
 
 
 def fitting_items(hull: Vol) -> dict[str, tuple[Vol, int]]:
@@ -1654,7 +1735,7 @@ def fitting_items(hull: Vol) -> dict[str, tuple[Vol, int]]:
     # spare spars: two pale spars along her waist either side of the masts, lashed down at each end
     v = Vol(W, L, hull.H)
     ym = int(round(g["y0"] + 0.5 * span))
-    z = g["deck"][ym] + 1
+    z = g["deck"][ym] + 4                                          # up on crutches, where they are seen over her deck
     e = across(ym, g["rail"][ym])
     if e:
         half = (e[1] - e[0]) / 2
@@ -1664,13 +1745,476 @@ def fitting_items(hull: Vol) -> dict[str, tuple[Vol, int]]:
             for i in range(n):
                 yy = ym - n // 2 + i
                 lash = i in (3, 4, n - 5, n - 4)
+                if i in (5, n - 6):                                               # a crutch under them
+                    for zz in range(g["deck"][yy] + 1, z):
+                        v.set(x + 1, yy, zz, FIT_SPAR_B)
+                        v.set(x + 2, yy, zz, FIT_SPAR_B)
                 for xx, zz in ((x, z), (x + 2, z), (x + 1, z + 2)):              # two spars and a third on top
-                    col = FIT_ROPE if lash else FIT_SPAR if ((i + xx) // 6) % 2 else FIT_SPAR_B
+                    col = FIT_ROPE if lash else FIT_SPAR_END if i < 2 or i >= n - 2 else FIT_SPAR if ((i + xx) // 6) % 2 else FIT_SPAR_B
                     for dx in (0, 1):
                         v.set(xx + dx, yy, zz, col)
                         v.set(xx + dx, yy, zz + 1, col if lash else shade(col, 1.25))
     items["spars"] = done(v)
+    items.update(deck_fittings(hull, occ, across, along, done))
     return {k: x for k, x in items.items() if x}
+
+
+# what more fittings are made of, as they show on her
+FIT_TAR, FIT_TAR_B = hexc("#1f1d1b"), hexc("#3a342c")           # tarred wales and tarpaulins
+FIT_RIDER = hexc("#5a3a22")                                       # the riders' dark timber
+FIT_PLATE, FIT_RIVET = hexc("#4a4e57"), hexc("#8a8f99")           # iron plating and its rivet heads
+FIT_TRUSS, FIT_TRUSS_B = hexc("#c09058"), hexc("#a07444")         # fresh pale timber, for the bracing truss
+FIT_BUCKET, FIT_BUCKET_B = hexc("#d29a2e"), hexc("#3a2410")       # ochre fire buckets with black hoops
+FIT_SAIL, FIT_SAIL_B, FIT_SAIL_C = hexc("#efe6cf"), hexc("#d8ccad"), hexc("#bba98a")
+FIT_STAY = hexc("#0c0c0e")                                        # tarred black stays
+FIT_HAMMOCK, FIT_HAMMOCK_B = hexc("#f1ece0"), hexc("#b8b2a0")     # hammocks rolled in the rail nettings
+FIT_SHOT, FIT_SHOT_B = hexc("#15161a"), hexc("#5a5e68")           # round shot and its shine
+FIT_PLANK, FIT_PLANK_B = hexc("#e2c48c"), hexc("#c9a66a")         # fresh-sawn planks
+FIT_BENCH, FIT_CHEST = hexc("#6e4a2a"), hexc("#a8322c")           # a workbench, a red tool chest
+FIT_AWNING, FIT_AWNING_B = hexc("#f4f1e6"), hexc("#7da07a")       # the sick berth's awning, green-striped
+FIT_RED, FIT_GOLD = hexc("#b02a2c"), hexc("#e0b443")              # marines' red waistcloths, gilt trim
+FIT_BOAT, FIT_BOAT_B, FIT_BOAT_IN = hexc("#2f6f6c"), hexc("#f0ead8"), hexc("#8a6440")   # the bosun's boat
+FIT_CASK, FIT_CRATE, FIT_CRATE_B = hexc("#8a5a30"), hexc("#d0ac70"), hexc("#7a5a34")
+FIT_STRONG, FIT_STRONG_B = hexc("#3a2a1e"), hexc("#f2c84a")       # an ironbound strongbox, its gilt corners and lock
+
+
+def deck_fittings(hull: Vol, occ, across, along, done) -> dict:
+    """The fittings that stand on her deck, hang on her side or reach up into her rigging, each a stack of its own in
+    her frame (see fitting_items). Every one has a place of its own on the deck, claimed in turn, so that any of them
+    can be fitted together and none stands in another or in a mast. Sizes go with her beam, so a war canoe's are small."""
+    g, W, L, H = hull.geo, hull.W, hull.L, hull.H
+    span = g["bow"] - g["y0"]
+    cx = int(round(g["cx"]))
+    Y = lambda s: int(round(g["y0"] + s * span))
+    # nothing of a fitting is drawn inside her: where she is solid (her hands are not), it gives way
+    solid = occ.copy()
+    for s_ in hull.sailors:
+        x, y, z = s_["box"]
+        solid[z:z + 7, y:y + 2, x:x + 2] = s_["under"][..., 3] > 0
+    crop = done
+
+    def done(v):
+        v.a[solid] = 0
+        v.t[solid] = 0
+        return crop(v)
+
+    deck = lambda y: g["deck"][max(0, min(L - 1, y))]
+    railz = lambda y: g["rail"][max(0, min(L - 1, y))]
+    ym = Y(0.5)
+    e = across(ym, railz(ym))
+    half = (e[1] - e[0]) / 2 if e else 10
+    q = max(0.45, min(1.0, half / 15))                     # her size against a brig's
+    n = lambda k: max(1, int(round(k * q)))
+    masts = {k: m[0] for k, m in g["masts"].items()}
+    main = masts.get("main", next(iter(masts.values()), Y(0.5)))
+    # her waterline: the top of her bottom's tagged voxels amidships
+    wl = int(max([z for z in range(H) if (hull.t[z, ym, :, 0] == BOTTOM).any()] or [deck(ym) - 6]))
+
+    def inner(y):
+        """The deck's clear width at y: inside her bulwarks, measured at her rail."""
+        r = across(y, railz(y))
+        return (r[0] + 2, r[1] - 2) if r else (cx, cx)
+
+    taken = np.zeros((L, W), bool)                         # the deck claimed so far
+    for my in masts.values():                              # round each mast
+        taken[max(0, my - 4):my + 4, cx - 4:cx + 5] = True
+    for end, x in ((1, cx + 3), (-1, cx - 3)):              # the chase guns' run at bow and stern
+        y = Y(0.9 if end > 0 else 0.1)
+        r = along(x, max(deck(y) + 2, railz(y) - 1))
+        if r:
+            ye = r[1] if end > 0 else r[0]
+            a_, b_ = sorted((ye, ye - end * 12))
+            taken[a_:b_ + 1, x - 1:x + 3] = True             # the gun and its carriage
+    for off in (-0.55, 0.55):                              # the spare spars along her waist
+        x = int(round(cx + off * half)) - 1
+        taken[ym - int(span * 0.25):ym + int(span * 0.25), x:x + 4] = True
+
+    def spot(s0, s1, where, wmax, lmax, wmin=3, lmin=4):
+        """The biggest clear patch of deck, up to wmax across and lmax along, between s0 and s1 along her (0 stern,
+        1 bow), on her port or starboard side ('port', 'star', clear of the centreline; +x is her port side) or on it
+        ('mid'). Claims it and returns (x0, y0, w, l), or None if there is not wmin by lmin clear there."""
+        rows = []
+        for y in range(Y(s0), Y(s1) + 1):
+            lo, hi = inner(y)
+            a, b = {"star": (lo, cx - 3), "port": (cx + 3, hi), "mid": (cx - 5, cx + 5)}[where]
+            a, b = max(a, lo), min(b, hi)
+            free = [x for x in range(a, b + 1) if not taken[y, x]]
+            rows.append((y, set(free)))
+        best = None
+        for i in range(len(rows)):
+            common = rows[i][1]
+            for j in range(i, len(rows)):
+                common = common & rows[j][1] if j > i else common
+                if not common:
+                    break
+                # the widest run of clear columns common to these rows
+                xs, run, cur = sorted(common), [], []
+                for x in xs:
+                    cur = cur + [x] if cur and x == cur[-1] + 1 else [x]
+                    if len(cur) > len(run):
+                        run = cur
+                w, l = min(len(run), wmax), min(j - i + 1, lmax)
+                if w >= wmin and l >= lmin and (not best or w * l > best[2] * best[3]):
+                    # inboard on either side, clear of the guns along her rails; in the middle on her centreline
+                    x0 = run[-1] - w + 1 if where == "star" else run[0] if where == "port" else run[0] + (len(run) - w) // 2
+                    best = (x0, rows[i][0] + (j - i + 1 - l) // 2, w, l)
+        if best:
+            x0, y0, w, l = best
+            taken[y0:y0 + l, x0:x0 + w] = True
+        return best
+
+    def place(s0, s1, where, wmax, lmax, wmin=3, lmin=4):
+        """spot, or failing that (a narrow deck, a war canoe's) anywhere clear along her, a little smaller."""
+        return (spot(s0, s1, where, wmax, lmax, wmin, lmin) or spot(0.08, 0.92, where, wmax, lmax, 3, 4)
+                or spot(0.08, 0.92, "mid", wmax, lmax, 3, 4)
+                or spot(0.08, 0.92, "port" if where == "star" else "star", wmax, lmax, 3, 4)
+                or spot(0.05, 0.95, "mid", wmax, lmax, 3, 3))
+
+    def vol():
+        return Vol(W, L, H)
+
+    items = {}
+    # -- hull ---------------------------------------------------------------------------------------------------
+    # reinforced ribs: two heavy tarred wales the length of her side, and dark riders bolted between them
+    v = vol()
+    z1, z2 = (wl + deck(ym)) // 2, deck(ym) - 1
+    for y in range(Y(0.06), Y(0.94)):
+        for z in (z1, z1 + 1, z2, z2 + 1):
+            r = across(y, z)
+            if r:
+                for x in (r[0] - 1, r[1] + 1):
+                    v.set(x, y, z, FIT_TAR if z in (z1, z2) else FIT_TAR_B)
+        if (y - Y(0.06)) % 8 in (0, 1):
+            for z in range(z1 + 2, z2):
+                r = across(y, z)
+                if r:
+                    for x in (r[0] - 1, r[1] + 1):
+                        v.set(x, y, z, FIT_RIDER)
+    items["ribs"] = done(v)
+    # reinforced stern: her stern and quarters plated in riveted iron, waterline to rail
+    v = vol()
+    for z in range(wl, railz(g["y0"] + 2) + 1):
+        for x in range(W):
+            r = along(x, z)
+            if r and r[0] < Y(0.12):
+                v.set(x, r[0] - 1, z, FIT_RIVET if (x % 4 == 0 and z % 3 == 0) else FIT_PLATE)
+        for y in range(g["y0"], Y(0.14)):
+            r = across(y, z)
+            if r:
+                for x in (r[0] - 1, r[1] + 1):
+                    v.set(x, y, z, FIT_RIVET if (y % 4 == 0 and z % 3 == 0) else FIT_PLATE)
+    items["stern"] = done(v)
+    # internal bracing: a hogging truss either side of her centreline, an arch of pale timber on posts, iron-strapped
+    v = vol()
+    a_, b_ = Y(0.16), Y(0.84)
+    for off in (-1, 1):
+        x = cx + off * max(3, int(round(0.38 * half)))
+        for y in range(a_, b_ + 1):
+            t = (y - a_) / (b_ - a_)
+            top = deck(y) + 2 + int(round(n(9) * math.sin(math.pi * t)))
+            for dx in (0, 1):
+                v.set(x + dx, y, top, FIT_TRUSS)
+                v.set(x + dx, y, top - 1, FIT_TRUSS_B)
+                if (y - a_) % 12 == 0:
+                    for z in range(deck(y) + 1, top - 1):
+                        v.set(x + dx, y, z, FIT_TRUSS_B)
+                    v.set(x + dx, y, top + 1, FIT_IRON)
+    items["pumps"] = done(v)
+    # watertight bulkheads: her hatches battened down under black tarpaulins, iron bars across
+    v = vol()
+    for s0, s1 in ((0.18, 0.5), (0.5, 0.86)):
+        at = spot(s0, s1, "mid", n(11), n(9), 4, 4)
+        if not at:
+            continue
+        x0, y0, w, l = at
+        # over whatever stands on her deck there (a hatch's coaming, its grating), and down to the deck round it
+        zt = max([deck(y) + 1] + [int(z) + 1 for y in range(y0, y0 + l) for x in range(x0, x0 + w)
+                                  for z in np.nonzero(solid[deck(y) + 1:deck(y) + 6, y, x])[0] + deck(y) + 1])
+        for y in range(y0, y0 + l):
+            for x in range(x0, x0 + w):
+                edge = x in (x0, x0 + w - 1) or y in (y0, y0 + l - 1)
+                for z in range(deck(y) + 1, zt + 1) if edge else (zt,):
+                    v.set(x, y, z, FIT_TAR_B if (y - y0) % 3 == 1 and not edge else FIT_TAR)
+        for y in (y0 + 1, y0 + l - 2):
+            for x in range(x0 - 1, x0 + w + 1):
+                v.set(x, y, zt + 1, FIT_IRON)
+                v.set(x, y, deck(y) + 1, FIT_IRON)
+    items["bulkheads"] = done(v)
+    # lined magazine: a ring of ochre fire buckets about her mainmast
+    v = vol()
+    rr = max(5, n(7))
+    for k in range(10):
+        a = k / 10 * 2 * math.pi
+        bx, by = int(round(cx + rr * math.cos(a))), int(round(main + rr * math.sin(a)))
+        lo, hi = inner(by)
+        if not lo + 1 <= bx <= hi - 1:
+            continue
+        for dx in (0, 1):
+            for dy in (0, 1):
+                for dz in (1, 2, 3):
+                    v.set(bx + dx, by + dy, deck(by) + dz, FIT_BUCKET_B if dz == 2 else FIT_BUCKET)
+        v.set(bx, by, deck(by) + 4, FIT_BUCKET_B)
+    items["magazine"] = done(v)
+    # -- rig ------------------------------------------------------------------------------------------------------
+    # handy lateen sails: a lateen jigger stepped right aft, its long yard raked up over the stern
+    v = vol()
+    jy, jx = Y(0.05) + 1, cx + 1
+    jd = deck(jy)
+    jh = n(28) + 6
+    for z in range(jd + 1, jd + jh):
+        for dx in (0, 1):
+            v.set(jx + dx, jy, z, C_SPAR)
+    ln = n(30) + 6                                          # the yard, tack forward and low, peak aft and high
+    tack, peak = (jy + int(ln * 0.62), jd + 6), (jy - int(ln * 0.38), jd + jh + 4)
+    for i in range(ln + 1):
+        t = i / ln
+        y, z = lerp(tack[0], peak[0], t), lerp(tack[1], peak[1], t)
+        v.set(jx, y, z, C_SPAR)
+        v.set(jx + 1, y, z, C_SPAR)
+    for z in range(tack[1] - 1, peak[1] - 1):              # the sail: under the yard, its foot along the deck aft
+        t = (z - tack[1]) / max(1, peak[1] - tack[1])
+        y_hi = int(lerp(tack[0], peak[0], max(0.0, t))) - 1
+        y_lo = peak[0] + 1
+        for y in range(y_lo, y_hi + 1):
+            f = (y_hi - y) / max(1, y_hi - y_lo)
+            col = FIT_SAIL_B if (z - tack[1]) % 6 == 0 else FIT_SAIL
+            if y in (y_lo, y_hi):
+                col = FIT_SAIL_C
+            v.set(jx + 2, y, z, col, (SAIL_A, round(min(1.0, f) * 255)))
+    for i in range(1, ln):                                  # furled along the yard
+        t = i / ln
+        y, z = lerp(tack[0], peak[0], t), lerp(tack[1], peak[1], t) - 1
+        v.set(jx + 2, y, z, FIT_SAIL_C, (SAIL_A + 2, 0))
+        v.set(jx + 2, y, z - 1, FIT_SAIL, (SAIL_A + 2, 1))
+    items["maneuvering"] = done(v)
+    # tight rigging: tarred black stays from each masthead down to her rails, set up hard
+    v = vol()
+
+    def stay(p0, p1, thick=2):
+        k = int(max(abs(p1[i] - p0[i]) for i in range(3)) * 2) + 1
+        for i in range(k + 1):
+            px, py, pz = (lerp(p0[j], p1[j], i / k) for j in range(3))
+            for dx in range(thick):
+                v.set(px + dx, py, pz, FIT_STAY)
+
+    for name, (yy, top, base, top_at) in g["masts"].items():
+        for side in (-1, 1):
+            for dy in (-18, 10):
+                fy = yy + int(dy * q)
+                r = across(fy, railz(fy))
+                if not r:
+                    continue
+                fx = r[0] - 1 if side < 0 else r[1] + 1
+                stay((fx, fy, railz(fy) + 1), (cx + side * 2, yy, top_at - 2))
+        stay((cx, yy - 1, top - 4), (cx, g["y0"] + 2, railz(g["y0"] + 2) + 2), 1)
+    items["tight"] = done(v)
+    # studding sails, on a ship without a yard for them: a spritsail under her bow, set and furled with her sails
+    if not g["square"]:
+        v = vol()
+        stem = max((r[1] for x in range(cx - 1, cx + 2) for r in [along(x, railz(g["bow"] - 2) + 1)] if r), default=g["bow"])
+        sy, sz = stem + n(3), railz(g["bow"] - 2) + 1
+        hw = n(11)
+        for x in range(cx - hw - 1, cx + hw + 2):
+            v.set(x, sy, sz, C_SPAR)
+            v.set(x, sy, sz + 1, C_SPAR)
+        drop = n(14)
+        for z in range(sz - drop, sz):
+            t = (sz - z) / drop
+            for x in range(cx - hw, cx + hw + 1):
+                col = FIT_SAIL_B if (x - cx) % 4 == 0 else FIT_SAIL
+                if z == sz - drop or abs(x - cx) == hw:
+                    col = FIT_SAIL_C
+                v.set(x, sy + int(round(2 * math.sin(math.pi * t))), z, col, (SAIL_B, round(t * 255)))
+        for x in range(cx - hw + 1, cx + hw):
+            v.set(x, sy, sz - 1, FIT_SAIL_C, (SAIL_B + 2, 0))
+            v.set(x, sy - 1, sz - 1, FIT_SAIL, (SAIL_B + 2, 1))
+        items["studding"] = done(v)
+    # -- specialists and the hold ----------------------------------------------------------------------------------
+    # extra quarters: the people's hammocks, rolled and stowed in nettings along her rails
+    v = vol()
+    for y in range(Y(0.26), Y(0.74)):
+        r = across(y, railz(y))
+        if not r:
+            continue
+        for x in (r[0], r[0] + 1, r[1] - 1, r[1]):
+            for dz in (1, 2):
+                v.set(x, y, railz(y) + dz, FIT_HAMMOCK_B if (y % 3 == 0 or dz == 1 and x in (r[0], r[1])) else FIT_HAMMOCK)
+    items["quarters"] = done(v)
+    # marines: red waistcloths hung outside her bulwarks, gilt along their top
+    v = vol()
+    for y in range(Y(0.22), Y(0.78)):
+        r = across(y, railz(y))
+        if not r:
+            continue
+        for x in (r[0] - 1, r[1] + 1):
+            for dz in (-2, -1, 0):
+                v.set(x, y, railz(y) + dz, FIT_RED if dz < 0 else FIT_GOLD)
+            if (y // 6) % 2 == 0:
+                v.set(x, y, railz(y) - 3, FIT_RED)          # it hangs in folds
+    items["marines"] = done(v)
+    # master gunner: round shot in garlands inside her bulwarks, and a pyramid of it either side of a mast
+    v = vol()
+    for y in range(Y(0.3), Y(0.7), 2):
+        lo, hi = inner(y)
+        for x in (lo, hi):
+            v.set(x, y, railz(y) - 1, FIT_BENCH)
+            v.set(x, y, railz(y), FIT_SHOT_B if y % 4 == 0 else FIT_SHOT)
+    at = place(0.74, 0.95, "mid", 7, 7, 3, 3)                 # a pyramid of shot on her forecastle
+    if at:
+        x0, y0, w, l = at
+        k = min(w, l)
+        for lev in range((k + 1) // 2):
+            for dx in range(lev, k - lev):
+                for dy in range(lev, k - lev):
+                    v.set(x0 + dx, y0 + dy, deck(y0 + dy) + 1 + lev, FIT_SHOT_B if (dx + dy + lev) % 3 == 0 else FIT_SHOT)
+    items["gunners"] = done(v)
+    # strongbox: a great ironbound chest on her quarterdeck, gilt at its corners and its lock
+    v = vol()
+    at = place(0.04, 0.3, "mid", n(9), n(7) + 1, 4, 4)
+    if at:
+        x0, y0, w, l = at
+        l -= 1                                                        # room for the lock
+        for y in range(y0, y0 + l):
+            for x in range(x0, x0 + w):
+                for dz in range(1, 8):
+                    corner = x in (x0, x0 + w - 1) and y in (y0, y0 + l - 1)
+                    band = (x - x0) % 3 == 0 or dz == 4
+                    col = FIT_STRONG_B if corner or (dz == 7 and band) else FIT_IRON if band else FIT_STRONG
+                    v.set(x, y, deck(y) + dz, col)
+        for dz in (3, 4, 5):                                          # the lock, facing forward
+            v.set(x0 + w // 2, y0 + l, deck(y0) + dz, FIT_STRONG_B)
+    items["strongbox"] = done(v)
+    # carpenter's crew: a stack of fresh-sawn planks, a workbench and a red tool chest, on her deck aft
+    v = vol()
+    at = place(0.04, 0.26, "port", n(8) + 1, n(14), 5, 7)
+    if at:
+        x0, y0, w, l = at
+        pw = max(2, w // 2 - 1)
+        for y in range(y0, y0 + l):
+            for x in range(x0, x0 + pw):                               # the planks, four deep, a little staggered
+                for dz in range(1, 5):
+                    if (y - y0) < dz - 1 or (y0 + l - 1 - y) < 4 - dz:
+                        continue
+                    v.set(x, y, deck(y) + dz, FIT_PLANK_B if (y - y0) % 5 == 0 or x == x0 + pw - 1 else FIT_PLANK)
+            if y - y0 < l - 4:                                         # the bench, on its legs
+                for x in range(x0 + pw + 1, x0 + w):
+                    v.set(x, y, deck(y) + 4, FIT_BENCH)
+                    if (y - y0) in (0, l - 5):
+                        for dz in (1, 2, 3):
+                            v.set(x, y, deck(y) + dz, FIT_BENCH)
+                if (y - y0) % 4 == 2:
+                    v.set(x0 + pw + 2, y, deck(y) + 5, FIT_IRON)       # tools on it
+            else:                                                      # the chest
+                for x in range(x0 + pw + 1, x0 + w):
+                    for dz in (1, 2, 3, 4):
+                        v.set(x, y, deck(y) + dz, FIT_GOLD if dz == 4 and x == x0 + pw + 2 else FIT_CHEST)
+    items["carpenter"] = done(v)
+    # sailmaker: bolts of new canvas, white and roped, stacked on her deck aft, and a sail laid over them to sew
+    v = vol()
+    at = place(0.04, 0.26, "star", n(9), n(13), 4, 6)
+    if at:
+        x0, y0, w, l = at
+        rolls = [(x0 + 1, 2), (x0 + 4, 2), (x0 + 2.5, 4.5)] if w >= 6 else [(x0 + 1, 2), (x0 + 1, 4.5)]
+        for rx, rz in rolls:
+            for y in range(y0 + 1, y0 + l - 1):
+                tie = (y - y0) % 5 == 2
+                for dx in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        if abs(dx) + abs(dz) > 1 and not tie:
+                            continue
+                        col = FIT_ROPE if tie else FIT_SAIL if dz >= 0 else FIT_SAIL_B
+                        v.set(rx + dx, y, deck(y) + rz + dz, col)
+        for y in range(y0, y0 + l):                                    # a sail laid over the end of them
+            for x in range(x0, x0 + w):
+                if (y - y0) < 3 or (y - y0) >= l - 2:
+                    v.set(x, y, deck(y) + (6 if (y - y0) < 3 else 1), FIT_SAIL if (x + y) % 3 else FIT_SAIL_C)
+    items["sailmaker"] = done(v)
+    # surgeon: a sick berth on her forecastle under a green-striped awning on four posts
+    v = vol()
+    at = place(0.72, 0.95, "star", n(10), n(11), 4, 5)
+    if at:
+        x0, y0, w, l = at
+        hh = n(8) + 2
+        for x, y in ((x0, y0), (x0 + w - 1, y0), (x0, y0 + l - 1), (x0 + w - 1, y0 + l - 1)):
+            for z in range(deck(y) + 1, deck(y) + hh):
+                v.set(x, y, z, FIT_BENCH)
+        for y in range(y0, y0 + l):
+            for x in range(x0, x0 + w):
+                ridge = hh + 2 - int(round(abs(x - (x0 + w / 2 - 0.5)) * 2 / w * 2))
+                v.set(x, y, deck(y0) + ridge, FIT_AWNING_B if (y - y0) % 4 < 2 else FIT_AWNING)
+        for y in range(y0 + 2, y0 + 5):
+            for x in range(x0 + 2, x0 + w - 2):
+                v.set(x, y, deck(y) + 1, FIT_HAMMOCK)       # a cot under it
+    items["surgeon"] = done(v)
+    # bosun: the ship's boat on chocks amidships, painted green with a white sheer
+    v = vol()
+    w = max(4, n(9))
+    clear = [y for y in range(Y(0.2), Y(0.85)) if all(abs(y - my) > 5 for my in masts.values())]
+    runs, cur = [], []
+    for y in clear:
+        cur = cur + [y] if cur and y == cur[-1] + 1 else [y]
+        runs.append(list(cur))
+    between = lambda r: sum(1 for my in masts.values() if my < r[0]) and sum(1 for my in masts.values() if my > r[-1])
+    run = max(runs, key=lambda r: len(r) + (len(r) // 2 + 6 if between(r) else 0), default=[])
+    l = min(len(run), n(22))
+    at = (cx - w // 2 + (0 if w % 2 else 1) - 1, run[0] + (len(run) - l) // 2) if l >= 8 else None
+    if at:
+        x0, y0 = at
+        bc = x0 + (w - 1) / 2
+        for y in range(y0, y0 + l):
+            t = (y - y0) / (l - 1)
+            hw = (w / 2) * math.sqrt(max(0.0, 1 - ((t - 0.45) / 0.56) ** 2))
+            if hw < 1:
+                continue
+            zb = deck(y) + 4                                # on chocks, over her hatch
+            for x in range(int(math.floor(bc - hw + 0.5)), int(math.floor(bc + hw + 0.5)) + 1):
+                edge = abs(x - bc) > hw - 1.5
+                v.set(x, y, zb, FIT_BOAT)
+                if edge:
+                    v.set(x, y, zb + 1, FIT_BOAT)
+                    v.set(x, y, zb + 2, FIT_BOAT_B)
+                elif (y - y0) % 5 == 0:
+                    v.set(x, y, zb + 1, FIT_BOAT_IN)        # a thwart
+                else:
+                    v.set(x, y, zb, FIT_BOAT_IN)
+            if (y - y0) % 7 == 3:
+                for z in range(deck(y) + 1, zb):
+                    v.set(int(bc), y, z, FIT_BENCH)         # a chock under her
+    items["bosun"] = done(v)
+    # extra hold: a great heap of deck cargo forward to port, casks on their sides two tiers high and pale crates
+    # stacked three high beside them, all under a lashed cargo net
+    v = vol()
+    at = place(0.66, 0.95, "port", n(12), n(16), 5, 6)
+    if at:
+        x0, y0, w, l = at
+        cw = max(3, min(5, w // 2))                                  # the casks' width across
+        tops = {}
+        for tier, (ys, zs) in enumerate(((range(y0, y0 + l), 1), (range(y0 + 2, y0 + l - 2), 4))):
+            ys = list(ys)
+            for k in range(0, len(ys) - 2, 4):                        # casks end to end, hooped at either end
+                for y in ys[k:k + 3]:
+                    rim = y in (ys[k], ys[min(k + 2, len(ys) - 1)])
+                    for x in range(x0, x0 + cw):
+                        for dz in range(zs, zs + 3):
+                            col = FIT_IRON if rim else FIT_CASK if (x + dz) % 3 else shade(FIT_CASK, 0.8)
+                            v.set(x, y, deck(y) + dz, col)
+                            tops[(x, y)] = max(tops.get((x, y), 0), dz)
+        for y in range(y0, y0 + l):                                   # crates, stepped down toward her bow
+            for x in range(x0 + cw + 1, x0 + w):
+                hgt = 6 if y < y0 + l // 2 else 4
+                bx, by = (x - x0 - cw - 1) % 4, (y - y0) % 4
+                for dz in range(1, hgt + 1):
+                    edge = bx in (0, 3) or by in (0, 3) or dz in (hgt, 3)
+                    v.set(x, y, deck(y) + dz, FIT_CRATE_B if edge else FIT_CRATE)
+                tops[(x, y)] = hgt
+        for (x, y), t in tops.items():                                # a cargo net over the lot
+            if (x + y) % 3 == 0:
+                v.set(x, y, deck(y) + t + 1, FIT_ROPE)
+        for y in (y0 + 1, y0 + l // 2, y0 + l - 2):                   # and its lashings down to her deck
+            for x in range(x0 - 1, x0 + w + 1):
+                v.set(x, y, deck(y) + max(tops.get((x, y), 1), 1) + 1, FIT_ROPE)
+    items["hold"] = done(v)
+    return items
 
 
 def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
@@ -3302,7 +3846,8 @@ def write_manifest(manifest: dict):
         "// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.\n"
         "// Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at\n"
         "// the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),\n"
-        "// in the hull's own frame from slice zBase up, drawn with her when she has it fitted.\n"
+        "// in the hull's own frame from slice zBase up, drawn with her when she has it fitted. <rig>_fit_<fitting> is one that\n"
+        "// goes with a rig (rigOf): cut out about the same mast, with that rig's own entries, it turns with its yards.\n"
         "export default " + json.dumps(manifest, indent=2) + ";\n"
     )
 
@@ -3379,6 +3924,15 @@ def main():
             vol, meta = crop_rig(rig, hull.L)
             items[f"{name}_{rig['name']}"] = vol
             extra[f"{name}_{rig['name']}"] = dict(meta, parent=name)
+            # what a fitting adds to this rig, cut out about the same mast and drawn with it (not a rig of her own:
+            # no parent; rigOf says which rig it goes with)
+            for fit, fv in rig["fits"].items():
+                if name == "trader" or not fv.a[..., 3].any():
+                    continue
+                fvol, fmeta = crop_rig(dict(rig, vol=fv), hull.L)
+                key = f"{name}_{rig['name']}_fit_{fit}"
+                items[key] = fvol
+                extra[key] = dict(fmeta, fitting=fit, fitOf=name, rigOf=f"{name}_{rig['name']}")
             if parts:
                 parts.append((f"{name}_{rig['name']}", fine(vol, kind=meta["kind"]),
                               dict(kind=meta["kind"], along=meta["along"], zBase=meta["zBase"] * FINE)))

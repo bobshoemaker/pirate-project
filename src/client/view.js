@@ -57,7 +57,13 @@ export class ShipView {
    */
   dress(look = PLAIN) {
     this.look = look;
-    this.fits = look.fits.map((name) => ({ name, tex: this.texAll[name], anchor: this, ao: 0, look }));
+    this.fits = look.fits.map((name) => {
+      // one that goes with a rig is drawn as that rig is, turning with its yards: it takes everything else from it
+      const rigOf = manifest[name]?.rigOf;
+      if (!rigOf) return { name, tex: this.texAll[name], anchor: this, ao: 0, look };
+      const rig = this.rigs.find((r) => r.sim.name === rigOf);
+      return rig && Object.assign(Object.create(rig), { name, tex: this.texAll[name], onRig: true });
+    }).filter(Boolean);
     for (const r of this.rigs) r.look = look;
   }
 
@@ -116,6 +122,7 @@ export class ShipView {
     }
     for (const f of this.fits) {                          // her fittings sit on her and move with her
       f.tex ||= this.texAll[f.name];
+      if (f.onRig) continue;                              // (or with their rig, which they follow of themselves)
       f.x = this.x; f.y = this.y; f.heading = f.tiltHeading = this.heading;
       f.roll = this.roll; f.pitch = this.pitch; f.lift = this.lift; f.flash = this.flash; f.sunk = this.sunk;
     }

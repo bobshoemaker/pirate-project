@@ -6,7 +6,7 @@ import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
-import { CLASSES, BATTERY, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
@@ -240,7 +240,7 @@ export class Inventory {
         this.onSound?.('lift', p.source.item);
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
-        for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(p.source, target.dataset));
+        this.markTargets(p.source);
         this.ghost = document.createElement('div'); this.ghost.className = 'inventory-drag-ghost';
         document.body.append(this.ghost);
         this.sizeGhost();
@@ -271,7 +271,7 @@ export class Inventory {
       if (this.parts) this.parts.inspector.hidden = true;
       e.dataTransfer.setData('text/plain', this.dragSource.item); e.dataTransfer.effectAllowed = 'move';
       this.root.classList.add('dragging');
-      for (const target of this.root.querySelectorAll('[data-target]')) target.classList.toggle('compatible', this.accepts(this.dragSource, target.dataset));
+      this.markTargets(this.dragSource);
     });
     this.root.addEventListener('dragover', (e) => {
       const el = e.target.closest('[data-target]');
@@ -426,7 +426,9 @@ export class Inventory {
     const t = under && this.dropAt(at[0], at[1]);
     // over a row of equipment slots it can go in: the socket it would take is marked
     for (const el of this.root.querySelectorAll('.drop-socket')) el.classList.remove('drop-socket');
-    if (t?.target === 'equipment' && this.accepts(src, t)) this.root.querySelector(`.fitting[data-slot="${t.slot}"][data-index="${t.index}"]`)?.classList.add('drop-socket');
+    const heavy = t?.target === 'equipment' && this.accepts(src, t) && this.fitProblem(src, t);
+    this.ghost?.classList.toggle('too-heavy', !!heavy);      // the thing carried lies over the socket: it goes red too
+    if (t?.target === 'equipment' && this.accepts(src, t)) this.root.querySelector(`.fitting[data-slot="${t.slot}"][data-index="${t.index}"]`)?.classList.add(heavy ? 'too-heavy' : 'drop-socket');
     // over a lot of its line with room for more: that lot is marked, as what it would go into
     if (this.mergeTarget(src, t)) return this.mark(t.target === 'stash' ? null : t.turned === '1' ? t.item + '~' : t.item, Number(t.index), true, t.target === 'loot');
     // over the hold or the loot box: where it would go among the rest, green if it fits
@@ -472,7 +474,7 @@ export class Inventory {
     this.ghost?.remove(); this.ghost = null; this.ghostGrid = null; this.lastPointer = null;
     this.mark(null);
     this.dragSource = null; this.root.classList.remove('dragging');
-    for (const el of this.root.querySelectorAll('.compatible, .drop-socket')) el.classList.remove('compatible', 'drop-socket');
+    for (const el of this.root.querySelectorAll('.compatible, .drop-socket, .too-heavy')) { el.classList.remove('compatible', 'drop-socket', 'too-heavy'); if (el.dataset.title !== undefined) el.title = el.dataset.title; }
     this.key = '';
   }
   source(d) { return { item: d.item, source: d.source, index: Number(d.index), turned: d.turned === '1' }; }
@@ -495,6 +497,37 @@ export class Inventory {
     return false;
   }
   /**
+   * Where a thing picked up could go: green where it fits; a socket of its kind it would take her over her tonnage (or
+   * is otherwise against the shipyard's rules) red, with the reason on its tip.
+   */
+  markTargets(src) {
+    for (const el of this.root.querySelectorAll('[data-target]')) {
+      const ok = this.accepts(src, el.dataset), why = ok && this.fitProblem(src, el.dataset);
+      el.classList.toggle('compatible', ok && !why); el.classList.toggle('too-heavy', !!why);
+      if (el.dataset.title !== undefined) el.title = why || el.dataset.title;
+    }
+  }
+  /**
+   * Why fitting this into that socket would be refused, as the shipyard says it (Over her tonnage...), or null: her
+   * loadout with it in, in place of what is there, through the same sums as the server's (computeStats).
+   */
+  fitProblem(source, target) {
+    const def = ITEMS[source?.item], lo = this.profile?.ship?.loadout;
+    if (target?.target !== 'equipment' || !def || !lo || !['battery', 'equipment'].includes(def.kind)) return null;
+    const next = { ...lo, upgrades: [...(lo.upgrades || [])] }, kind = def.kind === 'battery' ? 'battery' : def.slot;
+    if (kind === 'battery') next.battery = source.item.slice(8);
+    else {
+      const old = next.upgrades.filter((id) => UPGRADES[id]?.slot === kind)[Number(target.index)];
+      if (old) next.upgrades.splice(next.upgrades.indexOf(old), 1, source.item.slice(8)); else next.upgrades.push(source.item.slice(8));
+    }
+    return computeStats(next, this.guns(next.cls)).problems?.[0] || null;
+  }
+  /** Something the server said, while the ledger is open: in its footer, where it is seen (the toast is under it). */
+  tell(text) {
+    if (!this.open || !text) return;
+    this.notice = text; this.key = ''; this.update(this.profile);
+  }
+  /**
    * A lot dropped on another of its line that has room for more: as much as fits goes into it, the rest stays where it
    * was. Within the hold, the stash or the loot box, or between the hold and the stash (at home) or the box.
    */
@@ -512,6 +545,8 @@ export class Inventory {
       return;
     }
     if (!this.accepts(source, target)) { this.onSound?.('deny'); this.notice = 'That item does not fit here.'; this.key = ''; return; }
+    const why = this.fitProblem(source, target);
+    if (why) { this.onSound?.('deny'); this.notice = why; this.key = ''; this.update(this.profile); return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });
@@ -643,7 +678,7 @@ export class Inventory {
       const label = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
       const sockets = Array.from({ length: n }, (_, i) => {
         const id = fitted[i];
-        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
+        return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}" data-title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
       }).join('');
       // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
       const names = fitted.map((id) => ITEMS[id].name).join(', ');
@@ -829,7 +864,7 @@ export class Inventory {
     if (this.home !== home) { this.vessel.setView('ship'); this.content.querySelector('.inventory-body').scrollTop = 0; }
     this.home = home;
     const P = this.parts;
-    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools"><span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
+    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools">${home ? `<span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>` : ''}${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
     P.ribbon.innerHTML = `<span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'ON A VOYAGE · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The voyage goes on while inventory is open.'}</span>`;
     P.title.innerHTML = `<div><small>I · YOUR VESSEL · ${home ? 'FITTINGS AND HOLD' : 'THE HOLD AT SEA'}</small><h3>${esc(CLASSES[s.cls].name)}${p.fleet?.activeId ? ' · ' + esc(p.fleet.activeId) : ''}</h3></div><span>${Math.ceil(s.hull)}% HULL · ${used} <em>/ ${s.holdMax} CELLS</em></span>`;
     const labels = { ship: 'Your ship' };
@@ -870,7 +905,7 @@ export class Inventory {
     this.matchLootCells();
     standItems(this.root);
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
-    if (this.selected) for (const el of this.root.querySelectorAll('[data-target]')) el.classList.toggle('compatible', this.accepts(this.selected, el.dataset));
+    if (this.selected) this.markTargets(this.selected);
     this.placeCard();
   }
   /** The chosen item's card is a note pinned by it: under it where there is room, else over it, else beside it, and always on the page. */

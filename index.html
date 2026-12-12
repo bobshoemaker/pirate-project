@@ -31,7 +31,7 @@
   #sails { opacity: 0.75; }
   #speedLine { display: flex; gap: 6px; align-items: baseline; line-height: 1.2; }
   #speed { color: var(--val); font-weight: 400; font-size: 16px; }
-  #spawnEnemy, #windAstern, #debugWreck { font: inherit; color: var(--paperHi); background: var(--red); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #spawnEnemy, #windAstern, #debugWreck, #goHome { font: inherit; color: var(--paperHi); background: var(--red); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #debug { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; line-height: 1.5; }
   #freeCam { font: inherit; color: var(--paperHi); background: var(--seaInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #freeCam.on { background: var(--okInk); }
@@ -51,17 +51,16 @@
   #engaged[hidden] { display: none; }
   #latlon { font-size: 11px; opacity: 0.7; }
   #pos:empty { display: none; }
-  #homeMark, #treasureMark { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: var(--ink); white-space: nowrap; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
-  #homeMark span, #treasureMark span { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 1px 6px; }
-  #treasureMark span { background: #f3dc8c; }
-  #homeMark[hidden], #treasureMark[hidden] { display: none; }
+  #homeMark { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: var(--ink); white-space: nowrap; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
+  #homeMark span { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 1px 6px; }
+  #homeMark[hidden] { display: none; }
   /* a search under way: a bar over the floating cargo, and the same under the text of its hover card */
   #searchBar { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; width: 46px; height: 9px; }
   #searchBar[hidden] { display: none; }
   #searchBar, #poiCard .search-bar { box-sizing: border-box; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 2px; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
   #poiCard .search-bar { height: 10px; margin: 4px 0 6px; filter: none; }
   #searchBar i, #poiCard .search-bar i { display: block; height: 100%; width: 0; background: var(--red); }
-  #homeMark svg, #treasureMark svg { width: 22px; height: 22px; display: block; }
+  #homeMark svg { width: 22px; height: 22px; display: block; }
   #anchor { color: var(--ink); background: var(--red); padding: 0 6px; font-size: 10px; align-self: center; }
   #anchor:empty { display: none; }
   #damage { top: 12px; left: 12px; width: 268px; line-height: 1.5; }
@@ -187,7 +186,7 @@
   #harbour .work.sel { background: rgba(166, 48, 30, 0.07); box-shadow: -6px 0 0 rgba(166, 48, 30, 0.07), 6px 0 0 rgba(166, 48, 30, 0.07); }
   #harbour button.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(56, 38, 22, 0.5); padding: 2px 7px; }
   /* ashore at your own cove: no helm, no guns */
-  body.inside #damage, body.inside #nav, body.inside #homeMark, body.inside #treasureMark, body.inside #keys, body.inside #touch { display: none; }
+  body.inside #damage, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: var(--saber, crosshair); }
   body.inside #feed { display: none; }
   body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 120px); }
@@ -405,7 +404,7 @@
     <span>Anchors</span><b id="anchors">⚓⚓</b>
   </div>
   <p id="advice" hidden></p>
-  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
 
 <div id="feed" class="panel" hidden aria-live="polite"></div>
@@ -413,7 +412,7 @@
 <div id="labels"></div>
 <div id="poiCard" class="panel" hidden aria-live="polite"></div>
 
-<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span>Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
+<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span id="purseGold">Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 
 <div id="news" class="panel" hidden aria-live="polite"></div>
 <div id="exitCount" class="panel" hidden aria-live="polite"><div class="what"></div><b></b><div class="bar"><i></i></div></div>
@@ -474,7 +473,6 @@
 </div>
 <div id="searchBar" hidden><i></i></div>
 <div id="homeMark" hidden><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8L7 6L0 2L-7 6Z" fill="#a6301e" stroke="#382616" stroke-width="2" stroke-linejoin="round"/></svg><span>Home</span></div>
-<div id="treasureMark" hidden><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8L7 6L0 2L-7 6Z" fill="#e0b040" stroke="#382616" stroke-width="2" stroke-linejoin="round"/></svg><span>Treasure galleon</span></div>
 
 <div id="keys" class="panel">
   <button id="keysToggle" data-tap="keys" aria-expanded="true" title="Hide or show the controls (/)">CONTROLS ▾ <small>(/ to hide)</small></button>

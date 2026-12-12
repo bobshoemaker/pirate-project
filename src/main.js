@@ -78,8 +78,8 @@ const hud = {
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
-  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'), treasureMark: $('treasureMark'),
-  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'),
+  compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
+  latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'), purseGold: $('purseGold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
@@ -132,6 +132,7 @@ const actions = {
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
   debugWreck: () => net?.send({ t: 'cmd', c: 'debugWreck' }),     // debug: a sunk ship's cargo adrift alongside
+  goHome: () => { goingHome = performance.now(); net?.send({ t: 'cmd', c: 'debugHome' }); },   // debug: the voyage over, straight home to the cove
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
     if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
@@ -283,6 +284,8 @@ function endDrag(e) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
     if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
+  // at sea, a click on a ship that can be boarded brings up her card; a click anywhere else puts it away
+  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) boardPin = shipHover;
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -508,7 +511,7 @@ function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
-  else if (ev.t === 'toast') toast(ev.text);
+  else if (ev.t === 'toast') { toast(ev.text); inventory?.tell(ev.text); }
   else if (ev.t === 'wind') windShift = ev.shift || 0;
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
@@ -891,6 +894,15 @@ function draw(renderer, t) {
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
   const dot = 0.42;
   for (const v of views.values()) {
+    // her oars, pulling (src/client/view.js oarPoints), drawn the same way
+    if (v.oarRig) {
+      cablePts.length = 0;
+      v.oarPoints(cablePts);
+      for (const [x, y, z, c, r] of cablePts) {
+        const [sx, sy] = renderer.project(cam, x, y, z);
+        batches.cable.add(sx, sy, dot * r, dot * r, c[0] / 255, c[1] / 255, c[2] / 255, z);
+      }
+    }
     cablePts.length = 0;
     v.cablePoints(cablePts);
     for (const [x, y, z, kind] of cablePts) {
@@ -1287,7 +1299,7 @@ function drawHud() {
   const from = pointName(bearing(-Math.cos(wind.angle), -Math.sin(wind.angle)));
   // and on a voyage, the time left
   const timeText = !v ? '' : v.done ? 'Over' : clock(v.left);
-  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault].join(':') : '';
+  const prof = profile ? [profile.name, profile.faction, profile.gold, Math.round(profile.ship.cargo), weight(profile.inventory?.cargo || {}), coinAboard(), profile.ship.holdMax, profile.ship.jettison, profile.outlaw, profile.base?.warehouse, profile.vault, profile.inside].join(':') : '';
   const fight = v && !v.done ? v.engaged || 0 : 0;    // seconds till a fight with another captain is off her
   const state = [wantSail, knots, pos, anchor, ll, freeCam, prof, net?.mode, Math.round(rtt * 100), hdg, from, foul, timeText, late, fight,
     exit && Math.round(Math.hypot(exit.dx, exit.dy) / 50), exit?.here].join(':');
@@ -1316,7 +1328,9 @@ function drawHud() {
     hud.who.title = ORIGINS[profile.origin] ? `A captain of ${ORIGINS[profile.origin].home}` : '';
     hud.fac.textContent = f.short;
     hud.fac.style.background = f.color;
+    // the purse is shown at home only: out on a voyage what counts is what is in the hold
     hud.gold.textContent = profile.gold;
+    hud.purseGold.hidden = !profile.inside;
     // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
     const coin = coinAboard();
     hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} gold` : ''}`;
@@ -1332,9 +1346,6 @@ function drawHud() {
 function drawHomeMark(renderer) {
   const base = VOYAGE ? null : profile?.base;   // on a voyage the compass marks the way out instead
   ringMark(renderer, hud.homeMark, base, 'Home');
-  // on a voyage, the treasure galleon while she is out there to be had, or her wreck while there is treasure in it
-  const T = voyage.treasure, live = T && ['sailing', 'struck', 'sunk'].includes(T.state) && !profile?.voyage?.done;
-  ringMark(renderer, hud.treasureMark, live ? T : null, T?.state === 'sunk' ? 'Treasure wreck' : 'Treasure galleon');
 }
 
 /** el on a ring round the ship, pointing at the spot `at` ({ x, y }), named `name`, while that spot is off the screen. */
@@ -1472,15 +1483,29 @@ function drawLabels(renderer) {
  */
 const poiCardEl = $('poiCard');
 let hoverHtml = '', hovered = null;
-function findHover() {
-  const busy = !VOYAGE || !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
-  hovered = null;
+/**
+ * A ship that can be boarded is picked out the same way: outlined in gold while the pointer is on her, and clicked,
+ * she stays outlined and her boarding card comes up (drawBoard) until a left click anywhere else.
+ */
+let shipHover = null, boardPin = null;
+function findHover(renderer) {
+  const busy = !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
+  hovered = null; shipHover = null;
   if (busy) return;
+  const t = !profile?.boarding && profile?.target;
+  if (t && pointerOnShip(renderer, t.id)) { shipHover = t.id; return; }
+  if (!VOYAGE) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam, crates });
 }
-/** What to draw a line round: the stacks of what is hovered, or a raft's dots. */
+/** What to draw a line round: the ship hovered or picked, and the stacks of what is hovered, or a raft's dots. */
 function hoverOutline(renderer, t) {
+  const ships = [...new Set([shipHover, boardPin])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
+  const o = poiOutline(renderer, t);
+  if (!ships.length) return o;
+  return { stacks: [...(o?.stacks || []), ...ships], dots: o?.dots };
+}
+function poiOutline(renderer, t) {
   const h = hovered;
   if (!h) return null;
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
@@ -1732,7 +1757,8 @@ function toggleDebugPanel() {
     + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button>'
-    + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
+    + '</div><h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
+    + '</div><div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the cove</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
 }
@@ -1747,6 +1773,10 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   } else if (t.dataset.dbgLoot !== undefined) {
     net?.send({ t: 'cmd', c: 'debugLoot' });
     el.hidden = true;
+  } else if (t.dataset.dbgAmmo !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugAmmo' });
+    sound.ui('hammer', 0.8);
+    el.hidden = true;
   } else if (t.dataset.dbgWreck !== undefined) {
     net?.send({ t: 'cmd', c: 'debugWreck' });
     el.hidden = true;
@@ -1758,16 +1788,20 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     // the same ship, name and test flags on the new map
     location.href = sessionURL({ map: t.dataset.dbgMap, ship: me?.cls || params.get('ship'), name: profile?.name || params.get('name') || localStorage.getItem('pirate.name') || 'Captain',
       debug: true, offline: params.has('offline') });
-  } else if ('dbgMenu' in t.dataset) location.href = menuURL();
+  } else if ('dbgHome' in t.dataset) { el.hidden = true; actions.goHome(); }
+  else if ('dbgMenu' in t.dataset) location.href = menuURL();
   else if ('dbgClose' in t.dataset) { el.hidden = true; sound.ui('page', 0.6); }
 });
 if (DEBUG) {
   document.getElementById('debugBtn').hidden = false;
+  document.getElementById('goHome').hidden = !VOYAGE;     // only on a voyage: at the cove she is home already
   for (const el of document.querySelectorAll('.debugOnly')) el.hidden = false;
 }
 
-/** How the voyage ended for us. */
+/** How the voyage ended for us. Sent home by the debug order, she goes straight to the cove. */
+let goingHome = -1e9;
 function voyageEnd(ev) {
+  if (performance.now() - goingHome < 10000 && ev.result === 'escaped') { sailTo(null); return; }
   const el = document.getElementById('voyageEnd');
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
   const words = {
@@ -1790,16 +1824,14 @@ function voyageEnd(ev) {
  * with the odds as the fight's sums see them; or the fight itself, our men
  * against hers. The rules are in src/sim/boarding.js.
  */
-let boardState = '', boardSeen = -1e9, overBoard = false;
-function drawBoard(renderer, now) {
+let boardState = '';
+function drawBoard() {
   const b = profile?.boarding;
   let t = !b && profile?.target;
-  // the card for a ship that can be boarded shows while the pointer is on her (and a moment after, or
-  // while it is on the card, to reach its button); without a mouse, a touch screen, it always shows
-  if (t && mouse) {
-    if (overBoard || pointerOnShip(renderer, t.id)) boardSeen = now;
-    else if (now - boardSeen > BOARD_LINGER) t = null;
-  }
+  // she is no longer the one to board (out of reach, taken, sunk, or the fight has begun): her card and outline go
+  if (boardPin != null && (!t || t.id !== boardPin || !views.has(boardPin))) boardPin = null;
+  // with a mouse the card shows once she is clicked (findHover); without one, a touch screen, it always shows
+  if (t && mouse && boardPin !== t.id) t = null;
   const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
   if (key === boardState) return;
   boardState = key;
@@ -1821,9 +1853,8 @@ function drawBoard(renderer, now) {
   }
   el.innerHTML = html;
 }
-hud.board.addEventListener('pointerenter', () => { overBoard = true; });
-hud.board.addEventListener('pointerleave', () => { overBoard = false; });
-const BOARD_LINGER = 1200;                 // ms the boarding card stays after the pointer leaves her
+// a left click anywhere off the sea and off her card puts the card away too
+document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) boardPin = null; }, true);
 /**
  * Whether the mouse is over a ship as drawn: her hull's outline on the water,
  * stretched up the screen to her mastheads.
@@ -2182,7 +2213,7 @@ async function boot() {
     renderer.resize(want * 2 ** zoom);
     pixScale = renderer.scale;
     update(dt, t);
-    findHover();
+    findHover(renderer);
     draw(renderer, t);
     drawRaids(renderer);
     drawAim(renderer);
@@ -2195,7 +2226,7 @@ async function boot() {
     drawHover(renderer);
     drawSearchBar(renderer);
     drawHarbour();
-    drawBoard(renderer, now);
+    drawBoard();
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);

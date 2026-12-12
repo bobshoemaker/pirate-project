@@ -3,7 +3,7 @@
 // tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),
 // G how far along the sail it is (0-255) or which row of the furled bundle.
 // Kind 6 is a mast or its shrouds, G which mast (1 fore, 2 main, 3 mizzen); mastBase is the
-// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where
+// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads, kind 11 the oars. catheads gives where
 // each cable leaves the ship: art px forward of the hull's centre, across (+x in a slice), up.
 // Rigs (parent set) turn about their mast: along is the mast's distance forward of
 // the hull's centre in art px, zBase the slice they start at, sails each square
@@ -1469,6 +1469,92 @@ export default {
       "stern": -27.0,
       "masthead": 48
     },
+    "oars": {
+      "reach": 8,
+      "rake": 2,
+      "shaft": [
+        74,
+        48,
+        32
+      ],
+      "blade": [
+        128,
+        88,
+        58
+      ],
+      "locks": [
+        [
+          -12.25,
+          -5.0,
+          5.0
+        ],
+        [
+          -12.25,
+          5.5,
+          5.0
+        ],
+        [
+          -8.25,
+          -6.0,
+          5.0
+        ],
+        [
+          -8.25,
+          6.5,
+          5.0
+        ],
+        [
+          -3.75,
+          -6.5,
+          5.0
+        ],
+        [
+          -3.75,
+          7.0,
+          5.0
+        ],
+        [
+          0.25,
+          -6.0,
+          5.0
+        ],
+        [
+          0.25,
+          6.5,
+          5.0
+        ],
+        [
+          4.25,
+          -5.5,
+          5.0
+        ],
+        [
+          4.25,
+          6.0,
+          5.0
+        ],
+        [
+          8.75,
+          -5.0,
+          5.0
+        ],
+        [
+          8.75,
+          5.5,
+          5.0
+        ],
+        [
+          12.75,
+          -4.0,
+          5.0
+        ],
+        [
+          12.75,
+          4.5,
+          5.0
+        ]
+      ]
+    },
     "tags": "assets/xebec_t.png",
     "bare": {
       "file": "assets/xebec_bare.png",
@@ -2048,6 +2134,72 @@ export default {
       "bow": 17.0,
       "stern": -17.0,
       "masthead": 26
+    },
+    "oars": {
+      "reach": 4,
+      "rake": 1,
+      "shaft": [
+        74,
+        48,
+        32
+      ],
+      "blade": [
+        128,
+        88,
+        58
+      ],
+      "locks": [
+        [
+          -8.75,
+          -2.5,
+          3.0
+        ],
+        [
+          -8.75,
+          3.0,
+          3.0
+        ],
+        [
+          -4.25,
+          -3.5,
+          3.0
+        ],
+        [
+          -4.25,
+          4.0,
+          3.0
+        ],
+        [
+          0.25,
+          -3.5,
+          3.0
+        ],
+        [
+          0.25,
+          4.0,
+          3.0
+        ],
+        [
+          4.75,
+          -3.0,
+          3.0
+        ],
+        [
+          4.75,
+          3.5,
+          3.0
+        ],
+        [
+          9.25,
+          -2.0,
+          3.0
+        ],
+        [
+          9.25,
+          2.5,
+          3.0
+        ]
+      ]
     },
     "tags": "assets/piragua_t.png",
     "bare": {

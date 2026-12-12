@@ -163,6 +163,24 @@
   #board button.alt { background: var(--paperHi); }
   #board button:disabled { background: var(--paperHi); opacity: 0.6; cursor: var(--saber, default); }
   body.inside #board { display: none; }
+  /* a ship or a place clicked at sea (src/client/shipcard.js, poiPinned in src/main.js): the same card, set out to read */
+  #board { z-index: 3; }
+  #board.card { text-align: left; width: 320px; max-height: calc(100vh - 200px); overflow-y: auto; }
+  #board.card h2 { padding-right: 18px; }
+  #board.card small { display: block; opacity: 0.8; margin-bottom: 3px; }
+  #board.card p { margin: 3px 0; }
+  #board.card .facts { opacity: 0.85; }
+  #board.card .hint { font-style: italic; opacity: 0.75; }
+  #board.card .bar.hull i { background: #c9854a; }
+  #board.card ul { margin: 3px 0; padding: 0; list-style: none; }
+  #board.card li::before { content: '▸ '; color: var(--red); }
+  #board.card li.no { opacity: 0.5; }
+  #board.card li.no::before { content: '· '; }
+  #board.card .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #board.card .row2 button { margin: 4px 0 2px; }
+  #board button.crown { background: var(--red); }
+  #board button.close { position: absolute; top: -6px; right: -2px; width: auto; margin: 0; padding: 0 5px; background: transparent; box-shadow: none; font-size: 14px; line-height: 1.2; }
+  #board.card .search-bar { height: 6px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
   #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: var(--saber-hot, pointer); }
   #harbour button.alt { background: var(--paperHi); }
   #harbour .row2 { display: flex; gap: 4px; }

@@ -38,6 +38,7 @@ import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
 import { drawnCoast } from './client/coast.js';
 import { placeHamlets, hamletStacks, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
+import { shipCard } from './client/shipcard.js';
 import { MARKETS, salePrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
 import { ITEMS } from './sim/inventory.js';
@@ -285,8 +286,12 @@ function endDrag(e) {
     const loot = profile.nearbyLoot.find((l) => l.id === hovered.ref.id);
     if (loot.searched) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(loot.id); } else { net?.send({ t: 'cmd', c: 'search', id: hovered.ref.id }); sound.ui('click'); }
   }
-  // at sea, a click on a ship that can be boarded brings up her card; a click anywhere else puts it away
-  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) boardPin = shipHover;
+  // at sea, a click on any ship, or on a place, wreck or the like, brings up its card (drawBoard); a click anywhere
+  // else puts it away. Cargo is searched or opened by its click (above), and its hover card says what is in it.
+  if (e.type === 'pointerup' && drag.moved <= 4 && drag.button === 0 && !inside?.active) {
+    pin = shipHover != null ? { ship: shipHover } : hovered && hovered.kind !== 'crate' ? { poi: hovered } : null;
+    confirmScuttle = null;
+  }
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -1530,29 +1535,38 @@ function drawLabels(renderer) {
 const poiCardEl = $('poiCard');
 let hoverHtml = '', hovered = null;
 /**
- * A ship that can be boarded is picked out the same way: outlined in gold while the pointer is on her, and clicked,
- * she stays outlined and her boarding card comes up (drawBoard) until a left click anywhere else.
+ * Any ship in sight is picked out the same way: outlined in gold while the pointer is on her, and clicked, she stays
+ * outlined and her card comes up (drawBoard, src/client/shipcard.js) until a left click anywhere else. So does a place
+ * (a town, a fort, a derelict, castaways, a way out) clicked: its card stays up, with buttons for what can be done there.
+ * pin: { ship: id } or { poi: hit }, or null.
  */
-let shipHover = null, boardPin = null;
+let shipHover = null, pin = null, confirmScuttle = null;
 function findHover(renderer) {
   const busy = !mouse || !mouseOnSea || !toWorld || aiming || drag?.moved > 4 || inside?.active || map?.open || inventory?.open || shipyard?.open;
   hovered = null; shipHover = null;
   if (busy) return;
-  const t = !profile?.boarding && profile?.target;
-  if (t && pointerOnShip(renderer, t.id)) { shipHover = t.id; return; }
+  // the ship under the pointer: of two, the one whose middle it is nearer
+  let best = Infinity;
+  for (const [id, v] of views) {
+    if (id === shipId || v.sunk > 30 || (v.fade ?? 1) < 0.15 || !pointerOnShip(renderer, id)) continue;
+    const [x, y] = renderer.project(cam, v.x, v.y, v.ship.half * 0.4), k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect(), dd = Math.hypot(r.left + x * k - mouse.x, r.top + y * k - mouse.y);
+    if (dd < best) { best = dd; shipHover = id; }
+  }
+  if (shipHover != null) return;
   if (!VOYAGE) return;
   const [wx, wy] = toWorld(mouse.x, mouse.y);
   hovered = pickPoi(wx, wy, { sites: voyage.sites, edges: voyage.edges, hamlets: voyage.hamlets, flotsam, crates });
 }
 /** What to draw a line round: the ship hovered or picked, and the stacks of what is hovered, or a raft's dots. */
 function hoverOutline(renderer, t) {
-  const ships = [...new Set([shipHover, boardPin])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
-  const o = poiOutline(renderer, t);
-  if (!ships.length) return o;
-  return { stacks: [...(o?.stacks || []), ...ships], dots: o?.dots };
+  const ships = [...new Set([shipHover, pin?.ship])].filter((id) => id != null && views.has(id)).flatMap((id) => views.get(id).stacks);
+  const o = poiOutline(renderer, t, hovered), q = pin?.poi && pin.poi !== hovered ? poiOutline(renderer, t, pin.poi) : null;
+  const stacks = [...(o?.stacks || []), ...(q?.stacks || []), ...ships];
+  if (!stacks.length && !o?.dots && !q?.dots) return null;
+  return { stacks, dots: o?.dots || q?.dots };
 }
-function poiOutline(renderer, t) {
-  const h = hovered;
+function poiOutline(renderer, t, h = hovered) {
   if (!h) return null;
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
   if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
@@ -1599,7 +1613,9 @@ function drawSearchBar(renderer) {
   searchBarEl.firstChild.style.width = (q.done * 100).toFixed(1) + '%';
 }
 function drawHover(renderer) {
-  const card = hovered && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
+  // what is pinned has its card below already (drawBoard): no second one by the pointer
+  const same = pin?.poi && hovered && pin.poi.kind === hovered.kind && pin.poi.ref === hovered.ref;
+  const card = hovered && !same && describePoi(hovered, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
   if (!card) { poiCardEl.hidden = true; hoverHtml = ''; return; }
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   const [x, y] = renderer.project(cam, hovered.x, hovered.y, hovered.z);
@@ -1872,18 +1888,25 @@ function voyageEnd(ev) {
  */
 let boardState = '';
 function drawBoard() {
-  const b = profile?.boarding;
-  let t = !b && profile?.target;
-  // she is no longer the one to board (out of reach, taken, sunk, or the fight has begun): her card and outline go
-  if (boardPin != null && (!t || t.id !== boardPin || !views.has(boardPin))) boardPin = null;
-  // with a mouse the card shows once she is clicked (findHover); without one, a touch screen, it always shows
-  if (t && mouse && boardPin !== t.id) t = null;
-  const key = JSON.stringify([b, t && [t.id, t.name, t.block, t.ours, t.theirs, Math.round(t.odds * 4), Math.round(t.loot / 10)]]);
+  const b = profile?.boarding, t = !b && profile?.target;
+  // a ship picked that has gone (out of sight, sunk away) or a place that is no longer there: its card goes
+  if (pin?.ship != null && (!views.has(pin.ship) || views.get(pin.ship).sunk > 30 || views.get(pin.ship).lost)) pin = null;
+  if (inside?.active || !VOYAGE && pin?.poi) pin = null;
+  // without a mouse (a touch screen) the ship that can be boarded has her card up all the time
+  const showing = b ? null : pin || (t && !mouse ? { ship: t.id } : null);
+  let card = null;
+  if (showing?.ship != null) {
+    const v = views.get(showing.ship), info = names.get(showing.ship);
+    card = v && shipCard({ id: showing.ship, ship: v.ship, name: info?.name, player: info?.player, me, profile, treasure: voyage.treasure?.id, confirm: confirmScuttle, esc });
+  } else if (showing?.poi) card = poiPinned(showing.poi);
+  const key = JSON.stringify([b, card?.key]);
   if (key === boardState) return;
   boardState = key;
   const el = hud.board;
-  el.hidden = !b && !t;
+  el.hidden = !b && !card;
+  el.classList.toggle('card', !b && !!card);
   if (el.hidden) return;
+  if (!b) { el.innerHTML = card.html; return; }
   const bar = (cls, f) => `<div class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i></div>`;
   let html;
   if (b) {
@@ -1900,7 +1923,7 @@ function drawBoard() {
   el.innerHTML = html;
 }
 // a left click anywhere off the sea and off her card puts the card away too
-document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) boardPin = null; }, true);
+document.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target !== canvas && !hud.board.contains(e.target)) pin = null; }, true);
 /**
  * Whether the mouse is over a ship as drawn: her hull's outline on the water,
  * stretched up the screen to her mastheads.
@@ -1918,7 +1941,38 @@ function pointerOnShip(renderer, id) {
   }
   return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
 }
-hud.board.addEventListener('click', (e) => { if (e.target.closest('button[data-board]:not(:disabled)')) actions.board(); });
+hud.board.addEventListener('click', (e) => {
+  const bt = e.target.closest('button:not(:disabled)');
+  if (!bt) return;
+  const d = bt.dataset;
+  if (d.board !== undefined) actions.board();
+  else if (d.close !== undefined) { pin = null; sound.ui('page', 0.5); }
+  else if (d.hold !== undefined) { if (!inventory?.open) sound.loot.open(); inventory?.showLoot(Number(d.hold)); }
+  else if (d.confirm !== undefined) confirmScuttle = Number(d.confirm);
+  else if (d.cmd) { net?.send({ t: 'cmd', ...JSON.parse(d.cmd) }); sound.ui('click'); confirmScuttle = null; }
+  boardState = '';
+});
+/**
+ * A place clicked at sea, pinned: its hover card (describePoi), with a button for each thing done there by an order
+ * (salvaging a derelict, exploring inland, landing a party to raid or storm). Trading is in the harbor panel, which
+ * comes up within hail of a town.
+ */
+function poiPinned(hit) {
+  const c = describePoi(hit, { me, profile, landRange: LAND_RANGE, landSpeed: LAND_SPEED, closesIn });
+  if (!c) return null;
+  const q = hit.ref, acts = c.acts || [], v = profile?.voyage;
+  const buttons = [];
+  if (hit.kind === 'wreck' && !q.emptied) buttons.push(btn('Salvage her · send the boats across', { c: 'salvage', id: q.id }, '', !acts[0]?.[1] || !!v?.task));
+  if (hit.kind === 'site' && !q.sacked) {
+    const settled = SITE_KINDS[q.kind]?.settled;
+    if (settled) {
+      buttons.push(btn('Send a party to explore inland', { c: 'explore', site: q.id }, 'alt', !acts[1]?.[1] || !!v?.task));
+      buttons.push(btn('Raid it · land an armed party (H)', { c: 'land' }, 'crown', !acts[2]?.[1]));
+    } else buttons.push(btn('Storm it · land a party (H)', { c: 'land' }, 'crown', !acts[1]?.[1]));
+  }
+  const html = `<button class="close" data-close aria-label="Close">×</button>` + poiCard(c, esc).replace('<h3>', '<h2>').replace('</h3>', '</h2>') + buttons.join('');
+  return { key: JSON.stringify([hit.kind, q.id ?? q.name, html]), html };
+}
 
 /** The harbour panel: what a captain can do in port. Rebuilt only when something on it changes. */
 let harbourState = '';

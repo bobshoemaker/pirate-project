@@ -849,7 +849,7 @@ export class Haven {
     const r = this.canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), R = this.renderer;
     const ax = (clientX - r.left) * dpr / R.scale, ay = (clientY - r.top) * dpr / R.scale;
     const c = Math.cos(cam.angle), s = Math.sin(cam.angle), z = 7;
-    const u = ax - R.w / 2, v = (ay - R.h / 2 + z * SPACING) / SQUASH;
+    const u = ax - R.mid[0], v = (ay - R.mid[1] + z * SPACING) / SQUASH;
     return { x: cam.x + u * c - v * s, y: cam.y + u * s + v * c };
   }
   /** A person or place under the pointer, within a few px. */

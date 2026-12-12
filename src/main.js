@@ -2146,7 +2146,7 @@ async function boot() {
   const renderer = new Renderer(canvas);
   toWorld = (clientX, clientY) => {
     const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const u = (clientX - r.left) * dpr / renderer.scale - renderer.w / 2, v = ((clientY - r.top) * dpr / renderer.scale - renderer.h / 2) / SQUASH;
+    const u = (clientX - r.left) * dpr / renderer.scale - renderer.mid[0], v = ((clientY - r.top) * dpr / renderer.scale - renderer.mid[1]) / SQUASH;
     return [cam.x + u * cam.cos - v * cam.sin, cam.y + u * cam.sin + v * cam.cos];
   };
   const url = (f) => new URL(f, document.baseURI).href;

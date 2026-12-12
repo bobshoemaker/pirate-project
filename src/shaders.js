@@ -676,6 +676,7 @@ export const WATER_FIELD_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uRes;
+uniform vec2 uMid;       // the middle of the screen, art px: where the camera looks (not uRes / 2, which is rounded up to whole art px)
 uniform vec2 uCam;
 uniform vec2 uCamRot;
 uniform float uSquash;
@@ -690,7 +691,7 @@ layout(location = 1) out vec4 oB;
 ${WATER_NOISE}
 void main() {
   vec2 pa = vec2(gl_FragCoord.x, uField.y - gl_FragCoord.y) / uFD - uFM;   // art px of the view, y down
-  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 r = vec2(pa.x - uMid.x, (pa.y - uMid.y) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   vec2 vh = vec2(-uCamRot.y, uCamRot.x);
   float t = uTime;
@@ -723,6 +724,7 @@ const waterFS = (field) => `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uRes;       // the art-pixel view's size
+uniform vec2 uMid;       // the middle of the screen, art px: where the camera looks (not uRes / 2, which is rounded up to whole art px)
 uniform vec2 uBuf;       // the size of the buffers it is drawn into, from their corner (uMask, uRefl)
 uniform vec2 uCanvas;    // real canvas size
 uniform float uScale;    // canvas pixels per art pixel
@@ -774,7 +776,7 @@ void main() {
   }
   if (covered) { o = vec4(sp.rgb, 1.0); return; }
   float up = river ? smoothstep(0.0, 0.7, sp.b) : 0.0;   // 0 where a river meets the sea, 1 well upstream
-  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 r = vec2(pa.x - uMid.x, (pa.y - uMid.y) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   vec2 vh = vec2(-uCamRot.y, uCamRot.x);               // horizontal direction towards the camera
   float t = uTime;
@@ -810,7 +812,7 @@ ${field ? `  // the swell and the broad patterns, worked out once per field texe
 
   // The view direction fans out a little across the screen, as from a real
   // camera, so the sun's glitter gathers into a path instead of covering everything.
-  vec2 sc = (pa / uRes - 0.5) * 2.0;
+  vec2 sc = (pa - uMid) / uRes * 2.0;
   vec3 V = normalize(vec3(vh * 0.661 - uCamRot * sc.x * 0.30 - vh * sc.y * 0.22, 0.75 + sc.y * 0.08));
   vec3 L = normalize(vec3(uSun * 0.77, 0.64));
   vec3 R = reflect(-V, N);
@@ -905,7 +907,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   }
 
   // ---- gentle vignette
-  vec2 vq = pa / uRes - 0.5;
+  vec2 vq = (pa - uMid) / uRes;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
   // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting
@@ -939,6 +941,7 @@ export const MIST_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uRes;       // the art-pixel view's size
+uniform vec2 uMid;       // the middle of the screen, art px: where the camera looks (not uRes / 2, which is rounded up to whole art px)
 uniform vec2 uCanvas;
 uniform float uScale;
 uniform vec2 uCam;
@@ -952,9 +955,9 @@ out vec4 o;
 ${WATER_NOISE}
 void main() {
   vec2 pa = floor(vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uScale) + 0.5;
-  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 r = vec2(pa.x - uMid.x, (pa.y - uMid.y) / uSquash);
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
-  vec2 e = (pa / uRes - 0.5) * 2.0;                 // -1 to 1 across the screen
+  vec2 e = (pa - uMid) / uRes * 2.0;                // -1 to 1 across the screen
   float edge = length(e * vec2(1.0, 0.92));
   if (edge < 0.27) discard;                         // the middle of the screen is clear
   float n = fbm(w * 0.004 - uSwell * uTime * 0.05);   // drifting downwind, about 12 art px a second
@@ -1307,6 +1310,7 @@ export const LAND_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uRes;         // art-pixel buffer size
+uniform vec2 uMid;       // the middle of the screen, art px: where the camera looks (not uRes / 2, which is rounded up to whole art px)
 uniform vec2 uCam;
 uniform vec2 uCamRot;
 uniform float uSquash;
@@ -1385,7 +1389,7 @@ float surface(vec2 w, float fallback) {
 // whether the rock here is warm limestone or the islands' grey: broad regions, a ragged edge between
 bool limestone(vec2 w) { return fbm(w * 0.004 + 90.0) + (vnoise(w * 0.08) - 0.5) * 0.05 > 0.52; }
 vec2 toWorld(vec2 p) {
-  vec2 r = vec2(p.x - uRes.x * 0.5, (p.y - uRes.y * 0.5) / uSquash);
+  vec2 r = vec2(p.x - uMid.x, (p.y - uMid.y) / uSquash);
   return uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
 }
 

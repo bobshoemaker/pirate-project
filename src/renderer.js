@@ -191,6 +191,7 @@ export class Renderer {
     this.scale = 4;
     this.w = 0;
     this.h = 0;
+    this.mid = [0, 0];          // the middle of the canvas in art px, where the camera looks (see resize)
     this.targets = null;
     gl.disable(gl.DEPTH_TEST);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -466,6 +467,7 @@ export class Renderer {
     gl.uniform1f(u.uRough, this.chart.rough);
     this._setFlats(u, this.chart.terrain ? (scene.flats || []).slice(0, 8) : []);
     gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uMid, this.mid[0], this.mid[1]);
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
@@ -587,6 +589,10 @@ export class Renderer {
       this.outlineMask = this._target(cw, ch, gl.NEAREST);   // the shape of what is outlined
     }
     this.w = w; this.h = h;
+    // The view is a whole number of art px, rounded up, so it can run a little past the canvas; the camera
+    // looks at the canvas's true middle all the same. Centered on w / 2 instead, the whole picture would
+    // lurch by up to half an art px each time a smooth zoom took w past another whole number.
+    this.mid = [cw / scale / 2, ch / scale / 2];
     // big enough for the farthest the zoom goes (2 screen px to the art px; 1 only for the free camera)
     const far = scale >= 2 ? 2 : 1;
     const bw = Math.ceil(cw / far), bh = Math.ceil(ch / far);
@@ -603,8 +609,8 @@ export class Renderer {
   project(cam, x, y, z = 0) {
     const dx = x - cam.x, dy = y - cam.y;
     return [
-      this.w / 2 + dx * cam.cos + dy * cam.sin,
-      this.h / 2 + (-dx * cam.sin + dy * cam.cos) * SQUASH - z * SPACING,
+      this.mid[0] + dx * cam.cos + dy * cam.sin,
+      this.mid[1] + (-dx * cam.sin + dy * cam.cos) * SQUASH - z * SPACING,
     ];
   }
 
@@ -949,6 +955,7 @@ export class Renderer {
     gl.bindVertexArray(this.quadVao);
     const u = this.mistProg.u;
     gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uMid, this.mid[0], this.mid[1]);
     gl.uniform2f(u.uCanvas, cw, ch);
     gl.uniform1f(u.uScale, this.scale);
     gl.uniform2f(u.uCam, cam.x, cam.y);
@@ -1026,6 +1033,7 @@ export class Renderer {
     gl.bindVertexArray(this.quadVao);
     const u = this.fieldProg.u;
     gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uMid, this.mid[0], this.mid[1]);
     gl.uniform2f(u.uCam, cam.x, cam.y);
     gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
     gl.uniform1f(u.uSquash, SQUASH);
@@ -1078,6 +1086,7 @@ export class Renderer {
     const u = prog.u;
     gl.uniform1f(u.uWRes, wb ? wb.w / cw : 1);
     gl.uniform2f(u.uRes, W, H);
+    gl.uniform2f(u.uMid, this.mid[0], this.mid[1]);
     gl.uniform2f(u.uBuf, this.buf.w, this.buf.h);
     gl.uniform2f(u.uCanvas, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uScale, this.scale);

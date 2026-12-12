@@ -441,9 +441,10 @@ export class Inventory {
     const entry = el.dataset.turned === '1' ? id + '~' : id, [w, h] = footprint(entry);
     // a lot partly used sells for its share
     const left = Number(el.dataset.left) || d.count || 1, wt = d.weight ?? w * h * 10, sale = Math.floor(sellPrice(id, this.profile?.traders) * (d.count ? left / d.count : 1));
-    const pop = this.pop ||= Object.assign(document.createElement('div'), { className: 'inventory-pop' });
+    // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
+    const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
   }

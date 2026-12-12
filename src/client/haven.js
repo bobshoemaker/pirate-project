@@ -17,7 +17,7 @@
 import { vnoise } from '../sim/hideout.js';
 import { TRADERS } from '../sim/traders.js';
 import { SQUASH, SPACING } from '../renderer.js';
-import { carveFrame, OUTFITS, palette, strips, walkSpeed, IDLE_FPS, WALK_T, WALK_N } from './figure.js';
+import { Q, carveFrame, OUTFITS, palette, strips, walkSpeed, IDLE_FPS, WALK_T, WALK_N } from './figure.js';
 
 const CELL = 16;                                   // art px to a character of MAP
 const TILE = 32;                                   // art px a terrain tile covers
@@ -25,7 +25,7 @@ const ZMAX = 120;
 const FIG_RES = 4;                                 // a person's voxels to the art px
 const SHIP_SIZE = 1.6;                             // her ship at anchor, drawn larger than at sea, to stand among people
 const REACH = 34;                                  // art px: how near the captain must be to talk to someone
-const STEP_UNIT = 1 / 2 / FIG_RES * 2;             // art px to a unit of the figure (two voxels)
+const STEP_UNIT = Q / FIG_RES;                   // art px to a unit of the figure (Q voxels)
 
 /**
  * The cove, a character to every 16 art px: ^ rock, T woods, , grass, : packed earth, . sand, ~ water. North is up;
@@ -73,11 +73,11 @@ const JETTY = { x: 264, y0: 292, y1: 452, w: 26, deck: 7 };
  * use it; a trader stands at (tx, ty) facing `face` (radians, 0 east, PI/2 south).
  */
 export const PLACES = [
-  { kind: 'trader', id: 'elias', x: 264, y: 156, tx: 264, ty: 140, face: Math.PI / 2, what: 'Fleet broker’s office' },
+  { kind: 'trader', id: 'elias', x: 264, y: 162, tx: 264, ty: 140, face: Math.PI / 2, what: 'Fleet broker’s office' },
   { kind: 'trader', id: 'nessa', x: 132, y: 168, tx: 132, ty: 152, face: Math.PI / 2, what: 'The Drowned Rat tavern' },
   { kind: 'trader', id: 'inez', x: 404, y: 172, tx: 404, ty: 156, face: Math.PI / 2, what: 'Provisions' },
-  { kind: 'trader', id: 'mara', x: 156, y: 252, tx: 140, ty: 252, face: 0, what: 'Shipwright’s shed' },
-  { kind: 'trader', id: 'tom', x: 376, y: 256, tx: 392, ty: 256, face: Math.PI, what: 'Chandlery' },
+  { kind: 'trader', id: 'mara', x: 172, y: 254, tx: 152, ty: 254, face: 0, what: 'Shipwright’s shed' },
+  { kind: 'trader', id: 'tom', x: 362, y: 258, tx: 382, ty: 258, face: Math.PI, what: 'Chandlery' },
   { kind: 'store', x: 330, y: 318, name: 'The storehouse', verb: 'Open', what: 'Your stash' },
   { kind: 'voyage', x: 236, y: 296, name: 'The voyage board', verb: 'Read', what: 'Choose a voyage' },
   { kind: 'voyage', x: JETTY.x, y: JETTY.y1 - 14, name: 'The boat to your ship', verb: 'Row out', what: 'Choose a voyage' },
@@ -707,6 +707,71 @@ export class Haven {
     else this.actions.voyages();
   }
 
+  /**
+   * A way to (x, y) round whatever is in the way, as points to walk to in turn (A* over a 4 px grid, then straightened
+   * where there is a clear line). If (x, y) can't be stood on, to the nearest place that can. Null if there is no way.
+   */
+  route(x, y) {
+    const S = 4, W = HW / S, H = HH / S;
+    if (!this.grid) {
+      this.grid = new Uint8Array(W * H);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) this.grid[j * W + i] = this.free(i * S + S / 2, j * S + S / 2) ? 1 : 0;
+    }
+    const cell = (px, py) => Math.max(0, Math.min(W - 1, Math.floor(px / S))) + Math.max(0, Math.min(H - 1, Math.floor(py / S))) * W;
+    let goal = cell(x, y);
+    if (!this.grid[goal]) {
+      let best = -1, bd = 1e9;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        if (!this.grid[j * W + i]) continue;
+        const d = (i * S + S / 2 - x) ** 2 + (j * S + S / 2 - y) ** 2;
+        if (d < bd) { bd = d; best = j * W + i; }
+      }
+      if (best < 0 || bd > 40 * 40) return null;
+      goal = best;
+    }
+    const start = cell(this.me.x, this.me.y);
+    const g = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), done = new Uint8Array(W * H);
+    const gx = goal % W, gy = (goal / W) | 0;
+    const h = (c) => { const dx = Math.abs(c % W - gx), dy = Math.abs(((c / W) | 0) - gy); return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy); };
+    // a binary heap of [f, cell]
+    const heap = [];
+    const push = (f, c) => { heap.push([f, c]); let k = heap.length - 1; while (k) { const q = (k - 1) >> 1; if (heap[q][0] <= heap[k][0]) break; [heap[q], heap[k]] = [heap[k], heap[q]]; k = q; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    g[start] = 0; push(h(start), start);
+    while (heap.length) {
+      const [, c] = pop();
+      if (done[c]) continue;
+      done[c] = 1;
+      if (c === goal) break;
+      const cx = c % W, cy = (c / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx;
+        if (!this.grid[n] || done[n]) continue;
+        if (dx && dy && (!this.grid[cy * W + nx] || !this.grid[ny * W + cx])) continue;     // no cutting corners
+        const ng = g[c] + (dx && dy ? Math.SQRT2 : 1);
+        if (ng < g[n]) { g[n] = ng; from[n] = c; push(ng + h(n), n); }
+      }
+    }
+    if (!done[goal]) return null;
+    const pts = [];
+    for (let c = goal; c !== start && c >= 0; c = from[c]) pts.push({ x: (c % W) * S + S / 2, y: ((c / W) | 0) * S + S / 2 });
+    pts.reverse();
+    if (this.grid[cell(x, y)]) pts[pts.length - 1] = { x, y };                     // to the very spot, not the middle of its cell
+    // straighten: from each point, on to the farthest one that can be walked to in a line
+    const clear = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2); for (let k = 1; k <= n; k++) if (!this.free(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n)) return false; return true; };
+    const out = [];
+    let at = { x: this.me.x, y: this.me.y }, i = 0;
+    while (i < pts.length) {
+      let j = pts.length - 1;
+      while (j > i && !clear(at, pts[j])) j--;
+      out.push(pts[j]); at = pts[j]; i = j + 1;
+    }
+    return out;
+  }
+
   /** Is this spot clear to stand on? */
   free(x, y) {
     const R = 4;
@@ -728,8 +793,10 @@ export class Haven {
     const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
     let vx = right * c - down * s, vy = right * s + down * c;
     if (!right && !down && me.goal) {
-      const gx = me.goal.x - me.x, gy = me.goal.y - me.y, d = Math.hypot(gx, gy);
-      if (d < 3) { const g = me.goal; me.goal = null; if (g.place) this.use(g.place); vx = vy = 0; }
+      const way = me.goal.path, next = way?.[0] || me.goal;
+      const gx = next.x - me.x, gy = next.y - me.y, d = Math.hypot(gx, gy);
+      if (d < 2.5 && way?.length > 1) { way.shift(); vx = gx; vy = gy; }
+      else if (d < 2.5) { const g = me.goal; me.goal = null; if (g.place) this.use(g.place); vx = vy = 0; }
       else { vx = gx / d; vy = gy / d; }
     }
     const len = Math.hypot(vx, vy);
@@ -803,10 +870,13 @@ export class Haven {
   drag(dx, dy, cam) { cam.angle -= dx * 0.006; }
   click(clientX, clientY, cam) {
     const p = this.pick(clientX, clientY, cam), place = this.placeAt(p);
-    if (place) {
-      if (Math.hypot(place.x - this.me.x, place.y - this.me.y) < REACH) this.use(place);
-      else this.me.goal = { x: place.x, y: place.y, place };
-    } else this.me.goal = { x: p.x, y: p.y };
+    if (place && Math.hypot(place.x - this.me.x, place.y - this.me.y) < REACH) { this.use(place); return; }
+    this.walkTo(place ? place.x : p.x, place ? place.y : p.y, place);
+  }
+  /** Set off for (x, y), round whatever is in the way; and use `place` on getting there. */
+  walkTo(x, y, place = null) {
+    const path = this.route(x, y);
+    this.me.goal = path ? { x, y, place, path } : null;
   }
 
   /** Everything to draw. ship: our sim ship (her loadout and damage). */

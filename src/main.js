@@ -48,7 +48,6 @@ import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
-import { BUILDINGS, nextLevel, effect } from './sim/bases.js';
 import { Haven } from './client/haven.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
@@ -457,7 +456,7 @@ function onMe(m) {
     sound.ui('oars', 0.8);
     if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
     document.body.classList.toggle('inside', !!m.inside);
-    pending = []; held.clear(); harbourState = ''; worksOpen = false;
+    pending = []; held.clear(); harbourState = '';
   }
   if (m.base) {
     // kept as longitude and latitude, so it still holds if the chart's scale changes
@@ -1881,7 +1880,7 @@ function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
   const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
-    worksOpen, profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
+    profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
     profile.inside, inside?.panelKey(), JSON.stringify(b?.layout)].join(':');
   if (key === harbourState) return;
   harbourState = key;
@@ -1903,8 +1902,6 @@ function drawBase() {
     html += `<p class="hint">Takes ${other.raidTime || 20} seconds lying still under their guns, and carries off a share of the warehouse. The strongroom can’t be touched.${profile.faction === 'crown' && other.faction !== 'pirate' ? ' The Crown will call it piracy.' : ''}</p>`;
   } else if (b && profile.inside) {
     html = inside.panel(profile, btn, bar);
-  } else if (b && worksOpen) {
-    html = drawWorks(b, btn);
   } else if (b) {
     html = `<h2>Your cove</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
     html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
@@ -1918,33 +1915,14 @@ function drawBase() {
     html += '</div>';
     html += btn(b.patch < 100 ? `Patch her up (hull to ${b.patch}%)` : 'Make her good on the slipway', { c: 'patch' }, '', b.patch < 100 && profile.ship.hull >= b.patch);
     html += '<button data-yard class="alt">Shipyard: class, guns, upgrades (Y)</button>';
-    html += btn('Go ashore and build (H)', { c: 'enter' }, 'crown');
-    html += `<button data-works>Works at your cove${b.build ? ` · ${BUILDINGS.find((d) => d.id === b.build.id).name.toLowerCase()} ${clock(b.build.left)}` : ''}</button>`;
+    html += btn('Go ashore (H)', { c: 'enter' }, 'crown');
     html += '<p class="hint">Other captains can raid the warehouse. The strongroom is small but nobody can touch it. Cargo is only worth gold once it is sold in a port.</p>';
     const raids = b.log?.filter((e) => e.by) || [];
     if (raids.length) html += '<p class="hint">' + raids.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
   } else html = '';
   hud.harbour.innerHTML = html;
 }
-/** The works at her own cove: each building, what it does, and what the next level costs. One job at a time. */
-function drawWorks(b, btn) {
-  let html = `<h2>Works at your cove</h2><p>${profile.gold.toLocaleString('en')} gold. One job at a time; your people work on while you are at sea.</p>`;
-  for (const d of BUILDINGS) {
-    const n = b.lv[d.id] || 0, next = nextLevel(b.lv, d.id), here = b.build?.id === d.id;
-    html += `<div class="work"><div class="store"><span>${d.name}</span><span>${d.levels[n].name}</span></div>`;
-    html += `<p class="hint">Now ${effect(d.id, n)}${next ? `; next ${effect(d.id, next.n)}` : ''}</p>`;
-    if (here) {
-      html += `<div class="fill"><i style="width:${Math.round(100 * (1 - b.build.left / Math.max(1, b.build.total)))}%"></i></div><p class="hint">${next.name}: ${clock(b.build.left)} to go</p>`;
-    } else if (next) {
-      html += btn(`${next.name} · ${next.cost.toLocaleString('en')} · ${next.mins} min`, { c: 'build', b: d.id }, 'alt', !!b.build || profile.gold < next.cost);
-    } else html += '<p class="hint">Built as far as it goes.</p>';
-    html += '</div>';
-  }
-  html += '<button data-works>Back</button>';
-  return html;
-}
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-let worksOpen = false;
 
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
@@ -1964,7 +1942,6 @@ hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-voyages]')) { toggleVoyages(); return; }
-  if (e.target.closest('button[data-works]')) { worksOpen = !worksOpen; harbourState = null; drawBase(); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) { net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) }); sound.ui('click'); }
 });
@@ -2107,9 +2084,6 @@ async function boot() {
   // a fitting's stack comes the first time our ship shows it (makeView)
   loadTex = load;
   await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && !manifest[n].fitting && (!manifest[n].voyage || VOYAGE)).map(load));
-  // the fine buildings for inside a cove come the first time a captain goes ashore
-  let lazy = null;
-  const loadLazy = () => (lazy ??= Promise.all(Object.keys(manifest).filter((n) => manifest[n].lazy).map((n) => load(n).catch(() => {}))));
   showMsg(VOYAGE ? `Charting ${VOYAGE.name}…` : 'Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   let coast = polys;

@@ -9,6 +9,7 @@
 import { DT } from './ship.js';
 import { encodeSnapshot, SEND_EVERY, VIEW, HEAR } from './protocol.js';
 import { sees } from './sight.js';
+const FOG_SLACK = 60;   // art px past the sight range a ship already in sight is kept, in fog
 
 /**
  * store: where profiles live between visits.
@@ -157,12 +158,15 @@ export class Host {
       if (!p) continue;
       const s = p.ship;
       // only what she can see: land hides ships and cargo behind it (src/sim/sight.js); her own prizes she always knows of
-      const seen = se.seen ||= new Set(), now = new Set();
-      const ships = w.shipsNear(s.x, s.y, VIEW).filter((o) => o === s || (!o.gone && (o.prizeOf === p.id || sees(w.chart, s.x, s.y, o.x, o.y, seen.has(o.id)))));
+      // ...and in fog (src/sim/weather.js) only what is close; one already in sight is kept a little further, so she doesn't flicker
+      const seen = se.seen ||= new Set(), now = new Set(), range = Math.min(VIEW, w.sightRange?.() ?? VIEW);
+      const within = (o, r) => Math.hypot(o.x - s.x, o.y - s.y) <= r;
+      const ships = w.shipsNear(s.x, s.y, VIEW).filter((o) => o === s || (!o.gone && (o.prizeOf === p.id
+        || (within(o, range + (seen.has(o.id) ? FOG_SLACK : 0)) && sees(w.chart, s.x, s.y, o.x, o.y, seen.has(o.id))))));
       if (!ships.includes(s)) ships.push(s);
       for (const o of ships) now.add(o.id);
       se.seen = now;
-      const crates = w.cratesNear(s.x, s.y, VIEW).filter((c) => sees(w.chart, s.x, s.y, c.x, c.y));
+      const crates = w.cratesNear(s.x, s.y, VIEW).filter((c) => within(c, range) && sees(w.chart, s.x, s.y, c.x, c.y));
       // names of the ships they haven't seen before, or that have changed
       const info = [];
       for (const o of ships) {

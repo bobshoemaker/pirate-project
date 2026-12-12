@@ -31,6 +31,7 @@ import { Nav } from './nav.js';
 import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { VIEW } from './protocol.js';
+import { planWeather, fogAt, sightRange, windward, ROLL, WARN as FOG_WARN } from './weather.js';
 import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
@@ -220,6 +221,44 @@ export class Voyage extends World {
     this.treasure = null;
     this.treasureClock = 0;
     this.scheduleClosings(opts.closings !== false);
+    // the weather (src/sim/weather.js): mostly clear, now and then a fog; opts.weather false for none, or a list of events
+    this.weather = Array.isArray(opts.weather) ? opts.weather : opts.weather === false ? [] : planWeather(this.length, def.climate);
+    this.fog = 0;
+  }
+
+  /** How far a captain sees now, in art px: less in fog. The server sends her only what lies within it (src/sim/host.js). */
+  sightRange() { return sightRange(this.fog); }
+
+  /** The fog: how thick it lies now, a minute's warning in the news before it rolls in, and word when it lifts. */
+  updateWeather() {
+    this.fog = fogAt(this.weather, this.t);
+    for (const e of this.weather) {
+      if (!e.warned && this.t >= e.start - FOG_WARN && this.t < e.end) {
+        e.warned = true;
+        this.news(`A fog bank is rolling in from the ${windward(this.wind.angle)}. In a minute you will see little past your own guns`);
+      }
+      if (!e.lifted && this.t >= e.end) { e.lifted = true; this.news('The fog has lifted'); }
+    }
+  }
+
+  /** The weather as the captains' browsers need it, to draw the same fog at the same time. */
+  weatherInfo() { return this.weather.map((e) => ({ kind: e.kind, start: e.start, end: e.end })); }
+
+  sendWeather() { this.emit({ t: 'weather', all: true, weather: this.weatherInfo() }); }
+
+  /** Debug: fog rolls in now and lies for two minutes, or, if it is already in, it clears. */
+  debugFog(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    const now = this.weather.find((e) => this.t > e.start && this.t < e.end);
+    if (now) {
+      now.end = Math.min(now.end, this.t + Math.min(ROLL, this.t - now.start));   // thinning from as thick as it is now
+      say('The fog is clearing');
+    } else {
+      this.weather.push({ kind: 'fog', start: Math.round(this.t), end: Math.round(this.t + ROLL * 2 + 120), warned: true });
+      this.weather.sort((a, b) => a.start - b.start);
+      say('A fog rolls in');
+    }
+    this.sendWeather();
   }
 
   // -------------------------------------------------------------------------
@@ -728,6 +767,7 @@ export class Voyage extends World {
     if (msg.c === 'deal' || msg.c === 'explore') return this.dealings(p, msg, say);
     if (msg.c === 'salvage') return this.salvage(p, msg, say);
     if (msg.c === 'debugHome') return this.debugHome(p, say);
+    if (msg.c === 'debugFog') return this.debugFog(p, say);
     if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'debugAmmo' || msg.c === 'debugItem' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
@@ -915,6 +955,7 @@ export class Voyage extends World {
     updateSea(this, DT);
     if (!this.treasure && !this.over && this.t >= this.treasureAt) this.spawnTreasure();
     if (!this.over) this.updateClosings();
+    this.updateWeather();
     this.updateTreasure();
     // ships whose captains quit a fight: sunk, they go down; left afloat long enough, they are given up and their cargo floats
     for (const sh of [...this.ships.values()]) {
@@ -1069,6 +1110,7 @@ export class Voyage extends World {
       edges: this.edges.map((e) => ({ name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS, ...this.edgeState(e) })),
       sea: seaState(this),
       treasure: this.treasureState(),
+      weather: this.weatherInfo(),
     };
   }
 

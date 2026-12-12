@@ -988,7 +988,7 @@ export class Renderer {
     const ol = scene.outline && (scene.outline.stacks?.length || scene.outline.dots?.count) ? scene.outline : null;
     if (ol) this._outlineMask(scene, ol);
     this._water(scene, visible, shake);
-    if (scene.mist > 0) this._mist(scene);   // only in thick weather: a clear day is clear
+    if (scene.mist > 0 || scene.fog) this._mist(scene);   // only in thick weather: a clear day is clear
     if (ol) this._outline(ol, shake);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
@@ -1016,7 +1016,10 @@ export class Renderer {
     gl.viewport(0, 0, this.w, this.h);
   }
 
-  /** The haze over the finished frame, thickening toward the screen's edges (MIST_FS): for a weather event, scene.mist its thickness. */
+  /**
+   * The haze over the finished frame (MIST_FS): thickening toward the screen's edges (scene.mist, how much), and in fog
+   * (scene.fog: { x, y, range, amount }) thick past how far we can see from there, thin about us.
+   */
   _mist(scene) {
     const gl = this.gl, { cam } = scene, cw = this.canvas.width, ch = this.canvas.height;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1033,7 +1036,9 @@ export class Renderer {
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1f(u.uTime, scene.time);
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
-    gl.uniform1f(u.uThick, scene.mist);
+    gl.uniform1f(u.uThick, scene.mist || 0);
+    const f = scene.fog;
+    gl.uniform4f(u.uFog, f?.x || 0, f?.y || 0, f?.range || 1, f?.amount || 0);
     const tint = this.chart?.mist || [0.86, 0.9, 0.92];
     gl.uniform3f(u.uTint, tint[0], tint[1], tint[2]);
     gl.enable(gl.BLEND);

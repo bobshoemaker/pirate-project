@@ -30,6 +30,7 @@ import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner, welcome } from './sim/factions.js';
 import { decodeSnapshot, VIEW } from './sim/protocol.js';
 import { sightRays } from './sim/sight.js';
+import { fogAt, sightRange } from './sim/weather.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { SeaLife } from './client/sealife.js';
@@ -371,7 +372,7 @@ const images = {};                      // the cove buildings' slice strips, as 
 let chart, ports, cays, net = null;
 let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
 // on a voyage: its sites and ways out, as the server keeps them (sites by id), and how it ended for us
-const voyage = { sites: [], edges: [], byId: new Map(), done: null, hamlets: [], treasure: null };
+const voyage = { sites: [], edges: [], byId: new Map(), done: null, hamlets: [], treasure: null, weather: [] };
 const flotsam = new Flotsam();          // its wrecks and castaways (src/client/poi.js)
 let raids = null;                       // landing parties ashore, as we see them (src/client/raid.js)
 const bases = new Map();        // every captain's cove, as everyone may know it
@@ -465,6 +466,7 @@ function onMessage(data) {
       map.world.sites = voyage.sites; map.world.edges = voyage.edges;
       flotsam.set(msg.voyage.sea, nowS());
       voyage.treasure = map.world.treasure = msg.voyage.treasure || null;
+      voyage.weather = msg.voyage.weather || [];
     }
     decorAt = -1;
     clockOffset = msg.time - nowS();
@@ -574,6 +576,7 @@ function onEvent(ev) {
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
   else if (ev.t === 'skirmish') raids?.skirmish(ev.site, ev.lost);
   else if (ev.t === 'treasure') voyage.treasure = map.world.treasure = ev.treasure;
+  else if (ev.t === 'weather') voyage.weather = ev.weather || [];
   else if (ev.t === 'edges') for (const st of ev.edges) { const e = voyage.edges.find((o) => o.id === st.id); if (e) Object.assign(e, st); }
   else if (ev.t === 'flotsam') { flotsam.set(ev, nowS()); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); harbourState = ''; }
   else if (ev.t === 'rumour') { flotsam.rumours.add(ev.wreck); map.world.wrecks = [...flotsam.wrecks.values()].filter((w) => flotsam.rumours.has(w.id)); sound.ui('quill', 0.8); }
@@ -971,6 +974,11 @@ function drawBoardings(renderer, t) {
  * Worked out again when she has moved a little, or every so often.
  */
 let sight = null;
+/** The fog as it lies now (src/sim/weather.js), from the voyage's weather and the server's clock: where we see from, how far, how thick. */
+function fogNow() {
+  const amount = window.__fog ?? fogAt(voyage.weather, serverNow());
+  return amount > 0.001 && me ? { x: me.x, y: me.y, amount, range: sightRange(amount) } : null;
+}
 function sightNow(t) {
   if (!me || !chart || window.__noSight) return null;
   if (!sight || t - sight.t > 0.5 || Math.hypot(me.x - sight.x, me.y - sight.y) > 10) {
@@ -1053,7 +1061,8 @@ function draw(renderer, t) {
   renderer.render({
     outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
-    sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather (there is no weather event yet)
+    sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather
+    fog: fogNow(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     under: batches.under, critters,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
@@ -1954,7 +1963,8 @@ function toggleDebugPanel() {
     + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
     + '</div>' + (ashore ? '' : '<h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
-    + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>')
+    + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>'
+      + '<h3>Weather · fog rolls in for two minutes; again to clear it</h3><div class="row"><button data-dbg-fog>Fog</button></div>')
     + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
     + `</div><h3>Equipment · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
     + [[1, 'Worn'], [2, 'Sound'], [3, 'Pristine']].map(([g, n]) => `<button data-dbg-grade="${g}" class="${g === dbgGrade ? 'on' : ''}">${n}</button>`).join('')
@@ -1973,6 +1983,9 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   if (t.dataset.dbgShip) {
     net?.send({ t: 'cmd', c: 'debugShip', cls: t.dataset.dbgShip });
     sound.ui('hammer', 0.8);
+    el.hidden = true;
+  } else if (t.dataset.dbgFog !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugFog' });
     el.hidden = true;
   } else if (t.dataset.dbgLoot !== undefined) {
     net?.send({ t: 'cmd', c: 'debugLoot' });
@@ -2496,7 +2509,7 @@ async function boot() {
     close: (why) => showMsg(why + '. Reload to rejoin.'),
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
-  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam };   // handy in the console
+  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
 }
 
 boot().catch((err) => {

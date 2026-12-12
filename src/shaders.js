@@ -1007,7 +1007,8 @@ uniform vec2 uCamRot;
 uniform float uSquash;
 uniform float uTime;
 uniform vec2 uSwell;
-uniform float uThick;    // how much: 1 as usual, more in a fog
+uniform float uThick;    // how much at the screen's edges: 0 on a clear day
+uniform vec4 uFog;       // fog: where we see from (x, y), how far we see, art px, and how thick it lies (0 to 1)
 uniform vec3 uTint;
 out vec4 o;
 ${WATER_NOISE}
@@ -1017,10 +1018,19 @@ void main() {
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   vec2 e = (pa - uMid) / uRes * 2.0;                // -1 to 1 across the screen
   float edge = length(e * vec2(1.0, 0.92));
-  if (edge < 0.27) discard;                         // the middle of the screen is clear
+  if (edge < 0.27 && uFog.w <= 0.0) discard;       // the middle of the screen is clear
   float n = fbm(w * 0.004 - uSwell * uTime * 0.05);   // drifting downwind, about 12 art px a second
   float a = smoothstep(0.50, 1.38, edge + (n - 0.5) * 0.45) * (0.42 + 0.30 * n) * uThick;
-  o = vec4(uTint * (0.96 + 0.08 * n), clamp(a, 0.0, 0.8));
+  vec3 col = uTint * (0.96 + 0.08 * n);
+  if (uFog.w > 0.0) {
+    // fog: a thin veil about us, thickening into a wall where we can see no further, in drifting banks
+    float m = fbm(w * 0.009 - uSwell * uTime * 0.09 + 31.0);
+    float far = length(w - uFog.xy) / uFog.z + (n - 0.5) * 0.35 + (m - 0.5) * 0.2;
+    float fog = (0.22 + 0.10 * m + 0.66 * smoothstep(0.40, 1.0, far)) * uFog.w;
+    a = max(a, fog);
+    col = mix(col, vec3(0.80, 0.84, 0.85) * (0.94 + 0.1 * m), uFog.w);
+  }
+  o = vec4(col, clamp(a, 0.0, 0.9));
 }`;
 export const WATER_FIELD_MAIN_FS = waterFS(true);
 

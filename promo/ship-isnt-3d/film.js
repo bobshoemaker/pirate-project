@@ -20,16 +20,15 @@ function cue(phrase, nth = 0) {
 const endOf = (phrase, nth = 0) => { const want = phrase.split(/\s+/); const t = cue(phrase, nth); const i = words.findIndex((w) => w.s === t); return words[i + want.length - 1].e; };
 
 const T = {
-  its: cue("it's one hundred"), pictures: cue('flat pictures'), stacked: cue('stacked like'),
-  p1: cue('problem one'), f1: cue('so i turn'), restack: cue('then restack'),
-  p2: cue('problem two'), f2: cue('so every slice'), twin: cue('hidden twin'), tells: cue('that tells'), faces: endOf('pixel faces'),
-  p3: cue('problem three'), f3: cue('so wind'),
-  p4: cue('problem four'), f4: cue('so the water'), lowest: cue('lowest slices'), shadow: cue('shadow and'), foam: cue('foam'),
-  pay: 0, zero: cue('zero'), and: cue('my pirate game'), eleven: cue('eleven'), fight: cue('and this is'),
+  its: cue("we're building"), pictures: cue('a hundred and sixteen'), stacked: cue('stacked like'),
+  p1: cue('why'), f1: cue('so we turn'), restack: cue('and restack'),
+  p2: cue('but now she'), f2: cue('so each slice'), twin: cue('hidden twin'), tells: cue('that tells'), faces: endOf('pixel faces'),
+  p3: cue('but the sails'), f3: cue('so wind'),
+  p4: cue('and she still'), f4: cue('so the water'), shadow: cue('adds shadow'), foam: cue('foam'),
+  pay: cue('a hundred and sixteen', 1), zero: cue('zero'), and: cue('our game has'), fight: cue('sail out'), follow: cue('follow to watch'),
   last: words[words.length - 1].e,
 };
-T.pay = words.findLast((w) => norm(w.w) === 'one').s;
-export const DURATION = T.last + 2.0;
+export const DURATION = T.last + 1.3;
 window.DURATION = DURATION; window.FPS = FPS;
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -114,13 +113,14 @@ for (let i = 1; i < N; i++) {
 
 // ---- captions: sense units, counted off against the words -------------------------------------
 const CHUNKS = [
-  ['This pirate ship', 3], ["isn't <b>3D.</b>", 2], ["It's <b>116</b>", 5], ['flat pictures,', 2], ['stacked like', 2], ['slices of bread.', 3],
-  ['Problem one:', 2], ["Pixel art can't turn.", 4], ['So I turn every slice,', 5], ['then restack them.', 3],
-  ['Problem two:', 2], ['No sunlight.', 2], ['So every slice gets', 4], ['a <b>hidden twin,</b>', 3], ['that tells the sun', 4], ['which way', 2], ['each pixel faces.', 3],
-  ['Problem three:', 2], ['Sails stiff as plywood.', 4], ['So wind ripples', 3], ['through the cloth,', 3], ['pixel by pixel.', 3],
-  ['Problem four:', 2], ['She sits on the sea', 5], ['like a sticker.', 3], ['So the water reads', 4], ['her lowest slices,', 3], ['and adds shadow', 3], ['and foam.', 2],
-  ['<b>116</b> flat pictures.', 6], ['<b>Zero</b> 3D models.', 3], ['My pirate game', 3], ['has <b>eleven more</b> ships', 4], ['like her.', 2],
-  ['And this is', 3], ["what they're <b>for.</b>", 3],
+  ['This pirate ship', 3], ["isn't <b>3D!</b>", 2], ["We're building", 2], ['a pirate game', 3], ['where every ship', 3], ['is flat pictures:', 3],
+  ['<b>116</b> here,', 5], ['stacked like', 2], ['slices of bread.', 3],
+  ['Why?', 1], ["Pixel art can't turn.", 4], ['So we turn every slice,', 5], ['and restack them.', 3],
+  ['But now she looks flat.', 5], ['No sunlight!', 2], ['So each slice gets', 4], ['a <b>hidden twin,</b>', 3], ['that tells the sun', 4], ['which way', 2], ['every pixel faces.', 3],
+  ['Better!', 1], ['But the sails are', 4], ['stiff as plywood.', 3], ['So wind ripples', 3], ['through the cloth,', 3], ['pixel by pixel.', 3],
+  ['And she still sits', 4], ['on the sea', 3], ['like a sticker.', 3], ['So the water', 3], ['adds shadow,', 2], ['and foam.', 2],
+  ['<b>116</b> flat pictures.', 6], ['<b>Zero</b> 3D models!', 3], ['Our game has', 3], ['<b>twelve ships</b> like her.', 4],
+  ['Sail out,', 2], ['grab what you can,', 4], ['and get home <b>alive.</b>', 4], ['Follow to watch', 3], ['us build it.', 3],
 ];
 const CAPS = [];
 { let i = 0; for (const [html, n] of CHUNKS) { CAPS.push({ html, s: words[i].s, e: words[i + n - 1].e }); i += n; } if (i !== words.length) throw new Error('Captions count ' + i + ' words, the narration has ' + words.length); }
@@ -221,13 +221,13 @@ window.seek = (t) => {
   show(title, t < T.its - 0.12);
   title.innerHTML = "This ship<br>isn't <b>3D</b>";
 
-  const strip = $('strip'), sOn = t >= T.pictures - 0.15 && t < T.p1 - 0.5;
+  const strip = $('strip'), sOn = t >= T.stacked - 0.15 && t < T.p1 - 0.5;
   show(strip, sOn);
-  if (sOn) drawStrip((t - (T.pictures - 0.15)) * 1100 - sc.width);
+  if (sOn) drawStrip((t - (T.stacked - 0.15)) * 1100 - sc.width);
 
-  const count = $('count'), cOn = t >= T.its && t < T.p1 - 0.5;
+  const count = $('count'), cOn = t >= T.its + 0.5 && t < T.p1 - 0.5;
   show(count, cOn);
-  if (cOn) count.innerHTML = `${Math.round(1 + 115 * ease(ramp(t, T.its, T.pictures)))}<small>flat pictures</small>`;
+  if (cOn) count.innerHTML = `${Math.round(1 + 115 * ease(ramp(t, T.its + 0.5, T.pictures + 0.9)))}<small>flat pictures</small>`;
 
   const card = $('card'), ci = CARDS.findIndex((c) => t >= c.p && t < c.end);
   show(card, ci >= 0);
@@ -250,9 +250,9 @@ window.seek = (t) => {
   show(sunEl, !!st.sunOn);
   if (st.sunOn) { sunEl.style.left = Math.round(540 + 400 * st.sun[0] - 45) + 'px'; sunEl.style.top = Math.round(st.cam[1] * 2 - 150 + 400 * st.sun[1] - 45) + 'px'; }
 
-  const inset = $('inset'), iOn = t >= T.lowest - 0.25 && t < T.pay - 0.1;
+  const inset = $('inset'), iOn = t >= T.f4 + 0.1 && t < T.pay - 0.1;
   show(inset, iOn);
-  if (iOn) { inset.style.transform = `scale(${pop(t, T.lowest - 0.25)})`; inset.querySelector('span').textContent = 'slice 1 of 116'; }
+  if (iOn) { inset.style.transform = `scale(${pop(t, T.f4 + 0.1)})`; inset.querySelector('span').textContent = 'the water reads slice 1'; }
 
   const big = $('big'), bOn = t >= T.zero && t < T.and;
   show(big, bOn);
@@ -262,12 +262,12 @@ window.seek = (t) => {
   show(fleet, k >= 0 && !cb);
   if (k >= 0) fleet.innerHTML = `${NAMES[art]}<small>ship ${k + 2} of 12</small>`;
 
-  const end = $('end'), eOn = t >= T.last + 0.25;
+  const end = $('end'), eOn = t >= T.follow - 0.1;
   show(end, eOn);
-  if (eOn) { end.querySelector('.plate').innerHTML = "Follow: I'm building<br>this pirate game"; end.querySelector('.plate').style.transform = `scale(${pop(t, T.last + 0.25)})`; }
+  if (eOn) { end.querySelector('.plate').innerHTML = "Follow: we're building<br>this pirate game"; end.querySelector('.plate').style.transform = `scale(${pop(t, T.follow - 0.1)})`; }
 
   const cap = $('cap'), c = CAPS.find((q) => t >= q.s && t < q.e);
-  show(cap, !!c && !eOn);
+  show(cap, !!c);
   if (c) { cap.innerHTML = c.html; cap.style.transform = `scale(${pop(t, c.s, 0.1)})`; }
 };
 

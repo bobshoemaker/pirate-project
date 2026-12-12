@@ -1,6 +1,6 @@
 # "This ship isn't 3D": a short for social media
 
-A 39-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
+A 42-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
 flat slices in a stack. It opens and closes on a real fight from the game, and in between it shows four problems and
 their fixes, one after another.
 
@@ -11,7 +11,8 @@ the game itself, played by a script.
 
 - `script.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
   (`audio/vo.json`). Every cue in the picture and the sound is looked up from those words, so a new recording re-times
-  the whole film.
+  the whole film. The take is the expressive model (`MODEL`, `eleven_v4` unless set), which speaks slowly, sped up
+  afterward (`TEMPO`, 1.18 unless set); the untouched take is kept as `audio/raw.mp3`.
 - `stackfilm.js`: the ship. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film
   needs: pull the stack apart, lay it flat, build it a slice at a time, and switch each step of the drawing off (light,
   wind, shadow, foam) on either side of a wipe. The water, cloth and fitting shaders are imported from the game.

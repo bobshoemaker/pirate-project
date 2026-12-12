@@ -891,6 +891,15 @@ function draw(renderer, t) {
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
   const dot = 0.42;
   for (const v of views.values()) {
+    // her oars, pulling (src/client/view.js oarPoints), drawn the same way
+    if (v.oarRig) {
+      cablePts.length = 0;
+      v.oarPoints(cablePts);
+      for (const [x, y, z, c, r] of cablePts) {
+        const [sx, sy] = renderer.project(cam, x, y, z);
+        batches.cable.add(sx, sy, dot * r, dot * r, c[0] / 255, c[1] / 255, c[2] / 255, z);
+      }
+    }
     cablePts.length = 0;
     v.cablePoints(cablePts);
     for (const [x, y, z, kind] of cablePts) {

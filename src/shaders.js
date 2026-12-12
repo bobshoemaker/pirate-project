@@ -159,6 +159,7 @@ uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 f
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
+uniform int uOars;       // 1: her oars (kind 11) are drawn by the game, pulling (src/client/view.js oarPoints)
 uniform float uHoles;    // share of the canvas shot away
 uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
 uniform ivec2 uSizeI;
@@ -232,6 +233,8 @@ void main() {
       if (cut > 0.0 && float(vSlice) > cut) discard;            // gone by the board: only a stump is left
     } else if (kind == 5 || kind == 7) {
       if ((kind == 5 ? uAnchor.x : uAnchor.y) > 0.0) discard;   // let go: the game draws it, and its cable
+    } else if (kind == 11) {
+      if (uOars == 1) discard;
     } else if (kind > 0 && kind <= 4) {
       if (uHoles > 0.0) {
         // shot holes, a few voxels across, that open up as the canvas is shot through

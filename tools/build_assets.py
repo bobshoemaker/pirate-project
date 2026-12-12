@@ -134,6 +134,9 @@ MAST_IDS = dict(fore=1, main=2, mizzen=3)
 # G how far in from the muzzle a barrel's voxel is (1 at the muzzle to 11 at the breech, 12 the knob), so a short
 # battery can be drawn without the part that stands out of the port
 BOTTOM, SIDE, GUN = 8, 9, 10
+# oars or paddles: the game hides these and draws them itself, pulling through their stroke (src/client/view.js
+# oarPoints); the inventory's portrait keeps them as built. The manifest's `oars` gives where each one's loom rests
+OAR = 11
 # what a voxel of a hull's bare shell is: her planking outside, the deck, the inside of her bulwarks, the cap rail
 SHELL_SIDE, SHELL_DECK, SHELL_INNER, SHELL_CAP = 1, 2, 3, 4
 
@@ -1473,8 +1476,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     cyl(cx, my + 0.5 - rk(mtop), mtop + 1, mtop + 3, 1.6, lambda dz, edge: C["brass"])
 
     # ---- sweeps: a row of long oars out of each side, blades in the water
+    oars = None
     if K.get("oars"):
         o = K["oars"]
+        oars = dict(reach=o["reach"], rake=o.get("rake", 2), shaft=list(C["spar"]), blade=list(C["mast"]), locks=[])
         for i in range(o["n"]):
             os_ = lerp(o["s0"], o["s1"], i / max(1, o["n"] - 1))
             oy = y_at(os_)
@@ -1486,11 +1491,13 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 x0 = (e[0] - 0.5) if side < 0 else (e[1] + 1.5)
                 x1 = x0 + side * o["reach"] * R
                 y1 = oy - o.get("rake", 2) * R                       # pulled through, blades trail aft
-                line((x0, oy, zr), (x1, y1, R), C["spar"], thick=1)
+                line((x0, oy, zr), (x1, y1, R), C["spar"], thick=1, tag=(OAR, 0))
                 for k in range(3 * R):                               # the blade
                     t = k / (3 * R)
-                    v.set(x1 - side * t * 2, y1 + 0.5 - t, R + t * 2, C["mast"])
-                    v.set(x1 - side * t * 2, y1 - 0.5 - t, R + t * 2, C["mast"])
+                    v.set(x1 - side * t * 2, y1 + 0.5 - t, R + t * 2, C["mast"], (OAR, 0))
+                    v.set(x1 - side * t * 2, y1 - 0.5 - t, R + t * 2, C["mast"], (OAR, 0))
+                # where its loom rests on the rail: art px forward of centre, across (+x, port), up
+                oars["locks"].append([round((oy + 0.5 - L / 2) / R, 2), round((x0 + 0.5 - W / 2) / R, 2), round(zr / R, 2)])
 
     # ---- an eye painted either side of the bow, to see the way
     if K.get("oculus"):
@@ -1550,6 +1557,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         hull.sailors.append(dict(box=(x, y, z0), under=under, under_t=under_t, fig=fig, face=face))
 
     hull.catheads = catheads
+    hull.oars = oars
     # for the game's hit tests: the hull's length and beam, and where her rail stands along her
     edges = sorted({0.0, 1.0} | {d[0] for k, d in DK.items() if k != "waist"})
     tops = []
@@ -3286,7 +3294,7 @@ def write_manifest(manifest: dict):
         "// tags: R is the kind of voxel (1/2 sail of group A/B, 3/4 that group furled),\n"
         "// G how far along the sail it is (0-255) or which row of the furled bundle.\n"
         "// Kind 6 is a mast or its shrouds, G which mast (1 fore, 2 main, 3 mizzen); mastBase is the\n"
-        "// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads. catheads gives where\n"
+        "// slice each one steps on at the deck. Kinds 5 and 7 are the starboard and port anchors on their catheads, kind 11 the oars. catheads gives where\n"
         "// each cable leaves the ship: art px forward of the hull's centre, across (+x in a slice), up.\n"
         "// Rigs (parent set) turn about their mast: along is the mast's distance forward of\n"
         "// the hull's centre in art px, zBase the slice they start at, sails each square\n"
@@ -3346,6 +3354,8 @@ def main():
             hull, rigs = build_ship(dict(PLAYER, **TIMBER[name]), CLASSES[name])
         items[name] = hull.trimmed()
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
+        if hull.oars:
+            extra[name]["oars"] = hull.oars
         # the same hull with nobody aboard, for the inventory's portrait: what was under each hand is put back
         bare = bares[name] = items[name].trimmed()
         if name != "trader":                                    # what she can have fitted that shows on her

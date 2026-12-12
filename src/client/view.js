@@ -31,6 +31,10 @@ export class ShipView {
     this.deploy = [0, 0];
     this.brace = 0; this.boom = 0.6; this.boomSide = 1; this.flap = 0;
     this.anchorHide = [0, 0];
+    // oars (the war canoe's paddles, the xebec's sweeps) are drawn here, pulling through their stroke: the ones built into her art are hidden
+    this.oarRig = manifest[ship.tex]?.oars || null;
+    this.oarsLive = !!this.oarRig;
+    this.oarPhase = 0;
     this.mastCut = [0, 0, 0];
     this.holes = 0; this.sunk = 0;
     this.rigs = ship.rigs.map((r, i) => {
@@ -137,6 +141,7 @@ export class ShipView {
     this.jolt *= Math.exp(-dt * 4);
     this.flash *= Math.exp(-dt * 14);
     this.trim(dt, t, wind);
+    if (this.oarRig) this.row(dt);
     this.anchorHide = ['starboard', 'port'].map((n) => (s.anchors[n].lost || (s.bower === n && s.drop > 0) ? 1 : 0));
     // a shot-away mast leaves a stump a few feet above the deck
     MASTS.forEach((m, i) => { this.mastCut[i] = s.felled[m] ? s.mastBase[m] + 10 : 0; });
@@ -173,6 +178,64 @@ export class ShipView {
           vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
           r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: 0.34 + way * 0.34, drag: 0.6,
         });
+      }
+    }
+  }
+
+  /**
+   * Her rowers' stroke: the blades go in forward (the catch), pull aft through the water and come forward again
+   * clear of it, quicker the faster she goes, a paddle quicker than a long sweep. When she has no way on they
+   * finish the stroke and lie on their oars, blades forward in the water. Each catch splashes.
+   */
+  row(dt) {
+    const s = this.ship, o = this.oarRig, TAU = Math.PI * 2;
+    const moving = !s.sinking && !s.held && (Math.abs(s.speed) > 2 || Math.abs(s.spin) > 0.15);
+    const pace = o.reach < 6 ? 0.55 + 0.6 * clamp(Math.abs(s.speed) / 25, 0, 1) : 0.32 + 0.3 * clamp(Math.abs(s.speed) / 30, 0, 1);
+    const before = this.oarPhase;
+    if (moving) this.oarPhase += TAU * pace * dt;
+    else if (this.oarPhase % TAU > 0.01) this.oarPhase = Math.min(Math.ceil(this.oarPhase / TAU) * TAU, this.oarPhase + TAU * 0.5 * dt);
+    if (this.oarPhase > 1e4) this.oarPhase -= Math.floor(this.oarPhase / TAU) * TAU;
+    if (moving && Math.floor(this.oarPhase / TAU) > Math.floor(before / TAU)) {
+      for (const [x, y] of this.oarTips()) foam.push({ x, y, vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.6, r1: 1.8 + o.reach * 0.12, life: 0.9, age: 0, k: 0.32, drag: 1 });
+    }
+  }
+
+  /** Her ship-frame point (along, across +port, up) in the world as drawn, leaning with her heel and pitch. */
+  shipPoint(al, ac, z) {
+    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), h = z + this.lift;
+    return [this.x + fx * al + fy * ac + h * (-fy * this.roll + fx * this.pitch), this.y + fy * al - fx * ac + h * (fx * this.roll + fy * this.pitch), h];
+  }
+
+  /** Where each oar's blade is in its stroke, in her frame: [along, across, up]. */
+  blade(lock) {
+    const o = this.oarRig, p = ((this.oarPhase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const side = Math.sign(lock[1]) || 1;
+    return [lock[0] - o.rake + o.reach * 0.42 * Math.cos(p), lock[1] + side * o.reach, p < Math.PI ? 0.15 : 0.15 + o.reach * 0.3 * Math.sin(p - Math.PI)];
+  }
+
+  /** The blades in the world, for the splash at the catch. */
+  oarTips() {
+    if (!this.oarRig) return [];
+    return this.oarRig.locks.map((l) => this.shipPoint(...this.blade(l)));
+  }
+
+  /**
+   * The oars as dots, [x, y, height, rgb, size], from the loom inboard of the rail out to the blade: each a lever on the
+   * rail, so the loom swings the other way to the blade. The game hides the oars in her art (kind 11) and draws these.
+   */
+  oarPoints(out) {
+    const o = this.oarRig, s = this.ship;
+    if (!o || s.gone || s.sunk > 2) return;
+    for (const lock of o.locks) {
+      const [ba, bc, bz] = this.blade(lock);
+      const [la, lc, lz] = lock;
+      const a0 = la + (la - ba) * 0.3, c0 = lc + (lc - bc) * 0.3, z0 = lz + (lz - bz) * 0.3;   // the loom, in the rowers' hands
+      const len = Math.hypot(ba - a0, bc - c0, bz - z0), n = Math.ceil(len / 0.3);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, blade = (1 - t) * len < 1.4;
+        const a = a0 + (ba - a0) * t, c = c0 + (bc - c0) * t, z = z0 + (bz - z0) * t;
+        out.push([...this.shipPoint(a, c, z), blade ? o.blade : o.shaft, blade ? 1.3 : 0.9]);
+        if (blade) out.push([...this.shipPoint(a - 0.4, c, z), o.blade, 1.3], [...this.shipPoint(a + 0.4, c, z), o.blade, 1.3]);
       }
     }
   }

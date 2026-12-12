@@ -28,7 +28,8 @@ import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/vo
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
 import { FACTIONS, portOwner, welcome } from './sim/factions.js';
-import { decodeSnapshot } from './sim/protocol.js';
+import { decodeSnapshot, VIEW } from './sim/protocol.js';
+import { sightRays } from './sim/sight.js';
 import { connect } from './client/net.js';
 import * as fx from './client/fx.js';
 import { ShipView, applyRemote } from './client/view.js';
@@ -434,14 +435,17 @@ function onSnapshot(snap) {
     byId.set(s.id, s);
     if (s.id === shipId) continue;
     let v = views.get(s.id);
-    if (!v || v.ship.cls !== s.cls) { v = makeView(s.cls, s.id); applyRemote(v.ship, s, s, 0); views.set(s.id, v); }
+    if (!v || v.ship.cls !== s.cls) {
+      v = makeView(s.cls, s.id); applyRemote(v.ship, s, s, 0); views.set(s.id, v);
+      v.fade = snaps.length ? 0 : 1;          // a ship coming into sight fades in out of the mist (what is there when we arrive is just there)
+    }
     v.seen = snap.t;
   }
   snaps.push({ t: snap.t, ships: byId });
   while (snaps.length > 30) snaps.shift();
   crates = snap.crates;
-  // ships that have sailed out of sight
-  for (const [id, v] of views) if (id !== shipId && snap.t - v.seen > 1.5) views.delete(id);
+  // a ship long out of sight that hasn't faded away yet (the fade normally sees to it: fadeViews)
+  for (const [id, v] of views) if (id !== shipId && snap.t - v.seen > 6) views.delete(id);
 }
 
 /** The server's word on our own ship: take it, then replay the orders it hasn't seen yet. */
@@ -627,7 +631,7 @@ function hullsNear() {
   const out = [];
   if (!me) return out;
   for (const [id, v] of views) {
-    if (id === shipId || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
+    if (id === shipId || v.lost || v.ship.gone || (v.ship.sinking && v.ship.sunk > 10)) continue;
     if (Math.abs(v.x - me.x) < 120 && Math.abs(v.y - me.y) < 120) out.push({ x: v.x, y: v.y, heading: v.heading, half: v.ship.half, info: v.ship.info });
   }
   return out;
@@ -662,8 +666,28 @@ function interpolate(renderT) {
   for (const [id, v] of views) {
     if (id === shipId) continue;
     const sa = a.ships.get(id), sb = b.ships.get(id);
+    v.lost = !sa && !sb;
     if (sa && sb) applyRemote(v.ship, sa, sb, f);
     else if (sb || sa) applyRemote(v.ship, sb || sa, sb || sa, 0);
+  }
+}
+
+/**
+ * Ships come into sight and go out of it (src/sim/sight.js: land hides them, and the server stops sending them):
+ * one coming into sight fades in out of the mist; one gone out of it sails on as she was, fading away, and goes.
+ */
+const FADE_IN = 0.9, FADE_OUT = 1.2;      // seconds
+function fadeViews(dt) {
+  for (const [id, v] of views) {
+    if (id === shipId) { v.fade = 1; continue; }
+    v.fade ??= 1;
+    if (!v.lost) { v.fade = Math.min(1, v.fade + dt / FADE_IN); continue; }
+    const s = v.ship;
+    s.x += (Math.cos(s.heading) * s.speed - Math.sin(s.heading) * (s.slip || 0)) * dt;
+    s.y += (Math.sin(s.heading) * s.speed + Math.cos(s.heading) * (s.slip || 0)) * dt;
+    s.heading += (s.spin || 0) * dt;
+    v.fade -= dt / FADE_OUT;
+    if (v.fade <= 0) views.delete(id);
   }
 }
 
@@ -681,6 +705,7 @@ function update(dt, t) {
   stepInputs(dt);
   const renderT = serverNow() - INTERP;
   interpolate(renderT);
+  fadeViews(dt);
   queued.sort((a, b) => a.time - b.time);
   while (queued.length && queued[0].time <= renderT) playEvent(queued.shift());
   windAt(serverNow(), wind, windShift);
@@ -862,6 +887,22 @@ function drawBoardings(renderer, t) {
   }
 }
 
+/**
+ * How far we can see each way before the land hides the sea (src/sim/sight.js), for the water
+ * to mist over the rest. The same rule as the server's, which sends only the ships in sight.
+ * Worked out again when she has moved a little, or every so often.
+ */
+let sight = null;
+function sightNow(t) {
+  if (!me || !chart || window.__noSight) return null;
+  if (!sight || t - sight.t > 0.5 || Math.hypot(me.x - sight.x, me.y - sight.y) > 10) {
+    const rays = sightRays(chart, me.x, me.y, VIEW, 256);   // a new array each time: the renderer sends it on when it changes
+    for (let i = 0; i < rays.length; i++) if (rays[i] >= VIEW) rays[i] = 6e4;   // no land that way: all in sight
+    sight = { t, x: me.x, y: me.y, rays };
+  }
+  return sight;
+}
+
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -870,6 +911,7 @@ function draw(renderer, t) {
     renderer.render({
       cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, trueDepth: true,
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
+      mist: 0,   // home in the cove: no sea haze
     });
     return;
   }
@@ -894,6 +936,7 @@ function draw(renderer, t) {
   // anchor cables: alpha carries the height so they pass behind or in front of the hull
   const dot = 0.42;
   for (const v of views.values()) {
+    if ((v.fade ?? 1) < 0.5) continue;      // half gone into the mist: her oars and cable go with her
     // her oars, pulling (src/client/view.js oarPoints), drawn the same way
     if (v.oarRig) {
       cablePts.length = 0;
@@ -932,6 +975,7 @@ function draw(renderer, t) {
   renderer.render({
     outline: hoverOutline(renderer, t),
     cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, flats: coveFlats(), coveFields: fieldsList, coveBox: COVE_BOX,
+    sight: sightNow(t), mist: window.__mist ?? (VOYAGE ? CLIMATES[VOYAGE.climate]?.haze ?? 1 : 1),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });
@@ -1074,7 +1118,7 @@ function enemyIn(poly) {
   };
   for (const [id, v] of views) {
     const o = v.ship;
-    if (id === shipId || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up
+    if (id === shipId || v.lost || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up; one gone into the mist is not there
     // a Crown captain's own navy (unless outlawed), or a pirate's fellow pirates, are friends
     if ((me.faction === 'crown' || me.faction === 'pirate') && o.faction === me.faction && !o.outlaw) continue;
     // anywhere on her hull: points from bow to stern, along her centreline and both sides
@@ -1175,7 +1219,7 @@ function swivelLamp(p) {
   if (performance.now() < swivelFlash) return 'fire';
   for (const [id, v] of views) {
     const o = v.ship;
-    if (id === shipId || o.gone || o.sinking || o.struck) continue;
+    if (id === shipId || v.lost || o.gone || o.sinking || o.struck) continue;
     if ((p.faction === 'crown' || p.faction === 'pirate') && o.faction === p.faction && !o.outlaw) continue;
     if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE) return 'range';
   }
@@ -1383,17 +1427,19 @@ function drawLabels(renderer) {
     }
     n++;
     el.hidden = false;
+    el.style.opacity = '';
     return el;
   };
   const W = renderer.w, H = renderer.h;
   if (inside?.active) { for (const el of labelPool) el.hidden = true; return; }
   for (const [id, v] of views) {
-    if (id === shipId || v.sunk > 30) continue;
+    if (id === shipId || v.sunk > 30 || (v.fade ?? 1) < 0.15) continue;
     const s = v.ship;
     const lh = s.info.masthead + 10;
     const [x, y] = renderer.project(cam, v.x, v.y, lh - Math.min(v.sunk, lh));
     if (x < -40 || y < -20 || x > W + 40 || y > H + 60) continue;
     const el = label();
+    if ((v.fade ?? 1) < 1) el.style.opacity = v.fade.toFixed(2);   // in and out of the mist with her
     el.classList.remove('port');
     const info = names.get(id);
     const f = FACTIONS[s.faction] || FACTIONS.none;

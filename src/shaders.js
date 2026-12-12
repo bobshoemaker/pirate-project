@@ -159,6 +159,7 @@ uniform sampler2D uTags; // animated parts: R kind (1/2 sail of group A/B, 3/4 f
 uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
+uniform float uFade;     // 1 in plain sight; less as she comes out of the mist or goes into it (src/sim/sight.js)
 uniform int uOars;       // 1: her oars (kind 11) are drawn by the game, pulling (src/client/view.js oarPoints)
 uniform float uHoles;    // share of the canvas shot away
 uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
@@ -217,6 +218,12 @@ void main() {
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
+  if (uFade < 0.999) {
+    // coming out of the mist or going into it: art pixels drop out in an ordered pattern as she fades
+    const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    ivec2 q = ivec2(floor(gl_FragCoord.xy / max(uPix, 1.0))) & 3;
+    if (uFade <= (float(BAYER[q.y * 4 + q.x]) + 0.5) / 16.0) discard;
+  }
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);
@@ -296,6 +303,7 @@ void main() {
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
   vec3 col = mix(c.rgb * k * tint, c.rgb * 1.08, glow);
   col += vec3(1.0, 0.62, 0.25) * uFlash * 0.35;
+  col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.6);   // paled by the mist she is in
   o = vec4(col, uAlpha);
 }`;
 
@@ -731,6 +739,8 @@ uniform sampler2D uSprites;
 uniform sampler2D uRefl;     // the stacks mirrored in the water
 uniform vec3 uSeaTint;       // the sea's colour where it is (src/sim/maps.js CLIMATES): 1, 1, 1 for the Caribbean
 uniform float uWRes;         // 1: the water at the canvas's resolution, the stacks laid over it here; less: the water alone into a smaller buffer
+uniform sampler2D uSight;    // how far we see each way before the land hides the sea (src/sim/sight.js sightRays), art px
+uniform vec3 uEye;           // where we see from, and 1 if there is a sight to draw
 out vec4 o;
 ${OVERLAY}
 
@@ -898,11 +908,59 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   vec2 vq = pa / uRes - 0.5;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
+  // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting
+  if (uEye.z > 0.5) {
+    vec2 d = w - uEye.xy;
+    float turn = atan(d.y, d.x) / 6.2831853 + 0.5 / float(textureSize(uSight, 0).x), far = length(d);
+    float near = texture(uSight, vec2(fract(turn), 0.5)).r;
+    for (int i = -2; i <= 2; i++) near = min(near, texture(uSight, vec2(fract(turn + float(i) * 0.008), 0.5)).r);
+    if (far > near - 45.0) {          // in plain sight short of the nearest land about this way: no mist to work out
+      float drift = fbm(w * 0.007 + uSwell * t * 0.05 + 11.0);
+      // the land's shadow, soft at its sides (a few rays either way) and wavering with the mist
+      float hid = 0.0;
+      for (int i = -2; i <= 2; i++) {
+        float reach = texture(uSight, vec2(fract(turn + (float(i) + (drift - 0.5) * 1.5) * 0.008), 0.5)).r;
+        hid += smoothstep(reach - 10.0, reach + 90.0, far + (drift - 0.5) * 60.0) * (i == 0 ? 0.28 : abs(i) == 1 ? 0.22 : 0.14);
+      }
+      vec3 mist = vec3(0.74, 0.82, 0.84) * (0.92 + 0.16 * drift) * mix(vec3(1.0), uSeaTint, 0.3);
+      col = mix(col, mist, hid * (0.46 + 0.22 * drift));
+    }
+  }
+
   if (uWRes < 1.0) { o = vec4(col, 1.0); return; }   // the water alone, at less than full resolution: COMPOSITE_FS lays the rest over it
   col = overlay(col, sp, ip, lim, onCanvas && !river);
   o = vec4(col, 1.0);
 }`;
 export const WATER_FS = waterFS(false);
+
+// A light haze over the whole picture, thickening toward the edges of the screen,
+// drifting with the wind across the sea below. In art px, like everything else.
+export const MIST_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uRes;       // the art-pixel view's size
+uniform vec2 uCanvas;
+uniform float uScale;
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform float uTime;
+uniform vec2 uSwell;
+uniform float uThick;    // how much: 1 as usual, more in a fog
+uniform vec3 uTint;
+out vec4 o;
+${WATER_NOISE}
+void main() {
+  vec2 pa = floor(vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uScale) + 0.5;
+  vec2 r = vec2(pa.x - uRes.x * 0.5, (pa.y - uRes.y * 0.5) / uSquash);
+  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+  vec2 e = (pa / uRes - 0.5) * 2.0;                 // -1 to 1 across the screen
+  float edge = length(e * vec2(1.0, 0.92));
+  if (edge < 0.27) discard;                         // the middle of the screen is clear
+  float n = fbm(w * 0.004 - uSwell * uTime * 0.05);   // drifting downwind, about 12 art px a second
+  float a = smoothstep(0.50, 1.38, edge + (n - 0.5) * 0.45) * (0.42 + 0.30 * n) * uThick;
+  o = vec4(uTint * (0.96 + 0.08 * n), clamp(a, 0.0, 0.8));
+}`;
 export const WATER_FIELD_MAIN_FS = waterFS(true);
 
 // The water shaded into a smaller buffer (WATER_FS with uWRes < 1), blended up

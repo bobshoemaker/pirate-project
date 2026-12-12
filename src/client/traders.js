@@ -7,8 +7,8 @@ const portrait=(id,cls='')=>`<img class="trader-portrait ${cls}" src="assets/tra
 const button=(label,action,attrs='',disabled=false)=>`<button data-action="${action}" ${attrs} ${disabled?'disabled':''}>${label}</button>`;
 const roman=n=>['I','II','III'][n-1];
 /**
- * A gun's or fitting's mod slots, as a row of little circles: one for each slot its condition gives it (worn one, sound
- * two, pristine three), filled for each slot that holds a mod and empty for each still free.
+ * A gun's or fitting's mod slots, as a row of little gold sockets: one for each slot its condition gives it (worn one, sound
+ * two, pristine three), a red stone set in each slot that holds a mod and the rest empty.
  */
 export function slotPips(id,cls='item-slots'){
  const d=ITEMS[id];if(!d?.grade)return '';

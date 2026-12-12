@@ -8,7 +8,7 @@ import { ShipView } from './shipview.js';
 import { servicePrice } from '../sim/fleet.js';
 import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
-import { frameElement, giltURL, paperURL, brassURL, coinURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
+import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +77,7 @@ let art = null;
 /** The painted pieces the ledger is made of, as CSS variables on its root: made once, on first use. */
 function paintArt(el) {
   art ??= { parch: giltURL(), paper: paperURL(0.45), brass: brassURL(), plaque: plaqueURL(),
-    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])),
+    ...Object.fromEntries(['gem', 'minus', 'plus', 'close'].map((m) => ['coin-' + m, coinURL(m)])), 'slot-on': slotURL(true), 'slot-off': slotURL(false),
     // four sets of boards for each, laid under the cells in no order, so the planking does not repeat cell by cell
     ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['boards' + n, boardsURL({ seed: 11 + n * 7 })], ['crate' + n, boardsURL({ ramp: CRATE_WOOD, across: true, seed: 5 + n * 13 })]])) };
   for (const [k, v] of Object.entries(art)) el.style.setProperty('--inv-' + k, `url(${v})`);

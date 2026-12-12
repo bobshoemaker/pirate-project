@@ -9,7 +9,7 @@
 import { DT } from './ship.js';
 import { encodeSnapshot, SEND_EVERY, VIEW, HEAR } from './protocol.js';
 import { sees } from './sight.js';
-const FOG_SLACK = 60;   // art px past the sight range a ship already in sight is kept, in fog
+import { SLACK as FOG_SLACK } from './weather.js';
 
 /**
  * store: where profiles live between visits.

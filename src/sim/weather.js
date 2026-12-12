@@ -15,6 +15,7 @@ import { VIEW } from './protocol.js';
 export const FOG_VIEW = 300;     // art px a captain sees in thick fog (VIEW in clear weather): about to the screen's sides at the usual zoom
 export const ROLL = 45;          // seconds for fog to roll in, and to clear
 export const WARN = 60;          // seconds of warning in the news before it rolls in
+export const SLACK = 60;         // art px past the sight range that a ship already in sight is kept, so she doesn't flicker at the edge
 const LASTS = [180, 300];        // seconds from start to end, least and most
 const EVERY = 25 * 60;           // about one fog to a medium voyage's 25 minutes...
 // ...more in some waters than others

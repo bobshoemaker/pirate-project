@@ -101,3 +101,71 @@ test('in fog the server sends a captain only the ships close by', () => {
   assert.ok(ids.has(me.id) && ids.has(near.id), 'fog: her own ship and the near one');
   assert.ok(!ids.has(far.id), 'fog: not the far one');
 });
+
+// ---- the NPC captains and the forts see no farther in fog than the captains do
+
+/** A Voyage with one captain aboard, her ship stopped in open water clear of the forts' guns. */
+function seaWith(weather) {
+  const w = new Voyage('strait', polys, { ...quiet, weather });
+  const p = w.join({ name: 'Anne' });
+  const me = p.ship, c = w.chart;
+  outer: for (let y = 600; y < c.frame.h - 600; y += 101) for (let x = 600; x < c.frame.w - 600; x += 97) {
+    if (c.dist(x, y) < 700 || w.places.some((q) => Math.hypot(q.fort.x - x, q.fort.y - y) < q.range + 900)) continue;
+    me.x = x; me.y = y; break outer;
+  }
+  me.speed = 0; me.sail = 0;
+  return { w, me };
+}
+const pirate = (w, x, y) => { const s = new Ship('sloop', x, y, 0); s.faction = 'pirate'; s.ai = { role: 'raider' }; w.ships.set(s.id, s); w.index(); return s; };
+const thick = [{ kind: 'fog', start: -100, end: 10000 }];
+
+test('a pirate on the lookout spots a captain 500 px off on a clear day, but not in fog till she is close', async () => {
+  const { think } = await import('../src/sim/ai.js');
+  for (const [weather, d, sees] of [[[], 500, true], [thick, 500, false], [thick, 200, true]]) {
+    const { w, me } = seaWith(weather);
+    w.updateWeather();
+    const r = pirate(w, me.x + d, me.y);
+    r.ai.look = 0;
+    think(r, w, w.env);
+    assert.equal(r.ai.target === me.id, sees, `${weather.length ? 'fog' : 'clear'}, ${d} px`);
+  }
+});
+
+test('a pirate who loses her quarry in the fog makes for where she saw her last, then gives up', async () => {
+  const { think, SEARCH_TIME } = await import('../src/sim/ai.js');
+  const { w, me } = seaWith(thick);
+  w.updateWeather();
+  const r = pirate(w, me.x + 200, me.y);
+  r.ai.look = 0;
+  think(r, w, w.env);
+  assert.equal(r.ai.target, me.id);
+  me.x -= 600;                                  // she slips away into the fog
+  const lastX = me.x + 600;
+  think(r, w, w.env);
+  assert.equal(r.ai.target, null, 'lost her');
+  assert.ok(r.ai.search && Math.abs(r.ai.search.x - (lastX)) < 1e-6 && r.ai.search.y === me.y, 'makes for where she was last seen');
+  w.t += SEARCH_TIME + 1;
+  think(r, w, w.env);
+  assert.equal(r.ai.search, null, 'and gives up after a while');
+});
+
+test('a fort fires only at what its gunners can see: not into the fog', () => {
+  for (const [weather, fires] of [[[], true], [thick, false]]) {
+    const w = new Voyage('strait', polys, { ...quiet, weather });
+    const p = w.join({ name: 'Anne' }), me = p.ship;
+    w.updateWeather();
+    // a fort with guns, and a spot in its reach but past what can be seen in fog
+    const q = w.places.find((o) => o.guns > 0 && o.range > 360);
+    let spot = null;
+    for (let a = 0; a < 6.28 && !spot; a += 0.1) {
+      const x = q.fort.x + Math.cos(a) * 340, y = q.fort.y + Math.sin(a) * 340;
+      if (w.chart.dist(x, y) > 20) spot = [x, y];
+    }
+    me.x = spot[0]; me.y = spot[1]; me.speed = 0;
+    for (const o of w.places) o.fortClock = o === q ? 0 : 99;
+    w.index();
+    const before = w.balls.length + w.pending.length;
+    w.updateForts(0.01);
+    assert.equal(w.balls.length + w.pending.length > before, fires, weather.length ? 'fog' : 'clear');
+  }
+});

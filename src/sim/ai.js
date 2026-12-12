@@ -13,6 +13,7 @@ import { portOwner } from './factions.js';
 
 const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
 const SHIP_LOOK = [35, 75, 120];   // and for other ships
+export const SEARCH_TIME = 30;     // seconds a hunter who has lost her quarry in the fog looks about where she saw her last
 
 /**
  * The heading to make for a point: straight there if the wind allows,
@@ -154,11 +155,12 @@ function heaveTo(ship, world, env, ai) {
   ai.route = ai.dest ? world.routeTo(ship, ai.dest) : null;
 }
 
-/** Look about for a ship to attack: the nearest she is hostile to, preferring the kind she hunts. */
+/** Look about for a ship to attack: the nearest she is hostile to that she can make out (not past the fog), preferring the kind she hunts. */
 function lookout(ship, world, range, prefer, by = ship, ok = null) {
   let best = null, bd = Infinity;
   for (const o of world.shipsNear(ship.x, ship.y, range)) {
     if (o === ship || o === by || o.gone || o.ai?.struck || !hostile(by, o, world.t) || (ok && !ok(o))) continue;
+    if (world.inSight && !world.inSight(ship, o)) continue;
     let d = Math.hypot(o.x - ship.x, o.y - ship.y);
     if (prefer && !prefer(o)) d += 350;
     if (d < bd) { bd = d; best = o; }
@@ -241,13 +243,19 @@ export function think(ship, world, env) {
   // the navy and the pirates hunt; beaten, a pirate strikes and a warship breaks off
   if (ai.struck) { heaveTo(ship, world, env, ai); return; }
   if (brokeOff(ship, world, env, ai, foe)) return;
+  // fired on from out of the fog: she can't make out who, but she makes for where the shot came from
+  const seenFoe = foe && (!world.inSight || world.inSight(ship, foe, true)) ? foe : null;
+  if (foe && !seenFoe && ship.aggro.t !== ai.heardAt) {
+    ai.heardAt = ship.aggro.t;
+    ai.search = { x: foe.x, y: foe.y, until: world.t + SEARCH_TIME };
+  }
   if (ai.look <= 0) {
     ai.look = 30;
     const range = ai.role === 'navy' ? 850 : 700;
     const prefer = ai.role === 'raider' ? (o) => o.faction === 'trade' : null;
     // she leaves a ship another of her kind is already fighting, unless it fired on her
     const free = (o) => !takenBy(o, ship, world);
-    const t = foe || lookout(ship, world, range, prefer, ship, free);
+    const t = seenFoe || lookout(ship, world, range, prefer, ship, free);
     ai.target = t ? t.id : null;
   }
   const target = ai.target && world.ships.get(ai.target);
@@ -260,12 +268,26 @@ export function think(ship, world, env) {
   }
   if (target?.ai?.struck) { ai.target = null; ai.look = 0; }      // nothing more to fight for
   else if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1500) {
-    if (!ai.hunting) ai.hunting = true;
-    engage(ship, target, env, world, ai);
-    return;
+    if (!world.inSight || world.inSight(ship, target, true)) {
+      if (!ai.hunting) ai.hunting = true;
+      ai.search = null;
+      ai.lastSeen = { id: target.id, x: target.x, y: target.y };
+      engage(ship, target, env, world, ai);
+      return;
+    }
+    // lost in the fog: she makes for where she last made her out, and looks about there for a while
+    const at = ai.lastSeen?.id === target.id ? ai.lastSeen : target;
+    ai.search = { x: at.x, y: at.y, until: world.t + SEARCH_TIME };
+    ai.look = 0;
   }
   ai.target = null;
   if (ai.hunting) { ai.hunting = false; ai.route = null; }
+  if (ai.search && world.t < ai.search.until && Math.hypot(ai.search.x - ship.x, ai.search.y - ship.y) > 80) {
+    ship.sail = 2;
+    steer(ship, avoid(ship, headingFor(ship, ai.search.x, ai.search.y, env.wind, ai), env, ai));
+    return;
+  }
+  ai.search = null;
   ship.sail = ai.role === 'navy' ? 1 : 2;
   if (!ai.route || followRoute(ship, ai, env)) ai.route = nextLeg(ship, world, ai);
 }
@@ -289,7 +311,8 @@ function escort(ship, world, env, ai, foe) {
     ai.look = 30;
     target = lookout(ward, world, 380, null, ship);
   }
-  if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1300) {
+  // she fights only what she can make out: a foe lost in the fog, she stays by her charge
+  if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1300 && (!world.inSight || world.inSight(ship, target, true))) {
     engage(ship, target, env, world, ai);
     return;
   }

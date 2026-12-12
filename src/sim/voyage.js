@@ -667,7 +667,7 @@ export class Voyage extends World {
     if (A.counting && v.exit && !v.exit.blocked) { s.sail = 0; s.helm = 0; return; }   // lying in the ring for the count to run out
     A.counting = false;
     const by = s.lastHit && this.t - s.lastHit.t < 30 ? this.ships.get(s.lastHit.by) : null;
-    if (by && !by.sinking && by !== s && Math.hypot(by.x - s.x, by.y - s.y) < 1300) {
+    if (by && !by.sinking && by !== s && Math.hypot(by.x - s.x, by.y - s.y) < 1300 && this.inSight(s, by, true)) {
       // attacked: give as good as she gets, or run once she is badly hurt or has no guns to fight with
       if (s.hull < 40 || !(s.gunsReady?.(1) || s.gunsReady?.(-1))) flee(s, by, env, this, A.ai);
       else engage(s, by, env, this, A.ai);
@@ -912,8 +912,9 @@ export class Voyage extends World {
       q.fortClock -= dt;
       if (q.fortClock > 0) continue;
       q.fortClock = q.reload * rand(0.9, 1.1);
-      let best = null, bd = q.range;
-      for (const s of this.shipsNear(q.fort.x, q.fort.y, q.range)) {
+      // the guns reach only as far as the gunners can see: less in fog
+      let best = null, bd = Math.min(q.range, this.sightRange());
+      for (const s of this.shipsNear(q.fort.x, q.fort.y, bd)) {
         if (s.gone || s.sinking || !(s.owner || s.faction === 'pirate')) continue;
         const d = Math.hypot(s.x - q.fort.x, s.y - q.fort.y);
         if (d < bd) { bd = d; best = s; }

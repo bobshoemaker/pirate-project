@@ -25,6 +25,8 @@ import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
 import { launch, cleanAim, chaseLaunch, chaseAlong, CHASER, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, cleanMortar, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './guns.js';
 import { think } from './ai.js';
+import { SLACK as SIGHT_SLACK } from './weather.js';
+import { VIEW } from './protocol.js';
 import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
@@ -203,6 +205,15 @@ export class World {
     if (r.killed) this.feed(target, from, 'crew down', false, r.killed);
   }
   news(text) { this.emit({ t: 'news', all: true, text }); }
+
+  /** How far anyone sees now, captains and lookouts alike, in art px (less in fog on a voyage: Voyage.sightRange). */
+  sightRange() { return VIEW; }
+
+  /**
+   * Whether a lookout at a can make out b (a ship, or anything with x and y) in this weather: within the sight range,
+   * a little past it if she is already following her (held), so she doesn't lose her and find her again at the edge.
+   */
+  inSight(a, b, held = false) { return Math.hypot(b.x - a.x, b.y - a.y) <= this.sightRange() + (held ? SIGHT_SLACK : 0); }
 
   // -------------------------------------------------------------------------
   // Finding things

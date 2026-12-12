@@ -14,6 +14,10 @@ const FIELD_MARGIN = 6;      // art px the wave field reaches past each edge of 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
 const SHADOW_LEN = 0.62;      // art pixels of shadow per slice of height
+// a cay's shallows: its footprint drawn again and again, each a little smaller and a little shallower, from 2.35
+// times its size in to 1.085, for the water to read as a depth. Fine enough steps that they melt into one gradient
+// (a dozen showed as bands round a big cay).
+const SHALLOW_RINGS = Array.from({ length: 40 }, (_, i) => [2.35 - i * (1.265 / 39), (i + 1) / 40]);
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -582,12 +586,21 @@ export class Renderer {
     const canvasChanged = c.width !== cw || c.height !== ch;
     c.width = cw; c.height = ch;
     this.scale = scale;
-    const drop = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); };
+    const drop = (t) => { gl.deleteTexture(t.tex); if (t.see) gl.deleteTexture(t.see); gl.deleteFramebuffer(t.fbo); if (t.rb) gl.deleteRenderbuffer(t.rb); };
     if (!this.hi || canvasChanged) {
       // the sprite layer, at the canvas's full resolution
       if (this.hi) drop(this.hi);
       if (this.outlineMask) drop(this.outlineMask);
       this.hi = this._target(cw, ch, gl.NEAREST, true);
+      // beside it, how see-through each of its pixels is: a ship coming out of the mist or going into it shows the
+      // water through her (the stack shader's oSee; 0, solid, for everything else)
+      this.hi.see = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.hi.see);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cw, ch, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.hi.see, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.outlineMask = this._target(cw, ch, gl.NEAREST);   // the shape of what is outlined
     }
     this.w = w; this.h = h;
@@ -881,10 +894,8 @@ export class Renderer {
     this._useStack();
 
     gl.colorMask(false, false, true, false);
-    // a smooth ramp of rings, for the water to blur into a depth
-    const rings = Array.from({ length: 12 }, (_, i) => [2.35 - i * 0.115, (i + 1) / 12]);
     const maskPlace = 'free';
-    for (const [k, v] of rings) {
+    for (const [k, v] of SHALLOW_RINGS) {
       for (const s of visible) {
         if (!s.shallows) continue;
         this._stackUniforms(cam, s, sun, maskPlace);
@@ -914,7 +925,7 @@ export class Renderer {
     for (const s of visible) {
       if (!s.foamRing) continue;
       this._stackUniforms(cam, s, sun, maskPlace);
-      this._drawStack(2, 2 * s.tex.res, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
+      this._drawStack(2, 2 * s.tex.res, 1, 1.16, 1.05, [0, s.foamRing * (s.fade ?? 1), 0, 1]);   // fading with her in the mist
     }
     this._drawDiscs(scene.foam);
     gl.disable(gl.BLEND);
@@ -945,17 +956,22 @@ export class Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hi.fbo);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    const both = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1], spritesOnly = [gl.COLOR_ATTACHMENT0, gl.NONE];
+    gl.drawBuffers(both);   // the see-through layer is cleared to solid with the rest
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.drawBuffers(spritesOnly);   // only the stacks say how see-through they are
     this._blitLand(ring);   // the land first, under everything that floats
     this._critters(scene.critters, false);   // then the sea's own creatures, which the ships sail over
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     this._drawBoxes(scene.flotsam, cam, sun, 1);   // wreckage afloat, under the ships that sail through it
     this._useStack(true);
+    gl.drawBuffers(both);
     for (const s of visible) {
       this._stackUniforms(cam, s, sun, 'grid');
       this._drawAfloat(s, 0);
     }
+    gl.drawBuffers(spritesOnly);
     this._drawDiscs(scene.cable, true, true);   // anchor cables, depth-tested against the ships
     if (scene.debris?.count) {
       // wreckage in the air: over the ships, and in front of and behind its own pieces
@@ -1169,6 +1185,7 @@ export class Renderer {
     };
     bind(0, this.targets.mask.tex, u.uMask);
     bind(1, this.hi.tex, u.uSprites);
+    bind(6, this.hi.see, u.uSee);
     bind(2, this.targets.mirror.tex, u.uRefl);
     bind(5, this.sightTex, u.uSight);
     if (fd) {
@@ -1190,6 +1207,7 @@ export class Renderer {
       gl.uniform2f(c.uShake, shake.x, shake.y);
       bind(0, wb.t.tex, c.uWater);
       bind(1, this.hi.tex, c.uSprites);
+      bind(6, this.hi.see, c.uSee);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.activeTexture(gl.TEXTURE0);

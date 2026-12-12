@@ -20,7 +20,7 @@ import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
 import { AMMO, AMMO_ORDER } from './damage.js';
-import { aimAt, launch, chaseAim, chaseLaunch, CHASE_RELOAD, SWIVEL_RANGE } from './sim/guns.js';
+import { aimAt, launch, chaseAim, chaseLaunch, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
 import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
@@ -83,7 +83,7 @@ const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
   anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
-  shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
+  shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), dgMortar: $('dgMortar'), mortarBar: $('mortarBar'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'), purseGold: $('purseGold'),
   cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
@@ -111,8 +111,13 @@ let landDouble = true;                  // the land at the ships' double density
 let wantSail = 0;
 let wantAmmo = 'round';
 function selectAmmo(kind) {
-  if (allowedAmmo(me?.loadout.battery).includes(kind)) wantAmmo = kind;
+  if (allowedAmmo(me?.loadout.battery).includes(kind)) loadAmmo(kind);
   else toast('These guns cannot use ' + AMMO[kind].name.toLowerCase());
+}
+/** Choose the shot to load: a loaded broadside is drawn for it (Ship.loadShot), unless she has a powder hoist. */
+function loadAmmo(kind) {
+  if (me && kind !== wantAmmo && !me.stats.hoist && (me.reloadPort <= 0 || me.reloadStbd <= 0)) toast(`Drawing the loaded guns to load ${AMMO[kind].name.toLowerCase()}`);
+  wantAmmo = kind;
 }
 const orders = [];
 let map = null;
@@ -127,7 +132,7 @@ const actions = {
   fire: () => orders.push({ act: 'fire' }),
   anchor: () => orders.push({ act: 'anchor' }),
   anchorTurn: () => orders.push({ act: 'turn', dir: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) || 1 }),
-  ammo: () => { const types = allowedAmmo(me?.loadout.battery); wantAmmo = types[(types.indexOf(wantAmmo) + 1) % types.length]; },
+  ammo: () => { const types = allowedAmmo(me?.loadout.battery); loadAmmo(types[(types.indexOf(wantAmmo) + 1) % types.length]); },
   ammo1: () => selectAmmo('round'),
   ammo2: () => selectAmmo('chain'),
   ammo3: () => selectAmmo('grape'),
@@ -192,6 +197,25 @@ function stopAim(fire) {
   const aim = fire && currentAim();
   if (aim) orders.push({ act: 'fire', aim });
 }
+/** The mortar (a fitting): hold Z to lay it on the pointer, let go to fire, Esc to think better of it. */
+let mortaring = false;
+function startMortar() {
+  if (!me || me.sinking) return;
+  if (!me.stats.mortar) return toast('No mortar fitted (the shipwright can fit one)');
+  if (mouse && toWorld) { mortaring = true; canvas.style.cursor = 'crosshair'; }
+}
+function stopMortar(fire) {
+  if (!mortaring) return;
+  mortaring = false; canvas.style.cursor = '';
+  const at = fire && mortarTarget();
+  if (at) orders.push({ act: 'mortar', aim: { x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10 } });
+}
+/** Where the mortar is laid, the pointer brought within its reach: { x, y, d }, or null. */
+function mortarTarget() {
+  if (!me || !mouse || !toWorld) return null;
+  const [x, y] = toWorld(mouse.x, mouse.y);
+  return mortarAim(me, x, y);
+}
 /**
  * The aim the guns would take on the pointer now, or null: a chase gun's, with the pointer within their narrow arc of
  * ahead or astern (and chase guns fitted), else the broadside on the side it is off, trained as far round as it goes.
@@ -236,6 +260,8 @@ window.addEventListener('keydown', (e) => {
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
   if (e.code === 'Space') { if (!e.repeat) startAim(); e.preventDefault(); return; }
   if (e.code === 'Escape' && aiming) { stopAim(false); e.preventDefault(); return; }
+  if (e.code === 'KeyZ') { if (!e.repeat) startMortar(); e.preventDefault(); return; }
+  if (e.code === 'Escape' && mortaring) { stopMortar(false); e.preventDefault(); return; }
   if (freeCam) {                          // the pan keys move the camera, not the ship
     if (PAN_KEYS[e.code]) { panKeys.add(e.code); e.preventDefault(); return; }
     if (e.code === 'Escape') { setFreeCam(false); e.preventDefault(); return; }
@@ -246,9 +272,10 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]);
   if (e.code === 'Space') stopAim(true);
+  if (e.code === 'KeyZ') stopMortar(true);
   panKeys.delete(e.code); inside?.keyUp(e);
 });
-window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); stopAim(false); });
+window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); stopAim(false); stopMortar(false); });
 // The wheel zooms smoothly: a notch of a mouse wheel is about a fifth closer or farther, a
 // trackpad's stream of small scrolls zooms as finely as the fingers move, and a pinch (which
 // the browser sends as a wheel with Ctrl held) zooms with the fingers too.
@@ -526,7 +553,7 @@ function applyLocal(inp) {
   me.sail = inp.sail;
   if (inp.act === 'anchor') me.toggleAnchor();
   else if (inp.act === 'turn') me.anchorTurn(inp.dir);
-  me.ammo = allowedAmmo(me.loadout.battery).includes(inp.ammo) ? inp.ammo : 'round';
+  me.loadShot(allowedAmmo(me.loadout.battery).includes(inp.ammo) ? inp.ammo : 'round');   // as the server does: a loaded broadside is drawn
 }
 
 const LATER = new Set(['shot', 'hit', 'splash', 'fell', 'boom', 'sinking', 'volley', 'ram', 'scrape', 'board', 'boardEnd', 'rising']);
@@ -593,6 +620,14 @@ function playEvent(ev) {
       if (v) { v.flash = 0.5; v.kick += (Math.random() < 0.5 ? -1 : 1) * 0.05; }
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
     else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
+    else if (ev.k === 'bomb') {
+      // a mortar's bomb bursts: fire and splinters, on a deck or over the water
+      const on = views.get(ev.on);
+      fx.burst(x, y, Math.max(2, ev.z), [[1, 0.8, 0.3], [1, 0.5, 0.15], [1, 0.65, 0.2]], 22, 60, wind);
+      if (on) { fx.hullHit(x, y, ev.z + 2, wind); on.flash = 1; on.kick += (Math.random() < 0.5 ? -1 : 1) * 0.08; }
+      else for (let i = 0; i < 2; i++) fx.splash(x + fx.rand(-6, 6), y + fx.rand(-4, 4), 1.4);
+      if (meView && Math.hypot(x - meView.x, y - meView.y) < 220) shake = Math.max(shake, ev.on === shipId ? 0.45 : 0.2);
+    }
     else fx.splash(x, y);
   } else if (ev.t === 'ram') {
     // two hulls come together: planks fly, both ships heel away from the blow, and ours shakes the screen
@@ -1043,6 +1078,7 @@ function drawRaids(renderer) {
 const ARC_LIFT = 2;
 let aimDrawn = false, aimHot = false;   // aimHot: an enemy in the guns' path (handy in the console)
 function drawAim(renderer) {
+  if (mortaring && !inside?.active && meView && me) { drawMortarAim(renderer); return; }
   const aim = aiming && !inside?.active && meView && currentAim();
   if (!aim) { if (aimDrawn) { aimCtx.clearRect(0, 0, aimLayer.width, aimLayer.height); aimDrawn = false; } return; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1140,6 +1176,44 @@ function drawChaseAim(renderer, aim, dpr) {
   c.shadowColor = `rgba(${rgb}, 0.8)`; c.shadowBlur = 6 * dpr;
   c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by);
   c.strokeStyle = `rgba(${rgb}, 0.9)`; c.lineWidth = 1.5 * dpr; c.stroke();
+  c.restore();
+}
+
+/**
+ * The mortar laid on the pointer: the bomb's high arc out to where it will fall, and a ring round that spot as wide
+ * as it may fall off it (wider the farther it is laid). White when it is loaded, red with an enemy in the ring.
+ */
+function drawMortarAim(renderer) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(aimLayer.clientWidth * dpr), H = Math.round(aimLayer.clientHeight * dpr);
+  if (aimLayer.width !== W || aimLayer.height !== H) { aimLayer.width = W; aimLayer.height = H; }
+  const c = aimCtx, k = renderer.scale;
+  c.clearRect(0, 0, W, H);
+  aimDrawn = true;
+  const T = mortarTarget();
+  if (!T) return;
+  const ox = meView.x - me.x, oy = meView.y - me.y;
+  const at = (x, y, z = 0) => { const [sx, sy] = renderer.project(cam, x + ox, y + oy, z); return [sx * k, sy * k]; };
+  const L = mortarLaunch(me, T.x, T.y), r = (MORTAR_SCATTER * T.d + BOMB_SLOP) * (me.performance?.spread || 1) + BOMB_R * 0.5;
+  const ring = [];
+  for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; ring.push([T.x + Math.cos(a) * r + ox, T.y + Math.sin(a) * r + oy]); }
+  aimHot = enemyIn(ring);
+  const ready = (me.reloadMortar || 0) <= 0;
+  const rgb = !ready ? '170, 170, 170' : aimHot ? '255, 140, 125' : '255, 255, 255';
+  // the arc, flattened for the eye: seen from above it would rise off the top of the screen
+  const n = 40, pts = [];
+  for (let i = 0; i <= n; i++) { const t = L.t * i / n; pts.push(at(L.x + L.vx * t, L.y + L.vy * t, 0.35 * Math.max(0, L.z + L.vz * t - 0.5 * L.g * t * t))); }
+  c.lineWidth = 1.5 * dpr; c.lineJoin = 'round';
+  c.setLineDash([3 * dpr, 4 * dpr]);
+  c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.strokeStyle = `rgba(${rgb}, 0.55)`; c.stroke();
+  c.setLineDash([]);
+  c.save();
+  c.shadowColor = `rgba(${rgb}, 0.8)`; c.shadowBlur = 6 * dpr;
+  c.beginPath(); ring.forEach(([x, y], i) => { const [sx, sy] = at(x - ox, y - oy); if (i) c.lineTo(sx, sy); else c.moveTo(sx, sy); });
+  c.closePath(); c.strokeStyle = `rgba(${rgb}, 0.9)`; c.stroke();
+  const [cx0, cy0] = at(T.x, T.y);
+  c.beginPath(); c.moveTo(cx0 - 4 * dpr, cy0); c.lineTo(cx0 + 4 * dpr, cy0); c.moveTo(cx0, cy0 - 4 * dpr); c.lineTo(cx0, cy0 + 4 * dpr); c.stroke();
   c.restore();
 }
 
@@ -1267,10 +1341,11 @@ function drawDamage(t) {
   if (!p) return;
   // the deck guns: chase guns' reload (and which end is laid, while aiming), the swivels' lamp
   const chaseEnd = aiming ? currentAim()?.end || 0 : 0, lamp = swivelLamp(p), chaseOut = p.stats.chasers && ammoLeft(profile?.inventory, chaseShot()) === 0;
+  const mortarOut = p.stats.mortar && ammoLeft(profile?.inventory, 'round') === 0;
   const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ...AMMO_ORDER.map((id) => ammoLeft(profile?.inventory, id)), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
-    p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut]
+    p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut, p.stats.mortar, (p.reloadMortar || 0) * 4, mortarOut]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
   shipPlan.draw(p, t);            // her plan from above: redrawn when a part is hurt and while it flashes
   if (st === damageState) return;
@@ -1302,7 +1377,7 @@ function drawDamage(t) {
     b.className = (id === wantAmmo ? 'loaded ' : '') + (n === 0 ? 'out' : n < fired * 4 ? 'low' : '');
     b.lastChild.textContent = n;
   }
-  const deck = p.stats.chasers || p.stats.swivels;
+  const deck = p.stats.chasers || p.stats.swivels || p.stats.mortar;
   hud.deck.hidden = hud.deckLabel.hidden = !deck;
   if (deck) {
     hud.dgChase.hidden = !p.stats.chasers; hud.dgSwivel.hidden = !p.stats.swivels;
@@ -1311,6 +1386,10 @@ function drawDamage(t) {
     hud.dgChase.lastChild.hidden = !chaseOut;
     bar(hud.chaseBar, (p.reloadChase || 0) > 0 ? 100 * (1 - p.reloadChase / CHASE_RELOAD) : 100);
     hud.dgSwivel.className = 'dg swivel ' + lamp;
+    hud.dgMortar.hidden = !p.stats.mortar;
+    hud.dgMortar.className = 'dg mortar' + (mortarOut ? ' out' : (p.reloadMortar || 0) <= 0 ? ' ready' : '');
+    hud.dgMortar.lastChild.hidden = !mortarOut;
+    bar(hud.mortarBar, (p.reloadMortar || 0) > 0 ? 100 * (1 - p.reloadMortar / MORTAR_RELOAD) : 100);
   }
   hud.anchors.innerHTML = ['port', 'starboard'].map((n) => `<i class="${p.anchors[n].lost ? 'lost' : ''}" title="${n === 'port' ? 'Port' : 'Starboard'} bower${p.anchors[n].lost ? ': shot away' : ''}">${ANCHOR_ICON}</i>`).join('');
 }

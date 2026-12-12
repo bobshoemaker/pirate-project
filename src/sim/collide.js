@@ -19,6 +19,8 @@ const HARMLESS = 7;        // art px/s of closing speed that does no harm: fende
 const HARM = 0.225;        // hull points per unit of blow: shared mass x (closing speed - HARMLESS) ^ 1.3
 const SPIN_SHARE = 0.45;   // the water resists the shove round: part of the twist is lost
 const SPIN_MAX = 0.9;       // rad/s the blow can set her turning at most
+export const RAM_HARM = 2;        // an iron ram doubles the harm to the ship it strikes bow first
+export const RAM_SELF = 1 / 3;    // and her own bow takes a third of what it would
 const BLOW_GAP = 0.6;      // s: one blow per pair, then they grind
 const SCRAPE_GAP = 0.35;   // s between scrape events while hulls grind along each other
 
@@ -138,9 +140,11 @@ export function collide(ships, near, now, contacts, emit, hit, touch, apart = ()
           // who did the ramming: the one coming on fastest at the point of the blow
           const ca = vax * nx + vay * ny, cb = -(vbx * nx + vby * ny);
           const rammer = ca >= cb ? a : b, rammed = rammer === a ? b : a;
-          for (const [s, st, other] of [[a, sa, b], [b, sb, a]]) {
+          for (const [s, st, other, ost] of [[a, sa, b, sb], [b, sb, a, sa]]) {
             const share = Math.sqrt(2 * mass(other) / (ma + mb));
-            const p = pts * st.k * share * (s.hullScale ?? 1);
+            // an iron ram (a fitting): what she runs into bow first takes RAM_HARM the blow, and her own bow RAM_SELF of it
+            const ram = (st.part === 'bow' && s.stats?.ram ? RAM_SELF : 1) * (ost.part === 'bow' && other.stats?.ram ? RAM_HARM : 1);
+            const p = pts * st.k * share * ram * (s.hullScale ?? 1);
             if (p > 0.05) hit(s, s === rammed ? rammer : null, p, st.part, other, close);
           }
           // the strength of the blow on a 0..1 scale, for the eye and the ear

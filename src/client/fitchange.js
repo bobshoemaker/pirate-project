@@ -41,6 +41,11 @@ const FEATURES = {
   sailmaker: 'Patches torn sails at sea',
   surgeon: 'Saves some of the wounded',
   jury: 'A spare spar for a jury mast',
+  heated: 'Red-hot round shot: fires five times as often',
+  grapnels: 'Boards at 65% hull, from farther off',
+  mortar: 'A mortar: bombs over land at the pointer (Z)',
+  hoist: 'Changes shot without drawing loaded guns',
+  ram: 'An iron ram: twice the harm bow first',
 };
 
 export function fitChange(loadout, guns, id, fitted = false) {

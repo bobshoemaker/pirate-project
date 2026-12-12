@@ -19,6 +19,7 @@ export const ease = (t) => t * t * (3 - 2 * t);
 
 export const DT = 1 / 30;                // the simulation's fixed step, on the server and in prediction
 export const SAIL_SPEED = [0, 24, 50];   // art px per second at each sail setting
+export const SWITCH_DRAW = 0.5;   // of a reload: drawing a loaded broadside to load another shot (Ship.loadShot)
 export const GRAVITY = 70;
 export const ANCHOR_FALL = 0.35;         // seconds for the anchor to drop from its cathead to the water
 export const ANCHOR_CAT = 1.2;           // seconds to cat it back up once it breaks out
@@ -125,7 +126,7 @@ export class Ship {
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
       boostLeft: 0, repairCooldown: 0,
-      reloadPort: 0, reloadStbd: 0, reloadChase: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
+      reloadPort: 0, reloadStbd: 0, reloadChase: 0, reloadMortar: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
     });
@@ -159,6 +160,16 @@ export class Ship {
   get reload() { return Math.max(this.reloadPort, this.reloadStbd); }
   set reload(value) { this.reloadPort = value; this.reloadStbd = value; }
   reloadOf(side) { return side > 0 ? this.reloadPort : this.reloadStbd; }
+  /**
+   * Load another kind of shot: a broadside that is loaded has its charge drawn and the new shot rammed home, which
+   * takes SWITCH_DRAW of a reload; one still loading takes the new shot in the time it has left. A powder hoist (a
+   * fitting) sends the new shot up ready, so nothing is drawn.
+   */
+  loadShot(kind) {
+    if (kind === this.ammo) return;
+    if (!this.stats.hoist) for (const side of [-1, 1]) if (this.reloadOf(side) <= 0) this.setReload(side, SWITCH_DRAW * this.reloadTime);
+    this.ammo = kind;
+  }
   setReload(side, v) { if (side > 0) this.reloadPort = v; else this.reloadStbd = v; }
   gunsReady(side) { return this.gunsUp[side].filter(Boolean).length; }
   /** How much of her driving canvas is still whole. */
@@ -449,6 +460,7 @@ export class Ship {
     this.reloadPort = Math.max(0, this.reloadPort - dt * this.hands);
     this.reloadStbd = Math.max(0, this.reloadStbd - dt * this.hands);
     this.reloadChase = Math.max(0, this.reloadChase - dt * this.hands);
+    this.reloadMortar = Math.max(0, this.reloadMortar - dt * this.hands);
     if (!this.sinking) ground(this, env);
   }
 
@@ -468,7 +480,7 @@ export class Ship {
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
-      reloadChase: this.reloadChase, wounded: this.wounded, spares: this.spares, held: !!this.held,
+      reloadChase: this.reloadChase, reloadMortar: this.reloadMortar, wounded: this.wounded, spares: this.spares, held: !!this.held,
     };
   }
 
@@ -479,7 +491,7 @@ export class Ship {
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
     for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
-      'reloadChase', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
+      'reloadChase', 'reloadMortar', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     if (!allowedAmmo(this.loadout.battery).includes(this.ammo)) this.ammo = 'round';
     this.set = s.set.slice();
     this.anchorAt = s.anchorAt && { ...s.anchorAt };

@@ -194,10 +194,12 @@ uniform int uMirror;
 uniform int uTrueDepth;   // 1: nearer is lower on the screen as well as higher up (for stacks too big to sort whole)
 in vec2 vTex;
 flat in int vSlice;
-out vec4 o;
+layout(location=0) out vec4 o;
+layout(location=1) out vec4 oSee;   // how see-through she is here: 0 solid, toward 1 as she fades into the mist
 ${CLOTH_GLSL}
 ${LOOK_GLSL}
 void main() {
+  oSee = vec4(1.0 - uFade);
   vec2 tex = vTex;
   float zw = float(vSlice) + uZBase;          // height in this object's slices
   // Nearer the camera is higher up, whatever the object: at one screen pixel,
@@ -221,12 +223,6 @@ void main() {
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
   vec4 c = texelFetch(uTex, tc, 0);
   if (c.a < 0.5) discard;
-  if (uFade < 0.999) {
-    // coming out of the mist or going into it: art pixels drop out in an ordered pattern as she fades
-    const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-    ivec2 q = ivec2(floor(gl_FragCoord.xy / max(uPix, 1.0))) & 3;
-    if (uFade <= (float(BAYER[q.y * 4 + q.x]) + 0.5) / 16.0) discard;
-  }
   if (uHasTags == 1) {
     vec2 tg = texelFetch(uTags, tc, 0).rg * 255.0;
     int kind = int(tg.x + 0.5);
@@ -276,7 +272,7 @@ void main() {
       }
     }
   }
-  if (uMode != 0 || uSolid == 1) { o = uMaskColor; return; }
+  if (uMode != 0 || uSolid == 1) { o = uMode == 1 && uSolid == 0 ? uMaskColor * uFade : uMaskColor; return; }   // her shadow fades with her
   if (uTrueDepth == 1) {
     // Where this voxel's foot is on the screen: further down is nearer the
     // camera, and so is higher up, at the camera's pitch.
@@ -306,8 +302,8 @@ void main() {
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
   vec3 col = mix(c.rgb * k * tint, c.rgb * 1.08, glow);
   col += vec3(1.0, 0.62, 0.25) * uFlash * 0.35;
-  col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.6);   // paled by the mist she is in
-  o = vec4(col, uAlpha);
+  col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.45);   // paled by the mist she is in
+  o = vec4(col, uMirror == 1 ? uAlpha * uFade : uAlpha);   // her reflection fades with her (the water weighs it by alpha)
 }`;
 
 // ---------------------------------------------------------------------------
@@ -586,6 +582,21 @@ void main() { gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0); }`;
 // double-density ones, 0.75 for the chart's land (inked a whole art px wide,
 // like ordinary stacks); smoke and spray at lower alpha, not inked.
 const OVERLAY = `
+uniform sampler2D uSee;   // how see-through each sprite pixel is (a ship fading in or out of the mist): 0 solid
+// a ship pixel's see-through share, taken as the most of it and its neighbors so the dark line round her fades with her
+float seeAt(ivec2 ip, ivec2 lim) {
+  float v = texelFetch(uSee, ip, 0).r;
+  // as far out as overlay() draws that line: half an art px and a whole one
+  int k = max(1, int(uScale + 0.5)), kh = max(1, int(uScale * 0.5 + 0.5));
+  for (int i = 0; i < 2; i++) {
+    int d = i == 0 ? kh : k;
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(d, 0), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(-d, 0), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, d), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, -d), ivec2(0), lim), 0).r);
+  }
+  return v;
+}
 float landFine(float a) { return step(0.785, a) * step(a, 0.84); }
 float landCoarse(float a) { return step(0.72, a) * step(a, 0.78); }
 vec3 overlay(vec3 col, vec4 sp, ivec2 ip, ivec2 lim, bool show) {
@@ -802,13 +813,14 @@ void main() {
   bool river = sp.a > 0.66 && sp.a < 0.72;
   // a ship, a cay or the land covers this pixel: none of the water below shows, so don't work it out.
   // In the smaller buffer a texel is blended into the canvas pixels about it, so all of those must be covered.
-  bool covered = onCanvas && !river && sp.a > 0.5;
+  float see = onCanvas ? seeAt(ip, lim) : 0.0;          // a ship half out of the mist shows the water through her
+  bool covered = onCanvas && !river && sp.a > 0.5 && see < 0.004;
   if (covered && uWRes < 1.0) {
     float r = 1.0 / uWRes;
     for (int i = 0; i < 4; i++) {
       ivec2 q = clamp(ivec2(fc + vec2(i == 0 ? r : i == 1 ? -r : 0.0, i == 2 ? r : i == 3 ? -r : 0.0)) + sh0, ivec2(0), lim);
       float qa = texelFetch(uSprites, q, 0).a;
-      covered = covered && qa > 0.5 && !(qa > 0.66 && qa < 0.72);
+      covered = covered && qa > 0.5 && !(qa > 0.66 && qa < 0.72) && texelFetch(uSee, q, 0).r < 0.004;
     }
   }
   if (covered) { o = vec4(sp.rgb, 1.0); return; }
@@ -948,27 +960,35 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   vec2 vq = (pa - uMid) / uRes;
   col *= 1.0 - dot(vq, vq) * 0.38;
 
-  // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting
+  // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting. It thickens smoothly with the
+  // distance past where the land hides the sea, and blends the rays either side of this one with soft weights, so it
+  // reads as one gradient and not as a step for each ray.
   if (uEye.z > 0.5) {
     vec2 d = w - uEye.xy;
-    float turn = atan(d.y, d.x) / 6.2831853 + 0.5 / float(textureSize(uSight, 0).x), far = length(d);
-    float near = texture(uSight, vec2(fract(turn), 0.5)).r;
-    for (int i = -2; i <= 2; i++) near = min(near, texture(uSight, vec2(fract(turn + float(i) * 0.008), 0.5)).r);
-    if (far > near - 45.0) {          // in plain sight short of the nearest land about this way: no mist to work out
+    int nRay = textureSize(uSight, 0).x;
+    float u = fract(atan(d.y, d.x) / 6.2831853) * float(nRay), far = length(d);   // which ray this is, between two
+    int u0 = int(floor(u));
+    float reach[17], near = 1e9;
+    for (int k = 0; k < 17; k++) {
+      reach[k] = texelFetch(uSight, ivec2((u0 + k - 8 + nRay) % nRay, 0), 0).r;
+      near = min(near, reach[k]);
+    }
+    if (far > near - 45.0) {          // short of the nearest land any of these rays meets: no mist to work out
       float drift = fbm(w * 0.007 + uSwell * t * 0.05 + 11.0);
-      // the land's shadow, soft at its sides (a few rays either way) and wavering with the mist
-      float hid = 0.0;
-      for (int i = -2; i <= 2; i++) {
-        float reach = texture(uSight, vec2(fract(turn + (float(i) + (drift - 0.5) * 1.5) * 0.008), 0.5)).r;
-        hid += smoothstep(reach - 10.0, reach + 90.0, far + (drift - 0.5) * 60.0) * (i == 0 ? 0.28 : abs(i) == 1 ? 0.22 : 0.14);
+      float hid = 0.0, wsum = 0.0, at = far + (drift - 0.5) * 60.0;
+      for (int k = 0; k < 17; k++) {
+        float off = float(u0 + k - 8) - u, wk = exp(-off * off / 18.0);   // a bell about three rays wide either way
+        hid += smoothstep(reach[k] - 10.0, reach[k] + 250.0, at) * wk;
+        wsum += wk;
       }
+      hid /= wsum;
       vec3 mist = vec3(0.74, 0.82, 0.84) * (0.92 + 0.16 * drift) * mix(vec3(1.0), uSeaTint, 0.3);
       col = mix(col, mist, hid * (0.46 + 0.22 * drift));
     }
   }
 
   if (uWRes < 1.0) { o = vec4(col, 1.0); return; }   // the water alone, at less than full resolution: COMPOSITE_FS lays the rest over it
-  col = overlay(col, sp, ip, lim, onCanvas && !river);
+  col = mix(overlay(col, sp, ip, lim, onCanvas && !river), col, see);
   o = vec4(col, 1.0);
 }`;
 export const WATER_FS = waterFS(false);
@@ -1022,9 +1042,10 @@ void main() {
   bool onCanvas = ip.x >= 0 && ip.y >= 0 && ip.x <= lim.x && ip.y <= lim.y;
   vec4 sp = onCanvas ? texelFetch(uSprites, ip, 0) : vec4(0.0);
   bool river = sp.a > 0.66 && sp.a < 0.72;
-  if (onCanvas && !river && sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
+  float see = onCanvas ? seeAt(ip, lim) : 0.0;
+  if (onCanvas && !river && sp.a > 0.5 && see < 0.004) { o = vec4(sp.rgb, 1.0); return; }
   vec3 col = texture(uWater, gl_FragCoord.xy / uCanvas).rgb;
-  o = vec4(overlay(col, sp, ip, lim, onCanvas && !river), 1.0);
+  o = vec4(mix(overlay(col, sp, ip, lim, onCanvas && !river), col, see), 1.0);
 }`;
 
 // A thin line round whatever the pointer rests on: drawn over the finished

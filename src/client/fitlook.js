@@ -30,7 +30,8 @@ const BANDS = 14;                    // voxels between iron bands along her side
 const OAK = 0.62;                    // doubled oak planking darkens her side
 /** Fittings drawn as stacks of their own with her (and with her rigs). */
 export const SHOWN = ['swivels', 'chasers', 'spars', 'ribs', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering',
-  'studding', 'slings', 'tight', 'quarters', 'gunners', 'carpenter', 'sailmaker', 'surgeon', 'marines', 'bosun', 'hold', 'strongbox'];
+  'studding', 'slings', 'tight', 'quarters', 'gunners', 'carpenter', 'sailmaker', 'surgeon', 'marines', 'bosun', 'hold', 'strongbox',
+  'furnace', 'mortar', 'hoist', 'grapnels', 'ram'];
 /** Fittings that change how her own voxels are drawn instead (see fitLook's look). */
 export const SHADED = ['copper', 'ironbands', 'oak', 'racing', 'canvas', 'sprinter', 'locks'];
 /** Each class's rigs, by its art: what a fitting that goes with a rig may be drawn with. */

@@ -165,7 +165,8 @@ export class ShipView {
       foam.push({ x: e[0], y: e[1], vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.8, r1: 3 + s.taut * 1.5, life: 1.6, age: 0, k: 0.3 + 0.2 * s.taut, drag: 1 });
     }
 
-    // wake: foam is left behind on the water, it does not follow the ship
+    // wake: foam is left behind on the water, it does not follow the ship; faint while she is, coming out of the mist
+    const seen = this.fade ?? 1;
     this.wake += (s.sinking ? 0 : s.speed) * dt;
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
     while (this.wake > 2.2) {
@@ -176,14 +177,14 @@ export class ShipView {
         foam.push({
           x: this.x + fx * (s.info.stern + 2) + rx * j, y: this.y + fy * (s.info.stern + 2) + ry * j,
           vx: rx * drift, vy: ry * drift,
-          r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: 0.20 + way * 0.20, drag: 0.25,
+          r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: (0.20 + way * 0.20) * seen, drag: 0.25,
         });
         // the bow wave peeling away down each side
         const out = (6 + s.speed * 0.24) * rand(0.55, 1.3);
         foam.push({
           x: this.x + fx * (s.info.bow - 6) + rx * side * 2, y: this.y + fy * (s.info.bow - 6) + ry * side * 2,
           vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
-          r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: 0.34 + way * 0.34, drag: 0.6,
+          r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: (0.34 + way * 0.34) * seen, drag: 0.6,
         });
       }
     }
@@ -203,7 +204,7 @@ export class ShipView {
     else if (this.oarPhase % TAU > 0.01) this.oarPhase = Math.min(Math.ceil(this.oarPhase / TAU) * TAU, this.oarPhase + TAU * 0.5 * dt);
     if (this.oarPhase > 1e4) this.oarPhase -= Math.floor(this.oarPhase / TAU) * TAU;
     if (moving && Math.floor(this.oarPhase / TAU) > Math.floor(before / TAU)) {
-      for (const [x, y] of this.oarTips()) foam.push({ x, y, vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.6, r1: 1.8 + o.reach * 0.12, life: 0.9, age: 0, k: 0.32, drag: 1 });
+      for (const [x, y] of this.oarTips()) foam.push({ x, y, vx: rand(-1, 1), vy: rand(-1, 1), r0: 0.6, r1: 1.8 + o.reach * 0.12, life: 0.9, age: 0, k: 0.32 * (this.fade ?? 1), drag: 1 });   // faint with her in the mist
     }
   }
 

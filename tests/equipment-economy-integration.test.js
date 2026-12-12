@@ -33,6 +33,7 @@ test('equipment integration: armor reduces raw damage while ribs add a larger he
 
 test('equipment integration: authoritative input enforces battery ammo before firing and freezes volley ammo',()=>{
  const w=world(),s=ship([],'culverin'),p={ship:s,inside:false,id:1};
+ s.ammo='chain';   // loaded with chain already: changing the shot draws loaded guns (tests/new-guns.test.js)
  w.applyInput(p,{seq:1,ammo:'chain',act:'fire',sail:2});
  assert.equal(s.ammo,'chain');assert.ok(w.pending.length>0);assert.ok(w.pending.every(v=>v.ammoKind==='chain'));
  w.applyInput(p,{seq:2,ammo:'grape',sail:2});assert.equal(s.ammo,'chain');

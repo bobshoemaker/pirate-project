@@ -23,7 +23,7 @@ import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
 import { BUILDING, cleanLevels, coveStats, nextLevel, packLevels, plotAt } from './bases.js';
 import { FOOT, coveFor, markOf, markToWorld } from './hideout.js';
 import { Nav } from './nav.js';
-import { launch, cleanAim, chaseLaunch, chaseAlong, CHASER, CHASE_RELOAD, SWIVEL_RANGE } from './guns.js';
+import { launch, cleanAim, chaseLaunch, chaseAlong, CHASER, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, cleanMortar, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './guns.js';
 import { think } from './ai.js';
 import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
@@ -40,6 +40,8 @@ const CRATE_LIFE = 600;                  // seconds floating cargo lasts before 
 const DEBUG_SHOT = { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2 };   // the debug panel's stock of shot: a new captain's, and chain
 const WRECK_LIFE = 1200;                 // and what is left of a sunk ship on the open sea, to be searched: it lies where she went down
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
+const HEAT_FIRE = 5;                     // red-hot shot (a shot furnace) starts fires this many times as often
+const BOMB = { direct: 7, near: 2, crew: 2.5, nearCrew: 0.8, fire: 0.35, nearFire: 0.08 };   // what a mortar's bomb does bursting on a deck, and near one
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
 export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
@@ -700,7 +702,7 @@ export class World {
     s.helm = clamp(Number(inp.helm) || 0, -1, 1);
     s.sail = clamp(Math.round(Number(inp.sail) || 0), 0, 2);
     const ammoTypes = allowedAmmo(s.loadout.battery);
-    if (ammoTypes.includes(inp.ammo)) s.ammo = inp.ammo;
+    if (ammoTypes.includes(inp.ammo)) s.loadShot(inp.ammo);       // drawing a loaded broadside, unless she has a powder hoist
     if (!ammoTypes.includes(s.ammo)) s.ammo = 'round';
     let msg = null;
     if (inp.act === 'fire') {
@@ -709,6 +711,7 @@ export class World {
       const aim = cleanAim(inp.aim);
       msg = aim?.end ? this.fireChasers(s, aim) : aim ? this.fireBroadsides(s, [aim.side], aim) : this.fireBroadsides(s);
     }
+    else if (inp.act === 'mortar') msg = this.fireMortar(s, cleanMortar(inp.aim));
     else if (inp.act === 'chase') msg = this.fireChasers(s, null, inp.end === 1 || inp.end === -1 ? inp.end : 0);
     else if (inp.act === 'anchor') msg = s.toggleAnchor();
     else if (inp.act === 'turn') msg = s.anchorTurn(Math.sign(inp.dir) || 1);
@@ -1297,6 +1300,52 @@ export class World {
   }
 
   /**
+   * The mortar (a fitting) lobs a bomb at a point: brought within its reach, and falling wide of it. It takes a round
+   * shot from her hold; the bomb bursts where it comes down (updateBalls, burst).
+   */
+  fireMortar(ship, at) {
+    if (!ship.stats.mortar) return 'No mortar fitted (the shipwright can fit one)';
+    if (!at || ship.sinking) return null;
+    if (ship.lashed) return 'Your people are fighting hand to hand';
+    if (ship.reloadMortar > 0) return 'The mortar is still loading';
+    if (!this.takeShot(ship, 'round', 1)) return this.outOf('round');
+    ship.reloadMortar = MORTAR_RELOAD;
+    const aim = mortarAim(ship, at.x, at.y);
+    const off = (MORTAR_SCATTER * aim.d + BOMB_SLOP) * ship.performance.spread, a = rand(0, TAU), r = off * Math.sqrt(Math.random());
+    const L = mortarLaunch(ship, aim.x + Math.cos(a) * r, aim.y + Math.sin(a) * r);
+    const b = { id: this.nextBall++, x: L.x, y: L.y, z: L.z, x0: L.x, y0: L.y, vx: L.vx, vy: L.vy, vz: L.vz, g: L.g, from: ship, ammo: AMMO.round, kind: 'round', bomb: true, power: ship.weak || 1 };
+    this.balls.push(b);
+    this.emit({ t: 'shot', ship: ship.id, side: 0, end: 0, mortar: true, x: r1(L.x), y: r1(L.y), z: L.z, ammo: 'round', battery: 'mortar', flash: 1.4, smoke: 1.8, recoil: 0.5, g: r1(L.g), balls: [[b.id, r1(b.vx), r1(b.vy), r1(b.vz)]] });
+    return null;
+  }
+
+  /**
+   * A mortar's bomb bursts at (x, y), on a ship's deck (on) or in the water or on the shore: the ship it falls on takes
+   * the full blow, from above, so her armor is no help; any within BOMB_R of it a share of splinters and fire.
+   */
+  burst(b, x, y, on = null) {
+    for (const s of this.shipsNear(x, y, BOMB_R + 40)) {
+      if (s.sinking || s.gone) continue;
+      const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = x - s.x, dy = y - s.y;
+      const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+      // how far the burst is from her hull: 0 on her deck
+      const d = s === on ? 0 : Math.hypot(Math.max(0, Math.abs(al) - s.half), Math.max(0, Math.abs(ac) - s.info.beam));
+      if (d > BOMB_R) continue;
+      const k = s === on ? 1 : 1 - d / BOMB_R, power = b.power ?? 1;
+      s.hull = Math.max(0, s.hull - (s === on ? BOMB.direct : BOMB.near * k) * power * (s.hullScale ?? 1));
+      const r = { killed: loseCrew(s, poisson((s === on ? BOMB.crew : BOMB.nearCrew * k) * power * crowd(s))), events: [] };
+      if (s === on) r.events.push({ text: 'A bomb bursts on deck!', big: true });
+      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (s.stats.fireStart ?? 1)) {
+        if (s.fire <= 0) r.events.push({ text: 'Fire!', big: true });
+        s.fire = Math.min(0.99, Math.max(s.fire, 0) + 0.25);
+      }
+      this.report(s, b.from, r);
+      this.struck(s, b);
+      if (s.hull <= 0) s.founder(this.env);
+    }
+  }
+
+  /**
    * One gun goes off. side is -1/+1 for a broadside gun; end is +1/-1 for a
    * chase gun firing ahead or astern.
    */
@@ -1325,11 +1374,12 @@ export class World {
         vx: fx * ship.speed + px * spread + dx * out, vy: fy * ship.speed + py * spread + dy * out,
         vz: Math.max(0, vz), g,
         from: ship, ammo, kind: ammoKind, power: gun.power * (ship.weak || 1), falloff: gun.falloff,   // a prize's scratch crew fires weakly
+        hot: !!st.heated && ammoKind === 'round',                     // red-hot from a shot furnace
       };
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
     }
-    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ammoKind, battery: end ? 'long' : baseOf(ship.loadout.battery), flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
+    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ammoKind, ...(st.heated && ammoKind === 'round' ? { hot: true } : {}), battery: end ? 'long' : baseOf(ship.loadout.battery), flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
   }
 
   /** Who a ship is fighting, if anyone near enough for small arms: she fired on them, or they on her, lately. */
@@ -1431,6 +1481,24 @@ export class World {
       const b = this.balls[i];
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= (b.g ?? GRAVITY) * dt;
       let hit = null;
+      if (b.bomb) {
+        // a bomb comes down from on high: onto a deck, the shore or the water, and bursts there
+        if (b.z < 9) {
+          const on = this.shipsNear(b.x, b.y, 40).find((s) => !s.gone && !s.sinking && s !== b.from && b.z < Math.max(...s.info.rail.map((r) => r[2])) + 2 - s.sunk && (() => {
+            const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = b.x - s.x, dy = b.y - s.y;
+            return Math.abs(dx * fx + dy * fy) < s.half - 1 && Math.abs(-dx * fy + dy * fx) < s.info.beam - 0.5;
+          })());
+          // on a fort (a voyage's), it bursts on its walls as three balls would
+          const site = !on && this.hitSite ? this.hitSite({ ...b, power: (b.power ?? 1) * 3 }) : null;
+          const land = !on && (site || this.chart.dist(b.x, b.y) < 0 || this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95));
+          if (on || land || b.z <= 0) {
+            this.burst(b, b.x, b.y, on);
+            this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(Math.max(0, b.z)), k: 'bomb', on: on ? on.id : 0, ...(on ? { ship: on.id } : {}) });
+            this.balls.splice(i, 1);
+          }
+        }
+        continue;
+      }
       for (const s of this.shipsNear(b.x, b.y, 40)) {
         if (s === b.from || s.gone) continue;
         const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
@@ -1442,7 +1510,7 @@ export class World {
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const imp = {
           al, ac, z: b.z, top, dist: Math.hypot(b.x - b.x0, b.y - b.y0), dirAl: (b.vx * fx + b.vy * fy) / sp,
-          u: al * 31 / s.half, power: b.power, falloff: b.falloff,
+          u: al * 31 / s.half, power: b.power, falloff: b.falloff, heated: b.hot ? HEAT_FIRE : 1,
         };
         const aboard = Math.abs(al) < s.half - 1 && Math.abs(ac) < s.info.beam - 0.5;
         if (aboard && b.z >= top && b.z < top + 4 && b.swept !== s) {

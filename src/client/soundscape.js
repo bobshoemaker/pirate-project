@@ -107,6 +107,10 @@ export class Soundscape {
         if (ev.k === 'hull') { a.play('hit_hull', { x, y, range: own ? 400 : 260, voices: 6 }); if (own) this.say('vo_hit', { chance: 0.5, cool: 9, prio: 2, delay: 0.3 }); }
         else if (ev.k === 'rig') a.play('hit_rig', { x, y, range: 240, vol: 0.9, voices: 4 });
         else if (ev.k === 'land') a.play('hit_land', { x, y, range: 220, vol: 0.9, voices: 4 });
+        else if (ev.k === 'bomb') {                       // a mortar's bomb bursting
+          a.play('explosion', { x, y, range: 420, vol: 0.7, rate: 1.25, voices: 3 });
+          if (ev.on) a.play('hit_hull', { x, y, range: 320, voices: 6 }); else a.play('splash', { x, y, range: 200, vol: 0.8, voices: 8 });
+        }
         else a.play('splash', { x, y, range: 200, vol: 0.75, voices: 8 });
         break;
       case 'ram': {

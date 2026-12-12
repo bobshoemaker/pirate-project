@@ -129,3 +129,38 @@ export function chaseLaunch(ship, end, ammo, aim) {
     vx: fx * ship.speed + dx * ammo.speed * gs, vy: fy * ship.speed + dy * ammo.speed * gs,
   };
 }
+
+/**
+ * The mortar (a fitting): a squat gun amidships that lobs a bomb high over anything in the way, land included, to
+ * where the captain points, between MORTAR_MIN and MORTAR_MAX from her. It is wild (MORTAR_SCATTER of the range, and
+ * more with a poor crew) and slow to load. The bomb bursts where it comes down (src/sim/world.js).
+ */
+export const MORTAR_MIN = 60;               // art px: no nearer than this (she would drop it on her own deck)
+export const MORTAR_MAX = 240;              // and no farther: about half again a broadside's reach
+export const MORTAR_RELOAD = 16;            // seconds for a full crew
+export const MORTAR_SCATTER = 0.1;          // of the range, how far off a bomb may fall, and BOMB_SLOP more
+export const BOMB_SLOP = 6;
+export const BOMB_R = 18;                   // art px: a bomb bursting this near a hull still hurts her
+const MORTAR_Z = 7;
+
+/** Where a bomb would be laid for the pointer at (tx, ty): { x, y, d }, brought within the mortar's reach. */
+export function mortarAim(ship, tx, ty) {
+  const dx = tx - ship.x, dy = ty - ship.y, d0 = Math.hypot(dx, dy) || 1;
+  const d = clamp(d0, MORTAR_MIN, MORTAR_MAX);
+  return { x: ship.x + dx / d0 * d, y: ship.y + dy / d0 * d, d };
+}
+
+/** How long a bomb laid `d` out is in the air: it goes up high, so long. */
+export const bombTime = (d) => 2.2 + d / 200;
+
+/** The bomb's start and its way, to come down on (x, y): { x, y, z, vx, vy, vz, g, t }. */
+export function mortarLaunch(ship, x, y) {
+  const d = Math.hypot(x - ship.x, y - ship.y), t = bombTime(d);
+  return { x: ship.x, y: ship.y, z: MORTAR_Z, vx: (x - ship.x) / t, vy: (y - ship.y) / t, vz: (0.5 * GRAVITY * t * t - MORTAR_Z) / t, g: GRAVITY, t };
+}
+
+/** Make a captain's mortar aim safe: a point (x, y) she means, or null. */
+export function cleanMortar(aim) {
+  const x = Number(aim?.x), y = Number(aim?.y);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}

@@ -191,8 +191,8 @@ FRIGATE = dict(
     W=37, L=90, H=64, HL=62, beam=9.7,
     decks=dict(poop=(0.12, 11), quarter=(0.30, 9), fore=(0.80, 8), waist=6),
     wale=5, accent=6,
-    ports=(0.36, 0.44, 0.52, 0.60, 0.68),           # lidded ports on the gun deck below
-    guns=(0.37, 0.46, 0.55, 0.66),                  # guns run out on the upper deck
+    ports=(0.36, 0.44, 0.52, 0.60, 0.68),           # lidded ports on the gun deck below; her guns are drawn above them
+    guns=(0.37, 0.46, 0.55, 0.66),                  # where the guns stand on a ship with no ports (the trader's are her own)
     stern_rows=((7, 8), (10, 11)), galleries=True,
     lanterns=((-7, 0), (0, 2), (7, 0)),
     hatches=((0.575, 6, 7), (0.695, 4, 4)),
@@ -213,7 +213,7 @@ FRIGATE = dict(
     delay=dict(main=0, fore=0.25, hull=0.45, mizzen=0.6, spanker=0.85, pennant=0),
     brace=dict(fore=0.8, main=0.7, mizzen=0.62),
     sailors=((-0.5, ("wheel", -3), "quarter", "red", "dark"), (-13, (0.46, 4), "waist", "white", "red"),
-             (11, (0.55, -4), "waist", "blue", "dark"), (10, (0.61, 0), "waist", "white", "dark"),
+             (11, (0.56, 0), "waist", "blue", "dark"), (10, (0.64, 0), "waist", "white", "dark"),
              (-2.5, (0.85, 0), "fore", "red", "white"), (3, ("main", -3), ("top", "main"), "white", "red")),
 )
 
@@ -838,10 +838,11 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 v.set(e[0], yy, z, col)
                 v.set(e[1], yy, z, col)
 
-    # ---- upper deck guns run out through the bulwarks of the waist
-    dw = deck_h(0.5)
-    GUNS = K["guns"]
+    # ---- guns run out through the bulwarks of her upper deck: one at each place along her that the game fires a gun
+    # from (hull.info guns, below), so as many as her broadside has. A ship with a gun deck fires from its ports.
+    GUNS = K["ports"] or K["guns"]
     for s in GUNS:
+        dw = deck_h(s)
         y = y_at(s) - 2
         for side in (-1, 1):
             # cut the port through the bulwark

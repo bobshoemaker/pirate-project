@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { DT } from '../src/sim/ship.js';
 import { SEARCH_TIME, ITEMS } from '../src/sim/inventory.js';
-import { LootSound, materialOf, heft } from '../src/client/lootsound.js';
+import { LootSound, materialOf, heft, lotFamily } from '../src/client/lootsound.js';
 import SFX from '../assets/sfx/manifest.js';
 import { emptyHold } from './loot-helper.js';
 
@@ -80,4 +80,38 @@ test('a heavy thing is put down lower and louder than a light one, with a thud u
   assert.deepEqual(heard, ['loot_jewels', 'loot_cloth', 'loot_wood', 'loot_wood', 'loot_heavy'], 'a few boards knock; a bundle of them thuds');
   heard.length = 0; sound.lift('grapeshot_1'); sound.lift('battery_culverin'); sound.lift('jewels');
   assert.deepEqual(heard, ['loot_lift', 'loot_heave', 'loot_lift'], 'a heavy gun is heaved up, a necklace just lifted');
+});
+
+test('a lot split in two or put into another sounds of what it is: shot rolled, boards slid, coins counted', () => {
+  for (const id of Object.keys(ITEMS)) if (lotFamily(id)) for (const w of ['split', 'merge']) assert.ok(SFX[`${w}_${lotFamily(id)}`]?.files.length, `${w}_${lotFamily(id)} for ${id}`);
+  assert.deepEqual(['round_shot_1', 'chain_shot_1', 'grapeshot_1', 'swivel_shot_1', 'planks_2', 'coin', 'jewels'].map(lotFamily), ['shot', 'chain', 'balls', 'balls', 'planks', 'coins', null]);
+  assert.equal(materialOf('swivel_shot_1'), 'iron'); assert.equal(materialOf('coin'), 'jewels');
+  const p = atSea(), id = crate(p, { round_shot_1: 1, planks_3: 1 }), { sound, heard } = listener();
+  let prev = word(p);
+  const step = (open = true) => { const m = word(p); sound.update(prev, m, open); prev = m; };
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2); step();
+  // split in the box itself, before it comes aboard
+  const boxAt = () => word(p).nearbyLoot.find((c) => c.id === id).box.layout.findIndex((e) => e && String(e).startsWith('planks_3'));
+  w.command(p.id, { c: 'inventory', action: 'split', bag: 'loot', crate: id, index: boxAt(), n: 2 }); step();
+  assert.equal(heard.at(-1), 'split_planks', 'two boards slid off the bundle in the box');
+  for (const item of ['round_shot_1', 'planks_3', 'planks_1']) { w.command(p.id, { c: 'inventory', action: 'take', crate: id, item }); step(); }
+  const cells = () => p.profile.inventory.layout.cargo, at = (k) => cells().findIndex((e) => e && String(e).startsWith(k));
+  let n = heard.length;
+  w.command(p.id, { c: 'inventory', action: 'split', bag: 'cargo', index: at('round_shot_1'), n: 10 }); step();
+  assert.deepEqual(heard.slice(n), ['split_shot'], 'shot rolled out of the pile, and no thing-put-down sound for the new lot');
+  n = heard.length;
+  const shot = () => cells().map((e, i) => [e, i]).filter(([e]) => e && String(e).startsWith('round_shot_1')).map(([, i]) => i);
+  w.command(p.id, { c: 'inventory', action: 'merge', bag: 'cargo', from: shot()[1], to: shot()[0] }); step();
+  assert.deepEqual(heard.slice(n), ['merge_shot'], 'rolled back together into one lot');
+  assert.equal(shot().length, 1);
+  // a merge that only part fills the other lot: both lots stay, the counts change
+  w.command(p.id, { c: 'inventory', action: 'split', bag: 'cargo', index: at('planks_3'), n: 1 }); step();
+  assert.equal(heard.at(-1), 'split_planks');
+  n = heard.length;
+  const planks = () => cells().map((e, i) => [e, i]).filter(([e]) => e && String(e).startsWith('planks_')).map(([e, i]) => [String(e), i]);
+  // the bundle poured into a lot of a few boards: it fills up, and the bundle stays with fewer in it
+  const before = planks().length, small = planks().find(([e]) => e.startsWith('planks_1'))[1], big = planks().find(([e]) => e.startsWith('planks_3'))[1];
+  w.command(p.id, { c: 'inventory', action: 'merge', bag: 'cargo', from: big, to: small }); step();
+  assert.deepEqual(heard.slice(n), ['merge_planks']);
+  assert.equal(planks().length, before, 'part put in: as many lots as before, holding different amounts');
 });

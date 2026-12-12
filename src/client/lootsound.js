@@ -8,21 +8,25 @@
  * It listens to the server's word on our captain (update, from onMe in src/main.js), so a sound means that a
  * thing really moved, not that it was asked to. The inventory adds what can't wait for that: a thing picked up,
  * and a thing that won't go where it is dropped (lift, deny).
+ *
+ * Supplies that come in lots (shot, planks, coin) have a sound of their own for a lot split in two or two put
+ * together: shot rolled out of a pile or back into it, boards slid off a stack or laid on it, coins counted out or
+ * swept together.
  */
-import { ITEMS, entryId, isTurned, equipmentIds } from '../sim/inventory.js';
+import { ITEMS, SUPPLY_LINES, entryId, entryLeft, isTurned, equipmentIds } from '../sim/inventory.js';
 
 /** What a thing sounds like when it is put down: one of the loot_ sounds. */
 const MATERIAL = {
   jewels: 'jewels', pearls: 'jewels', treasure: 'jewels',
   fruit: 'crate', spices: 'crate', repair: 'crate', repair_large: 'crate',
-  silk: 'cloth', boost: 'glass', iron: 'iron',
+  silk: 'cloth', boost: 'glass', iron: 'iron', coin: 'jewels',
   upgrade_ironbands: 'iron', upgrade_copper: 'iron', upgrade_slings: 'iron', upgrade_chasers: 'iron', upgrade_swivels: 'iron', upgrade_locks: 'iron',
   upgrade_ribs: 'wood', upgrade_oak: 'wood', upgrade_spars: 'wood', upgrade_stern: 'wood', upgrade_bulkheads: 'wood', upgrade_pumps: 'wood',
   upgrade_maneuvering: 'cloth', upgrade_sprinter: 'cloth', upgrade_racing: 'cloth', upgrade_canvas: 'cloth', upgrade_studding: 'cloth', upgrade_tight: 'cloth',
 };
 export function materialOf(id) {
   if (MATERIAL[id]) return MATERIAL[id];
-  if (/^(round_shot|chain_shot|grapeshot)_|^battery_/.test(id)) return 'iron';
+  if (/^(round_shot|chain_shot|grapeshot|swivel_shot)_|^battery_/.test(id)) return 'iron';
   if (/^planks_/.test(id)) return 'wood';
   return ITEMS[id] ? 'crate' : null;
 }
@@ -37,6 +41,39 @@ export function heft(id) {
 }
 // these ring or rustle however heavy they are: no deck-shaking thud under them
 const DELICATE = new Set(['jewels', 'cloth', 'glass']);
+
+/** Which split_ and merge_ sounds each line of supplies uses: grape and swivel shot are both small balls. */
+const FAMILY = { round: 'shot', chain: 'chain', grape: 'balls', swivel: 'balls', planks: 'planks', gold: 'coins' };
+const LINE = new Map(Object.entries(SUPPLY_LINES).flatMap(([line, ids]) => ids.map((id) => [id, line])));
+/** The split_/merge_ sound a thing's lots make, or null for a thing that doesn't come in lots. */
+export const lotFamily = (id) => FAMILY[LINE.get(id)] || null;
+/** Each line's lots in a list of cells: what is left in each, smallest first. */
+function lots(list) {
+  const out = new Map();
+  for (const e of list || []) {
+    const line = e ? LINE.get(entryId(e)) : null;
+    if (!line) continue;
+    if (!out.has(line)) out.set(line, []);
+    out.get(line).push(entryLeft(e));
+  }
+  for (const l of out.values()) l.sort((x, y) => x - y);
+  return out;
+}
+/**
+ * A lot split or put together between two lists of cells: as much of the line as before, in one lot more (split)
+ * or fewer (merge), or in as many lots holding different amounts (some put into another, which filled up).
+ */
+function regrouped(x, y) {
+  const a = lots(x), b = lots(y), sum = (l) => l.reduce((n, v) => n + v, 0);
+  for (const [line, now] of b) {
+    const was = a.get(line);
+    if (!was || sum(was) !== sum(now)) continue;
+    if (now.length === was.length + 1) return ['split', FAMILY[line]];
+    if (now.length < was.length || now.some((v, i) => v !== was[i])) return ['merge', FAMILY[line]];
+  }
+  // a lot put wholly into another of its line and the line still there: caught above, as one lot fewer
+  return null;
+}
 
 /** How many of each thing, wherever it is: the hold, the stash, and what is fitted to the ship. */
 function counts(m) {
@@ -75,6 +112,8 @@ export class LootSound {
     if (h > 0.55 && !DELICATE.has(materialOf(id))) this.audio.play('loot_heave', { vol: 0.6 + 0.3 * h, rate: 1.05 - 0.15 * h, voices: 2, spread: 0.05 });
     else this.audio.play('loot_lift', { vol: 0.6 + 0.3 * h, rate: 1.15 - 0.3 * h, voices: 2, spread: 0.08 });
   }
+  /** A lot split in two (what: 'split') or put into another (what: 'merge'), by what the lots are of. */
+  regroup(what, fam) { this.audio.play(`${what}_${fam}`, { vol: 0.95, voices: 2, spread: 0.05 }); }
   /** A thing dropped where it won't go. */
   deny() { this.audio.play('loot_deny', { vol: 0.85, voices: 1 }); }
 
@@ -107,6 +146,15 @@ export class LootSound {
   }
 
   moves(prev, m) {
+    // the hold, the stash and each box searched and looked into, before and after
+    const inv0 = prev.inventory?.layout || {}, inv1 = m.inventory?.layout || {};
+    const box = (p) => (p.nearbyLoot || []).filter((c) => c.searched).map((c) => [c.id, c.box?.layout]);
+    const lists = [[inv0.cargo, inv1.cargo], [inv0.stash, inv1.stash], ...box(m).map(([id, l]) => [new Map(box(prev)).get(id), l])];
+    // a lot split or put together: its own sound, not a thing put down (a split makes one lot more in the bag, a merge may make one fewer)
+    for (const [x, y] of lists) {
+      const r = x && y && regrouped(x, y);
+      if (r) { this.regroup(...r); return; }
+    }
     const a = counts(prev), b = counts(m), changed = [];
     for (const k of new Set([...a.keys(), ...b.keys()])) if ((a.get(k) || 0) !== (b.get(k) || 0)) changed.push(k.slice(k.indexOf(':') + 1));
     // a kit or a dose used up is the use's own sound, not a thing put down
@@ -115,9 +163,6 @@ export class LootSound {
     if (moved.length) { this.put(moved[0]); return; }
     if (changed.length) return;
     // nothing came or went, but something was moved about or turned where it lies: the same sound, softer
-    const inv0 = prev.inventory?.layout || {}, inv1 = m.inventory?.layout || {};
-    const box = (p) => (p.nearbyLoot || []).filter((c) => c.searched).map((c) => [c.id, c.box?.layout]);
-    const lists = [[inv0.cargo, inv1.cargo], [inv0.stash, inv1.stash], ...box(m).map(([id, l]) => [new Map(box(prev)).get(id), l])];
     for (const [x, y] of lists) {
       if (!x || !y) continue;
       const cx = cells(x), cy = cells(y);

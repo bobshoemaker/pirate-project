@@ -109,6 +109,18 @@ sfx('crate_pry', 2, 2.5, 'The nailed wooden lid of an old crate torn open by han
 sfx('loot_rummage', 3, 2.0, 'Hands rummaging quickly through the contents of an open wooden crate: things shifted and knocked about, wood and metal clinking, straw rustling', infl=0.6, punch=True)
 sfx('crate_open', 3, 1.0, 'The heavy wooden lid of a crate thrown open and dropped back against its side: one loud, solid wooden clank and a short rattle', infl=0.7, punch=True)
 sfx('loot_lift', 3, 0.6, 'Picking something up off a wooden shelf: a short soft scrape of wood on wood', infl=0.7, punch=True)
+# a lot split in two, or two of a line put together (src/client/lootsound.js), by what the line is
+P = dict(infl=0.7, punch=True)
+sfx('split_shot', 2, 1.2, 'A few heavy iron cannonballs rolled out of a pile across wooden deck planks: a low rumble and a couple of dull iron clacks', **P)
+sfx('merge_shot', 2, 1.2, 'Heavy iron cannonballs rolled together into a pile on a wooden deck: dull iron balls knocking against each other and settling', **P)
+sfx('split_chain', 2, 1.0, 'A short length of heavy rusty chain dropped in a heap on thick wooden planks: a dull, heavy clatter of links and a thud', **P)
+sfx('merge_chain', 2, 1.0, 'A heavy rusty chain heaped onto another pile of chain on thick wooden planks: a dull, heavy clatter of links settling with a thud', **P)
+sfx('split_balls', 2, 1.0, 'A handful of small lead musket balls poured out of a small wooden box onto a table: a quick bright rattling patter', **P)
+sfx('merge_balls', 2, 1.0, 'A handful of small lead musket balls poured into a small wooden box: a quick rattling patter that settles', **P)
+sfx('split_planks', 2, 1.2, 'A few wooden boards slid off the top of a stack and laid down beside it: wood sliding on wood and a couple of hollow knocks', **P)
+sfx('merge_planks', 2, 1.2, 'A few wooden boards laid onto a stack of boards: wood sliding on wood and settling with a hollow knock', **P)
+sfx('split_coins', 2, 1.0, 'A few gold coins counted out of a pile onto a wooden table: quick bright clinks one after another', **P)
+sfx('merge_coins', 2, 1.0, 'A small stack of gold coins swept into a pile of coins on a wooden table: a bright jingling cascade', **P)
 # under anything heavy put down (a gun, a full tray of shot, a bundle of planks), and a heavy thing picked up
 sfx('loot_heavy', 3, 0.8, "A very heavy load set down hard on a ship's wooden deck: one deep, low, heavy thud that shakes the boards", infl=0.7, punch=True)
 sfx('loot_heave', 2, 0.8, 'A heavy wooden crate dragged a short way across wooden deck planks: a low grinding scrape', infl=0.7, punch=True)

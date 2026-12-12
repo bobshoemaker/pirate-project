@@ -171,3 +171,17 @@ test('a sunk ship\'s cargo is shared out evenly among her crates: her coin in eq
   const few = dropCrates(w, 0, 0, goldEntries(2), 'Merchant ship', 3, true);
   assert.deepEqual(few.map((c) => goldIn(c.box.layout)), [1, 1]);
 });
+
+test('debug: home to the cove ends the voyage at once as if she got out, her coin to the purse', () => {
+  const { w, p } = atSea();
+  stowGold(p.profile.inventory, 150);
+  const gold = p.profile.gold;
+  w.command(p.id, { c: 'debugHome' });
+  assert.equal(p.voyage.done?.result, 'escaped');
+  assert.equal(p.profile.gold, gold + 150);
+  assert.equal(p.profile.inventory.raid, null);
+  const off = new Voyage('strait', polys, { ...quiet, debug: false });
+  const q = off.join({ name: 'Bess', loadout: { cls: 'brig', battery: 'light', upgrades: [] } });
+  off.command(q.id, { c: 'debugHome' });
+  assert.ok(!q.voyage.done, 'not with debug orders switched off');
+});

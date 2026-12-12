@@ -132,6 +132,7 @@ const actions = {
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
   debugWreck: () => net?.send({ t: 'cmd', c: 'debugWreck' }),     // debug: a sunk ship's cargo adrift alongside
+  goHome: () => { goingHome = performance.now(); net?.send({ t: 'cmd', c: 'debugHome' }); },   // debug: the voyage over, straight home to the cove
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
     if (VOYAGE) { net?.send({ t: 'cmd', c: 'land' }); return; }     // on a voyage, H puts a landing party ashore
@@ -1732,7 +1733,7 @@ function toggleDebugPanel() {
     + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button>'
-    + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
+    + '</div><div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the cove</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
 }
@@ -1758,16 +1759,20 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     // the same ship, name and test flags on the new map
     location.href = sessionURL({ map: t.dataset.dbgMap, ship: me?.cls || params.get('ship'), name: profile?.name || params.get('name') || localStorage.getItem('pirate.name') || 'Captain',
       debug: true, offline: params.has('offline') });
-  } else if ('dbgMenu' in t.dataset) location.href = menuURL();
+  } else if ('dbgHome' in t.dataset) { el.hidden = true; actions.goHome(); }
+  else if ('dbgMenu' in t.dataset) location.href = menuURL();
   else if ('dbgClose' in t.dataset) { el.hidden = true; sound.ui('page', 0.6); }
 });
 if (DEBUG) {
   document.getElementById('debugBtn').hidden = false;
+  document.getElementById('goHome').hidden = !VOYAGE;     // only on a voyage: at the cove she is home already
   for (const el of document.querySelectorAll('.debugOnly')) el.hidden = false;
 }
 
-/** How the voyage ended for us. */
+/** How the voyage ended for us. Sent home by the debug order, she goes straight to the cove. */
+let goingHome = -1e9;
 function voyageEnd(ev) {
+  if (performance.now() - goingHome < 10000 && ev.result === 'escaped') { sailTo(null); return; }
   const el = document.getElementById('voyageEnd');
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
   const words = {

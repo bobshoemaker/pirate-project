@@ -364,6 +364,21 @@ export function slotURL(filled) {
   const m = SLOT_SETTING[filled ? 'on' : 'off'];
   return paintGrid(SLOT_BEZEL.map((row, y) => (y >= 2 && y <= 4 ? row.slice(0, 2) + m[y - 2] + row.slice(5) : row)));
 }
+/**
+ * A gauge's frame, 7 px, a nine-slice of 2 (`border-image: url(...) 2 fill`, at 2 px to the pixel): a thin gold rim,
+ * lit at the top left and shaded at the bottom right, ink round it, its corners rounded off.
+ */
+export function gaugeURL() {
+  return paintGrid([
+    '.KKKKK.',
+    'KHGGGDK',
+    'KG...SK',
+    'KG...SK',
+    'KG...SK',
+    'KDSSSSK',
+    '.KKKKK.',
+  ]);
+}
 /** The split bar's handle. */
 export const knobURL = () => coinURL('gem');
 

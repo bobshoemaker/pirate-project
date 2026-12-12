@@ -53,7 +53,10 @@ import { Haven } from './client/haven.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
-import { Compass, WindVane, windFoul, drawShipPlan, parchmentURL } from './client/hudart.js';
+import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
+import { ShipPlan } from './client/shipplan.js';
+import { gaugeURL } from './client/gilt.js';
+import { CONDITION_ICONS } from './client/pixicons.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -143,6 +146,7 @@ const actions = {
   board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
+  debugBox: () => setDebugOpen(document.getElementById('debugBox').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
@@ -159,6 +163,15 @@ function setKeysMin(min) {
   try { localStorage.setItem('pirate.keysMin', min ? '1' : ''); } catch {}
 }
 try { if (localStorage.getItem('pirate.keysMin')) setKeysMin(true); } catch {}
+/** Opens the debug tools under the ship's panel, or folds them to their heading; remembered between visits. */
+function setDebugOpen(open) {
+  document.getElementById('debugBox').classList.toggle('min', !open);
+  const b = document.getElementById('debugToggle');
+  b.setAttribute('aria-expanded', String(open));
+  b.textContent = open ? 'DEBUG ▾' : 'DEBUG ▸';
+  try { localStorage.setItem('pirate.debugOpen', open ? '1' : ''); } catch {}
+}
+try { if (localStorage.getItem('pirate.debugOpen')) setDebugOpen(true); } catch {}
 
 // Laying the guns: hold Space and the broadside on the side the pointer is off is
 // trained on it, with the balls' path drawn; let go and that side fires. Without a
@@ -1209,7 +1222,7 @@ function showAtSea(msg) {
 }
 
 const bar = (el, v) => { el.style.width = Math.round(clamp(v, 0, 100)) + '%'; };
-let damageState = '', planT = 0;
+let damageState = '';
 /** The ship's condition: a plan of her, each part in plain words, and the one thing most worth knowing. */
 let swivelFlash = 0;
 /** The swivel lamp: 'out' with no swivel shot aboard, 'fire' just as they fire, 'range' with a foe close enough, else ''. */
@@ -1236,7 +1249,7 @@ function drawDamage(t) {
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
     p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut]
     .map((v) => (typeof v === 'number' ? Math.round(v) : v)).join(':');
-  if (p.fire > 0 && t - planT > 0.08) { planT = t; drawShipPlan(hud.shipPlan, p, t); }
+  shipPlan.draw(p, t);            // her plan from above: redrawn when a part is hurt, while it flashes and while she burns
   if (st === damageState) return;
   damageState = st;
   const r = shipReport(p);
@@ -1244,8 +1257,9 @@ function drawDamage(t) {
     const row = r.rows[k];
     if (k === 'fire') el.hidden = p.fire <= 0;
     el.className = 'row ' + row.lvl;
-    bar(el.children[1].firstChild, row.v);
-    if (el._t !== row.text) { el._t = row.text; el.children[2].textContent = row.text; }
+    bar(el.querySelector('.gauge i'), row.v);
+    if (el._t !== row.text) { el._t = row.text; el.querySelector('small').textContent = row.text; }
+    if (el._n !== row.num) { el._n = row.num; el.querySelector('.num').textContent = row.num; }
   }
   hud.shipState.textContent = r.state;
   hud.shipState.className = 'chip ' + r.stateLvl;
@@ -1271,7 +1285,6 @@ function drawDamage(t) {
     hud.dgSwivel.className = 'dg swivel ' + lamp;
   }
   hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
-  drawShipPlan(hud.shipPlan, p, t);
 }
 
 /** The nearest port that will have her, if any. */
@@ -1290,6 +1303,10 @@ function friendlyPort(x, y) {
 let hudState = '';
 // the HUD is drawn on the chart-maker's parchment, and the compass is a pixel-painted ship's compass
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
+// the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
+document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
+for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
+const shipPlan = new ShipPlan(hud.shipPlan, [80, 184]);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);
 /**

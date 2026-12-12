@@ -16,9 +16,16 @@ const MAST = 6, GUN = 10;
 // what a voxel belongs to: her hull, a mast and its canvas (MASTED + which), a gun's place (GUNS + 16 for starboard + which)
 const HULL = 1, MASTED = 16, GUNS = 32;
 const plans = new Map();          // her plans made so far, by ship, fittings and sails
-const RED = [196, 36, 24], FIRE = [[255, 120, 40], [255, 210, 110]];
+const RED = [196, 36, 24];
+// a flame on her deck, 5 by 7, in two shapes it flickers between: dark red at its edge, orange, yellow, a white-hot heart
+const FLAME = [
+  ['..r..', '..or.', '.ryor', '.oyyo', 'royyo', 'oywyo', '.ooo.'],
+  ['.r...', '.ro..', '.oyr.', 'royo.', 'oyyyo', 'oywyo', '.ooo.'],
+];
+const FLAME_INK = { r: [150, 30, 18], o: [236, 110, 32], y: [255, 206, 84], w: [255, 248, 214] };
 const CANVAS = [236, 226, 198];   // her sails, seen from above: the canvas color, each voxel keeping its own light
-const STUMP = [92, 58, 30];       // what is left of a mast gone by the board
+const STUMP = [92, 58, 30];
+const RIM = [255, 251, 238];       // the white rim round her       // what is left of a mast gone by the board
 const FLASH = 0.6;                // s a part shows red brighter after it is struck
 const G = 4;                      // the groups a column keeps: her hull (0), and each mast with its canvas (1 to 3)
 
@@ -208,13 +215,35 @@ export class ShipPlan {
       }
       d[i * 4] = r; d[i * 4 + 1] = gg; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
     }
-    // fire on her deck: voxels that flicker
+    // fire on her deck: little pixel flames, more of them the more she burns, each flickering between its two shapes
     if (p.fire > 0) {
-      const cells = v.decks, count = Math.round(cells.length * Math.min(0.12, 0.02 + p.fire * 0.12)), step = Math.floor(t * 12);
-      for (let j = 0; j < count; j++) {
-        const i = cells[Math.floor(hash(j, step, 7) * cells.length)], c = FIRE[hash(j, step, 3) < 0.4 ? 1 : 0];
-        d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
+      const cells = v.decks, n = Math.min(5, 1 + Math.floor(p.fire * 6)), spots = [];
+      for (let j = 0; spots.length < n && j < 40; j++) {
+        const i = cells[Math.floor(hash(j, 5, 11) * cells.length)];
+        if (i !== undefined && spots.every((q) => Math.abs(q % W - i % W) + Math.abs(((q / W) | 0) - ((i / W) | 0)) > 10)) spots.push(i);
       }
+      spots.forEach((i, j) => {
+        const rows = FLAME[(Math.floor(t * 7 + j * 0.6)) % 2], fx = i % W - 2, fy = ((i / W) | 0) - rows.length + 1;
+        rows.forEach((row, y) => [...row].forEach((ch, x) => {
+          const c = FLAME_INK[ch], X = fx + x, Y = fy + y;
+          if (!c || X < 0 || Y < 0 || X >= W || Y >= H) return;
+          const k = (Y * W + X) * 4;
+          d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+        }));
+      });
+    }
+    // a white rim a texel wide round her, so she stands off the parchment as a cut-out
+    const own = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) own[i] = d[i * 4 + 3] > 0 ? 1 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (own[i]) continue;
+      let near = false;
+      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy;
+        if (X >= 0 && Y >= 0 && X < W && Y < H && own[Y * W + X]) { near = true; break; }
+      }
+      if (near) { d[i * 4] = RIM[0]; d[i * 4 + 1] = RIM[1]; d[i * 4 + 2] = RIM[2]; d[i * 4 + 3] = 255; }
     }
     g.putImageData(img, 0, 0);
   }

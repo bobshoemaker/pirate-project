@@ -99,3 +99,24 @@ export const CONDITION_ICONS = {
     '...rrrr...',
   ]),
 };
+
+// the three kinds of shot, 8 by 8
+export const SHOT_ICONS = {
+  round: pixelIcon(['..kkkk..', '.kddddk.', 'kdggdddk', 'kdgddddk', 'kddddddk', 'kddddddk', '.kddddk.', '..kkkk..']),
+  chain: pixelIcon(['.kkk....', 'kdgdk...', 'kdddkk..', '.kkk.k..', '..k.kkk.', '...kkgdk', '....kddk', '.....kk.']),
+  grape: pixelIcon(['.kk..kk.', 'kgdkkgdk', 'kddkkddk', '.kkkkkk.', '.kgdkgdk', '.kddkddk', '..kk.kk.', '........']),
+};
+
+// an anchor, 10 by 10, in iron: its ring, stock, shank and the two flukes
+export const ANCHOR_ICON = pixelIcon([
+  '....dd....',
+  '...d..d...',
+  '....dd....',
+  '.ddgddddd.',
+  '....gd....',
+  '....gd....',
+  'd...gd...d',
+  'dd..gd..dd',
+  '.ddggdddd.',
+  '...dddd...',
+]);

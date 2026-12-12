@@ -35,7 +35,6 @@
   /* the ship's panel and, under it, the debug tools, folded to their heading unless opened */
   #leftCol { position: fixed; z-index: 2; top: 12px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
   #leftCol > .panel { position: relative; top: 0; left: 0; }
-  #shipBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; line-height: 1.5; }
   #debugBox { width: 292px; line-height: 1.5; }
   #debugToggle { display: block; width: 100%; font: inherit; text-align: left; color: var(--red); letter-spacing: 0.12em; background: transparent; border: 0; box-shadow: none !important; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #debugToggle:hover { color: var(--val); }
@@ -74,13 +73,13 @@
   #damage { top: 12px; left: 12px; width: 292px; line-height: 1.5; }
   .dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .dhead b { color: var(--red); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; }
-  .chip { padding: 0 6px; color: var(--ink); font-size: 10px; box-shadow: inset 0 0 0 1px var(--ink); }
-  .chip.ok { background: var(--ok); } .chip.warn { background: var(--ochre); } .chip.bad { background: var(--bad); color: var(--paperHi); }
+  /* her state by her name: a word in a thin gold rim, as the gauges have (src/client/gilt.js), red when she is in danger */
+  .chip { padding: 1px 6px; color: var(--okInk); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.3; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--paperHi) padding-box; }
+  .chip.ok { color: var(--okInk); } .chip.warn { color: var(--val); } .chip.bad { color: var(--paperHi); background-color: #b8321e; }
   .dbody { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
-  /* her plan from above, on a patch of sea in a gilt frame (src/client/shipplan.js) */
-  #planBox { box-sizing: border-box; width: 92px; height: 196px; display: flex; align-items: center; justify-content: center; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated;
-    background: #2c6a82 padding-box; background-image: repeating-linear-gradient(180deg, transparent 0 7px, rgba(200, 230, 236, 0.16) 7px 8px, transparent 8px 13px), linear-gradient(#2f7189, #255c73); background-clip: padding-box; }
-  #shipPlan { display: block; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(10, 30, 40, 0.45)); }
+  /* her plan from above, on the parchment with a white rim round her (src/client/shipplan.js) */
+  #planBox { width: 84px; height: 188px; display: flex; align-items: center; justify-content: center; }
+  #shipPlan { display: block; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.3)); }
   .rows { display: grid; gap: 7px; }
   .row { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 6px; row-gap: 2px; align-items: center; }
   .row[hidden] { display: none; }
@@ -92,29 +91,40 @@
   .row.warn small { color: var(--val); opacity: 1; } .row.bad small { color: var(--red); opacity: 1; }
   .row.bad .lbl, .row.bad .num { color: var(--red); }
   /* a gauge: a thin gold rim (src/client/gilt.js) round a dark recess, filled with red */
-  .gauge { grid-column: 2 / -1; height: 12px; box-sizing: border-box; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: #3a2616 padding-box; }
+  .row .gauge { grid-column: 2 / -1; }
+  .gauge { height: 12px; box-sizing: border-box; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: #3a2616 padding-box; }
   .gauge i { display: block; height: 100%; width: 100%; background: #b8321e; }
+  /* the reload gauges: the same, thinner */
+  .gauge.thin { height: 10px; }
+  /* the shot: a button for each kind with its picture and how much is left, the one loaded lit in gold */
+  .shots { display: flex; gap: 4px; }
+  .shots button { display: flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; line-height: 1; color: var(--val); background: transparent; border: 0; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.3) !important; padding: 2px 5px 2px 3px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  .shots button svg { width: 16px; height: 16px; display: block; }
+  .shots button.loaded { background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink) !important; color: var(--ink); }
+  .shots button.low b { color: var(--val); } .shots button.out b { color: var(--red); }
+  .shots button[hidden] { display: none; }
+  /* her anchors: one for each bower, a ghost with a red slash for one shot away */
+  .anchors { display: flex; gap: 4px; }
+  .anchors i { position: relative; width: 20px; height: 20px; display: block; }
+  .anchors i svg { width: 20px; height: 20px; display: block; }
+  .anchors i.lost svg { opacity: 0.25; }
+  .anchors i.lost::after { content: ''; position: absolute; left: 9px; top: -1px; width: 2px; height: 22px; background: var(--red); transform: rotate(45deg); }
   .bar { height: 9px; border: 2px solid var(--ink); box-sizing: border-box; background: rgba(56, 38, 22, 0.12); }
   .bar i { display: block; height: 100%; width: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px); }
   .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
   .facts b { color: var(--val); font-weight: 400; }
   .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
-  .bar.reload i { background-color: var(--faded); }
   .reloads { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   #advice { margin: 6px 0 0; font-size: 9px; line-height: 1.5; color: var(--red); background: rgba(166, 48, 30, 0.1); border-left: 3px solid var(--red); padding: 3px 6px; }
   #advice.warn { color: var(--val); background: rgba(122, 60, 20, 0.08); border-color: var(--val); }
   /* how much of the chosen shot is left in her hold: amber when it runs low, red when it is gone */
-  #ammo.low { color: var(--val); } #ammo.out { color: var(--red); }
   #advice[hidden] { display: none; }
   /* the deck guns, when she has any fitted: the chase guns' reload (aimed with Space ahead or astern, or X), and a lamp
      for the swivels, amber with a foe in their reach, bright as they fire */
   .deck { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .deck[hidden], #deckLabel[hidden], .dg[hidden] { display: none; }
   .dg { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px; font-size: 9px; color: var(--val); }
-  .dg .bar { height: 7px; }
-  .dg.chase .bar i { background-color: var(--faded); }
-  .dg.chase.ready .bar i { background-color: var(--ok); }
-  .dg.chase.out { color: var(--red); } .dg.chase.out .bar { display: none; }
+  .dg.chase.out { color: var(--red); } .dg.chase.out .gauge { display: none; }
   .dg small { opacity: 0.8; }
   .dg .lamp { width: 7px; height: 7px; border: 2px solid var(--ink); background: rgba(56, 38, 22, 0.15); justify-self: end; }
   .dg.range .lamp { background: var(--ochre); }
@@ -434,17 +444,16 @@
   </div>
   <div class="facts">
     <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
-    <span>Reload</span><div class="reloads"><div class="bar reload" title="Port broadside"><i id="reloadPort"></i></div><div class="bar reload" title="Starboard broadside"><i id="reloadStbd"></i></div></div>
-    <span>Shot <em>C</em></span><b id="ammo" title="The shot the guns fire, and how much of it is left in the hold">Round shot</b>
-    <span id="deckLabel" hidden>Deck <em>X</em></span><div id="deck" class="deck" hidden><div class="dg chase" id="dgChase" title="Chase guns: hold Space with the pointer ahead or astern to lay one, or press X"><b>Chase</b><div class="bar"><i id="chaseBar"></i></div><small hidden>no shot</small></div><div class="dg swivel" id="dgSwivel" title="Swivel guns fire on their own at a foe close aboard, a charge of swivel shot each time"><b>Swivels</b><span class="lamp"></span><small>no shot</small></div></div>
-    <span>Anchors</span><b id="anchors">⚓⚓</b>
+    <span>Reload</span><div class="reloads"><div class="gauge thin" title="Port broadside"><i id="reloadPort"></i></div><div class="gauge thin" title="Starboard broadside"><i id="reloadStbd"></i></div></div>
+    <span>Shot <em>C</em></span><div id="ammo" class="shots" title="The shot the guns fire, and how much of each is left in the hold (1, 2, 3 or C to change)"></div>
+    <span id="deckLabel" hidden>Deck <em>X</em></span><div id="deck" class="deck" hidden><div class="dg chase" id="dgChase" title="Chase guns: hold Space with the pointer ahead or astern to lay one, or press X"><b>Chase</b><div class="gauge thin"><i id="chaseBar"></i></div><small hidden>no shot</small></div><div class="dg swivel" id="dgSwivel" title="Swivel guns fire on their own at a foe close aboard, a charge of swivel shot each time"><b>Swivels</b><span class="lamp"></span><small>no shot</small></div></div>
+    <span>Anchors</span><span id="anchors" class="anchors" title="Her bower anchors, port and starboard: one shot away is gone till she is home"></span>
   </div>
   <p id="advice" hidden></p>
-  <div id="shipBtns"><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
 <div id="debugBox" class="panel min" aria-label="Debug tools">
   <button id="debugToggle" data-tap="debugBox" aria-expanded="false" title="Show or hide the debug tools">DEBUG ▸</button>
-  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button></div>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
 </div>
 

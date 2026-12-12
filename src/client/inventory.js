@@ -11,7 +11,7 @@ const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
-import { CONDITION_ICONS, pixelIcon } from './pixicons.js';
+import { CONDITION_ICONS, SHOT_ICONS } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
 // The parts of her that take fittings, in the order of their rows in the ledger.
@@ -85,12 +85,6 @@ function paintArt(el) {
 }
 
 
-// the three kinds of shot, 8 by 8
-const SHOT_ICONS = {
-  round: pixelIcon(['..kkkk..', '.kddddk.', 'kdggdddk', 'kdgddddk', 'kddddddk', 'kddddddk', '.kddddk.', '..kkkk..']),
-  chain: pixelIcon(['.kkk....', 'kdgdk...', 'kdddkk..', '.kkk.k..', '..k.kkk.', '...kkgdk', '....kddk', '.....kk.']),
-  grape: pixelIcon(['.kk..kk.', 'kgdkkgdk', 'kddkkddk', '.kkkkkk.', '.kgdkgdk', '.kddkddk', '..kk.kk.', '........']),
-};
 
 export class Inventory {
   constructor(send, guns) {

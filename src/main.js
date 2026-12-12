@@ -19,7 +19,7 @@ import { Inventory } from './client/inventory.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
-import { AMMO } from './damage.js';
+import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch, chaseAim, chaseLaunch, CHASE_RELOAD, SWIVEL_RANGE } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
@@ -57,7 +57,7 @@ import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
 import { gaugeURL } from './client/gilt.js';
-import { CONDITION_ICONS } from './client/pixicons.js';
+import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -1248,7 +1248,7 @@ function drawDamage(t) {
   // the deck guns: chase guns' reload (and which end is laid, while aiming), the swivels' lamp
   const chaseEnd = aiming ? currentAim()?.end || 0 : 0, lamp = swivelLamp(p), chaseOut = p.stats.chasers && ammoLeft(profile?.inventory, chaseShot()) === 0;
   // the plan flickers while she burns; otherwise it is redrawn only when something changes
-  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ammoLeft(profile?.inventory, wantAmmo), p.anchors.starboard.lost, p.anchors.port.lost,
+  const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ...AMMO_ORDER.map((id) => ammoLeft(profile?.inventory, id)), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
     p.stats.chasers, p.stats.swivels, (p.reloadChase || 0) * 4, chaseEnd, lamp, chaseOut]
@@ -1275,9 +1275,14 @@ function drawDamage(t) {
   bar(hud.reloadStbd, p.reloadStbd > 0 ? 100 * (1 - p.reloadStbd / p.reloadTime) : 100);
   hud.shipName.textContent = p.stats.name;
   // the shot chosen and how much of it is in the hold (the guns are silent with none)
-  const shot = ammoLeft(profile?.inventory, wantAmmo), fired = p.guns.length;
-  hud.ammo.textContent = `${AMMO[wantAmmo].name} · ${shot}`;
-  hud.ammo.className = shot === 0 ? 'out' : shot < fired * 4 ? 'low' : '';
+  const fired = p.guns.length;
+  const usable = allowedAmmo(p.loadout?.battery);
+  for (const b of hud.ammo.children) {
+    const id = b.dataset.shot, n = ammoLeft(profile?.inventory, id);
+    b.hidden = !usable.includes(id);
+    b.className = (id === wantAmmo ? 'loaded ' : '') + (n === 0 ? 'out' : n < fired * 4 ? 'low' : '');
+    b.lastChild.textContent = n;
+  }
   const deck = p.stats.chasers || p.stats.swivels;
   hud.deck.hidden = hud.deckLabel.hidden = !deck;
   if (deck) {
@@ -1288,7 +1293,7 @@ function drawDamage(t) {
     bar(hud.chaseBar, (p.reloadChase || 0) > 0 ? 100 * (1 - p.reloadChase / CHASE_RELOAD) : 100);
     hud.dgSwivel.className = 'dg swivel ' + lamp;
   }
-  hud.anchors.textContent = '⚓'.repeat(['starboard', 'port'].filter((n) => !p.anchors[n].lost).length) || 'none';
+  hud.anchors.innerHTML = ['port', 'starboard'].map((n) => `<i class="${p.anchors[n].lost ? 'lost' : ''}" title="${n === 'port' ? 'Port' : 'Starboard'} bower${p.anchors[n].lost ? ': shot away' : ''}">${ANCHOR_ICON}</i>`).join('');
 }
 
 /** The nearest port that will have her, if any. */
@@ -1310,6 +1315,9 @@ document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 // the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
 document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
+// a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
+hud.ammo.innerHTML = AMMO_ORDER.map((id, k) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (${k + 1})">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
+for (const b of hud.ammo.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); selectAmmo(b.dataset.shot); damageState = ''; });
 const shipPlan = new ShipPlan(hud.shipPlan, [80, 184]);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);

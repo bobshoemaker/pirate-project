@@ -882,7 +882,7 @@ export class Renderer {
     for (const s of visible) {
       if (!s.foamRing) continue;
       this._stackUniforms(cam, s, sun, maskPlace);
-      this._drawStack(2, 2 * s.tex.res, 1, 1.16, 1.05, [0, s.foamRing, 0, 1]);
+      this._drawStack(2, 2 * s.tex.res, 1, 1.16, 1.05, [0, s.foamRing * (s.fade ?? 1), 0, 1]);   // fading with her in the mist
     }
     this._drawDiscs(scene.foam);
     gl.disable(gl.BLEND);

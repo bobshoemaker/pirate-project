@@ -551,12 +551,16 @@ const OVERLAY = `
 uniform sampler2D uSee;   // how see-through each sprite pixel is (a ship fading in or out of the mist): 0 solid
 // a ship pixel's see-through share, taken as the most of it and its neighbors so the dark line round her fades with her
 float seeAt(ivec2 ip, ivec2 lim) {
-  int k = max(1, int(uScale + 0.5));
   float v = texelFetch(uSee, ip, 0).r;
-  v = max(v, texelFetch(uSee, clamp(ip + ivec2(k, 0), ivec2(0), lim), 0).r);
-  v = max(v, texelFetch(uSee, clamp(ip + ivec2(-k, 0), ivec2(0), lim), 0).r);
-  v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, k), ivec2(0), lim), 0).r);
-  v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, -k), ivec2(0), lim), 0).r);
+  // as far out as overlay() draws that line: half an art px and a whole one
+  int k = max(1, int(uScale + 0.5)), kh = max(1, int(uScale * 0.5 + 0.5));
+  for (int i = 0; i < 2; i++) {
+    int d = i == 0 ? kh : k;
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(d, 0), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(-d, 0), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, d), ivec2(0), lim), 0).r);
+    v = max(v, texelFetch(uSee, clamp(ip + ivec2(0, -d), ivec2(0), lim), 0).r);
+  }
   return v;
 }
 float landFine(float a) { return step(0.785, a) * step(a, 0.84); }

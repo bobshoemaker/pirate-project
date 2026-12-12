@@ -1,5 +1,5 @@
 import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
-import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry } from './inventory.js';
+import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots } from './inventory.js';
 import { dropCrates, crateCount, sourceOf } from './plunder.js';
 /**
  * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
@@ -560,9 +560,9 @@ export class Voyage extends World {
     const p = this.players.get(id);
     let adrift = null;
     if (p && !p.voyage?.done) {
-      // her hold lot by lot as it lay (coin and part-spent shot as they were)
+      // her hold lot by lot as it lay (coin and part-spent shot as they were), and her guns and fittings
       syncLayout(p.profile.inventory, p.ship);
-      const s = p.ship, lots = (p.profile.inventory.layout?.cargo || []).filter(Boolean).map((e) => turnEntry(e, false)), fled = this.engaged(s) && !s.sinking;
+      const s = p.ship, lots = [...(p.profile.inventory.layout?.cargo || []).filter(Boolean).map((e) => turnEntry(e, false)), ...fittedLots(s.loadout)], fled = this.engaged(s) && !s.sinking;
       this.finish(p, fled ? 'fled' : 'abandoned', fled);
       if (fled) adrift = this.setAdrift(s, lots, p.profile.name);
       else if (!s.sinking) { this.spill(s, lots, s.cargo, 'Abandoned ship'); s.cargo = 0; }

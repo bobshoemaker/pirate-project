@@ -7,7 +7,7 @@
  *   on her rails, chase guns at her bow and stern, spare spars lashed on deck.
  * What is below decks (her ribs, bracing, bulkheads, magazine), her specialists and her hold do not show.
  */
-import { CLASSES } from '../ships.js';
+import { CLASSES, baseOf } from '../ships.js';
 import manifest from '../../assets/manifest.js';
 
 const BRONZE = [0.66, 0.47, 0.22];
@@ -32,8 +32,8 @@ export const PLAIN = Object.freeze({ gun: [0, 0, 0, 11], cloth: [1, 1, 1], botto
 /** What a loadout ({ cls, battery, upgrades }) shows on her. */
 export function fitLook(loadout) {
   if (!loadout || typeof loadout !== 'object') return PLAIN;
-  const up = new Set(loadout.upgrades || []);
-  const [metal, reach] = GUNS[loadout.battery] || GUNS.medium;
+  const up = new Set((loadout.upgrades || []).map(baseOf));      // a modified fitting looks as the plain one does
+  const [metal, reach] = GUNS[baseOf(loadout.battery)] || GUNS.medium;
   const cloth = [1, 1, 1];
   for (const id of Object.keys(CLOTH)) if (up.has(id)) CLOTH[id].forEach((k, i) => { cloth[i] *= k; });
   const art = CLASSES[loadout.cls]?.art;

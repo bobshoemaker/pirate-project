@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../src/sim/world.js';
+import { ITEMS, item, cleanBag, footprint, fittedLots, moddedLoot } from '../src/sim/inventory.js';
+import { BATTERY, UPGRADES, WORK, MAX_MODS, workFits, withWork, computeStats, validLoadout, baseOf } from '../src/ships.js';
+import { workOptions } from '../src/sim/workshop.js';
+import { TRADERS, progress, ownerOf } from '../src/sim/traders.js';
+
+const options = { freeRoam: true, npcs: { trader: 0, navy: 0, raider: 0 } }, chart = new World(options).chart;
+const setup = () => { const w = new World({ ...options, chart }), p = w.join({}); return { w, p }; };
+const cmd = (w, p, msg) => w.command(p.id, { c: 'inventory', ...msg });
+const trust = (p, tier) => { p.profile.traders.mara = progress({ completed: ['mara_1', 'mara_2'].slice(0, tier - 1) }, 'mara'); };
+
+/** Every allowed set of mods on a plain piece: its ids, plain one first. */
+function variants(id, plain, isBattery) {
+  const ws = Object.keys(WORK).filter((w) => workFits(w, isBattery ? plain[id] : null, isBattery ? null : plain[id]));
+  const out = [id];
+  for (const a of ws) { out.push(withWork(id, a)); for (const b of ws) if (b > a) out.push(withWork(withWork(id, a), b)); }
+  return out;
+}
+
+test('workshop: a modified piece is named by its mods in order, and only allowed ones are known', () => {
+  assert.equal(withWork('long', 'sights'), 'long+sights');
+  assert.equal(withWork('long+sights', 'bored'), 'long+bored+sights');
+  assert.ok(Object.hasOwn(BATTERY, 'long+bored+sights'));
+  for (const bad of ['long+sights+bored', 'long+bored+bored', 'long+fine', 'long+bored+sights+tackle', 'nothing+bored', 'long+']) assert.ok(!Object.hasOwn(BATTERY, bad), bad);
+  assert.ok(Object.hasOwn(UPGRADES, 'ribs+eased+fine'));
+  assert.ok(!Object.hasOwn(UPGRADES, 'ribs+bored'));
+  assert.ok(!Object.hasOwn(UPGRADES, 'chasers+fine'), 'a count is not made a third more');
+  assert.ok(!Object.hasOwn(UPGRADES, 'gunners+lightened'), 'nothing to lighten');
+  assert.ok(!Object.hasOwn(UPGRADES, 'copper+eased') || UPGRADES.copper.mods.turn < 1);
+  // only the plain ones are listed, and the tables can't be changed
+  assert.equal(Object.keys(BATTERY).length, 7);
+  assert.ok(!Object.keys(ITEMS).some((k) => k.includes('+')));
+  assert.throws(() => { 'use strict'; BATTERY.long = null; });
+  // as items: the plain one's room, picture and trader, and a value that counts the work
+  const d = item('battery_long+bored');
+  assert.equal(d.kind, 'battery');
+  assert.deepEqual(footprint('battery_light+sights'), footprint('battery_light'));
+  assert.deepEqual(footprint('upgrade_ribs+fine'), footprint('upgrade_ribs'));
+  assert.equal(d.icon, ITEMS.battery_long.icon);
+  assert.ok(d.price > ITEMS.battery_long.price);
+  assert.equal(ownerOf('upgrade_ribs+fine'), 'mara');
+  assert.equal(ownerOf('upgrade_gunners+fine'), 'nessa');
+  assert.deepEqual(cleanBag({ 'battery_long+bored': 1, 'battery_long+nonsense': 1 }), { 'battery_long+bored': 1 });
+  assert.ok(validLoadout({ cls: 'sloop', battery: 'medium+bored', upgrades: ['ribs+fine'] }));
+  assert.ok(!validLoadout({ cls: 'sloop', battery: 'medium+fine', upgrades: [] }));
+  assert.ok(computeStats({ cls: 'sloop', battery: 'medium', upgrades: ['ribs', 'ribs+fine'] }, 4).problems.some((x) => /twice/.test(x)));
+});
+
+test('workshop: no mod or pair of mods makes a piece much better than it was', () => {
+  for (const id of Object.keys(BATTERY)) {
+    const B = BATTERY[id];
+    for (const v of variants(id, BATTERY, true)) {
+      const M = BATTERY[v];
+      assert.ok(M.power / M.reload <= 1.1 * B.power / B.reload + 1e-9, `${v}: firepower`);
+      assert.ok(M.power <= 1.1 * B.power + 1e-9 && M.reload >= 0.92 * B.reload - 1e-9, `${v}: power and reload`);
+      assert.ok(M.spread >= 0.85 * B.spread - 1e-9 && M.range <= 1.05 * B.range + 1e-9, `${v}: spread and range`);
+      assert.ok(M.weight >= 0.8 * B.weight - 1e-9, `${v}: weight`);
+    }
+  }
+  for (const id of Object.keys(UPGRADES)) {
+    const U = UPGRADES[id];
+    for (const v of variants(id, UPGRADES, false)) {
+      const M = UPGRADES[v];
+      for (const [k, x] of Object.entries(U.mods)) {
+        const was = Math.abs(x - (['upwind', 'surgeon'].includes(k) ? 0 : 1)), now = Math.abs(M.mods[k] - (['upwind', 'surgeon'].includes(k) ? 0 : 1));
+        assert.ok(now <= was * 4 / 3 + 1e-3, `${v}: ${k} at most a third more`);
+      }
+      assert.ok(M.weight >= U.weight / 2);
+    }
+  }
+  // a whole ship: the best a sloop's broadside can be made, against the best it is plain
+  const fire = (l) => { const s = computeStats(l, 4); return s.power / s.reload; };
+  const plain = fire({ cls: 'sloop', battery: 'medium', upgrades: ['locks', 'gunners'] });
+  const best = Math.max(...variants('medium', BATTERY, true).flatMap((b) => variants('gunners', UPGRADES, false).map((g) => fire({ cls: 'sloop', battery: b, upgrades: ['locks', g] }))));
+  assert.ok(best <= plain * 1.2, `best modded broadside ${best.toFixed(3)} against ${plain.toFixed(3)} plain`);
+});
+
+test('workshop: Mara mods a piece in the stash for gold and materials, where it lies, as far as she trusts you', () => {
+  const { w, p } = setup(), inv = p.profile.inventory;
+  inv.stash.battery_long = 1; inv.stash.iron = 3; p.profile.gold = 2000;
+  cmd(w, p, { action: 'move', source: 'stash', destination: 'stash', from: 0, to: 0 });     // lays the stash out
+  const at = inv.layout.stash.findIndex((e) => e === 'battery_long');
+  trust(p, 1);
+  cmd(w, p, { action: 'mod', item: 'battery_long', work: 'bored', index: at });
+  assert.equal(inv.stash.battery_long, 1, 'bored needs tier 2');
+  cmd(w, p, { action: 'mod', item: 'battery_long', work: 'sights', index: at });
+  assert.equal(inv.stash.battery_long, undefined);
+  assert.equal(inv.stash['battery_long+sights'], 1);
+  assert.equal(inv.layout.stash[at], 'battery_long+sights', 'it stays where it lay');
+  assert.equal(p.profile.gold, 2000 - WORK.sights.cost.gold);
+  assert.equal(inv.stash.iron, 2);
+  trust(p, 2);
+  cmd(w, p, { action: 'mod', item: 'battery_long+sights', work: 'bored' });
+  assert.equal(inv.stash['battery_long+bored+sights'], 1);
+  assert.equal(inv.stash.iron, undefined);
+  // two at most, none twice, and nothing she can't do
+  p.profile.gold = 5000; inv.stash.iron = 5; inv.stash.silk = 5; trust(p, 3);
+  const before = JSON.stringify(inv.stash);
+  cmd(w, p, { action: 'mod', item: 'battery_long+bored+sights', work: 'tackle' });
+  cmd(w, p, { action: 'mod', item: 'battery_long+bored+sights', work: 'fine' });
+  cmd(w, p, { action: 'mod', item: 'repair', work: 'fine' });
+  cmd(w, p, { action: 'mod', item: 'battery_heavy', work: 'bored' });
+  assert.equal(JSON.stringify(inv.stash), before);
+  // a fitting: fine work costs what its slot is worked with
+  inv.stash.upgrade_maneuvering = 1;
+  const opt = workOptions('upgrade_maneuvering', { stash: inv.stash, gold: p.profile.gold, tier: 3 }).find((o) => o.work === 'fine');
+  assert.equal(opt.cost.silk, 2);
+  cmd(w, p, { action: 'mod', item: 'upgrade_maneuvering', work: 'fine' });
+  assert.equal(inv.stash['upgrade_maneuvering+fine'], 1);
+  assert.equal(inv.stash.silk, 3);
+  // not away from home
+  p.inside = false;
+  cmd(w, p, { action: 'mod', item: 'upgrade_maneuvering+fine', work: 'eased' });
+  assert.equal(inv.stash['upgrade_maneuvering+fine'], 1);
+});
+
+test('workshop: a modified piece is fitted, and its mods make her so', () => {
+  const { w, p } = setup(), inv = p.profile.inventory;
+  inv.stash['battery_medium+bored'] = 1;
+  const before = p.ship.stats.power;
+  cmd(w, p, { action: 'equip', item: 'battery_medium+bored', source: 'stash', slot: 'battery', index: 0 });
+  assert.equal(p.ship.loadout.battery, 'medium+bored');
+  assert.ok(Math.abs(p.ship.stats.power - BATTERY['medium+bored'].power) < 1e-9 && p.ship.stats.power !== before);
+  assert.ok(!inv.stash['battery_medium+bored']);
+  // and comes off as it went on
+  cmd(w, p, { action: 'equip', item: 'battery_light', source: 'stash', slot: 'battery', index: 0 });
+  assert.equal(p.ship.loadout.battery, 'light');
+  assert.equal(inv.stash['battery_medium+bored'], 1);
+});
+
+test('workshop: a captain who loses a ship loses what she has fitted, and it floats up in her wreck', () => {
+  const lots = fittedLots({ cls: 'sloop', battery: 'long+bored', upgrades: ['ribs+fine', 'swivels'] });
+  assert.deepEqual(lots.sort(), ['battery_long+bored', 'upgrade_ribs+fine', 'upgrade_swivels']);
+  assert.deepEqual(fittedLots({ cls: 'sloop', battery: 'light', upgrades: [] }), [], 'the free light guns are not worth a crate');
+  const { w, p } = setup();
+  w.command(p.id, { c: 'exit' });
+  assert.equal(p.inside, false, 'at sea');
+  p.ship.loadout = { cls: p.ship.cls, battery: 'long+bored', upgrades: ['ribs+fine'] };
+  const n = w.crates.size;
+  w.onSinking(p.ship);
+  const found = [...w.crates.values()].slice(n).flatMap((c) => Object.keys(c.items));
+  assert.ok(found.includes('battery_long+bored') && found.includes('upgrade_ribs+fine'), found.join(' '));
+  assert.ok(baseOf('long+bored') === 'long');
+});
+
+test('workshop: a pirate’s guns and fittings are sometimes found modded, and nothing else is', () => {
+  const bag = { battery_heavy: 2, upgrade_swivels: 1, upgrade_gunners: 1, jewels: 1 };
+  assert.deepEqual(moddedLoot(bag, 0), bag);
+  let i = 0;
+  const seq = [0, 0.99, 0, 0, 0, 0.5, 0, 0];
+  const out = moddedLoot(bag, 1, () => seq[i++ % seq.length]);
+  assert.equal(out.jewels, 1);
+  assert.equal(Object.values(out).reduce((a, b) => a + b, 0), 5);
+  for (const id of Object.keys(out)) assert.ok(item(id), id);
+  assert.ok(Object.keys(out).some((id) => id.startsWith('battery_heavy+')));
+  assert.ok(!Object.keys(out).some((id) => id.startsWith('jewels+')));
+});

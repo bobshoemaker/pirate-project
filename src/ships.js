@@ -165,8 +165,9 @@ export function classesIn(water, npc = false) {
 /**
  * The guns themselves. weight is per gun (one each side). power scales what a
  * hit does; falloff how fast it loses punch with range; speed the ball's flight.
+ * BATTERY (below) also answers for modified guns: 'long+bored' is long guns bored out.
  */
-export const BATTERY = {
+const BASE_BATTERY = {
   falconet: { ammoTypes: ['round', 'chain', 'grape'], name: 'Falconets', weight: 0.9, power: 0.4, reload: 0.52, speed: 1.05, spread: 1.35, falloff: 1.5, range: 0.7, volleyGap: 0.025, volleyJitter: 0.015, flash: 0.5, smoke: 0.45, recoil: 0.35, value: 160,
     desc: 'Skirmisher battery. Very rapid reload and light fittings, but weak individual hits, short reach and loose grouping. Uses round, chain and grape.' },
   culverin: { ammoTypes: ['round', 'chain'], name: 'Culverins', weight: 2.3, power: 1.05, reload: 1.2, speed: 1.08, spread: 0.72, falloff: 0.8, range: 1.18, volleyGap: 0.095, volleyJitter: 0.02, flash: 1.05, smoke: 1.1, recoil: 1.15, value: 320,
@@ -192,7 +193,7 @@ export function allowedAmmo(batteryId) {
  * Upgrades by slot. mods multiply the stat of the same name (add, for fields
  * listed in ADDITIVE). Hold upgrades take effect once there is loot to carry.
  */
-export const UPGRADES = {
+const BASE_UPGRADES = {
   // hull
   ribs: { slot: 'hull', name: 'Reinforced ribs', weight: 4, value: 1000,
     desc: '+40% hull, no damage reduction. -4% speed, -6% turn rate and 10% slower acceleration. A large repairable health reserve against penetrating fire.', mods: { hull: 1.4, speed: 0.96, turn: 0.94, accelerationMod: 0.9 } },
@@ -258,6 +259,123 @@ export const UPGRADES = {
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
 export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Deck guns', crew: 'Specialists', hold: 'Hold' };
 const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure']);
+
+// ---------------------------------------------------------------------------
+// Workshop mods: a battery or a fitting improved by the shipwright (src/sim/workshop.js)
+// ---------------------------------------------------------------------------
+/**
+ * A modified piece is named by its plain id and its mods, in alphabetical order, each after a '+': 'long+bored+sights'
+ * is long guns bored out and sighted, 'ribs+fine' reinforced ribs of fine work. The name is all there is to it, so a
+ * modified piece goes wherever a plain one does (the stash, the hold, her fittings, a wreck, the fleet) and comes out
+ * the same. BATTERY and UPGRADES answer for any such name that is allowed, with the numbers its mods give it; only the
+ * plain ones are listed (Object.keys).
+ *
+ * Each mod is a gain with a price, as the fittings are, and a piece takes MAX_MODS at most, none twice, so no mod
+ * makes a piece twice as good: the test in tests/workshop.test.js keeps the best of them within bounds.
+ * on: what it goes on (battery, or fitting); stats multiply a battery's own numbers; cost: gold and what the
+ * shipwright needs from the stash. A fitting's mods work on what the fitting does (its own mods): fine work makes its
+ * gains a third more, easing halves what it costs her, lightening halves its weight.
+ */
+export const MAX_MODS = 2;
+export const WORK = {
+  bored: { on: 'battery', name: 'Bored out', label: 'bored', desc: 'Bored out to a bigger ball: hits 10% harder, reloads 9% slower.', stats: { power: 1.1, reload: 1.09 }, cost: { gold: 250, iron: 2 } },
+  sights: { on: 'battery', name: 'Sights and quoins', label: 'sighted', desc: 'Sights and finer quoins: groups 15% tighter and reaches 5% farther.', stats: { spread: 0.85, range: 1.05 }, cost: { gold: 200, iron: 1 } },
+  tackle: { on: 'battery', name: 'Quick tackle', label: 'quick tackle', desc: 'Better tackle to run them out: reloads 8% faster, groups 6% looser.', stats: { reload: 0.92, spread: 1.06 }, cost: { gold: 220, silk: 1 } },
+  carriages: { on: 'battery', name: 'Light carriages', label: 'light carriages', desc: 'Lighter carriages: the guns weigh 20% less, and group 6% looser.', stats: { weight: 0.8, spread: 1.06 }, cost: { gold: 180, iron: 1 } },
+  fine: { on: 'fitting', name: 'Fine work', label: 'fine', desc: 'Fine work: what it gains her is a third more.', share: 0.4, amount: 2 },
+  eased: { on: 'fitting', name: 'Eased', label: 'eased', desc: 'Eased: what it costs her is halved.', share: 0.25, amount: 1 },
+  lightened: { on: 'fitting', name: 'Lightened', label: 'light', desc: 'Lightened: it weighs half as much.', share: 0.2, amount: 0 },
+};
+/** What the shipwright works a fitting of each slot with, from the stash. */
+const MATERIAL = { hull: 'iron', guns: 'iron', hold: 'iron', rig: 'silk', crew: 'pearls' };
+/** Which way each thing a fitting changes is better: up (1) or down (-1). What is not here is a count (a gun, a spare). */
+const BETTER = { hull: 1, armor: -1, speed: 1, turn: 1, accelerationMod: 1, inertia: -1, rakeResist: -1, fireStart: -1, fireRate: -1, helmResponse: 1, sailTime: -1, rigDamage: -1,
+  downwind: 1, upwind: 1, yardCrit: -1, mastDamage: -1, handling: 1, reload: -1, spread: -1, crew: 1, repair: 1, surgeon: 1, hold: 1 };
+const gainOf = (k, v) => (ADDITIVE.has(k) ? v : v - 1) * (BETTER[k] || 0);       // > 0 a gain, < 0 a cost
+/** The plain id of a piece, without its mods: 'long+bored' is 'long'. */
+export const baseOf = (id) => (typeof id === 'string' ? id.split('+')[0] : id);
+/** The mods on a piece: 'long+bored+sights' has ['bored', 'sights']. */
+export const workOf = (id) => (typeof id === 'string' ? id.split('+').slice(1) : []);
+/** Whether mod w may go on a plain battery (b, from the battery table) or fitting (u). */
+export function workFits(w, b, u) {
+  const m = Object.hasOwn(WORK, w) ? WORK[w] : null;
+  if (!m) return false;
+  if (b) return m.on === 'battery';
+  if (!u || m.on !== 'fitting') return false;
+  const gains = Object.entries(u.mods).map(([k, v]) => gainOf(k, v));
+  if (w === 'fine') return gains.some((g) => g > 0);
+  if (w === 'eased') return gains.some((g) => g < 0);
+  return u.weight > 0;
+}
+/** What a mod costs at the shipwright's on a plain piece: { gold, and each thing she needs: how many }. */
+export function workCost(w, b, u) {
+  const m = WORK[w];
+  if (b) return { ...m.cost };
+  const out = { gold: Math.max(120, Math.round(u.value * m.share / 10) * 10) };
+  if (m.amount) out[MATERIAL[u.slot]] = m.amount;
+  return out;
+}
+/** The id of a piece with one more mod: in order, so the same piece is always written the same. */
+export const withWork = (id, w) => [baseOf(id), ...[...workOf(id), w].sort()].join('+');
+const workLabel = (work) => work.map((w) => WORK[w].label).join(', ');
+/** The mods of an id, if they are allowed on its base in the table: in order, none twice, MAX_MODS at most. */
+function allowedWork(id, plain, isBattery) {
+  const work = workOf(id), base = baseOf(id);
+  if (!work.length || work.length > MAX_MODS || !Object.hasOwn(plain, base)) return null;
+  for (let i = 0; i < work.length; i++) {
+    if (i && work[i] <= work[i - 1]) return null;
+    if (!workFits(work[i], isBattery ? plain[base] : null, isBattery ? null : plain[base])) return null;
+  }
+  return work;
+}
+const workValue = (work, b, u) => work.reduce((v, w) => v + workCost(w, b, u).gold, 0);
+function moddedBattery(id) {
+  const work = allowedWork(id, BASE_BATTERY, true);
+  if (!work) return undefined;
+  const B = BASE_BATTERY[baseOf(id)], out = { ...B, base: baseOf(id), work };
+  for (const w of work) for (const [k, v] of Object.entries(WORK[w].stats)) out[k] *= v;
+  out.value = B.value + workValue(work, B);
+  out.name = `${B.name} (${workLabel(work)})`;
+  out.desc = `${B.desc} ${work.map((w) => WORK[w].desc).join(' ')}`;
+  return out;
+}
+function moddedUpgrade(id) {
+  const work = allowedWork(id, BASE_UPGRADES, false);
+  if (!work) return undefined;
+  const U = BASE_UPGRADES[baseOf(id)], mods = {};
+  for (const [k, v] of Object.entries(U.mods)) {
+    const g = gainOf(k, v);
+    const scale = g > 0 && work.includes('fine') ? 4 / 3 : g < 0 && work.includes('eased') ? 0.5 : 1;
+    mods[k] = Math.round((ADDITIVE.has(k) ? v * scale : 1 + (v - 1) * scale) * 1000) / 1000;
+  }
+  return { ...U, base: baseOf(id), work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: U.value + workValue(work, null, U),
+    name: `${U.name} (${workLabel(work)})`, desc: `${U.desc} ${work.map((w) => WORK[w].desc).join(' ')}` };
+}
+/**
+ * A table that also answers for the modified pieces of the plain ones in it (made the first time they are asked for,
+ * and kept). It can't be changed, as the plain table never was.
+ */
+function withMods(plain, make) {
+  const made = new Map();
+  const get = (k) => {
+    if (Object.hasOwn(plain, k)) return plain[k];
+    if (typeof k !== 'string' || !k.includes('+')) return undefined;
+    if (!made.has(k)) made.set(k, make(k));
+    return made.get(k);
+  };
+  return new Proxy(plain, {
+    get: (t, k) => (typeof k === 'string' ? get(k) : t[k]),
+    has: (t, k) => (typeof k === 'string' ? get(k) !== undefined : k in t),
+    getOwnPropertyDescriptor: (t, k) => {
+      if (typeof k !== 'string' || Object.hasOwn(t, k)) return Object.getOwnPropertyDescriptor(t, k);
+      const v = get(k);
+      return v === undefined ? undefined : { value: v, writable: false, enumerable: false, configurable: true };
+    },
+    set: () => false, defineProperty: () => false, deleteProperty: () => false,
+  });
+}
+export const BATTERY = withMods(BASE_BATTERY, moddedBattery);
+export const UPGRADES = withMods(BASE_UPGRADES, moddedUpgrade);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -329,8 +447,8 @@ export function computeStats(loadout, guns) {
   for (const id of loadout.upgrades) {
     const u = UPGRADES[id];
     if (!u) { problems.push(`Unknown upgrade ${id}`); continue; }
-    if (seen.has(id)) problems.push(`${u.name} is fitted twice`);
-    seen.add(id);
+    if (seen.has(baseOf(id))) problems.push(`${BASE_UPGRADES[baseOf(id)].name} is fitted twice`);
+    seen.add(baseOf(id));
     used[u.slot] = (used[u.slot] || 0) + 1;
     st.weight += u.weight;
     st.value += u.value;

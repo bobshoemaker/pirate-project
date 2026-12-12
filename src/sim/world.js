@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
+import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
@@ -16,7 +16,7 @@ import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
-import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout } from '../ships.js';
+import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout, baseOf } from '../ships.js';
 import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
 import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
@@ -1300,7 +1300,7 @@ export class World {
       this.balls.push(b);
       list.push([b.id, r1(b.vx), r1(b.vy), r1(b.vz)]);
     }
-    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ammoKind, battery: end ? 'long' : ship.loadout.battery, flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
+    this.emit({ t: 'shot', ship: ship.id, side, end, x: r1(x), y: r1(y), z: 5.5, ammo: ammoKind, battery: end ? 'long' : baseOf(ship.loadout.battery), flash: end ? 0.9 : st.flash, smoke: end ? 0.8 : st.smoke, recoil: end ? 0.9 : st.recoil, g: r1(g), balls: list });
   }
 
   /** Who a ship is fighting, if anyone near enough for small arms: she fired on them, or they on her, lately. */
@@ -1481,7 +1481,8 @@ export class World {
     const owner = ship.owner && this.players.get(ship.owner);
     // what was in a captain's hold goes down with her, lot by lot as it lay (coin and part-spent shot as they were)
     if (owner && owner.ship === ship) syncLayout(owner.profile.inventory, ship);
-    const hold = owner && owner.ship === ship ? (owner.profile.inventory.layout?.cargo || []).filter(Boolean) : null;
+    // and her guns and fittings with it (fittedLots): what she was fitted with is lost to her captain, and found by whoever searches
+    const hold = owner && owner.ship === ship ? [...(owner.profile.inventory.layout?.cargo || []).filter(Boolean), ...fittedLots(ship.loadout)] : null;
     if (owner) beginLoss(owner);
     // everything she carried floats up in one to three crates where she went down (src/sim/plunder.js), for whoever
     // searches them: a captain's hold, what one left adrift carried (src/sim/voyage.js), or an NPC's hold, a share of

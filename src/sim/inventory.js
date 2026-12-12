@@ -1,13 +1,14 @@
 import { traderCommand } from './traders.js';
+import { workshopCommand } from './workshop.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
-import { CLASSES, BATTERY, UPGRADES, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, defaultLoadout, baseOf, workFits } from '../ships.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
 const MODELED = new Set(['battery_light', 'battery_falconet', 'battery_medium', 'battery_heavy', 'battery_long', 'battery_carronade', 'battery_culverin',
   ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks'].map((id) => 'upgrade_' + id)]);
 const modeled = (id) => MODELED.has(id) ? { icon: id } : {};
-export const ITEMS = Object.freeze({
+const PLAIN_ITEMS = ({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
   repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
   boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: '25% more sailing speed for 20 seconds. Does not stack.' },
@@ -32,9 +33,46 @@ export const ITEMS = Object.freeze({
   // as something a captain brings
   coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Gold coins and a few silver ones, counted out in stacks on the boards: a hundred gold to a pile at most. Yours once you get it home.' },
   treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
-  ...Object.fromEntries(Object.entries(BATTERY).map(([id, v]) => ['battery_' + id, { name: v.name, kind: 'battery', weight: 30, price: id === 'light' ? 0 : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+id], ...modeled('battery_'+id) }])),
-  ...Object.fromEntries(Object.entries(UPGRADES).map(([id, v]) => ['upgrade_' + id, { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+id], ...modeled('upgrade_'+id) }])),
+  ...Object.fromEntries(Object.keys(BATTERY).map((id) => ['battery_' + id, batteryItem(id)])),
+  ...Object.fromEntries(Object.keys(UPGRADES).map((id) => ['upgrade_' + id, upgradeItem(id)])),
 });
+/** A battery as an item, plain or modified (src/ships.js): a modified one takes the plain one's room and picture. */
+function batteryItem(id) {
+  const v = BATTERY[id], b = baseOf(id), plain = BATTERY[b];
+  return { name: v.name, kind: 'battery', weight: 30, price: b === 'light' ? v.value - plain.value : v.value, description: v.desc + ' Ammo: ' + v.ammoTypes.map(a => ({round:'round shot',chain:'chain shot',grape:'grapeshot'})[a]).join(', ') + '.', ...PACKING['battery_'+b], ...modeled('battery_'+b), ...(v.work ? { work: v.work, base: 'battery_' + b } : {}) };
+}
+function upgradeItem(id) {
+  const v = UPGRADES[id], b = baseOf(id);
+  return { name: v.name, kind: 'equipment', slot: v.slot, weight: Math.max(10, v.weight * 10), price: v.value, description: v.desc, ...PACKING['upgrade_'+b], ...modeled('upgrade_'+b), ...(v.work ? { work: v.work, base: 'upgrade_' + b } : {}) };
+}
+/**
+ * Everything a captain can own, by id. A modified battery or fitting ('battery_long+bored', 'upgrade_ribs+fine') is an
+ * item of its own, made when it is first asked for, as BATTERY and UPGRADES make its numbers; only the plain ones are
+ * listed (Object.keys).
+ */
+const moddedItems = new Map();
+export const ITEMS = new Proxy(PLAIN_ITEMS, {
+  get: (t, k) => (typeof k === 'string' ? itemDef(k) : t[k]),
+  has: (t, k) => (typeof k === 'string' ? itemDef(k) !== undefined : k in t),
+  getOwnPropertyDescriptor: (t, k) => {
+    if (typeof k !== 'string' || Object.hasOwn(t, k)) return Object.getOwnPropertyDescriptor(t, k);
+    const v = itemDef(k);
+    return v === undefined ? undefined : { value: v, writable: false, enumerable: false, configurable: true };
+  },
+  set: () => false, defineProperty: () => false, deleteProperty: () => false,
+});
+function itemDef(k) {
+  if (Object.hasOwn(PLAIN_ITEMS, k)) return PLAIN_ITEMS[k];
+  if (!k.includes('+')) return undefined;
+  if (!moddedItems.has(k)) {
+    const kind = k.startsWith('battery_') ? 'battery' : k.startsWith('upgrade_') ? 'upgrade' : null, id = kind && k.slice(8);
+    const ok = kind === 'battery' ? Object.hasOwn(BATTERY, id) : kind === 'upgrade' ? Object.hasOwn(UPGRADES, id) : false;
+    moddedItems.set(k, ok ? Object.freeze(kind === 'battery' ? batteryItem(id) : upgradeItem(id)) : undefined);
+  }
+  return moddedItems.get(k);
+}
+/** The plain item a modified one was made from ('battery_long+bored' is 'battery_long'); a plain one is itself. */
+export const plainItem = (id) => (typeof id === 'string' ? id.split('+')[0] : id);
 export const item = (id) => Object.hasOwn(ITEMS, id) ? ITEMS[id] : null;
 /**
  * A layout entry is an item id, or the id with TURNED after it for an item
@@ -58,7 +96,7 @@ export function withLeft(e, n) { const b = base(e), full = item(entryId(e))?.cou
 // Dimensions are in grid cells. Equipment stations remain typed, single fittings.
 export function footprint(entry) {
   const id = entryId(entry), d = item(id);
-  const wh = d?.size ? d.size : d?.kind === 'battery' ? [2, id === 'battery_light' ? 1 : 2]
+  const wh = d?.size ? d.size : d?.kind === 'battery' ? [2, plainItem(id) === 'battery_light' ? 1 : 2]
     : d?.kind === 'equipment' ? (d.slot === 'crew' ? [1, 2] : [2, 1])
     : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
   return isTurned(entry) ? [wh[1], wh[0]] : wh;
@@ -360,6 +398,11 @@ export function initInventory(profile) {
   return inv;
 }
 export function equipmentIds(loadout) { return ['battery_' + loadout.battery, ...loadout.upgrades.map((id) => 'upgrade_' + id)]; }
+/**
+ * What she has fitted, as lots to go down with her: a captain who loses a ship loses her guns and fittings, mods and
+ * all, and they float up in her wreck for whoever finds it. Only the plain light guns every ship is given are left out.
+ */
+export const fittedLots = (loadout) => (loadout ? equipmentIds(loadout).filter((id) => id !== 'battery_light' && item(id)) : []);
 /** Stage an equipment exchange first, so invalid drafts never consume anything. */
 export function exchange(stash, oldLoadout, nextLoadout) {
   const next = { ...stash };
@@ -623,6 +666,7 @@ function performCommand(world, p, msg, say) {
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
   if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);
+  if (msg.action === 'mod') return workshopCommand(world, p, msg, say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
   if (!def) return say('Unknown item');
   if (msg.action === 'load' || msg.action === 'unload') {
@@ -708,8 +752,25 @@ export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
   // shot comes in lots of one cell: a bigger find is more of them
   return Object.hasOwn(AMMO_SUPPLIES, kind === 'grapeshot' ? 'grape' : kind.replace('_shot', '')) ? { [kind + '_1']: [1, 2, 4][tier - 1] } : { [kind + '_' + tier]: 1 };
 }
-/** A ship's cargo set adrift: what the loot table gives and any supplies she carried. */
-export const cargoLoot = (source) => { const bag = raidLoot(source); for (const [id, n] of Object.entries(supplyLoot(source))) add(bag, id, n); return bag; };
+/** A ship's cargo set adrift: what the loot table gives and any supplies she carried; a pirate's guns and fittings may be modded. */
+export const cargoLoot = (source) => { const bag = moddedLoot(raidLoot(source), MODDED_LOOT[source] || 0); for (const [id, n] of Object.entries(supplyLoot(source))) add(bag, id, n); return bag; };
+/** How often a battery or fitting found aboard a ship of each kind has had a shipwright's work done on it: pirates look after their guns. */
+export const MODDED_LOOT = Object.freeze({ 'Pirate ship': 0.25 });
+/** A bag with each battery and fitting in it modded, by chance, with one mod that goes on it (src/ships.js WORK). */
+export function moddedLoot(bag, chance, roll = Math.random) {
+  const out = {};
+  for (const [id, n] of Object.entries(bag)) for (let k = 0; k < n; k++) {
+    const d = item(id), kind = d?.kind === 'battery' ? 'battery' : d?.kind === 'equipment' ? 'upgrade' : null;
+    let got = id;
+    if (kind && !d.work && roll() < chance) {
+      const plain = id.slice(8), b = kind === 'battery' ? BATTERY[plain] : null, u = kind === 'upgrade' ? UPGRADES[plain] : null;
+      const ws = Object.keys(WORK).filter((w) => workFits(w, b, u));
+      if (ws.length) got = id + '+' + ws[Math.min(ws.length - 1, Math.floor(roll() * ws.length))];
+    }
+    add(out, got, 1);
+  }
+  return out;
+}
 export function raidLoot(source, roll = Math.random()) {
   const table = Object.hasOwn(LOOT_TABLES,source) ? LOOT_TABLES[source] : LOOT_TABLES.Wreck;
   let pick = Math.max(0,Math.min(1-Number.EPSILON,Number.isFinite(roll)?roll:0))*100;

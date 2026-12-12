@@ -1,5 +1,5 @@
 /** One catalog for server validation and merchant menus. */
-import { ITEMS, add, entryId, entryLeft, takeLots } from './inventory.js';
+import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
 import { CLASSES } from '../ships.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
@@ -23,6 +23,7 @@ export function initTraders(profile) {
 }
 export function ownerOf(id) {
  if(ITEMS[id]?.kind==='loot')return 'tom';
+ id=plainItem(id);      // a modified piece is bought back by whoever sells the plain one
  if(id==='upgrade_strongbox')return 'mara';
  return Object.keys(TRADERS).find(t=>TRADERS[t].offers.some(o=>o.item===id)) || null;
 }

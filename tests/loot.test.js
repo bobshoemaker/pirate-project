@@ -255,6 +255,37 @@ test('a lot in the loot box can have some split off into the box, once searched'
   assert.ok(p.profile.inventory.layout.cargo.includes('round_shot_1@10'), 'and taken aboard as it is');
 });
 
+test('lots are put together in the loot box, and between it and the hold, as much as there is room for', () => {
+  const p = atSea(), inv = p.profile.inventory, id = crate(p, { round_shot_1: 1 });
+  const merge = (m) => w.command(p.id, { c: 'inventory', action: 'merge', crate: id, ...m });
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  // in the box: twenty into fourteen of twenty-four, ten go in, ten are left
+  const box = () => loot(p, id).box.layout, at = box().indexOf('round_shot_1');
+  w.command(p.id, { c: 'inventory', action: 'split', bag: 'loot', crate: id, index: at, n: 4 });
+  w.command(p.id, { c: 'inventory', action: 'split', bag: 'loot', crate: id, index: at, n: 6 });
+  const fourteen = at, four = box().indexOf('round_shot_1@4'), six = box().indexOf('round_shot_1@6');
+  merge({ bag: 'loot', from: four, to: fourteen });
+  assert.equal(box()[fourteen], 'round_shot_1@18'); assert.equal(box()[four] ?? null, null, 'the lot emptied is gone');
+  assert.deepEqual(loot(p, id).items, { round_shot_1: 2 });
+  // from the hold into the box: 20 into 18, six go in and the rest stays aboard
+  inv.layout.cargo = [null, 'round_shot_1@20']; inv.cargo = { round_shot_1: 1 };
+  merge({ bag: 'cargo', into: 'loot', from: 1, to: fourteen });
+  assert.equal(box()[fourteen], 'round_shot_1'); assert.equal(inv.layout.cargo[1], 'round_shot_1@14');
+  // from the box into the hold: all of it goes, and the box is short a lot
+  merge({ bag: 'loot', into: 'cargo', from: six, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_1@20'); assert.equal(box()[six] ?? null, null);
+  assert.deepEqual(loot(p, id).items, { round_shot_1: 1 }); assert.deepEqual(inv.cargo, { round_shot_1: 1 });
+  // the last of a crate taken by putting it into a lot aboard: the crate is gone
+  merge({ bag: 'loot', into: 'cargo', from: fourteen, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_1'); assert.equal(box()[fourteen], 'round_shot_1@20');
+  inv.layout.cargo[1] = 'round_shot_1@4';
+  merge({ bag: 'loot', into: 'cargo', from: fourteen, to: 1 });
+  assert.equal(inv.layout.cargo[1], 'round_shot_1'); assert.equal(w.crates.has(id), false);
+  // nor to the storehouse from the sea
+  inv.stash = { round_shot_1: 1 }; inv.layout.stash = ['round_shot_1@2'];
+  merge({ bag: 'cargo', into: 'stash', from: 1, to: 0 }); assert.equal(inv.layout.stash[0], 'round_shot_1@2');
+});
+
 test('loot she has searched stays searched: coming back to it, it opens at once, with no second search', () => {
   const p = atSea(), id = crate(p, { jewels: 1, repair: 1 });
   w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);

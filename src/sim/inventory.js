@@ -532,12 +532,40 @@ function performCommand(world, p, msg, say) {
     cells[at] = turned; inv.layout[name] = cells;
     return say('Item turned');
   }
-  if (msg.action === 'split' || msg.action === 'merge') {
-    // split some off a lot into a smaller one, in the first clear space; or put one lot into another of its line
+  if (msg.action === 'merge') {
+    // one lot put into another of its line: as much as the other has room for goes in, and the rest stays where it
+    // was as a smaller lot (57 put into 50 of a hundred: 100 and 7). Within the hold, the stash (at home) or a loot box
+    // (searched), or between the hold and the stash or a box. Lots weigh the same however full, so no hold gets heavier
+    const into = msg.into ?? msg.bag, names = [msg.bag, into];
+    if (!names.every((n) => ['cargo', 'stash', 'loot'].includes(n))) return say('Those do not go together');
+    if (names.includes('stash') && (!p.inside || names.includes('loot'))) return say('Return home to access storage');
+    let crate = null;
+    if (names.includes('loot')) {
+      const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c) }; })();
+      if (why) return say(why);
+      if (!c.ship && !searchedBy(c, p)) return say('Search it first');
+      crate = c;
+    }
+    const box = crate && lootBox(crate), bag = (n) => n === 'loot' ? { cells: box.layout, count: crate.items } : { cells: inv.layout[n], count: inv[n] };
+    const src = bag(msg.bag), dst = bag(into), { from, to } = msg;
+    const a = Number.isInteger(from) && from >= 0 ? src.cells[from] : null, b = Number.isInteger(to) && to >= 0 ? dst.cells[to] : null;
+    if (!a || !b || (msg.bag === into && from === to) || !canMerge(a, b)) return say('Those do not go together');
+    const room = item(entryId(b)).count - entryLeft(b), n = Math.min(room, entryLeft(a));
+    dst.cells[to] = withLeft(b, entryLeft(b) + n);
+    if (n < entryLeft(a)) src.cells[from] = withLeft(a, entryLeft(a) - n);
+    else {
+      src.cells[from] = null; add(src.count, entryId(a), -1);
+      // the last thing out of a crate: it is gone, as when taken (a ship's hold stays with her, empty)
+      if (crate && msg.bag === 'loot' && !Object.keys(crate.items).length && !crate.ship) world.crates.delete(crate.id);
+    }
+    return say(`${n} put in`);
+  }
+  if (msg.action === 'split') {
+    // split some off a lot into a smaller one, in the first clear space
     const name = msg.bag;
     if (!['cargo', 'stash'].includes(name) || (!p.inside && name !== 'cargo')) return say('Return home to access storage');
     const cells = inv.layout[name], limit = name === 'cargo' ? ship.holdMax - ship.cargo : Infinity, hold = name === 'cargo' ? ship : Infinity;
-    if (msg.action === 'split') {
+    {
       const at = msg.index, e = Number.isInteger(at) && at >= 0 ? cells[at] : null, left = e ? entryLeft(e) : 0;
       if (!e || !item(entryId(e))?.count) return say('That cannot be split');
       if (!Number.isInteger(msg.n) || msg.n < 1 || msg.n >= left) return say(`Split off between 1 and ${left - 1}`);
@@ -545,13 +573,6 @@ function performCommand(world, p, msg, say) {
       if (!putLot(inv, name, splitLot(e, msg.n), limit, hold)) { cells[at] = e; return say('No room to split it off'); }
       return say(`${msg.n} split off`);
     }
-    const { from, to } = msg, a = Number.isInteger(from) && from >= 0 ? cells[from] : null, b = Number.isInteger(to) && to >= 0 ? cells[to] : null;
-    if (!a || !b || from === to || !canMerge(a, b)) return say('Those do not go together');
-    const room = item(entryId(b)).count - entryLeft(b), n = Math.min(room, entryLeft(a));
-    cells[to] = withLeft(b, entryLeft(b) + n);
-    if (n < entryLeft(a)) cells[from] = withLeft(a, entryLeft(a) - n);
-    else { cells[from] = null; add(inv[name], entryId(a), -1); }
-    return say(`${n} put in`);
   }
   // Fitting and taking off: at home from and to the storehouse or the hold, at sea from and to the hold only
   // (World.shipyard says when; at sea it swaps what comes off into the hold).

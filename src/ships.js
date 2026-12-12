@@ -242,7 +242,7 @@ const BASE_UPGRADES = {
   grapnels: { slot: 'guns', name: 'Grapnels', weight: 1, value: 600,
     desc: 'Grappling irons on the rail (T): board a ship still at 65% hull rather than 50%, from farther off and at a greater difference of speed. -1% speed.', mods: { grapnels: 1, speed: 0.99 } },
   mortar: { slot: 'guns', name: 'Mortar', weight: 4, value: 1100,
-    desc: 'Lobs a bomb high over low land at the pointer (hold Z, let go to fire), out to half again a broadside’s reach, though not close aboard. It bursts on a deck, ignoring armor, and may start a fire. Slow to load and wild; each bomb takes a round shot from the hold.', mods: { mortar: 1 } },
+    desc: 'Lobs a bomb high over low land at the pointer (hold Z, let go to fire), out to half again a broadside’s reach, but never nearer than about two-thirds of it. It bursts on a deck, ignoring armor, and may start a fire. Slow to load and wild; each bomb takes a mortar shell from the hold, which the quartermaster sells.', mods: { mortar: 1 } },
   hoist: { slot: 'guns', name: 'Powder hoist', weight: 1, value: 500,
     desc: 'Changing the shot no longer means drawing loaded guns: the new shot is sent up at once. Her own fires start 10% more often.', mods: { hoist: 1, fireStart: 1.1 } },
   // crew

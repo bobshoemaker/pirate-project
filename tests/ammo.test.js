@@ -125,9 +125,10 @@ test('the debug panel gives a stock of every kind of shot: into the hold at sea,
   const p = atSea(), inv = p.profile.inventory, msgs = () => w.drain().filter((e) => e.t === 'toast' && e.to === p.id).map((e) => e.text);
   w.drain();
   w.command(p.id, { c: 'debugAmmo' });
-  assert.deepEqual(inv.cargo, { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2 });
+  assert.deepEqual(inv.cargo, { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2, mortar_shell_1: 1 });
+  assert.equal(ammoLeft(inv, 'bomb'), 4);
   assert.equal(ammoLeft(inv, 'round'), 72); assert.equal(ammoLeft(inv, 'swivel'), 24);
-  assert.ok(msgs().some((t) => /7 lots of shot in the hold/.test(t)));
+  assert.ok(msgs().some((t) => /8 lots of shot in the hold/.test(t)));
   // a full hold takes what it has room for and says so
   let said = [];
   for (let i = 0; i < 6 && !said.some((t) => /no room|No room/.test(t)); i++) { w.command(p.id, { c: 'debugAmmo' }); said = msgs(); }

@@ -31,6 +31,14 @@
     "count": 17,
     "res": 2
   },
+  "mortar_shell_1": {
+    "file": "mortar_shell_1.png",
+    "normals": "mortar_shell_1_n.png",
+    "w": 38,
+    "h": 38,
+    "count": 20,
+    "res": 2
+  },
   "planks_1": {
     "file": "planks_1.png",
     "normals": "planks_1_n.png",

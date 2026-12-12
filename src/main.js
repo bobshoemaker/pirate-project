@@ -42,7 +42,7 @@ import { placeHamlets, hamletStacks, Flotsam, pickPoi, describePoi, poiCard } fr
 import { shipCard } from './client/shipcard.js';
 import { MARKETS, salePrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
-import { ITEMS } from './sim/inventory.js';
+import { ITEMS, debugItems } from './sim/inventory.js';
 import { Opening } from './client/opening.js';
 import { askOrigin } from './client/hail.js';
 import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
@@ -256,8 +256,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
   if (map?.open && e.code === 'Escape') { actions.map(); e.preventDefault(); return; }   // Esc closes the chart, at sea or ashore
-  if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
+  // at the cove too, B opens the debug panel (for the storehouse's equipment), in a debug session
+  if (inside?.active && DEBUG && e.code === 'KeyB' && !e.repeat) { toggleDebugPanel(); e.preventDefault(); return; }
+  if (inside?.active) { if (inside.keyDown(e, actions)) e.preventDefault(); return; }
   if (e.code === 'Space') { if (!e.repeat) startAim(); e.preventDefault(); return; }
   if (e.code === 'Escape' && aiming) { stopAim(false); e.preventDefault(); return; }
   if (e.code === 'KeyZ') { if (!e.repeat) startMortar(); e.preventDefault(); return; }
@@ -1341,7 +1343,7 @@ function drawDamage(t) {
   if (!p) return;
   // the deck guns: chase guns' reload (and which end is laid, while aiming), the swivels' lamp
   const chaseEnd = aiming ? currentAim()?.end || 0 : 0, lamp = swivelLamp(p), chaseOut = p.stats.chasers && ammoLeft(profile?.inventory, chaseShot()) === 0;
-  const mortarOut = p.stats.mortar && ammoLeft(profile?.inventory, 'round') === 0;
+  const mortarOut = p.stats.mortar && ammoLeft(profile?.inventory, 'bomb') === 0;
   const st = [p.hull, p.rigging * 100, p.itemCargoWeight, p.cargo, p.crew, wantAmmo, ...AMMO_ORDER.map((id) => ammoLeft(profile?.inventory, id)), p.anchors.starboard.lost, p.anchors.port.lost,
     p.fire * 100, p.gunsReady(1), p.gunsReady(-1), p.stats.name, p.wounded, p.sinking,
     p.mastNames.map((m) => p.felled[m]).join(), p.gunsUp[1].join() + p.gunsUp[-1].join(), p.reloadPort * 4, p.reloadStbd * 4,
@@ -1928,24 +1930,34 @@ function sailTo(id) {
 // ---------------------------------------------------------------------------
 // The debug panel (B), in a session launched from the menu with &debug
 // ---------------------------------------------------------------------------
+/** The condition the debug panel's equipment comes in (GRADES), and how it groups what it offers. */
+let dbgGrade = 2;
+const DEBUG_GROUPS = [['Guns', (it) => it.kind === 'battery'], ['Hull', (it) => it.slot === 'hull'], ['Rigging', (it) => it.slot === 'rig'],
+  ['Deck guns', (it) => it.slot === 'guns'], ['Crew', (it) => it.slot === 'crew'], ['Hold', (it) => it.slot === 'hold'], ['Supplies', (it) => it.kind === 'consumable']];
 function toggleDebugPanel() {
   const el = document.getElementById('debugPanel');
   if (!DEBUG) { toast('Debug tools: launch from the menu with the debug panel ticked'); return; }
   if (!el.hidden) { el.hidden = true; sound.ui('page', 0.6); return; }
   if (shipyard?.open) shipyard.close();
-  const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'home';
+  const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'home', ashore = !!inside?.active;
   const mapName = (id) => (id === 'home' ? 'Your cove' : MAP_BY_ID[id].name);
-  el.innerHTML = '<h2>Debug: ship and map</h2>'
+  el.innerHTML = '<h2>Debug: ship, map and equipment</h2>'
     + '<p class="hint">Change ship on the spot: she is swapped in where she lies, sound, with her standard guns. Change map and the page reloads on it in the same ship.</p>'
     + `<h3>Ship · now ${esc(cur ? CLASSES[cur].name : '–')}</h3><div class="row">`
     + Object.keys(CLASSES).map((k) => `<button data-dbg-ship="${k}" class="${k === cur ? 'on' : ''}">${esc(CLASSES[k].name)}${CLASSES[k].npc ? ' (NPC)' : ''}</button>`).join('')
     + `</div><h3>Map · now ${esc(mapName(here))}</h3><div class="row">`
     + MENU_MAPS.map((id) => `<button data-dbg-map="${id}" class="${id === here ? 'on' : ''}">${esc(mapName(id))}</button>`).join('')
-    + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
+    + '</div>' + (ashore ? '' : '<h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
-    + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button>'
-    + '</div><h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
-    + '</div><div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the cove</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
+    + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>')
+    + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
+    + `</div><h3>Equipment · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
+    + [[1, 'Worn'], [2, 'Sound'], [3, 'Pristine']].map(([g, n]) => `<button data-dbg-grade="${g}" class="${g === dbgGrade ? 'on' : ''}">${n}</button>`).join('')
+    + '</div>' + DEBUG_GROUPS.map(([h, test]) => {
+      const ids = debugItems().filter((id) => test(ITEMS[id]));
+      return ids.length ? `<div class="row dbgItems"><span>${h}</span>` + ids.map((id) => `<button data-dbg-item="${id}">${esc(ITEMS[id].name)}</button>`).join('') + '</div>' : '';
+    }).join('')
+    + '<div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the cove</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
 }
@@ -1964,6 +1976,14 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     net?.send({ t: 'cmd', c: 'debugAmmo' });
     sound.ui('hammer', 0.8);
     el.hidden = true;
+  } else if (t.dataset.dbgGrade) {
+    dbgGrade = Number(t.dataset.dbgGrade);
+    for (const b of el.querySelectorAll('[data-dbg-grade]')) b.classList.toggle('on', b === t);
+    sound.ui('page', 0.4);
+  } else if (t.dataset.dbgItem) {
+    // the panel stays open, to hand over several
+    net?.send({ t: 'cmd', c: 'debugItem', item: t.dataset.dbgItem, grade: dbgGrade });
+    sound.ui('hammer', 0.6);
   } else if (t.dataset.dbgWreck !== undefined) {
     net?.send({ t: 'cmd', c: 'debugWreck' });
     el.hidden = true;

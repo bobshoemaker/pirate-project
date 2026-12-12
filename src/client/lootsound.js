@@ -27,7 +27,7 @@ const MATERIAL = {
 };
 export function materialOf(id) {
   if (MATERIAL[id]) return MATERIAL[id];
-  if (/^(round_shot|chain_shot|grapeshot|swivel_shot)_|^battery_/.test(id)) return 'iron';
+  if (/^(round_shot|chain_shot|grapeshot|swivel_shot|mortar_shell)_|^battery_/.test(id)) return 'iron';
   if (/^planks_/.test(id)) return 'wood';
   return ITEMS[id] ? 'crate' : null;
 }

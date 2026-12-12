@@ -135,7 +135,7 @@ export function chaseLaunch(ship, end, ammo, aim) {
  * where the captain points, between MORTAR_MIN and MORTAR_MAX from her. It is wild (MORTAR_SCATTER of the range, and
  * more with a poor crew) and slow to load. The bomb bursts where it comes down (src/sim/world.js).
  */
-export const MORTAR_MIN = 60;               // art px: no nearer than this (she would drop it on her own deck)
+export const MORTAR_MIN = 100;              // art px: no nearer than this, well clear of her own deck and of the fight alongside
 export const MORTAR_MAX = 240;              // and no farther: about half again a broadside's reach
 export const MORTAR_RELOAD = 16;            // seconds for a full crew
 export const MORTAR_SCATTER = 0.1;          // of the range, how far off a bomb may fall, and BOMB_SLOP more

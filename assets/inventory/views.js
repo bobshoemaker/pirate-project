@@ -1,7 +1,6 @@
 // Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter
 // (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without
-// its shadow: left, top, width, height]; and for a gun or fitting, the parts that have a picture to lay over its own
-// (<item>+<part>.png, and -turned).
+// its shadow: left, top, width, height].
 export default {
  "round_shot_1": {
   "flat": [
@@ -3195,6 +3194,126 @@ export default {
    0,
    34,
    28
+  ]
+ },
+ "fire_buckets": {
+  "flat": [
+   54,
+   60,
+   34,
+   0,
+   0,
+   39,
+   52
+  ],
+  "turned": [
+   53,
+   65,
+   32,
+   0,
+   0,
+   40,
+   55
+  ]
+ },
+ "canvas_bolt": {
+  "flat": [
+   76,
+   47,
+   26,
+   0,
+   0,
+   70,
+   43
+  ],
+  "turned": [
+   42,
+   80,
+   55,
+   0,
+   0,
+   31,
+   76
+  ]
+ },
+ "surgeon_chest": {
+  "flat": [
+   76,
+   51,
+   25,
+   0,
+   0,
+   68,
+   45
+  ],
+  "turned": [
+   41,
+   76,
+   53,
+   0,
+   0,
+   30,
+   67
+  ]
+ },
+ "spare_spar": {
+  "flat": [
+   101,
+   29,
+   20,
+   0,
+   0,
+   98,
+   27
+  ],
+  "turned": [
+   29,
+   88,
+   76,
+   0,
+   0,
+   24,
+   86
+  ]
+ },
+ "grog": {
+  "flat": [
+   38,
+   51,
+   26,
+   0,
+   0,
+   33,
+   47
+  ],
+  "turned": [
+   45,
+   53,
+   27,
+   0,
+   0,
+   31,
+   49
+  ]
+ },
+ "smoke_pots": {
+  "flat": [
+   43,
+   46,
+   28,
+   0,
+   0,
+   35,
+   37
+  ],
+  "turned": [
+   42,
+   46,
+   29,
+   0,
+   0,
+   34,
+   37
   ]
  }
 };

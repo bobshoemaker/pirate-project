@@ -28,7 +28,7 @@ const FAC = ['none', 'crown', 'pirate', 'trade'];
 
 const F_SINKING = 1, F_LOST_S = 16, F_LOST_P = 32, F_ANCHORED = 64, F_BOWER_P = 128,
   F_ANCHOR_AT = 256, F_CLUB = 512, F_WRECK = 1024, F_WRECK_P = 2048, F_OUTLAW = 4096, F_PLAYER = 8192, F_EXPLODED = 16384, F_PRIZE = 32768,
-  F_STRUCK = 65536;
+  F_STRUCK = 65536, F_SMOKE = 131072;
 const SHIP_BYTES = 54, ANCHOR_BYTES = 8, CRATE_BYTES = 12;
 
 const u8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
@@ -59,6 +59,7 @@ export function encodeSnapshot(t, ships, crates) {
     if (s.exploded) flags |= F_EXPLODED;
     if (s.prizeOf) flags |= F_PRIZE;
     if (s.ai?.struck && !s.ai.struck.stripped) flags |= F_STRUCK;   // a merchantman that has given up, waiting to be plundered
+    if (s.smokeLeft > 0) flags |= F_SMOKE;                          // lying in the smoke of her smoke pots
     v.setUint32(o, s.id); o += 4;
     v.setUint32(o, flags); o += 4;
     v.setUint8(o, CLS.indexOf(s.cls)); o += 1;
@@ -150,6 +151,7 @@ export function decodeSnapshot(buf) {
     s.exploded = !!(flags & F_EXPLODED);
     s.prize = !!(flags & F_PRIZE);
     s.struck = !!(flags & F_STRUCK);
+    s.smoke = !!(flags & F_SMOKE);
     s.anchorAt = null;
     if (flags & F_ANCHOR_AT) {
       s.anchorAt = { x: v.getFloat32(o), y: v.getFloat32(o + 4) }; o += 8;

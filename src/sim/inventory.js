@@ -2,6 +2,7 @@ import { traderCommand } from './traders.js';
 import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, WORK, MOUNTS, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf, pieceOf, pieceId } from '../ships.js';
+import { STORE_USE } from './ship.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
@@ -12,6 +13,14 @@ const PLAIN_ITEMS = ({
   repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
   repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
   boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: '25% more sailing speed for 20 seconds. Does not stack.' },
+  // stores for what a fight does to her besides holing the hull (CONSUMABLES below; their numbers are STORE_USE in
+  // src/sim/ship.js). Buckets, canvas, the chest and the spar keep the hands busy a while: one of them at a time
+  fire_buckets: { name: 'Fire buckets', kind: 'consumable', weight: 12, price: 40, icon: 'fire_buckets', description: 'A nest of leather buckets and a tub to fill them from. Knocks a fire well down at once, and the wet deck puts the rest out faster and takes new fires half as often for 20 seconds.' },
+  canvas_bolt: { name: 'Bolt of canvas', kind: 'consumable', size: [2,1], weight: 15, price: 55, icon: 'canvas_bolt', description: 'Heavy sailcloth on a roll, with needles and twine. Patches 35 points back into every sail still standing, sailmaker or not.' },
+  surgeon_chest: { name: 'Surgeon’s chest', kind: 'consumable', size: [2,1], weight: 12, price: 140, icon: 'surgeon_chest', description: 'Saws, probes, lint and laudanum. Sends every wounded hand below back to the guns at once.' },
+  spare_spar: { name: 'Spare spar', kind: 'consumable', size: [3,1], weight: 30, price: 120, icon: 'spare_spar', description: 'A long spar with its tackle. Rigs a jury mast where one was shot away, once the wreckage is cut free, with or without a carpenter’s spare spars fitted.' },
+  grog: { name: 'Grog ration', kind: 'consumable', weight: 15, price: 50, icon: 'grog', description: 'A small cask of rum and water served out to the hands. For 30 seconds the guns load 20% faster and boarders fight 20% harder.' },
+  smoke_pots: { name: 'Smoke pots', kind: 'consumable', weight: 8, price: 90, icon: 'smoke_pots', description: 'Clay pots of damp powder and pitch, lit and slung over the side. For 15 seconds she lies in smoke: shot laid toward her from within range scatters far wider.' },
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
@@ -521,7 +530,50 @@ export const CONSUMABLES = {
     blocked: (s, home) => home ? 'Use the speed boost during a raid' : s.boostLeft > 0 ? 'Speed boost is already active' : null,
     apply: (s) => { s.boostLeft = 20; },
   },
+  fire_buckets: {
+    blocked: (s) => !(s.fire > 0) ? 'Nothing is burning' : mending(s),
+    apply: (s) => {
+      s.fire = Math.max(0, s.fire - STORE_USE.douse.out); s.douseLeft = STORE_USE.douse.time; s.mendCooldown = STORE_USE.mend;
+      return s.fire > 0 ? 'Buckets on the fire: the deck is awash' : 'The buckets drowned the fire';
+    },
+  },
+  canvas_bolt: {
+    blocked: (s) => !sailsTorn(s) ? 'The sails are sound' : mending(s),
+    apply: (s) => { for (const r of s.rigs) if (!r.felled) r.hp = Math.min(100, r.hp + STORE_USE.canvas); s.mendCooldown = STORE_USE.mend; return 'The sails are patched'; },
+  },
+  surgeon_chest: {
+    blocked: (s) => !(s.wounded > 0) ? 'No wounded aboard' : mending(s),
+    apply: (s) => {
+      const n = Math.min(s.wounded, Math.max(0, s.crewMax - s.crew));
+      s.crew += n; s.wounded = 0; s.woundT = 0; s.mendCooldown = STORE_USE.mend;
+      return `${n} wounded back at the guns`;
+    },
+  },
+  spare_spar: {
+    blocked: (s) => !mastDown(s) ? 'No mast is down' : s.wreck ? 'Cut the wreckage away first' : mending(s),
+    apply: (s) => {
+      const down = s.mastNames.find((m) => s.felled[m]);
+      s.felled[down] = false; s.masts[down] = 35; s.juryT = 0;
+      for (const r of s.rigs) if (r.mast === down) { r.felled = false; r.hp = 30; }
+      s.mendCooldown = STORE_USE.mend;
+      return 'Jury mast rigged';
+    },
+  },
+  grog: {
+    blocked: (s, home) => home ? 'Save the grog for a fight' : s.grogLeft > 0 ? 'The grog is already served' : null,
+    apply: (s) => { s.grogLeft = STORE_USE.grog.time; return 'Grog served out: the guns load faster'; },
+  },
+  smoke_pots: {
+    blocked: (s, home) => home ? 'Smoke is for a fight at sea' : s.smokeLeft > 0 ? 'She is already in smoke' : null,
+    apply: (s) => { s.smokeLeft = STORE_USE.smoke.time; return 'Smoke pots over the side'; },
+  },
 };
+/** Whether any mast is down: the server's ship keeps them by name, a snapshot of her (state()) in a list. */
+const mastDown = (s) => Object.values(s.felled || {}).some(Boolean);
+/** Whether any sail still standing has been shot through: on the server's ship or a snapshot of her. */
+const sailsTorn = (s) => (s.rigs ? s.rigs.some((r) => !r.felled && r.hp < 100) : (s.rigHp || []).some((hp, i) => !s.rigDown?.[i] && hp < 100));
+/** Why the hands can't take on another of the jobs that keep them busy (STORE_USE.mend), or nothing. */
+const mending = (s) => (s.mendCooldown > 0 ? 'The hands are still at the last job' : null);
 /** Why this consumable can't be used now on this ship, or null when it can. */
 export function useBlocked(id, ship, home) {
   const c = Object.hasOwn(CONSUMABLES, id) ? CONSUMABLES[id] : null;
@@ -537,8 +589,8 @@ function performCommand(world, p, msg, say) {
     if (!def || def.kind !== 'consumable' || !inv.cargo[msg.item]) return say('That consumable is not aboard');
     const why = useBlocked(msg.item, ship, p.inside);
     if (why) return say(why);
-    CONSUMABLES[msg.item].apply(ship);
-    add(inv.cargo, msg.item, -1); return say(`${def.name} used`);
+    const said = CONSUMABLES[msg.item].apply(ship);
+    add(inv.cargo, msg.item, -1); return say(said || `${def.name} used`);
   }
   if (msg.action === 'overboard') {
     // something in the hold thrown over the side at sea: it floats beside her in a crate of her jetsam (World.jetsamFor),
@@ -853,10 +905,30 @@ export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
   return Object.hasOwn(AMMO_SUPPLIES, kind === 'grapeshot' ? 'grape' : kind.replace('_shot', '')) ? { [kind + '_1']: [1, 2, 4][tier - 1] } : { [kind + '_' + tier]: 1 };
 }
 /**
- * A ship's cargo set adrift: what the loot table gives and any supplies she carried. Every gun and fitting found is in
- * some condition (lootGrades), and a pirate's may be modded (moddedLoot).
+ * The ship's stores found aboard her, apart from the loot tables as her supplies are: a little over a third of the time
+ * one of what a ship of her kind keeps. A merchantman keeps buckets, canvas and grog; a pirate grog, smoke and a
+ * surgeon's chest for the fighting; a wreck what was below when she went down.
  */
-export const cargoLoot = (source) => { const bag = moddedLoot(lootGrades(raidLoot(source)), MODDED_LOOT[source] || 0); for (const [id, n] of Object.entries(supplyLoot(source))) add(bag, id, n); return bag; };
+export const STORE_FINDS = Object.freeze({
+  'Merchant ship': ['fire_buckets', 'canvas_bolt', 'grog'],
+  'Pirate ship': ['grog', 'smoke_pots', 'surgeon_chest', 'fire_buckets'],
+  Wreck: ['canvas_bolt', 'spare_spar', 'surgeon_chest'],
+});
+export const STORE_CHANCE = 0.35;
+export function storeLoot(source, roll = Math.random(), pick = Math.random()) {
+  const kinds = Object.hasOwn(STORE_FINDS, source) ? STORE_FINDS[source] : STORE_FINDS.Wreck;
+  if (!(roll < STORE_CHANCE)) return {};
+  return { [kinds[Math.min(kinds.length - 1, Math.floor(Math.max(0, pick) * kinds.length))]]: 1 };
+}
+/**
+ * A ship's cargo set adrift: what the loot table gives, any supplies she carried and any of her stores. Every gun and
+ * fitting found is in some condition (lootGrades), and a pirate's may be modded (moddedLoot).
+ */
+export const cargoLoot = (source) => {
+  const bag = moddedLoot(lootGrades(raidLoot(source)), MODDED_LOOT[source] || 0);
+  for (const [id, n] of [...Object.entries(supplyLoot(source)), ...Object.entries(storeLoot(source))]) add(bag, id, n);
+  return bag;
+};
 /** How often a battery or fitting found aboard a ship of each kind has had a shipwright's work done on it: pirates look after their guns. */
 export const MODDED_LOOT = Object.freeze({ 'Pirate ship': 0.25 });
 /** How likely a gun or fitting found at sea is to be worn (one mod slot), sound (two) or pristine (three). */

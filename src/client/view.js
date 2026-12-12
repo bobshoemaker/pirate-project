@@ -7,7 +7,7 @@
 import manifest from '../../assets/manifest.js';
 import { MASTS } from '../damage.js';
 import { clamp, wrap, approach, smoothstep, ease, SAIL_SPEED } from '../sim/ship.js';
-import { foam, flames, rand } from './fx.js';
+import { foam, flames, smokeScreen, rand } from './fx.js';
 import { PLAIN } from './fitlook.js';
 
 const STAGGER = 0.5;                     // each mast starts up to this share of the sail time after the first
@@ -156,6 +156,7 @@ export class ShipView {
     this.holes = (1 - s.rigging) * 0.45;                  // the jibs suffer too
 
     if (s.fire > 0 && !s.sinking) flames(s, this, dt, wind);
+    if ((s.smoke || s.smokeLeft > 0) && !s.sinking) smokeScreen(s, this, dt, wind);   // smoke pots (a consumable)
     if (s.sinking && Math.random() < dt * 6 && s.sunk < 30) {
       foam.push({ x: this.x + rand(-0.8, 0.8) * s.half, y: this.y + rand(-8, 8), vx: rand(-4, 4), vy: rand(-4, 4), r0: 2, r1: 6, life: 2, age: 0, k: 0.6, drag: 1 });
     }
@@ -298,7 +299,7 @@ export function applyRemote(ship, a, b, f) {
   ship.heading = lerpAngle(a.heading, b.heading, f);
   for (const k of ['speed', 'slip', 'spin', 'rudder', 'sunk', 'drop', 'cableOut', 'taut']) ship[k] = lerp(a[k], b[k], f);
   ship.set[0] = lerp(a.set[0], b.set[0], f); ship.set[1] = lerp(a.set[1], b.set[1], f);
-  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player', 'struck']) ship[k] = b[k];
+  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player', 'struck', 'smoke']) ship[k] = b[k];
   ship.anchorAt = b.anchorAt;
   ship.club = b.club ? {} : null;
   ship.wreck = b.wreck;

@@ -20,6 +20,23 @@ export const ease = (t) => t * t * (3 - 2 * t);
 export const DT = 1 / 30;                // the simulation's fixed step, on the server and in prediction
 export const SAIL_SPEED = [0, 24, 50];   // art px per second at each sail setting
 export const SWITCH_DRAW = 0.5;   // of a reload: drawing a loaded broadside to load another shot (Ship.loadShot)
+/**
+ * What the stores a captain carries do once used (CONSUMABLES in src/sim/inventory.js):
+ *   mend   seconds the hands are busy after fire buckets, a bolt of canvas, a surgeon's chest or a spare spar: one of
+ *          those at a time (the hull repair kits have a cooldown of their own)
+ *   douse  fire buckets: how much fire they put out at once, and for how long after the deck is so wet that a fire dies
+ *          that much faster a second and new ones take less often
+ *   canvas a bolt of canvas: points patched back into every sail still standing
+ *   grog   a grog ration: for how long the guns load and the boarders fight that much better
+ *   smoke  smoke pots: for how long she lies in smoke, and how much worse shot laid toward her from within range scatters
+ */
+export const STORE_USE = Object.freeze({
+  mend: 8,
+  douse: { out: 0.45, time: 20, trend: 0.02 },     // and new fires take WET_DECK as often (src/damage.js)
+  canvas: 35,
+  grog: { time: 30, reload: 1.2, board: 1.2 },
+  smoke: { time: 15, scatter: 2.5, range: 650, cone: 0.6 },
+});
 export const GRAVITY = 70;
 export const ANCHOR_FALL = 0.35;         // seconds for the anchor to drop from its cathead to the water
 export const ANCHOR_CAT = 1.2;           // seconds to cat it back up once it breaks out
@@ -125,7 +142,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      boostLeft: 0, repairCooldown: 0,
+      boostLeft: 0, repairCooldown: 0, mendCooldown: 0, douseLeft: 0, grogLeft: 0, smokeLeft: 0,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, reloadMortar: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
@@ -154,6 +171,8 @@ export class Ship {
   get crewFrac() { return clamp(this.crew / Math.max(1, this.crewMax), 0, 1); }
   /** Crew efficiency governs loading, sail handling and the capstan, with a 25% floor. */
   get hands() { return this.performance.reload; }
+  /** How fast the guns are loaded: the hands, and the better for a grog ration. */
+  get loading() { return this.hands * (this.grogLeft > 0 ? STORE_USE.grog.reload : 1); }
   get performance() { return performance(this.rigging, this.crewFrac, this.laden * (this.stats.cargoDrag ?? 1)); }
   /** Seconds till the broadside on this side (+1 port, -1 starboard) is loaded; each side is loaded on its own. */
   // Legacy saves used one reload timer for both broadsides.
@@ -180,7 +199,7 @@ export class Ship {
   get cargoDrag() { return this.performance.cargo; }
   get steering() { return this.performance.turn; }
   /** How fast a fire grows (above 0) or is being put out (below), a second. */
-  fireTrend() { return 0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac; }
+  fireTrend() { return 0.02 * this.fire * this.stats.fireRate - 0.0025 - 0.0175 * this.crewFrac - (this.douseLeft > 0 ? STORE_USE.douse.trend : 0); }
   /** How badly she needs the yard: 0 sound .. 1 a wreck. */
   get wear() {
     const guns = 1 - (this.gunsReady(-1) + this.gunsReady(1)) / (this.guns.length * 2);
@@ -364,8 +383,9 @@ export class Ship {
         env.feed?.(this, this, 'Jury mast rigged');
       }
     }
-    // the surgeon sends the wounded back to their guns one at a time
-    if (this.wounded > 0) {
+    // a surgeon sends the wounded back to their guns one at a time; without one they lie below till she makes port
+    // (or a surgeon's chest is opened: src/sim/inventory.js)
+    if (this.wounded > 0 && st.surgeon > 0) {
       this.woundT += dt * (1 - this.fire);
       if (this.woundT > 45 * (st.woundTime ?? 1)) { this.woundT = 0; this.wounded--; this.crew = Math.min(this.crewMax, this.crew + 1); }
     }
@@ -418,6 +438,7 @@ export class Ship {
     // sails, crew and cargo share one capped performance penalty
     this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
     this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
+    for (const k of ['mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft']) this[k] = Math.max(0, (this[k] || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.performance.speed * (this.sinking ? 0 : 1);
@@ -458,10 +479,10 @@ export class Ship {
     this.x += (fx0 * this.speed - fy0 * this.slip) * dt;
     this.y += (fy0 * this.speed + fx0 * this.slip) * dt;
     if (!predict) this.damage(dt, env);
-    this.reloadPort = Math.max(0, this.reloadPort - dt * this.hands);
-    this.reloadStbd = Math.max(0, this.reloadStbd - dt * this.hands);
-    this.reloadChase = Math.max(0, this.reloadChase - dt * this.hands);
-    this.reloadMortar = Math.max(0, this.reloadMortar - dt * this.hands);
+    this.reloadPort = Math.max(0, this.reloadPort - dt * this.loading);
+    this.reloadStbd = Math.max(0, this.reloadStbd - dt * this.loading);
+    this.reloadChase = Math.max(0, this.reloadChase - dt * this.loading);
+    this.reloadMortar = Math.max(0, this.reloadMortar - dt * this.loading);
     if (!this.sinking) ground(this, env);
   }
 
@@ -471,6 +492,7 @@ export class Ship {
       statsVersion: 2, masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
       lastHit: this.lastHit ? { ...this.lastHit } : null,
       boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
+      mendCooldown: this.mendCooldown || 0, douseLeft: this.douseLeft || 0, grogLeft: this.grogLeft || 0, smokeLeft: this.smokeLeft || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
@@ -479,7 +501,7 @@ export class Ship {
       sailHealth: this.rigging, itemCargoWeight: this.itemCargoWeight, hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: 0, leak: 0, sinking: this.sinking, sunk: this.sunk,
       fire: this.fire, rudderHp: 100, pumpsHp: 100, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
-      felled: MASTS.map((m) => !!this.felled[m]), wreck: this.wreck && { ...this.wreck },
+      felled: MASTS.map((m) => !!this.felled[m]), rigDown: this.rigs.map((r) => !!r.felled), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
       reloadChase: this.reloadChase, reloadMortar: this.reloadMortar, wounded: this.wounded, spares: this.spares, held: !!this.held,
     };
@@ -490,7 +512,7 @@ export class Ship {
     this.lastHit = s.lastHit ? { ...s.lastHit } : null;
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
-    for (const k of ['boostLeft', 'repairCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+    for (const k of ['boostLeft', 'repairCooldown', 'mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'reloadMortar', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     if (!allowedAmmo(this.loadout.battery).includes(this.ammo)) this.ammo = 'round';

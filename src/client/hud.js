@@ -49,7 +49,7 @@ export function shipReport(p) {
   const cf = p.crew / p.crewMax;
   rows.crew = {
     v: cf * 100, num: `${p.crew} / ${p.crewMax}`, lvl: level(cf * 100, 70, 40),
-    text: (p.wounded ? `${p.wounded} wounded · ` : '') + `Reload ${(p.reloadTime/p.hands).toFixed(1)}s (${pct(p.hands)} rate)`,
+    text: (p.wounded ? `${p.wounded} wounded${p.stats.surgeon > 0 ? '' : ' below'} · ` : '') + `Reload ${(p.reloadTime/p.loading).toFixed(1)}s (${pct(p.loading)} rate)` + (p.grogLeft > 0 ? ' · grog' : ''),
   };
 
   // the one thing most worth knowing, worst first

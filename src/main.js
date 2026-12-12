@@ -57,7 +57,7 @@ import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
 import { gaugeURL } from './client/gilt.js';
-import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON, FIRE_STRIP } from './client/pixicons.js';
+import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -1258,7 +1258,7 @@ function drawDamage(t) {
   const r = shipReport(p);
   for (const [k, el] of Object.entries(hud.rows)) {
     const row = r.rows[k];
-    if (k === 'fire') { el.hidden = p.fire <= 0; planFire.hidden = p.fire <= 0; planFire.classList.toggle('fierce', p.fire > 0.5); }
+    if (k === 'fire') el.hidden = p.fire <= 0;
     el.className = 'row ' + row.lvl;
     bar(el.querySelector('.gauge i'), row.v);
     if (el._t !== row.text) { el._t = row.text; el.querySelector('small').textContent = row.text; }
@@ -1314,8 +1314,6 @@ document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 // the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
 document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
-const planFire = document.getElementById('planFire');
-planFire.innerHTML = FIRE_STRIP;
 // a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
 hud.ammo.innerHTML = AMMO_ORDER.map((id, k) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (${k + 1})">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
 for (const b of hud.ammo.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); selectAmmo(b.dataset.shot); damageState = ''; });

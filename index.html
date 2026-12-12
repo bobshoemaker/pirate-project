@@ -76,14 +76,8 @@
   .chip { padding: 1px 6px; color: var(--okInk); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.3; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--paperHi) padding-box; }
   .chip.ok { color: var(--okInk); } .chip.warn { color: var(--val); } .chip.bad { color: var(--paperHi); background-color: #b8321e; }
   .dbody { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
-  /* her plan from above, on the parchment with a white rim round her (src/client/shipplan.js) */
-  #planBox { position: relative; width: 84px; height: 188px; display: flex; align-items: center; justify-content: center; }
-  /* while she burns, a pixel flame flickers in the corner of her plan (three shapes in a strip, stepped through) */
-  #planFire { position: absolute; top: 0; right: 0; width: 20px; height: 24px; overflow: hidden; filter: drop-shadow(0 0 3px rgba(255, 150, 40, 0.7)); }
-  #planFire svg { display: block; width: 60px; height: 24px; animation: plan-fire 0.42s steps(3) infinite; }
-  #planFire.fierce svg { animation-duration: 0.27s; }
-  @keyframes plan-fire { to { transform: translateX(-60px); } }
-  @media (prefers-reduced-motion: reduce) { #planFire svg { animation: none; } }
+  /* her plan from above, on the parchment (src/client/shipplan.js) */
+  #planBox { width: 84px; height: 188px; display: flex; align-items: center; justify-content: center; }
   #shipPlan { display: block; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.3)); }
   .rows { display: grid; gap: 7px; }
   .row { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 6px; row-gap: 2px; align-items: center; }
@@ -438,12 +432,12 @@
 <div id="damage" class="panel" aria-label="Ship's condition">
   <div class="dhead"><b id="shipName">Frigate</b><span id="shipState" class="chip ok">Seaworthy</span></div>
   <div class="dbody">
-    <div id="planBox"><canvas id="shipPlan" role="img" aria-label="Your ship from above: a part turns red where she is hurt"></canvas><i id="planFire" title="She is on fire" hidden></i></div>
+    <div id="planBox"><canvas id="shipPlan" role="img" aria-label="Your ship from above: a part turns red where she is hurt"></canvas></div>
     <div class="rows">
       <div class="row" data-row="hull"><i class="ico" data-icon="hull"></i><span class="lbl">Hull</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
       <div class="row" data-row="sails"><i class="ico" data-icon="sails"></i><span class="lbl">Sails</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
-      <div class="row" data-row="fire" hidden><i class="ico" data-icon="fire"></i><span class="lbl">Fire</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
       <div class="row" data-row="crew"><i class="ico" data-icon="crew"></i><span class="lbl">Crew</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
+      <div class="row" data-row="fire" hidden><i class="ico" data-icon="fire"></i><span class="lbl">Fire</span><b class="num"></b><div class="gauge"><i></i></div><small></small></div>
     </div>
   </div>
   <div class="facts">

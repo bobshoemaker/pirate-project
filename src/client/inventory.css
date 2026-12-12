@@ -75,8 +75,9 @@
 #inventory .loot-note > p:first-child, #inventory .loot-lead { margin: 0 0 8px; font-size: 10px; color: var(--ink); }
 #inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .loot-note button[data-action="search"]:disabled { color: var(--faded); background: var(--paperHi); }
-#inventory .search-track { height: 12px; margin: 6px 0 10px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .search-track i { display: block; height: 100%; width: var(--from); background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); animation: search-fill linear forwards; }
+/* every bar in the ledger is a gauge as the game's are (index.html .bar): a thin gold rim round a dark recess, filled with red */
+#inventory .search-track { box-sizing: border-box; height: 12px; margin: 6px 0 10px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
+#inventory .search-track i { display: block; height: 100%; width: var(--from); background: var(--gaugeFill); animation: search-fill linear forwards; }
 @keyframes search-fill { from { width: var(--from); } to { width: 100%; } }
 #inventory .loot-tabs { margin-bottom: 10px; }
 #inventory .loot-tabs button { font-size: 8px; }
@@ -276,7 +277,7 @@
 /*
  * The gilt controls: gold and red, from the doubloon painted in src/client/gilt.js, at 2 screen px to its pixel.
  * .gilt-coin is a small round button (with .minus, .plus or .close for the mark struck in it), .gilt-plaque a button
- * with words on it, and .split-range a plain ink-ruled bar, filled red as far as its handle, a doubloon with a red stone.
+ * with words on it, and .split-range a gauge like every bar in the game (thin gold rim, dark recess), filled red as far as its handle, a doubloon with a red stone.
  */
 #inventory .gilt-coin { width: 22px; height: 22px; padding: 0; font-size: 0; color: transparent; border-radius: 50%; box-shadow: none; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .gilt-coin.minus { background-image: var(--inv-coin-minus); }
@@ -289,12 +290,12 @@
 
 #inventory .split-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; padding: 2px 0; }
 #inventory .split-go { margin-left: 4px; }
-#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 132px; height: 14px; margin: 0; padding: 0; border: 2px solid var(--ink); border-radius: 0; cursor: var(--saber-hot, pointer);
-  background: linear-gradient(var(--red), var(--red)) 0 0 / var(--fill, 50%) 100% no-repeat, rgba(56, 38, 22, 0.14);
+#inventory .split-range { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 132px; height: 14px; margin: 0; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; border-radius: 0; cursor: var(--saber-hot, pointer);
+  background: linear-gradient(var(--gaugeFill), var(--gaugeFill)) 0 0 / var(--fill, 50%) 100% no-repeat, var(--gaugeRecess);
   background-origin: padding-box; background-clip: padding-box; }
-#inventory .split-range::-webkit-slider-runnable-track { height: 10px; background: transparent; border: 0; }
-#inventory .split-range::-moz-range-track { height: 10px; background: transparent; border: 0; }
-#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
+#inventory .split-range::-webkit-slider-runnable-track { height: 6px; background: transparent; border: 0; }
+#inventory .split-range::-moz-range-track { height: 6px; background: transparent; border: 0; }
+#inventory .split-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--inv-coin-gem) 0 0 / 100% 100%; image-rendering: pixelated; filter: drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:hover::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .split-range:focus-visible::-webkit-slider-thumb { filter: brightness(1.12) drop-shadow(1px 2px 0 rgba(56, 38, 22, 0.35)); }
@@ -355,10 +356,10 @@
 #inventory .trader-standing b, #inventory .trader-standing span { display: block; margin-bottom: 4px; }
 #inventory .trader-standing b { color: var(--red); letter-spacing: 0.1em; }
 #inventory .trader-standing span { font-size: 9px; color: var(--val); }
-#inventory .trader-standing progress { width: 100%; height: 8px; appearance: none; border: 0; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .trader-standing progress { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: block; width: 100%; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
 #inventory .trader-standing progress::-webkit-progress-bar { background: transparent; }
-#inventory .trader-standing progress::-webkit-progress-value { background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .trader-standing progress::-moz-progress-bar { background: var(--ochre); }
+#inventory .trader-standing progress::-webkit-progress-value { background: var(--gaugeFill); }
+#inventory .trader-standing progress::-moz-progress-bar { background: var(--gaugeFill); }
 #inventory .trader-sections { display: flex; gap: 3px; padding-bottom: 3px; margin-bottom: 10px; border-bottom: 2px solid var(--rule); }
 #inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 #inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -428,13 +429,14 @@
 #inventory .prize-picture i { width: 96px; height: 40px; background: var(--paperLo); box-shadow: inset 0 0 0 2px var(--rule); }
 #inventory .prize-body h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 0; }
 #inventory .prize-body p { font-size: 9px; line-height: 1.6; margin: 3px 0; }
-#inventory .prize-hull, #inventory .mood-track { height: 6px; background: var(--paperLo); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .prize-hull i, #inventory .mood-track i { display: block; height: 100%; background: var(--okInk); }
+#inventory .prize-hull, #inventory .mood-track { box-sizing: border-box; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
+#inventory .prize-hull i, #inventory .mood-track i { display: block; height: 100%; background: var(--gaugeFill); }
+/* the crew's mood keeps its colors in the rim: content, uneasy, about to rise */
 #inventory .prize-mood { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; align-items: center; gap: 8px; margin: 6px 0; font-size: 9px; }
 #inventory .prize-mood > span { color: var(--faded); }
 #inventory .mood-track.ok i { background: var(--ok); }
 #inventory .mood-track.warn i { background: var(--ochre); }
-#inventory .mood-track.bad i { background: var(--red); animation: inv-blink 1.2s steps(2) infinite; }
+#inventory .mood-track.bad i { background: var(--gaugeFill); animation: inv-blink 1.2s steps(2) infinite; }
 #inventory .prize-mood b.ok { color: var(--okInk); }
 #inventory .prize-mood b.warn { color: var(--val); }
 #inventory .prize-mood b.bad { color: var(--red); }
@@ -451,10 +453,9 @@
 #inventory .condition-badge span { display: contents; }
 #inventory .condition-badge small { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; }
 #inventory .condition-badge strong { font-size: 9px; font-weight: normal; color: var(--val); white-space: nowrap; }
-#inventory .condition-badge i { grid-column: 2 / -1; display: block; height: 6px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .condition-badge i::after { content: ''; display: block; width: var(--health); height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
-#inventory .condition-badge.worn i::after { background-color: #c07a2c; }
-#inventory .condition-badge.critical i::after { background-color: var(--red); }
+#inventory .condition-badge i { grid-column: 2 / -1; display: block; box-sizing: border-box; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
+#inventory .condition-badge i::after { content: ''; display: block; width: var(--health); height: 100%; background: var(--gaugeFill); }
+#inventory .condition-badge.critical i::after { animation: inv-blink 1.2s steps(2) infinite; }
 #inventory .condition-badge.critical strong { color: var(--red); }
 
 /* the detailed stats are a sheet over the page (above, with her notes); its lines are in a plain face to be read */
@@ -474,11 +475,10 @@
 #inventory .stats-sheet h5 small { margin-left: auto; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
 #inventory .st-row { display: grid; grid-template-columns: minmax(64px, 0.9fr) 1.4fr minmax(52px, auto); align-items: center; gap: 8px; min-height: 14px; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; cursor: var(--saber, help); }
 #inventory .st-row em { font-style: normal; text-align: right; white-space: nowrap; color: var(--val); }
-#inventory .st-row b { position: relative; display: block; height: 8px; padding: 2px; background: rgba(56, 38, 22, 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
-#inventory .st-row b i { display: block; height: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.2) 0 1px, transparent 1px 4px); }
-#inventory .st-row b u { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); }
-#inventory .st-row.up b i { background-color: var(--ok); }
-#inventory .st-row.down b i { background-color: var(--bad); }
+#inventory .st-row b { position: relative; display: block; box-sizing: border-box; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
+#inventory .st-row b i { display: block; height: 100%; background: var(--gaugeFill); }
+#inventory .st-row b u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
+#inventory .st-row.up b i { background: var(--ok); }   /* better than she is now: the comparison keeps its green */
 #inventory .st-row.down em { color: var(--red); }
 #inventory .st-shot { display: flex; gap: 5px; margin-top: 4px; }
 #inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.35); cursor: var(--saber, help); }

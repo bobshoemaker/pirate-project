@@ -1450,7 +1450,7 @@ function drawLabels(renderer) {
     if (!el) {
       el = document.createElement('div');
       el.className = 'label';
-      el.innerHTML = '<span></span><small></small><div class="bar"><i style="background:#c9854a"></i></div>';
+      el.innerHTML = '<span></span><small></small><div class="bar"><i></i></div>';
       hud.labels.appendChild(el);
       labelPool.push(el);
     }

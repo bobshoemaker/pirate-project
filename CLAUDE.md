@@ -45,3 +45,17 @@ See `README.md`: how to run it (`npm install && npm start`, or serve the folder
 for offline play), the controls, and how the code is laid out. The simulation
 in `src/sim/` is shared by the Node server and the browser, so game rules
 belong there, not in `src/main.js`.
+
+## Every bar is a gauge
+
+Standing instruction from the repo owner: every progress or meter bar in the
+game (health, reload, loot search, the split slider, standing, boarding,
+timers, anything new) uses the one gauge look. That is a thin ornate gold rim
+(the nine-slice sprite `gaugeURL()` in `src/client/gilt.js`, set as the CSS
+variable `--gauge` by `src/main.js`) around a dark recess (`--gaugeRecess`),
+filled with red (`--gaugeFill`). Give a new bar the class `bar` (or `gauge`)
+with an `<i>` child for the fill, add `thin` for a slimmer one, and it picks up
+the shared rules in `index.html`. Don't give bars their own borders, stripes or
+colors. Use another fill color only where the color itself is the information,
+and keep it inside the gold rim: your side vs. theirs when boarding, better vs.
+worse in the ledger's stats comparison, the prize crew's mood.

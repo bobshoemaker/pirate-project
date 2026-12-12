@@ -19,7 +19,7 @@
   #aimLayer { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
   /* the chart-maker's palette (src/client/pix.js); --parch is the painted parchment, set by src/client/hudart.js */
   :root { --ink: #382616; --faded: #80603e; --red: #a6301e; --val: #7a3c14; --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
-    --ochre: #deb254; --ok: #96b062; --okInk: #3f6a26; --bad: #cc6848; --sea: #74a6ba; --seaInk: #345c80; }
+    --ochre: #deb254; --gaugeRecess: #3a2616; --gaugeFill: #b8321e; --ok: #96b062; --okInk: #3f6a26; --bad: #cc6848; --sea: #74a6ba; --seaInk: #345c80; }
   .panel { position: fixed; color: var(--ink); background: var(--paper); background-clip: padding-box; border: 16px solid transparent; border-image: var(--parch) 8 fill repeat; image-rendering: pixelated; filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); padding: 0 4px; font-size: 11px; line-height: 1.7; letter-spacing: 0.02em; pointer-events: none; }
   .panel h2, .panel h1 { color: var(--red); letter-spacing: 0.12em; }
   .panel h1 { letter-spacing: 0.04em; }
@@ -62,11 +62,10 @@
   #homeMark span { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 1px 6px; }
   #homeMark[hidden] { display: none; }
   /* a search under way: a bar over the floating cargo, and the same under the text of its hover card */
-  #searchBar { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; width: 46px; height: 9px; }
+  #searchBar { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; width: 46px; height: 10px; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
   #searchBar[hidden] { display: none; }
-  #searchBar, #poiCard .search-bar { box-sizing: border-box; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); padding: 2px; filter: drop-shadow(1px 2px 0 rgba(20, 12, 6, 0.5)); }
-  #poiCard .search-bar { height: 10px; margin: 4px 0 6px; filter: none; }
-  #searchBar i, #poiCard .search-bar i { display: block; height: 100%; width: 0; background: var(--red); }
+  #poiCard .search-bar { margin: 4px 0 6px; }
+  #searchBar i, #poiCard .search-bar i { width: 0; }
   #homeMark svg { width: 22px; height: 22px; display: block; }
   #anchor { color: var(--ink); background: var(--red); padding: 0 6px; font-size: 10px; align-self: center; }
   #anchor:empty { display: none; }
@@ -87,15 +86,10 @@
   .row .ico svg { width: 20px; height: 20px; display: block; }
   .row .lbl { letter-spacing: 0.1em; text-transform: uppercase; font-size: 10px; line-height: 1.2; }
   .row .num { color: var(--val); font-weight: 400; font-size: 10px; line-height: 1.2; }
+  .row .gauge { grid-column: 2 / -1; }
   .row small { grid-column: 1 / -1; font-size: 8px; line-height: 1.4; opacity: 0.8; }
   .row.warn small { color: var(--val); opacity: 1; } .row.bad small { color: var(--red); opacity: 1; }
   .row.bad .lbl, .row.bad .num { color: var(--red); }
-  /* a gauge: a thin gold rim (src/client/gilt.js) round a dark recess, filled with red */
-  .row .gauge { grid-column: 2 / -1; }
-  .gauge { height: 12px; box-sizing: border-box; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: #3a2616 padding-box; }
-  .gauge i { display: block; height: 100%; width: 100%; background: #b8321e; }
-  /* the reload gauges: the same, thinner */
-  .gauge.thin { height: 10px; }
   /* the shot: a button for each kind with its picture and how much is left, the one loaded lit in gold */
   .shots { display: flex; gap: 4px; }
   .shots button { display: flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; line-height: 1; color: var(--val); background: transparent; border: 0; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.3) !important; padding: 2px 5px 2px 3px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
@@ -109,8 +103,11 @@
   .anchors i svg { width: 20px; height: 20px; display: block; }
   .anchors i.lost svg { opacity: 0.25; }
   .anchors i.lost::after { content: ''; position: absolute; left: 9px; top: -1px; width: 2px; height: 22px; background: var(--red); transform: rotate(45deg); }
-  .bar { height: 9px; border: 2px solid var(--ink); box-sizing: border-box; background: rgba(56, 38, 22, 0.12); }
-  .bar i { display: block; height: 100%; width: 100%; background-color: var(--ochre); background-image: repeating-linear-gradient(90deg, rgba(56, 38, 22, 0.18) 0 1px, transparent 1px 4px); }
+  /* every bar in the game is a gauge: a thin gold rim (src/client/gilt.js gaugeURL, set as --gauge by src/main.js) round
+     a dark recess, filled with red; .thin for a slimmer one. Any new bar is drawn this way too (CLAUDE.md). */
+  .bar, .gauge, .search-bar, #searchBar, #board.card .fill, #board.card .raid, #harbour .fill, #harbour .raid { box-sizing: border-box; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
+  .bar i, .gauge i, .search-bar i, #searchBar i, #board.card .fill i, #board.card .raid i, #harbour .fill i, #harbour .raid i { display: block; height: 100%; width: 100%; background: var(--gaugeFill); }
+  .bar.thin, .gauge.thin { height: 10px; }
   .facts { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(56, 38, 22, 0.2); }
   .facts b { color: var(--val); font-weight: 400; }
   .facts em { font-style: normal; opacity: 0.55; font-size: 9px; }
@@ -139,7 +136,7 @@
   #toast { bottom: 64px; left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; }
   .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320, 1px 0 0 #121320, -1px 0 0 #121320, 0 -1px 0 #121320; display: grid; gap: 2px; width: 120px; text-align: center; white-space: nowrap; }
   .label[hidden] { display: none; }
-  .label .bar { height: 5px; border-width: 1px; border-color: #121320; width: 64px; justify-self: center; }
+  .label .bar { height: 10px; width: 64px; justify-self: center; }
   .label.port { font-size: 11px; color: #e8b84a; }
   .label small { font-size: 8px; opacity: 0.85; }
   #purse { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; white-space: nowrap; }
@@ -152,8 +149,7 @@
   #exitCount[hidden] { display: none; }
   #exitCount .what { font-size: 10px; opacity: 0.75; letter-spacing: 0.06em; }
   #exitCount b { display: block; font-weight: 400; font-size: 30px; line-height: 1.15; color: var(--okInk); }
-  #exitCount .bar { height: 6px; margin: 4px 0 2px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
-  #exitCount .bar i { display: block; height: 100%; background: var(--ok); }
+  #exitCount .bar { margin: 4px 0 2px; }
   #exitCount.blocked b { color: var(--red); font-size: 14px; padding: 4px 0; }
   #exitCount.blocked .bar { display: none; }
   body.exiting #news { top: 168px; }
@@ -182,10 +178,8 @@
   #board h2 { font-size: 13px; margin: 0 0 2px; font-weight: 700; color: var(--val); }
   #board .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 4px 0; }
   #board .vs b { font-weight: 400; }
-  #board .bar { height: 8px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
-  #board .bar i { display: block; height: 100%; }
-  #board .ours i { background: var(--ok); }
-  #board .theirs i { background: var(--bad); margin-left: auto; }
+  #board .ours i { background: var(--ok); }   /* your side against theirs: the one bar kept in another color */
+  #board .theirs i { margin-left: auto; }
   #board button { font: inherit; display: block; width: 100%; margin: 4px 0 2px; color: var(--ink); background: var(--red); border: 0; padding: 4px 7px; cursor: var(--saber-hot, pointer); }
   #board button.alt { background: var(--paperHi); }
   #board button:disabled { background: var(--paperHi); opacity: 0.6; cursor: var(--saber, default); }
@@ -198,7 +192,6 @@
   #board.card p { margin: 3px 0; }
   #board.card .facts { opacity: 0.85; }
   #board.card .hint { font-style: italic; opacity: 0.75; }
-  #board.card .bar.hull i { background: #c9854a; }
   #board.card ul { margin: 3px 0; padding: 0; list-style: none; }
   #board.card li::before { content: '▸ '; color: var(--red); }
   #board.card li.no { opacity: 0.5; }
@@ -212,12 +205,9 @@
   #board.card .row2 button.alt { width: auto; white-space: nowrap; }
   #board.card .row2 button { margin: 4px 0 2px; }
   #board.card .market { margin: 4px 0 6px; }
-  #board.card .fill { height: 5px; background: rgba(56, 38, 22, 0.15); margin: 1px 0 5px; }
-  #board.card .fill i { display: block; height: 100%; background: var(--ochre); }
-  #board.card .raid { height: 7px; border: 2px solid var(--red); margin: 4px 0; }
-  #board.card .raid i { display: block; height: 100%; background: var(--red); }
+  #board.card .fill { margin: 1px 0 5px; }
+  #board.card .raid { margin: 4px 0; }
   #board button.close { position: absolute; top: -6px; right: -2px; width: auto; margin: 0; padding: 0 5px; background: transparent; box-shadow: none; font-size: 14px; line-height: 1.2; }
-  #board.card .search-bar { height: 6px; background: rgba(56, 38, 22, 0.22); box-shadow: inset 0 0 0 1px var(--ink); }
   #harbour button, #card button { font: inherit; display: block; width: 100%; text-align: left; margin: 4px 0; color: var(--ink); background: var(--ochre); border: 0; padding: 4px 7px; cursor: var(--saber-hot, pointer); }
   #harbour button.alt { background: var(--paperHi); }
   #harbour .row2 { display: flex; gap: 4px; }
@@ -228,11 +218,8 @@
   #harbour button:disabled { opacity: 0.45; cursor: var(--saber, default); }
   #harbour .hint { opacity: 0.75; font-size: 9px; }
   #harbour .store { display: flex; justify-content: space-between; margin: 1px 0; }
-  #harbour .fill { height: 5px; background: rgba(56, 38, 22, 0.15); margin: 1px 0 5px; }
-  #harbour .fill i { display: block; height: 100%; background: var(--ochre); }
-  #harbour .fill.vault i { background: var(--sea); }
-  #harbour .raid { height: 7px; border: 2px solid var(--red); margin: 4px 0; }
-  #harbour .raid i { display: block; height: 100%; background: var(--red); }
+  #harbour .fill { margin: 1px 0 5px; }
+  #harbour .raid { margin: 4px 0; }
   #harbour .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
   #harbour { max-height: calc(100vh - 120px); overflow-y: auto; }
   #harbour .work { border-top: 1px solid rgba(56, 38, 22, 0.2); padding-top: 3px; margin-top: 3px; }
@@ -416,7 +403,7 @@
   .stats b.down { color: var(--red); }
   .ton { margin-top: 6px; }
   .ton .bar { margin: 3px 0; }
-  .ton .bar i.bad { background: var(--bad); }
+  .ton .bar i.bad { animation: late 1s steps(2) infinite; }   /* over her burden: it blinks */
   .ton small { font-size: 9px; opacity: 0.6; }
   .slot { margin-bottom: 4px; }
   #yard button.up { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 3px; text-align: left; }

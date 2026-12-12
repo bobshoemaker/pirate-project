@@ -359,11 +359,27 @@ Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded 
 
 A hold unit is 24 gold's worth of cargo: a war canoe carries 96, a sloop 240, a xebec 288, a schooner 336, a brigantine 432, a brig 600, a frigate 720, a dhow 1,080, a junk 1,200, a galleon 1,680, a fluyt 1,920.
 
+**Mara's workshop.** At home, Mara Vane (the shipwright, by her shed) mods guns and fittings in your stash: talk to her and open **Workshop**, or pick a piece in the stash and choose **Mod at Mara's workshop**. A piece takes two mods at most, none twice, and a mod can't be taken off again. Each is a gain with a price, as the fittings are:
+
+| Mod | Goes on | What it does | Costs | Mara's tier |
+| --- | --- | --- | --- | --- |
+| Sights and quoins | any battery | groups 15% tighter, reaches 5% farther | 200 gold, 1 salvaged iron | I |
+| Light carriages | any battery | the guns weigh 20% less, group 6% looser | 180 gold, 1 salvaged iron | I |
+| Lightened | a fitting that weighs anything | weighs half as much | a fifth of its price | I |
+| Bored out | any battery | hits 10% harder, reloads 9% slower | 250 gold, 2 salvaged iron | II |
+| Quick tackle | any battery | reloads 8% faster, groups 6% looser | 220 gold, 1 silk bolts | II |
+| Eased | a fitting with a drawback | its drawbacks halved | a quarter of its price, 1 of its material | II |
+| Fine work | a fitting with a gain (not a count, such as chase guns) | its gains a third more | two fifths of its price, 2 of its material | III |
+
+A fitting's material is what its slot is worked in: salvaged iron for hull, gun and hold fittings, silk for the rig, pearls for specialists. So the salvage you bring home is worth working, not only selling to Old Tom. Mara takes on more as she trusts you more (her tier, from her deliveries). A modded piece is named by its mods, "Long guns (bored, sighted)", and its cell has a gilt edge and a tag in its corner, +1 or +2, for how many mods it has. It is worth more: Mara's price is added to what it sells for and to what the ship is worth.
+
+**What you take out, you can lose.** A ship that sinks, or is left behind when her captain quits a voyage, takes her guns and fittings down with her as well as her hold, and they float up in her wreck's crates with her cargo, mods and all, for whoever searches them first. Only the plain light guns every ship is given are not worth a crate. So a captain decked out in modded gear is a prize worth hunting, and the gear you sail with is what you stand to lose. Pirate captains look after their guns too: a battery or fitting found in a pirate's hold has a one-in-four chance of one of Mara's mods on it. No mod or pair of mods makes a piece more than about a tenth better at what it does best (a third, for fine work on a fitting), and `tests/workshop.test.js` keeps them that way. In the code, a modified piece is its plain id and its mods, in order, after a `+` (`battery_long+bored+sights`, `upgrade_ribs+fine`): `BATTERY`, `UPGRADES` and `ITEMS` answer for any such id that is allowed (`src/ships.js` `WORK`, `src/sim/workshop.js`), so it goes everywhere a plain one does.
+
 **Cargo weighs her down.** A full hold makes her 15% slower and slower to gather way; half full, half that. To get away from a fight, press J (or Dump on a touch screen): her people heave the cargo over the stern, a full hold in about 8 seconds, and the hold figure on the HUD flashes red while they do. Press J again to stop and keep what is left. A captain's people throw her hold over a lot at a time, the heaviest first. What goes over floats astern in crates, and anyone chasing you can heave to and search them, so a trail of cargo can buy you time as well as speed.
 
 **Tonnage.** Guns and upgrades together must fit her tonnage, and the more of it is used the slower she sails and turns and the deeper she sits. A frigate with heavy guns and a full set of upgrades is about 5% slower than a bare one.
 
-**Losing her.** A ship that sinks is lost with everything fitted to her; the "at risk" figure is what she is worth. For now the yard fits out another the same at your cove, and the shipyard charges nothing. Ships aren't priced in gold yet.
+**Losing her.** A ship that sinks is lost with everything fitted to her, and what was fitted floats up in her wreck for others to find (see Mara's workshop above); the "at risk" figure is what she is worth. For now the yard fits out another the same at your cove, and the shipyard charges nothing. Ships aren't priced in gold yet.
 
 A loadout is just `{ cls, battery, upgrades }` (see `src/ships.js`), so it is easy to save or send over the network; `computeStats()` turns it into the numbers the game uses.
 

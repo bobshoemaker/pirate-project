@@ -82,7 +82,7 @@ export function shipCard({ id, ship: s, name, player, me, profile, treasure, con
 
   const bar = `<div class="bar ${s.sinking ? 'theirs' : 'hull'}"><i style="width:${pct(s.hull / 100)}%"></i></div>`;
   const facts = `<p class="facts">${s.sinking ? 'Sinking' : `Hull ${hull}%`} · ${crew} of ${Math.round(s.crewMax)} hands · ${d < 120 ? 'alongside' : miles(d) + ' off'}</p>`;
-  const html = `<button class="close" data-close aria-label="Close">×</button><h2>${esc(title)}</h2>`
+  const html = `<button class="close" data-close aria-label="Close" title="Close (X or Esc)">×</button><h2>${esc(title)}</h2>`
     + `<small>${esc(cap(cls))} · ${esc(whose)}</small>${bar}${facts}`
     + lines.map((l) => `<p>${esc(l)}</p>`).join('') + acts.join('')
     + hints.map((h) => `<p class="hint">${esc(h)}</p>`).join('');

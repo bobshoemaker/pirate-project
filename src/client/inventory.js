@@ -588,6 +588,13 @@ export class Inventory {
     this.selected = pick && (e.pointerType === 'touch' || this.actions(pick).length) ? pick : null;
     this.notice = ''; this.key = ''; this.update(this.profile);
   }
+  /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
+  showLoot(id, p = this.profile) {
+    if (this.dragSource || this.pointerItem) return;        // not out from under something being carried
+    this.crate = id; this.selected = null; this.hidePop();
+    if (!this.open) this.toggle();
+    this.key = ''; this.update(p);
+  }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
     if (this.open && !this.frame) this.frame = frameElement(this.root);

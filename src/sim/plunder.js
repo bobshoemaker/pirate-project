@@ -6,7 +6,7 @@
  * was in her.
  */
 import { CLASSES } from '../ships.js';
-import { ITEMS, cargoLoot, goldEntries, bagOf, boxOf, entryValue, entryId, isGold, entryLeft, lootBox, footprint, LOOT_REACH, LOOT_SPEED, add } from './inventory.js';
+import { ITEMS, cargoLoot, goldEntries, bagOf, boxOf, entryValue, entryId, isGold, goldIn, entryLeft, lootBox, footprint, LOOT_REACH, LOOT_SPEED, add } from './inventory.js';
 
 /** A merchantman's wealth is part coin, part goods; a pirate's, or a treasure ship's specie, is all coin. */
 export const TRADER_COIN = 0.6;
@@ -58,16 +58,23 @@ export function crateCount(ship) {
 }
 
 /**
- * Crates with these lots in them, round (x, y): up to n, the lots shared out so each holds about as much room's worth,
- * and none empty; with `always` (a ship gone down or given up), one crate even with nothing to put in it, so every wreck
- * can be searched and only a search shows it empty. Each lies where it was put for world.wreckLife (the whole of a
- * voyage), emptied or not (World.updateCrates). Returns them.
+ * Crates with these lots in them, round (x, y): up to n, what she carried shared out evenly among them. Her coin is
+ * split into equal shares, one to each crate (an odd piece or two to the poorest); her other things are dealt out the
+ * biggest first, each to the crate with the least room taken (the least worth, where that is even), so each holds
+ * about as much. None is empty unless `always` (a ship gone down or given up), which makes one crate even with nothing
+ * to put in it, so every wreck can be searched and only a search shows it empty. Each lies where it was put for
+ * world.wreckLife (the whole of a voyage), emptied or not (World.updateCrates). Returns them.
  */
 export function dropCrates(world, x, y, entries, source, n = 1, always = false) {
-  const lots = entries.filter(Boolean).sort((a, b) => area(b) - area(a));
-  const k = Math.max(1, Math.min(n, lots.length));
-  const parts = Array.from({ length: k }, () => ({ lots: [], room: 0 }));
-  for (const e of lots) { const p = parts.reduce((a, b) => (b.room < a.room ? b : a)); p.lots.push(e); p.room += area(e); }
+  const all = entries.filter(Boolean), coin = goldIn(all);
+  const goods = all.filter((e) => !isGold(e)).sort((a, b) => area(b) - area(a) || worthOf(b) - worthOf(a));
+  const k = Math.max(1, Math.min(n, goods.length + coin));
+  const parts = Array.from({ length: k }, () => ({ lots: [], room: 0, worth: 0 }));
+  const least = () => parts.reduce((a, b) => (b.room < a.room || (b.room === a.room && b.worth < a.worth) ? b : a));
+  for (const e of goods) { const p = least(); p.lots.push(e); p.room += area(e); p.worth += worthOf(e); }
+  const share = Math.floor(coin / k);
+  let odd = coin - share * k;
+  for (const p of [...parts].sort((a, b) => a.worth - b.worth)) { const c = share + (odd > 0 ? 1 : 0); odd--; p.lots.push(...goldEntries(c)); p.worth += c; }
   const out = [], turn = Math.random() * Math.PI * 2;
   parts.forEach((part, i) => {
     if (!part.lots.length && !always) return;
@@ -83,6 +90,7 @@ export function dropCrates(world, x, y, entries, source, n = 1, always = false) 
   });
   return out;
 }
+const worthOf = entryValue;
 const area = (e) => { const [w, h] = footprint(e); return w * h; };
 
 /** The coin in a list of lots, cut by a share (what goes down with a ship sunk), as fresh piles with the rest. */

@@ -121,6 +121,28 @@ test('swivels strengthen boarders only with swivel shot aboard; an NPC always ha
   assert.equal(crewQuality(npc, w), crewQuality(npc), 'an NPC never runs short');
 });
 
+test('the debug panel gives a stock of every kind of shot: into the hold at sea, the storehouse at home', () => {
+  const p = atSea(), inv = p.profile.inventory, msgs = () => w.drain().filter((e) => e.t === 'toast' && e.to === p.id).map((e) => e.text);
+  w.drain();
+  w.command(p.id, { c: 'debugAmmo' });
+  assert.deepEqual(inv.cargo, { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2 });
+  assert.equal(ammoLeft(inv, 'round'), 72); assert.equal(ammoLeft(inv, 'swivel'), 24);
+  assert.ok(msgs().some((t) => /7 lots of shot in the hold/.test(t)));
+  // a full hold takes what it has room for and says so
+  let said = [];
+  for (let i = 0; i < 6 && !said.some((t) => /no room|No room/.test(t)); i++) { w.command(p.id, { c: 'debugAmmo' }); said = msgs(); }
+  assert.ok(said.some((t) => /no room for \d+ more|No room in the hold/.test(t)), 'a sloop holds only so much');
+  assert.ok(p.profile.inventory.layout.cargo.filter(Boolean).length <= p.ship.holdMax);
+  // at home, into the storehouse
+  const q = emptyHold(w.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } })), stash = { ...q.profile.inventory.stash };
+  w.command(q.id, { c: 'debugAmmo' });
+  assert.equal(q.profile.inventory.stash.round_shot_1, (stash.round_shot_1 || 0) + 3);
+  assert.equal(q.profile.inventory.stash.swivel_shot_1, (stash.swivel_shot_1 || 0) + 2);
+  // refused where debug orders are off
+  const off = new World({ freeRoam: true, debug: false, npcs: { trader: 0, navy: 0, raider: 0 } }), r = off.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } }), before = JSON.stringify(r.profile.inventory.stash);
+  off.command(r.id, { c: 'debugAmmo' }); assert.equal(JSON.stringify(r.profile.inventory.stash), before);
+});
+
 test('a partly used lot keeps its count when left in loot and taken again, stored and loaded, and saved', () => {
   const p = atSea(), inv = p.profile.inventory;
   stow(p, [null, 'round_shot_1@17']);

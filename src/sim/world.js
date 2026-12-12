@@ -8,7 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
-import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
+import { initInventory, inventoryCommand, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
 import polys from '../../assets/chart.js';
@@ -37,6 +37,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 const GRID = 512;                        // art px per cell of the ship index
 const CRATE_LIFE = 600;                  // seconds floating cargo lasts before it sinks
+const DEBUG_SHOT = { round_shot_1: 3, chain_shot_1: 1, grapeshot_1: 1, swivel_shot_1: 2 };   // the debug panel's stock of shot: a new captain's, and chain
 const WRECK_LIFE = 1200;                 // and what is left of a sunk ship on the open sea, to be searched: it lies where she went down
 const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their balls hit than a ship's, but they hit harder
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
@@ -756,6 +757,7 @@ export class World {
     if (msg.c === 'board') return startBoarding(this, p, say);
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     if (msg.c === 'debugLoot') return this.debugLoot(p, say);
+    if (msg.c === 'debugAmmo') return this.debugAmmo(p, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
@@ -947,6 +949,25 @@ export class World {
     this.ships.set(e.id, e);
     this.index();
     say(`Debug: the ${e.name}, a crippled ${SHIP_CLASSES[e.cls].name.toLowerCase()} (${role}), alongside. T to board her`);
+  }
+
+  /**
+   * Debug: a stock of every kind of shot (DEBUG_SHOT): at sea into her hold, wherever each lot fits; at home into the
+   * storehouse.
+   */
+  debugAmmo(p, say) {
+    const s = p.ship, inv = p.profile.inventory, home = p.inside;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!home && (!s || s.sinking || s.gone)) return say('You need a ship at sea, or to be at home');
+    syncLayout(inv, s);
+    let given = 0, left = 0;
+    for (const [id, n] of Object.entries(DEBUG_SHOT)) for (let i = 0; i < n; i++) {
+      if (home ? putLot(inv, 'stash', id) : putLot(inv, 'cargo', id, s.holdMax - s.cargo, s)) given++;
+      else left++;
+    }
+    syncLayout(inv, s);
+    if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
+    say(given ? `Debug: ${given} lots of shot ${home ? 'in the storehouse' : 'in the hold'}${left ? `; no room for ${left} more` : ''}` : 'No room in the hold for any shot');
   }
 
   /** Debug: a scatter of floating cargo just ahead of her, to sail over and haul aboard. */

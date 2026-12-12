@@ -506,7 +506,7 @@ function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
-  else if (ev.t === 'toast') toast(ev.text);
+  else if (ev.t === 'toast') { toast(ev.text); inventory?.tell(ev.text); }
   else if (ev.t === 'wind') windShift = ev.shift || 0;
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
@@ -1730,6 +1730,7 @@ function toggleDebugPanel() {
     + '</div><h3>Boarding · a crippled ship alongside, ready to board (T)</h3><div class="row">'
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button>'
+    + '</div><h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
     + '</div><div class="foot"><button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
@@ -1744,6 +1745,10 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     el.hidden = true;
   } else if (t.dataset.dbgLoot !== undefined) {
     net?.send({ t: 'cmd', c: 'debugLoot' });
+    el.hidden = true;
+  } else if (t.dataset.dbgAmmo !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugAmmo' });
+    sound.ui('hammer', 0.8);
     el.hidden = true;
   } else if (t.dataset.dbgWreck !== undefined) {
     net?.send({ t: 'cmd', c: 'debugWreck' });

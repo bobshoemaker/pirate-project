@@ -242,11 +242,13 @@
 #inventory .compatible:not(.item-cell) { box-shadow: inset 0 0 0 2px var(--okInk), inset 0 0 0 4px rgba(150, 176, 98, 0.5) !important; }
 #inventory .fitting.compatible { background: rgba(150, 176, 98, 0.55); }
 /* the socket a fitting carried over its row would go in */
+#inventory .fitting.too-heavy { background: rgba(170, 60, 40, 0.55); box-shadow: inset 0 0 0 2px var(--red) !important; }
 #inventory .fitting.drop-socket { background: rgba(150, 176, 98, 0.85); outline: 2px solid rgba(238, 224, 182, 0.7); outline-offset: 1px; }
 #inventory.dragging .compatible:not(.item-cell):hover { background: rgba(150, 176, 98, 0.5); }
 /* the item carried is see-through, so the cells under it and the mark of where it would land show */
 .inventory-drag-ghost { position: fixed; z-index: 1000; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0.6; background: rgba(238, 224, 182, 0.3); box-shadow: inset 0 0 0 2px var(--ink); image-rendering: pixelated; }
 .inventory-drag-ghost img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.inventory-drag-ghost.too-heavy { background: rgba(170, 60, 40, 0.45); box-shadow: inset 0 0 0 2px var(--red); }
 
 /* tabs, as on the build bar */
 #inventory .inventory-tabs { display: flex; gap: 3px; margin: 0 0 10px; padding-bottom: 3px; border-bottom: 2px solid var(--rule); }

@@ -9,11 +9,14 @@ the game itself, played by a script.
 
 ## The pieces
 
-- `script.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
+- `script.txt` and `perform.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
   (`audio/vo.json`). Every cue in the picture and the sound is looked up from those words, so a new recording re-times
   the whole film. The script is written the way it would be said to a friend: long joined-up sentences, no slogans
-  and no exclamation marks. The take is the `eleven_v3` model at its middle setting with no style push, because a
-  voice that is urged on sounds like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
+  and no exclamation marks. What is sent to the voice is `perform.txt`: the same words, with a direction
+  for the tone in square brackets before some sentences ("[wry]", "[warm]"). The directions are not spoken. The take is
+  the `eleven_v3` model at its loosest setting (`STABILITY`, 0 unless set), where the voice's pitch moves most and it
+  follows the directions; there is still no style push and no added speed, because a voice that is urged on sounds
+  like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
   1.05 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`; `RAW=1 python3 tts.py`
   redoes the tempo and timings from those without recording again.
 - `src/client/shipsea.js`: the ship, shared with the home page. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film

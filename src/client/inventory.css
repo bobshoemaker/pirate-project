@@ -471,6 +471,7 @@
 #inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: var(--saber-hot, pointer); }
 #inventory .stats-sheet section { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(56, 38, 22, 0.25); }
 #inventory .stats-sheet h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
+#inventory .stats-sheet h5[data-tip] { cursor: var(--saber, help); }
 #inventory .stats-sheet h5 svg { width: 16px; height: 16px; flex: none; }
 #inventory .stats-sheet h5 small { margin-left: auto; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
 #inventory .st-row { display: grid; grid-template-columns: minmax(64px, 0.9fr) 1.4fr minmax(52px, auto); align-items: center; gap: 8px; min-height: 14px; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; cursor: var(--saber, help); }

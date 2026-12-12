@@ -17,9 +17,9 @@ const signed = (n, unit = '%') => `${n > 0 ? '+' : MINUS}${Math.abs(n)}${unit}`;
 const RELATIVE = [
   ['Speed', (s) => s.speed, true],
   ['Turning', (s) => s.turn, true],
-  ['Getting way on', (s) => s.acceleration, true],
-  ['Running before the wind', (s) => s.downwind, true],
-  ['Helm', (s) => s.helmResponse, true],
+  ['Acceleration', (s) => s.acceleration, true],
+  ['Speed downwind', (s) => s.downwind, true],
+  ['Helm response', (s) => s.helmResponse, true],
   ['Sail handling', (s) => s.handling / s.sailTime, true],
   ['Power', (s) => s.power, true],
   ['Reach', (s) => s.range, true],

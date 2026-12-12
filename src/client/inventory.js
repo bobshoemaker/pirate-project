@@ -123,11 +123,12 @@ export class Inventory {
     // Over a thing, a card tells you about it (popItem), its top left corner at the pointer and following it; it goes
     // when the pointer leaves, presses or starts to drag.
     this.root.addEventListener('pointerover', (e) => {
-      const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item]');
+      const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item], [data-tip]');
       if (el === this.popFor) return;
       this.hidePop();
       if (!el || this.dragSource || e.pointerType === 'touch') return;
-      this.popFor = el; this.popAt = [e.clientX, e.clientY]; this.popTimer = setTimeout(() => this.popItem(el), 120);
+      this.popFor = el; this.popAt = [e.clientX, e.clientY];
+      this.popTimer = setTimeout(() => (el.dataset.tip ? this.popTip(el) : this.popItem(el)), 120);
     });
     this.root.addEventListener('pointermove', (e) => { if (this.popFor && !this.dragSource) { this.popAt = [e.clientX, e.clientY]; this.placePop(); } });
     this.root.addEventListener('pointerout', (e) => { if (this.popFor && !this.popFor.contains(e.relatedTarget)) this.hidePop(); });
@@ -355,6 +356,15 @@ export class Inventory {
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
     pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    document.body.append(pop);
+    this.placePop();
+  }
+  /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
+  popTip(el) {
+    if (!el.isConnected) return;
+    const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
+    pop.setAttribute('role', 'tooltip');
+    pop.innerHTML = `<strong>${esc(el.dataset.tipTitle || '')}</strong><p>${esc(el.dataset.tip)}</p>`;
     document.body.append(pop);
     this.placePop();
   }
@@ -697,9 +707,9 @@ export class Inventory {
     // a bar on a scale up to 150%, the tick at 100%; or, with tick false, a plain share of a whole
     const gauge = (label, value, v, tip, { tick = true, max = 1.5, warn } = {}) => {
       const cls = warn ?? (tick ? (v > 1.03 ? 'up' : v < 0.97 ? 'down' : '') : '');
-      return `<div class="st-row ${cls}" title="${esc(tip)}"><span>${label}</span><b><i style="width:${Math.max(0, Math.min(1, v / (tick ? max : 1))) * 100}%"></i>${tick ? `<u style="left:${100 / max}%"></u>` : ''}</b><em>${value}</em></div>`;
+      return `<div class="st-row ${cls}" data-tip-title="${esc(label)}" data-tip="${esc(tip)}"><span>${label}</span><b><i style="width:${Math.max(0, Math.min(1, v / (tick ? max : 1))) * 100}%"></i>${tick ? `<u style="left:${100 / max}%"></u>` : ''}</b><em>${value}</em></div>`;
     };
-    const head = (icon, title, note = '') => `<h5>${CONDITION_ICONS[icon]}<span>${title}</span>${note ? `<small>${note}</small>` : ''}</h5>`;
+    const head = (icon, title, note = '', tip = '') => `<h5${tip ? ` data-tip-title="${esc(title)}" data-tip="${esc(tip)}"` : ''}>${CONDITION_ICONS[icon]}<span>${title}</span>${note ? `<small>${note}</small>` : ''}</h5>`;
     const rel = (v) => (v >= 0.995 && v <= 1.005 ? '' : v > 1 ? '+' : '−') + (Math.abs(Math.round((v - 1) * 100)) || 'standard') + (Math.abs(Math.round((v - 1) * 100)) ? '%' : '');
     const usable = allowedAmmo(s.loadout.battery), loaded = AMMO[s.ammo] ? s.ammo : 'round';
     const aims = { round: 'hull', chain: 'sails', grape: 'crew' };
@@ -714,28 +724,28 @@ export class Inventory {
     ].filter(Boolean);
     return `<div class="stats-sheet" role="dialog" aria-label="Ship stats">
       <header><h4>${esc(CLASSES[s.cls].name)}</h4>${button('×', 'stats', 'aria-label="Close ship stats"')}</header>
-      <section>${head('sails', 'Sailing', 'tick = her standard fit')}
-        ${gauge('Speed', rel(st.speed / stock.speed), st.speed / stock.speed, 'Top speed, against this ship as she comes from the yard')}
-        ${gauge('Turning', rel(st.turn / stock.turn), st.turn / stock.turn, 'How fast she comes about')}
-        ${gauge('Getting way on', rel(st.acceleration / stock.acceleration), st.acceleration / stock.acceleration, 'How quickly she gathers speed')}
-        ${gauge('Sail handling', rel(st.handling / st.sailTime), st.handling / st.sailTime, 'How quickly the hands set and take in sail')}
+      <section>${head('sails', 'Sailing', 'tick = her standard fit', 'How she handles under sail. Each bar compares her as fitted now with the same ship as she comes from the shipyard: the tick marks that standard fit, and a longer bar is better.')}
+        ${gauge('Speed', rel(st.speed / stock.speed), st.speed / stock.speed, 'Her top speed with the sails set. Torn sails, a short crew and a full hold slow her further (see Right now, below).')}
+        ${gauge('Turning', rel(st.turn / stock.turn), st.turn / stock.turn, 'How fast she turns when you steer (A / D).')}
+        ${gauge('Acceleration', rel(st.acceleration / stock.acceleration), st.acceleration / stock.acceleration, 'How quickly she picks up speed: after you set more sail (W), out of a sharp turn, or from a standstill. Heavy fittings and a full hold make her slower to get going.')}
+        ${gauge('Sail handling', rel(st.handling / st.sailTime), st.handling / st.sailTime, 'How quickly the crew raises or lowers the sails when you change sail (W / S), and heaves up the anchor. A short crew is slower at it.')}
       </section>
-      <section>${head('guns', esc(BATTERY_NAME(s.loadout.battery)), 'tick = medium guns')}
-        ${gauge('Fires every', st.reload.toFixed(1) + 's', medium.reload / st.reload, 'Seconds to reload a broadside; the bar is fuller the faster she fires')}
-        ${gauge('Power', rel(st.power), st.power, 'Hull damage of each ball')}
-        ${gauge('Reach', rel(st.range), st.range, 'How far her shot carries')}
-        ${gauge('Accuracy', rel(1 / st.spread), 1 / st.spread, 'How tight the broadside lands; scatter grows with range')}
+      <section>${head('guns', esc(BATTERY_NAME(s.loadout.battery)), 'tick = medium guns', 'Her broadside guns. Each bar compares them with medium guns: the tick marks medium guns, and a longer bar is better.')}
+        ${gauge('Fires every', st.reload.toFixed(1) + 's', medium.reload / st.reload, 'Seconds to reload a broadside. The bar is fuller the faster she fires.')}
+        ${gauge('Power', rel(st.power), st.power, 'How much hull damage each round shot does.')}
+        ${gauge('Reach', rel(st.range), st.range, 'How far her shot carries.')}
+        ${gauge('Accuracy', rel(1 / st.spread), 1 / st.spread, 'How tightly a broadside lands. Shot scatters more the farther it flies.')}
         <div class="st-shot">${['round','chain','grape'].map((id) => `<span class="${id === loaded ? 'loaded' : ''} ${usable.includes(id) ? '' : 'barred'}" title="${esc(AMMO[id].name)}: ${usable.includes(id) ? 'aims at her ' + aims[id] : 'these guns cannot fire it'}">${SHOT_ICONS[id]}<small>${AMMO[id].name.split(' ')[0]}</small><em>${aims[id]}</em></span>`).join('')}</div>
       </section>
-      <section>${head('hull', 'Protection')}
-        ${gauge('Hull', String(st.hullMax), st.hullMax / stock.hullMax, 'Hull points, against her standard fit', { tick: true })}
+      <section>${head('hull', 'Protection', '', 'How much punishment her hull can take before she sinks.')}
+        ${gauge('Hull', String(st.hullMax), st.hullMax / stock.hullMax, 'Hull points: she sinks when they run out. The bar compares them with her standard fit.', { tick: true })}
         ${gauge('Armor', armor > 0.005 ? "−" + pct(armor) + ' dmg' : 'none', armor / 0.6, 'Hull damage she shrugs off (at most 60%). Round shot pierces 10 points of it, chain 2, grape none', { tick: false })}
       </section>
-      <section>${head('weight', 'Load', 'heavier is slower')}
+      <section>${head('weight', 'Load', 'heavier is slower', 'The weight she carries. The heavier she is, the slower she sails and turns.')}
         ${gauge('Fittings', `${st.weight.toFixed(1)} / ${st.tonnage}t`, fitLoad, `Guns and fittings against her tonnage. A full load costs her about 12% speed and 15% turning; she cannot be fitted past it`, { tick: false, warn: fitLoad > 1 ? 'down' : '' })}
         ${gauge('Cargo', `${Math.round(laden * st.cargoWeightMax)} / ${st.cargoWeightMax}`, laden, 'What is in her hold. A full hold costs up to 15% speed and makes her slower to answer', { tick: false, warn: laden >= 1 ? 'down' : '' })}
       </section>
-      <section>${head('trim', 'Right now', causes.length ? 'of her best' : '<b class="ok">in full trim</b>')}
+      <section>${head('trim', 'Right now', causes.length ? 'of her best' : '<b class="ok">in full trim</b>', 'How she is doing at this moment, as a share of her best. Torn sails, a short crew and a full hold all cost her.')}
         ${gauge('Speed', pct(perf.speed), perf.speed, 'Her speed now, from sails, crew and cargo', { tick: false, warn: perf.speed < 0.95 ? 'down' : '' })}
         ${gauge('Turning', pct(perf.turn), perf.turn, 'Her turning now', { tick: false, warn: perf.turn < 0.95 ? 'down' : '' })}
         ${gauge('Reload', pct(perf.reload), perf.reload, 'How fast the guns are served now: a short crew is slower', { tick: false, warn: perf.reload < 0.95 ? 'down' : '' })}

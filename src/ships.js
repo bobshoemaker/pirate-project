@@ -264,19 +264,28 @@ const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'bo
 // Workshop mods: a battery or a fitting improved by the shipwright (src/sim/workshop.js)
 // ---------------------------------------------------------------------------
 /**
- * A modified piece is named by its plain id and its mods, in alphabetical order, each after a '+': 'long+bored+sights'
- * is long guns bored out and sighted, 'ribs+fine' reinforced ribs of fine work. The name is all there is to it, so a
- * modified piece goes wherever a plain one does (the stash, the hold, her fittings, a wreck, the fleet) and comes out
- * the same. BATTERY and UPGRADES answer for any such name that is allowed, with the numbers its mods give it; only the
- * plain ones are listed (Object.keys).
+ * Every battery and fitting is in a condition, and the condition is how many mods it takes (its slots): a worn piece
+ * one, a sound one two, a pristine one three (GRADES). The traders sell sound pieces; what is found at sea comes in any
+ * condition (src/sim/inventory.js lootGrades). Condition changes nothing else about a piece but what it is worth.
  *
- * Each mod is a gain with a price, as the fittings are, and a piece takes MAX_MODS at most, none twice, so no mod
- * makes a piece twice as good: the test in tests/workshop.test.js keeps the best of them within bounds.
+ * A piece is named by its plain id, its condition after a '#' if it isn't sound, and its mods in alphabetical order,
+ * each after a '+': 'long#3+bored+sights' is pristine long guns bored out and sighted, 'ribs+fine' sound reinforced
+ * ribs of fine work, 'ribs#1' worn ones. The name is all there is to it, so a piece goes wherever a plain one does (the
+ * stash, the hold, her fittings, a wreck, the fleet) and comes out the same. BATTERY and UPGRADES answer for any such
+ * name that is allowed, with the numbers its mods give it; only the plain ones are listed (Object.keys). What a player
+ * sees it called is the plain name: its condition and mods are shown beside it.
+ *
+ * Each mod is a gain with a price, as the fittings are, and none goes on a piece twice, so no mod makes a piece twice
+ * as good: the test in tests/workshop.test.js keeps the best of them within bounds.
  * on: what it goes on (battery, or fitting); stats multiply a battery's own numbers; cost: gold and what the
  * shipwright needs from the stash. A fitting's mods work on what the fitting does (its own mods): fine work makes its
  * gains a third more, easing halves what it costs her, lightening halves its weight.
  */
-export const MAX_MODS = 2;
+export const GRADES = { 1: { name: 'Worn', value: 0.7 }, 2: { name: 'Sound', value: 1 }, 3: { name: 'Pristine', value: 1.4 } };
+/** A piece in no other condition is sound. */
+export const SOUND = 2;
+/** The most mods any piece takes: a pristine one's. */
+export const MAX_MODS = 3;
 export const WORK = {
   bored: { on: 'battery', name: 'Bored out', label: 'bored', desc: 'Bored out to a bigger ball: hits 10% harder, reloads 9% slower.', stats: { power: 1.1, reload: 1.09 }, cost: { gold: 250, iron: 2 } },
   sights: { on: 'battery', name: 'Sights and quoins', label: 'sighted', desc: 'Sights and finer quoins: groups 15% tighter and reaches 5% farther.', stats: { spread: 0.85, range: 1.05 }, cost: { gold: 200, iron: 1 } },
@@ -292,10 +301,20 @@ const MATERIAL = { hull: 'iron', guns: 'iron', hold: 'iron', rig: 'silk', crew: 
 const BETTER = { hull: 1, armor: -1, speed: 1, turn: 1, accelerationMod: 1, inertia: -1, rakeResist: -1, fireStart: -1, fireRate: -1, helmResponse: 1, sailTime: -1, rigDamage: -1,
   downwind: 1, upwind: 1, yardCrit: -1, mastDamage: -1, handling: 1, reload: -1, spread: -1, crew: 1, repair: 1, surgeon: 1, hold: 1 };
 const gainOf = (k, v) => (ADDITIVE.has(k) ? v : v - 1) * (BETTER[k] || 0);       // > 0 a gain, < 0 a cost
-/** The plain id of a piece, without its mods: 'long+bored' is 'long'. */
-export const baseOf = (id) => (typeof id === 'string' ? id.split('+')[0] : id);
+const PIECE = /^([a-z]+)(?:#([13]))?((?:\+[a-z]+)*)$/;
+/** A piece's id taken apart: { base, grade, work }, or null if it isn't written as one. */
+export function pieceOf(id) {
+  const m = typeof id === 'string' ? PIECE.exec(id) : null;
+  return m ? { base: m[1], grade: m[2] ? Number(m[2]) : SOUND, work: m[3] ? m[3].slice(1).split('+') : [] } : null;
+}
+/** The plain id of a piece, without its condition or mods: 'long#3+bored' is 'long'. */
+export const baseOf = (id) => (typeof id === 'string' ? id.split(/[+#]/)[0] : id);
 /** The mods on a piece: 'long+bored+sights' has ['bored', 'sights']. */
-export const workOf = (id) => (typeof id === 'string' ? id.split('+').slice(1) : []);
+export const workOf = (id) => pieceOf(id)?.work || [];
+/** A piece's condition (GRADES), which is how many mods it takes: a worn one 1, a sound one 2, a pristine one 3. */
+export const gradeOf = (id) => pieceOf(id)?.grade ?? SOUND;
+/** A piece's id from its parts, written the one way it always is. */
+export const pieceId = (base, grade = SOUND, work = []) => base + (grade === SOUND ? '' : '#' + grade) + [...work].sort().map((w) => '+' + w).join('');
 /** Whether mod w may go on a plain battery (b, from the battery table) or fitting (u). */
 export function workFits(w, b, u) {
   const m = Object.hasOwn(WORK, w) ? WORK[w] : null;
@@ -316,40 +335,41 @@ export function workCost(w, b, u) {
   return out;
 }
 /** The id of a piece with one more mod: in order, so the same piece is always written the same. */
-export const withWork = (id, w) => [baseOf(id), ...[...workOf(id), w].sort()].join('+');
+export const withWork = (id, w) => pieceId(baseOf(id), gradeOf(id), [...workOf(id), w]);
+/** The same piece in another condition. */
+export const withGrade = (id, g) => pieceId(baseOf(id), g, workOf(id));
 const workLabel = (work) => work.map((w) => WORK[w].label).join(', ');
-/** The mods of an id, if they are allowed on its base in the table: in order, none twice, MAX_MODS at most. */
-function allowedWork(id, plain, isBattery) {
-  const work = workOf(id), base = baseOf(id);
-  if (!work.length || work.length > MAX_MODS || !Object.hasOwn(plain, base)) return null;
-  for (let i = 0; i < work.length; i++) {
-    if (i && work[i] <= work[i - 1]) return null;
-    if (!workFits(work[i], isBattery ? plain[base] : null, isBattery ? null : plain[base])) return null;
+/** The parts of an id, if it is written as a piece of the table and its mods are allowed on it: in order, none twice, no more than its condition takes. */
+function allowedPiece(id, plain, isBattery) {
+  const pc = pieceOf(id);
+  if (!pc || !Object.hasOwn(plain, pc.base) || pc.work.length > pc.grade || pieceId(pc.base, pc.grade, pc.work) !== id) return null;
+  for (let i = 0; i < pc.work.length; i++) {
+    if (i && pc.work[i] <= pc.work[i - 1]) return null;
+    if (!workFits(pc.work[i], isBattery ? plain[pc.base] : null, isBattery ? null : plain[pc.base])) return null;
   }
-  return work;
+  return pc;
 }
 const workValue = (work, b, u) => work.reduce((v, w) => v + workCost(w, b, u).gold, 0);
 function moddedBattery(id) {
-  const work = allowedWork(id, BASE_BATTERY, true);
-  if (!work) return undefined;
-  const B = BASE_BATTERY[baseOf(id)], out = { ...B, base: baseOf(id), work };
+  const pc = allowedPiece(id, BASE_BATTERY, true);
+  if (!pc) return undefined;
+  const { base, grade, work } = pc, B = BASE_BATTERY[base], out = { ...B, base, grade, work };
   for (const w of work) for (const [k, v] of Object.entries(WORK[w].stats)) out[k] *= v;
-  out.value = B.value + workValue(work, B);
-  out.name = `${B.name} (${workLabel(work)})`;
-  out.desc = `${B.desc} ${work.map((w) => WORK[w].desc).join(' ')}`;
+  out.value = Math.round(B.value * GRADES[grade].value) + workValue(work, B);
+  out.desc = `${B.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim();
   return out;
 }
 function moddedUpgrade(id) {
-  const work = allowedWork(id, BASE_UPGRADES, false);
-  if (!work) return undefined;
-  const U = BASE_UPGRADES[baseOf(id)], mods = {};
+  const pc = allowedPiece(id, BASE_UPGRADES, false);
+  if (!pc) return undefined;
+  const { base, grade, work } = pc, U = BASE_UPGRADES[base], mods = {};
   for (const [k, v] of Object.entries(U.mods)) {
     const g = gainOf(k, v);
     const scale = g > 0 && work.includes('fine') ? 4 / 3 : g < 0 && work.includes('eased') ? 0.5 : 1;
     mods[k] = Math.round((ADDITIVE.has(k) ? v * scale : 1 + (v - 1) * scale) * 1000) / 1000;
   }
-  return { ...U, base: baseOf(id), work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: U.value + workValue(work, null, U),
-    name: `${U.name} (${workLabel(work)})`, desc: `${U.desc} ${work.map((w) => WORK[w].desc).join(' ')}` };
+  return { ...U, base, grade, work, mods, weight: work.includes('lightened') ? U.weight / 2 : U.weight, value: Math.round(U.value * GRADES[grade].value) + workValue(work, null, U),
+    desc: `${U.desc} ${work.map((w) => WORK[w].desc).join(' ')}`.trim() };
 }
 /**
  * A table that also answers for the modified pieces of the plain ones in it (made the first time they are asked for,
@@ -359,7 +379,7 @@ function withMods(plain, make) {
   const made = new Map();
   const get = (k) => {
     if (Object.hasOwn(plain, k)) return plain[k];
-    if (typeof k !== 'string' || !k.includes('+')) return undefined;
+    if (typeof k !== 'string' || !/[+#]/.test(k)) return undefined;
     if (!made.has(k)) made.set(k, make(k));
     return made.get(k);
   };

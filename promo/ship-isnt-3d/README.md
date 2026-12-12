@@ -1,0 +1,71 @@
+# "This ship isn't 3D": a short for social media
+
+A 47-second vertical video (1080 by 1920, 30 frames a second) about how the game draws its ships: the frigate is 116
+flat slices in a stack. It opens and closes on a real fight from the game, and in between it shows four problems and
+their fixes, one after another.
+
+Nothing in it is drawn for the film. The ship is the game's own model, drawn by the game's own shaders; the fights are
+the game itself, played by a script.
+
+## The pieces
+
+- `script.txt`: the narration. `tts.py` has ElevenLabs speak it and saves `audio/vo.mp3` with a timing for every word
+  (`audio/vo.json`). Every cue in the picture and the sound is looked up from those words, so a new recording re-times
+  the whole film. The script is written the way it would be said to a friend: long joined-up sentences, no slogans
+  and no exclamation marks. The take is the `eleven_v3` model at its middle setting with no style push, because a
+  voice that is urged on sounds like a machine selling something. It is sped up only slightly afterward (`TEMPO`,
+  1.05 unless set). The take as it came is kept as `audio/raw.mp3` and `audio/raw.json`; `RAW=1 python3 tts.py`
+  redoes the tempo and timings from those without recording again.
+- `src/client/shipsea.js`: the ship, shared with the home page. It is the inventory portrait's renderer (`src/client/shipstack.js`) with controls a film
+  needs: pull the stack apart, lay it flat, build it a slice at a time, and switch each step of the drawing off (light,
+  wind, shadow, foam) on either side of a wipe. The water, cloth and fitting shaders are imported from the game.
+- `film.html` and `film.js`: the timeline. `window.seek(t)` draws the frame at `t` seconds: the ship, the captions,
+  the problem cards and the battle clips.
+- `battle.cjs`: plays the real game for the camera. It replaces the page's clock, so the game only moves when the
+  script steps it, 1/30 s at a time, and takes a picture after each step. That is how a machine without a graphics card
+  gets smooth footage. An autopilot steers the frigate to bring her broadside onto the nearest enemy and fires.
+  `battle/clips.json` says which frames became the two clips and when the guns fire in them.
+- `capture.cjs`: steps through `film.html` and saves every frame to `out/frames/`.
+- `mix.py`: the sound (the narration, the game's ocean and the game's own effects from `assets/sfx/`) and the final
+  `out/ship-isnt-3d.mp4`.
+
+## Making it again
+
+```bash
+python3 -m http.server 8091          # from the repository's root, for the film page
+```
+
+```bash
+PORT=8090 npm start                  # from the repository's root, for the battle capture
+```
+
+Then, from this folder:
+
+```bash
+python3 tts.py                       # only to re-record the narration
+```
+
+```bash
+SEED=1 ZOOM=-170 PRE=250 FRAMES=640 EVERY=1 TAG=a node battle.cjs run    # only to re-record the fight
+```
+
+```bash
+node capture.cjs 3
+```
+
+```bash
+python3 mix.py
+```
+
+`battle.cjs` writes its frames to `battle/a_0250.png` onward, with a log of broadsides and hits in `battle/a.json`.
+The clips the film uses are a run of those frames copied to `battle/a_000.png` and `battle/b_000.png` onward, with
+their count in `battle/clips.json`. The frames and `out/` are not kept in the repository.
+
+It needs Node with Playwright and Chromium, Python 3, and ffmpeg.
+
+## What is and is not the game
+
+- The four "before" pictures are the real renderer with one step switched off, to show what that step does. They are
+  not how the game looked at some earlier date.
+- The sun going round the ship in the second fix is the film's: in the game the light stays where it is.
+- The narration is a synthetic voice made from the owner's own. The sound effects are the game's.

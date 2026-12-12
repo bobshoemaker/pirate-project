@@ -15,7 +15,11 @@
  *
  * Environment: PORT (default 8080), DATA_DIR (default server/data), START_PORT (a port id where
  * every new captain starts, for testing; otherwise each starts at a free port at random),
- * NO_DEBUG=1 (refuse debug orders such as spawning an enemy ship).
+ * NO_DEBUG=1 (refuse debug orders such as spawning an enemy ship), TRUST_PROXY=1 (the server is behind a proxy that
+ * sets X-Forwarded-For, so count sign-up tries by the address in it).
+ *
+ * It also serves the home page at /home/ (home/), whose form posts an email address to /signup; the addresses are
+ * kept in server/data/signups.json (server/signups.js).
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -28,6 +32,7 @@ import { Host } from '../src/sim/host.js';
 import { Voyage } from '../src/sim/voyage.js';
 import { MAPS, MAP_BY_ID, mapFrame } from '../src/sim/maps.js';
 import { Chart } from '../src/sim/chart.js';
+import { Signups, Throttle, parseBody } from './signups.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
@@ -53,6 +58,46 @@ const store = {
   save: (token, profile) => { profiles[token] = structuredClone(profile); writeJson('profiles.json', profiles); },
   token: () => crypto.randomBytes(16).toString('hex'),
 };
+
+// ---------------------------------------------------------------------------
+// Early access: the addresses people leave on the home page
+// ---------------------------------------------------------------------------
+const signups = new Signups(readJson('signups.json', []));
+const signupTries = new Throttle();
+
+function signUp(req, res) {
+  const type = req.headers['content-type'] || '';
+  const plain = !type.includes('application/json');        // the form sent by the browser itself, where the page's script did not run
+  const reply = (code, body) => {
+    if (plain) {
+      const said = body.ok ? "You're on the muster roll. We'll write when there's a berth for you."
+        : body.error === 'invalid' ? "That doesn't look like an email address. Go back and check it." : "That didn't go through. Go back and try again in a few minutes.";
+      res.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Early access</title>`
+        + `<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;background:#0f3966;color:#f3e9cf;font:16px/1.6 ui-monospace,monospace;text-align:center">`
+        + `<p style="margin:0;max-width:32em">${said}</p><p style="margin:0"><a href="/home/" style="color:#deb254">Back to the home page</a></p>`);
+      return;
+    }
+    res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end('POST only'); return; }
+  const from = (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
+  if (!signupTries.allow(from)) { req.resume(); reply(429, { ok: false, error: 'busy' }); return; }
+  let text = '', over = false;
+  req.setEncoding('utf8');
+  req.on('data', (d) => { if (text.length + d.length > 2048) over = true; else text += d; });
+  req.on('end', () => {
+    if (over) return reply(413, { ok: false, error: 'invalid' });
+    const body = parseBody(text, type);
+    if (body.website) return reply(200, { ok: true });       // a field no person can see: only a robot fills it in
+    const did = signups.add(body.email);
+    if (did === 'invalid') return reply(400, { ok: false, error: 'invalid' });
+    if (did === 'full') return reply(503, { ok: false, error: 'full' });
+    if (did === 'added') { writeJson('signups.json', signups.list); console.log(`Early access: ${signups.list.length} signed up`); }
+    reply(200, { ok: true });      // the same answer for an address already on the list, so the form cannot tell anyone who signed up
+  });
+}
 
 const t0 = Date.now();
 const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1, debug: process.env.NO_DEBUG !== '1' });
@@ -113,12 +158,15 @@ function save() {
 // ---------------------------------------------------------------------------
 // Static files: only the game's own folders.
 // ---------------------------------------------------------------------------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css', '.mp3': 'audio/mpeg' };
-const SERVED = ['index.html', 'src/', 'assets/'];
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
+const SERVED = ['index.html', 'src/', 'assets/', 'home/'];
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+  if (url.pathname === '/home') { res.writeHead(302, { location: '/home/' }); res.end(); return; }      // so the page's relative addresses hold
+  if (rel === 'home/') rel = 'home/index.html';
+  if (url.pathname === '/signup') { signUp(req, res); return; }
   if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/opening') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.openingInfo())); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values(), ...[...voyages.values()].map(v => v.host)].reduce((n, h) => n + h.sessions.size, 0), instances: instances.size, voyages: voyages.size })); return; }

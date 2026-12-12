@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#000}canvas{width:1080px;height:1920px;image-rendering:pixelated;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { FilmGL, loadShip } from '../../src/client/shipsea.js';
+const q = Object.fromEntries(new URLSearchParams(location.search));
+const num = (k, d) => (k in q ? Number(q[k]) : d);
+const W = 540, H = 960;
+const gl = new FilmGL(document.getElementById('c'));
+gl.resize(W, H);
+const ship = await loadShip(q.ship || 'frigate');
+gl.setShip(ship);
+window.film = gl;
+window.drawState = (st) => gl.draw({ cam: [W / 2, H * 0.62, 2.4], yaw: 0.9, set: 1, time: 3, drift: [0, 0], lively: 0.6, ...st });
+const st = {};
+for (const k of ['yaw', 'spread', 'explode', 'lift', 'thick', 'wind', 'lit', 'normals', 'shadow', 'foam', 'set', 'time', 'wipe', 'lively']) if (k in q) st[k] = num(k);
+if ('scale' in q || 'cy' in q) st.cam = [W / 2, H * num('cy', 0.62), num('scale', 2.4)];
+if ('flat' in q) st.flat = [0.05, 0.13, 0.19, num('flat')];
+if ('bz' in q) st.build = { z: num('bz'), band: num('bb', 12), fall: num('bf', 200), side: num('bs', 0) };
+window.drawState(st);
+window.ready = true;
+</script>

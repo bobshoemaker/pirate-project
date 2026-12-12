@@ -62,6 +62,8 @@ npm start
 
 Then visit `http://localhost:8080`. Set `PORT` to change the port. Captains' profiles, their coves and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
 
+The server also has a home page at `http://localhost:8080/home/`, where people leave an email address for early access; the addresses are kept in `server/data/signups.json` (see `home/README.md`).
+
 Without a server, serve the folder as plain files (or open it on GitHub Pages) and the browser runs the world itself, with the same code, and you sail alone:
 
 ```bash

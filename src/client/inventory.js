@@ -635,7 +635,7 @@ export class Inventory {
       }).join('');
       // however many sockets a part has they go in the one row: four to a line, smaller ones five, and so on down
       const names = fitted.map((id) => ITEMS[id].name).join(', ');
-      return `<div class="slot-row ${n > 4 ? 'many' : n <= 2 ? 'wide' : 'some'}" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
+      return `<div class="slot-row ${n > 4 ? 'many' : n <= 2 ? 'wide' : n === 3 ? 'some' : 'four'}" data-part="${kind}"><small>${label} <em>${fitted.length} / ${n}</em></small><div class="slot-sockets">${sockets}</div><p class="slot-names ${names ? '' : 'empty'}" title="${esc(names)}">${esc(names) || 'Nothing fitted'}</p></div>`;
     }).join('');
   }
   /**

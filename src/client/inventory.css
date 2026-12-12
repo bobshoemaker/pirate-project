@@ -119,10 +119,11 @@
 #inventory .slot-row small em { font-style: normal; color: var(--val); }
 #inventory .slot-sockets { display: flex; flex-wrap: wrap; gap: 4px; }
 /* the guns and most fittings are long things: a part with one or two sockets has them twice as wide as high, a part
-   with three or four a little wider than high, so what is fitted is drawn big enough to make out */
+   with three a little wider than high, so what is fitted is drawn big enough to make out; four are square, and all
+   of them fit the column's width on one line */
 #inventory .slot-row .fitting { width: 36px; height: 36px; border-width: 6px; }
-#inventory .slot-row.wide .fitting { width: 78px; height: 40px; border-width: 5px; padding: 1px; }
-#inventory .slot-row.some .fitting { width: 48px; border-width: 5px; padding: 1px; }
+#inventory .slot-row.wide .fitting { width: 72px; height: 36px; border-width: 5px; padding: 1px; }
+#inventory .slot-row.some .fitting { width: 48px; height: 36px; border-width: 5px; padding: 1px; }
 #inventory .slot-row.many .fitting { width: 28px; height: 28px; border-width: 4px; }
 #inventory .slot-row .slot-names { margin: 2px 0 0; font-size: 8px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--val); }
 #inventory .slot-row .slot-names.empty { color: var(--faded); }
@@ -130,8 +131,8 @@
 @container vessel (max-height: 480px) {
   #inventory .slot-row .slot-names { display: none; }
   #inventory .slot-row .fitting { width: 30px; height: 30px; border-width: 5px; }
-  #inventory .slot-row.wide .fitting { width: 56px; }
-  #inventory .slot-row.some .fitting { width: 38px; }
+  #inventory .slot-row.wide .fitting { width: 56px; height: 30px; }
+  #inventory .slot-row.some .fitting { width: 38px; height: 30px; }
   #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
 }
 /* shorter still: a part is one line, its name on the left and its sockets on the right, and the hold's hint goes */
@@ -141,8 +142,8 @@
   #inventory .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
   #inventory .slot-row .slot-sockets { justify-content: flex-end; gap: 3px; }
   #inventory .slot-row .fitting, #inventory .slot-row.many .fitting { width: 26px; height: 26px; border-width: 4px; }
-  #inventory .slot-row.wide .fitting { width: 48px; }
-  #inventory .slot-row.some .fitting { width: 32px; }
+  #inventory .slot-row.wide .fitting { width: 42px; height: 26px; }
+  #inventory .slot-row.some .fitting { width: 28px; height: 26px; }
   #inventory .hold-pane { --chrome: 60px; }
   #inventory .hold-pane .pane-hint { display: none; }
 }

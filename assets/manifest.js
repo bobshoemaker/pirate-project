@@ -11,7 +11,8 @@
 // A hull's bare is the same stack with no hands on deck, for the inventory's portrait.
 // Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at
 // the muzzle to 11 at the breech, 12 the knob). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),
-// in the hull's own frame from slice zBase up, drawn with her when she has it fitted.
+// in the hull's own frame from slice zBase up, drawn with her when she has it fitted. <rig>_fit_<fitting> is one that
+// goes with a rig (rigOf): cut out about the same mast, with that rig's own entries, it turns with its yards.
 export default {
   "frigate": {
     "file": "assets/frigate.png",
@@ -109,10 +110,203 @@ export default {
     "normals": "assets/frigate_fit_spars_n.png",
     "w": 74,
     "h": 180,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_ribs": {
+    "file": "assets/frigate_fit_ribs.png",
+    "normals": "assets/frigate_fit_ribs_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "ribs",
+    "fitOf": "frigate",
+    "zBase": 8
+  },
+  "frigate_fit_stern": {
+    "file": "assets/frigate_fit_stern.png",
+    "normals": "assets/frigate_fit_stern_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 24,
+    "cols": 24,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "frigate",
+    "zBase": 5
+  },
+  "frigate_fit_pumps": {
+    "file": "assets/frigate_fit_pumps.png",
+    "normals": "assets/frigate_fit_pumps_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_bulkheads": {
+    "file": "assets/frigate_fit_bulkheads.png",
+    "normals": "assets/frigate_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_magazine": {
+    "file": "assets/frigate_fit_magazine.png",
+    "normals": "assets/frigate_fit_magazine_n.png",
+    "w": 74,
+    "h": 180,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "magazine",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_maneuvering": {
+    "file": "assets/frigate_fit_maneuvering.png",
+    "normals": "assets/frigate_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "frigate",
+    "zBase": 23,
+    "tags": "assets/frigate_fit_maneuvering_t.png"
+  },
+  "frigate_fit_tight": {
+    "file": "assets/frigate_fit_tight.png",
+    "normals": "assets/frigate_fit_tight_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 91,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "frigate",
+    "zBase": 17
+  },
+  "frigate_fit_quarters": {
+    "file": "assets/frigate_fit_quarters.png",
+    "normals": "assets/frigate_fit_quarters_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 8,
+    "cols": 8,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "frigate",
+    "zBase": 17
+  },
+  "frigate_fit_marines": {
+    "file": "assets/frigate_fit_marines.png",
+    "normals": "assets/frigate_fit_marines_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_gunners": {
+    "file": "assets/frigate_fit_gunners.png",
+    "normals": "assets/frigate_fit_gunners_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_strongbox": {
+    "file": "assets/frigate_fit_strongbox.png",
+    "normals": "assets/frigate_fit_strongbox_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "frigate",
+    "zBase": 19
+  },
+  "frigate_fit_carpenter": {
+    "file": "assets/frigate_fit_carpenter.png",
+    "normals": "assets/frigate_fit_carpenter_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "frigate",
+    "zBase": 19
+  },
+  "frigate_fit_sailmaker": {
+    "file": "assets/frigate_fit_sailmaker.png",
+    "normals": "assets/frigate_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "frigate",
+    "zBase": 19
+  },
+  "frigate_fit_surgeon": {
+    "file": "assets/frigate_fit_surgeon.png",
+    "normals": "assets/frigate_fit_surgeon_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_bosun": {
+    "file": "assets/frigate_fit_bosun.png",
+    "normals": "assets/frigate_fit_bosun_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "frigate",
+    "zBase": 13
+  },
+  "frigate_fit_hold": {
+    "file": "assets/frigate_fit_hold.png",
+    "normals": "assets/frigate_fit_hold_n.png",
+    "w": 74,
+    "h": 180,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "frigate",
     "zBase": 13
   },
@@ -143,6 +337,65 @@ export default {
     ],
     "parent": "frigate",
     "tags": "assets/frigate_fore_t.png"
+  },
+  "frigate_fore_fit_studding": {
+    "file": "assets/frigate_fore_fit_studding.png",
+    "normals": "assets/frigate_fore_fit_studding_n.png",
+    "w": 76,
+    "h": 37,
+    "count": 53,
+    "cols": 53,
+    "res": 2,
+    "kind": "square",
+    "along": 15.25,
+    "zBase": 34,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        22,
+        -6
+      ],
+      [
+        52,
+        28
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "frigate",
+    "rigOf": "frigate_fore",
+    "tags": "assets/frigate_fore_fit_studding_t.png"
+  },
+  "frigate_fore_fit_slings": {
+    "file": "assets/frigate_fore_fit_slings.png",
+    "normals": "assets/frigate_fore_fit_slings_n.png",
+    "w": 56,
+    "h": 21,
+    "count": 41,
+    "cols": 41,
+    "res": 2,
+    "kind": "square",
+    "along": 15.25,
+    "zBase": 55,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        1,
+        -27
+      ],
+      [
+        31,
+        7
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "frigate",
+    "rigOf": "frigate_fore"
   },
   "frigate_main": {
     "file": "assets/frigate_main.png",
@@ -176,6 +429,73 @@ export default {
     "parent": "frigate",
     "tags": "assets/frigate_main_t.png"
   },
+  "frigate_main_fit_studding": {
+    "file": "assets/frigate_main_fit_studding.png",
+    "normals": "assets/frigate_main_fit_studding_n.png",
+    "w": 82,
+    "h": 39,
+    "count": 76,
+    "cols": 49,
+    "res": 2,
+    "kind": "square",
+    "along": -1.75,
+    "zBase": 33,
+    "mast": "main",
+    "drive": 0.4,
+    "delay": 0,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        27,
+        -7
+      ],
+      [
+        57,
+        33
+      ],
+      [
+        75,
+        61
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "frigate",
+    "rigOf": "frigate_main",
+    "tags": "assets/frigate_main_fit_studding_t.png"
+  },
+  "frigate_main_fit_slings": {
+    "file": "assets/frigate_main_fit_slings.png",
+    "normals": "assets/frigate_main_fit_slings_n.png",
+    "w": 60,
+    "h": 21,
+    "count": 59,
+    "cols": 59,
+    "res": 2,
+    "kind": "square",
+    "along": -1.75,
+    "zBase": 59,
+    "mast": "main",
+    "drive": 0.4,
+    "delay": 0,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        1,
+        -33
+      ],
+      [
+        31,
+        7
+      ],
+      [
+        49,
+        35
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "frigate",
+    "rigOf": "frigate_main"
+  },
   "frigate_mizzen": {
     "file": "assets/frigate_mizzen.png",
     "normals": "assets/frigate_mizzen_n.png",
@@ -199,6 +519,57 @@ export default {
     ],
     "parent": "frigate",
     "tags": "assets/frigate_mizzen_t.png"
+  },
+  "frigate_mizzen_fit_studding": {
+    "file": "assets/frigate_mizzen_fit_studding.png",
+    "normals": "assets/frigate_mizzen_fit_studding_n.png",
+    "w": 56,
+    "h": 35,
+    "count": 18,
+    "cols": 18,
+    "res": 2,
+    "kind": "square",
+    "along": -18.25,
+    "zBase": 57,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.6,
+    "braceRate": 0.62,
+    "sails": [
+      [
+        17,
+        -5
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "frigate",
+    "rigOf": "frigate_mizzen",
+    "tags": "assets/frigate_mizzen_fit_studding_t.png"
+  },
+  "frigate_mizzen_fit_slings": {
+    "file": "assets/frigate_mizzen_fit_slings.png",
+    "normals": "assets/frigate_mizzen_fit_slings_n.png",
+    "w": 40,
+    "h": 23,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "kind": "square",
+    "along": -18.25,
+    "zBase": 73,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.6,
+    "braceRate": 0.62,
+    "sails": [
+      [
+        1,
+        -21
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "frigate",
+    "rigOf": "frigate_mizzen"
   },
   "frigate_spanker": {
     "file": "assets/frigate_spanker.png",
@@ -231,6 +602,39 @@ export default {
     "group": 1,
     "parent": "frigate",
     "tags": "assets/frigate_spanker_t.png"
+  },
+  "frigate_spanker_fit_slings": {
+    "file": "assets/frigate_spanker_fit_slings.png",
+    "normals": "assets/frigate_spanker_fit_slings_n.png",
+    "w": 26,
+    "h": 53,
+    "count": 21,
+    "cols": 21,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -18.25,
+    "zBase": 50,
+    "mast": "mizzen",
+    "drive": 0.15,
+    "delay": 0.85,
+    "sails": [
+      [
+        19,
+        -8
+      ]
+    ],
+    "reach": 23,
+    "gaff": [
+      -8,
+      0,
+      18,
+      22,
+      31
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "frigate",
+    "rigOf": "frigate_spanker"
   },
   "frigate_pennant": {
     "file": "assets/frigate_pennant.png",
@@ -338,10 +742,203 @@ export default {
     "normals": "assets/brig_fit_spars_n.png",
     "w": 74,
     "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_ribs": {
+    "file": "assets/brig_fit_ribs.png",
+    "normals": "assets/brig_fit_ribs_n.png",
+    "w": 74,
+    "h": 160,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "brig",
+    "zBase": 7
+  },
+  "brig_fit_stern": {
+    "file": "assets/brig_fit_stern.png",
+    "normals": "assets/brig_fit_stern_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 16,
+    "cols": 16,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "brig",
+    "zBase": 5
+  },
+  "brig_fit_pumps": {
+    "file": "assets/brig_fit_pumps.png",
+    "normals": "assets/brig_fit_pumps_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_bulkheads": {
+    "file": "assets/brig_fit_bulkheads.png",
+    "normals": "assets/brig_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_magazine": {
+    "file": "assets/brig_fit_magazine.png",
+    "normals": "assets/brig_fit_magazine_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_maneuvering": {
+    "file": "assets/brig_fit_maneuvering.png",
+    "normals": "assets/brig_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "brig",
+    "zBase": 15,
+    "tags": "assets/brig_fit_maneuvering_t.png"
+  },
+  "brig_fit_tight": {
+    "file": "assets/brig_fit_tight.png",
+    "normals": "assets/brig_fit_tight_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 81,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "brig",
+    "zBase": 15
+  },
+  "brig_fit_quarters": {
+    "file": "assets/brig_fit_quarters.png",
+    "normals": "assets/brig_fit_quarters_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "brig",
+    "zBase": 15
+  },
+  "brig_fit_marines": {
+    "file": "assets/brig_fit_marines.png",
+    "normals": "assets/brig_fit_marines_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_gunners": {
+    "file": "assets/brig_fit_gunners.png",
+    "normals": "assets/brig_fit_gunners_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_strongbox": {
+    "file": "assets/brig_fit_strongbox.png",
+    "normals": "assets/brig_fit_strongbox_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "brig",
+    "zBase": 15
+  },
+  "brig_fit_carpenter": {
+    "file": "assets/brig_fit_carpenter.png",
+    "normals": "assets/brig_fit_carpenter_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_sailmaker": {
+    "file": "assets/brig_fit_sailmaker.png",
+    "normals": "assets/brig_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_surgeon": {
+    "file": "assets/brig_fit_surgeon.png",
+    "normals": "assets/brig_fit_surgeon_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_bosun": {
+    "file": "assets/brig_fit_bosun.png",
+    "normals": "assets/brig_fit_bosun_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "brig",
+    "zBase": 11
+  },
+  "brig_fit_hold": {
+    "file": "assets/brig_fit_hold.png",
+    "normals": "assets/brig_fit_hold_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "brig",
     "zBase": 11
   },
@@ -373,6 +970,65 @@ export default {
     "parent": "brig",
     "tags": "assets/brig_fore_t.png"
   },
+  "brig_fore_fit_studding": {
+    "file": "assets/brig_fore_fit_studding.png",
+    "normals": "assets/brig_fore_fit_studding_n.png",
+    "w": 72,
+    "h": 37,
+    "count": 49,
+    "cols": 49,
+    "res": 2,
+    "kind": "square",
+    "along": 10.75,
+    "zBase": 30,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        20,
+        -6
+      ],
+      [
+        48,
+        26
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "brig",
+    "rigOf": "brig_fore",
+    "tags": "assets/brig_fore_fit_studding_t.png"
+  },
+  "brig_fore_fit_slings": {
+    "file": "assets/brig_fore_fit_slings.png",
+    "normals": "assets/brig_fore_fit_slings_n.png",
+    "w": 52,
+    "h": 23,
+    "count": 39,
+    "cols": 39,
+    "res": 2,
+    "kind": "square",
+    "along": 10.75,
+    "zBase": 49,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        1,
+        -25
+      ],
+      [
+        29,
+        7
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "brig",
+    "rigOf": "brig_fore"
+  },
   "brig_main": {
     "file": "assets/brig_main.png",
     "normals": "assets/brig_main_n.png",
@@ -400,6 +1056,65 @@ export default {
     ],
     "parent": "brig",
     "tags": "assets/brig_main_t.png"
+  },
+  "brig_main_fit_studding": {
+    "file": "assets/brig_main_fit_studding.png",
+    "normals": "assets/brig_main_fit_studding_n.png",
+    "w": 60,
+    "h": 35,
+    "count": 34,
+    "cols": 34,
+    "res": 2,
+    "kind": "square",
+    "along": -3.25,
+    "zBase": 65,
+    "mast": "main",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        17,
+        -5
+      ],
+      [
+        33,
+        21
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "brig",
+    "rigOf": "brig_main",
+    "tags": "assets/brig_main_fit_studding_t.png"
+  },
+  "brig_main_fit_slings": {
+    "file": "assets/brig_main_fit_slings.png",
+    "normals": "assets/brig_main_fit_slings_n.png",
+    "w": 44,
+    "h": 23,
+    "count": 27,
+    "cols": 27,
+    "res": 2,
+    "kind": "square",
+    "along": -3.25,
+    "zBase": 81,
+    "mast": "main",
+    "drive": 0.3,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        1,
+        -21
+      ],
+      [
+        17,
+        5
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "brig",
+    "rigOf": "brig_main"
   },
   "brig_spanker": {
     "file": "assets/brig_spanker.png",
@@ -432,6 +1147,39 @@ export default {
     "group": 1,
     "parent": "brig",
     "tags": "assets/brig_spanker_t.png"
+  },
+  "brig_spanker_fit_slings": {
+    "file": "assets/brig_spanker_fit_slings.png",
+    "normals": "assets/brig_spanker_fit_slings_n.png",
+    "w": 30,
+    "h": 67,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -3.25,
+    "zBase": 50,
+    "mast": "main",
+    "drive": 0.25,
+    "delay": 0.7,
+    "sails": [
+      [
+        17,
+        -18
+      ]
+    ],
+    "reach": 30,
+    "gaff": [
+      -18,
+      0,
+      16,
+      29,
+      41
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "brig",
+    "rigOf": "brig_spanker"
   },
   "brig_pennant": {
     "file": "assets/brig_pennant.png",
@@ -527,10 +1275,203 @@ export default {
     "normals": "assets/sloop_fit_spars_n.png",
     "w": 74,
     "h": 136,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_ribs": {
+    "file": "assets/sloop_fit_ribs.png",
+    "normals": "assets/sloop_fit_ribs_n.png",
+    "w": 74,
+    "h": 136,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "sloop",
+    "zBase": 7
+  },
+  "sloop_fit_stern": {
+    "file": "assets/sloop_fit_stern.png",
+    "normals": "assets/sloop_fit_stern_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "sloop",
+    "zBase": 5
+  },
+  "sloop_fit_pumps": {
+    "file": "assets/sloop_fit_pumps.png",
+    "normals": "assets/sloop_fit_pumps_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_bulkheads": {
+    "file": "assets/sloop_fit_bulkheads.png",
+    "normals": "assets/sloop_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_magazine": {
+    "file": "assets/sloop_fit_magazine.png",
+    "normals": "assets/sloop_fit_magazine_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_maneuvering": {
+    "file": "assets/sloop_fit_maneuvering.png",
+    "normals": "assets/sloop_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 35,
+    "cols": 35,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "sloop",
+    "zBase": 11,
+    "tags": "assets/sloop_fit_maneuvering_t.png"
+  },
+  "sloop_fit_tight": {
+    "file": "assets/sloop_fit_tight.png",
+    "normals": "assets/sloop_fit_tight_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 69,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "sloop",
+    "zBase": 15
+  },
+  "sloop_fit_quarters": {
+    "file": "assets/sloop_fit_quarters.png",
+    "normals": "assets/sloop_fit_quarters_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "sloop",
+    "zBase": 15
+  },
+  "sloop_fit_marines": {
+    "file": "assets/sloop_fit_marines.png",
+    "normals": "assets/sloop_fit_marines_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_gunners": {
+    "file": "assets/sloop_fit_gunners.png",
+    "normals": "assets/sloop_fit_gunners_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_strongbox": {
+    "file": "assets/sloop_fit_strongbox.png",
+    "normals": "assets/sloop_fit_strongbox_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_carpenter": {
+    "file": "assets/sloop_fit_carpenter.png",
+    "normals": "assets/sloop_fit_carpenter_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_sailmaker": {
+    "file": "assets/sloop_fit_sailmaker.png",
+    "normals": "assets/sloop_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_surgeon": {
+    "file": "assets/sloop_fit_surgeon.png",
+    "normals": "assets/sloop_fit_surgeon_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_bosun": {
+    "file": "assets/sloop_fit_bosun.png",
+    "normals": "assets/sloop_fit_bosun_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "sloop",
+    "zBase": 11
+  },
+  "sloop_fit_hold": {
+    "file": "assets/sloop_fit_hold.png",
+    "normals": "assets/sloop_fit_hold_n.png",
+    "w": 74,
+    "h": 136,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "sloop",
     "zBase": 11
   },
@@ -557,6 +1498,57 @@ export default {
     ],
     "parent": "sloop",
     "tags": "assets/sloop_main_t.png"
+  },
+  "sloop_main_fit_studding": {
+    "file": "assets/sloop_main_fit_studding.png",
+    "normals": "assets/sloop_main_fit_studding_n.png",
+    "w": 54,
+    "h": 33,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "kind": "square",
+    "along": 5.25,
+    "zBase": 74,
+    "mast": "main",
+    "drive": 0.2,
+    "delay": 0.6,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        12,
+        -4
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "sloop",
+    "rigOf": "sloop_main",
+    "tags": "assets/sloop_main_fit_studding_t.png"
+  },
+  "sloop_main_fit_slings": {
+    "file": "assets/sloop_main_fit_slings.png",
+    "normals": "assets/sloop_main_fit_slings_n.png",
+    "w": 40,
+    "h": 21,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "kind": "square",
+    "along": 5.25,
+    "zBase": 85,
+    "mast": "main",
+    "drive": 0.2,
+    "delay": 0.6,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        1,
+        -15
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "sloop",
+    "rigOf": "sloop_main"
   },
   "sloop_mainsail": {
     "file": "assets/sloop_mainsail.png",
@@ -589,6 +1581,39 @@ export default {
     "group": 0,
     "parent": "sloop",
     "tags": "assets/sloop_mainsail_t.png"
+  },
+  "sloop_mainsail_fit_slings": {
+    "file": "assets/sloop_mainsail_fit_slings.png",
+    "normals": "assets/sloop_mainsail_fit_slings_n.png",
+    "w": 30,
+    "h": 73,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 5.25,
+    "zBase": 56,
+    "mast": "main",
+    "drive": 0.8,
+    "delay": 0,
+    "sails": [
+      [
+        17,
+        -38
+      ]
+    ],
+    "reach": 33,
+    "gaff": [
+      -38,
+      0,
+      16,
+      32,
+      45
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "sloop",
+    "rigOf": "sloop_mainsail"
   },
   "sloop_pennant": {
     "file": "assets/sloop_pennant.png",
@@ -885,10 +1910,203 @@ export default {
     "normals": "assets/schooner_fit_spars_n.png",
     "w": 74,
     "h": 176,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_ribs": {
+    "file": "assets/schooner_fit_ribs.png",
+    "normals": "assets/schooner_fit_ribs_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "ribs",
+    "fitOf": "schooner",
+    "zBase": 6
+  },
+  "schooner_fit_stern": {
+    "file": "assets/schooner_fit_stern.png",
+    "normals": "assets/schooner_fit_stern_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "schooner",
+    "zBase": 5
+  },
+  "schooner_fit_pumps": {
+    "file": "assets/schooner_fit_pumps.png",
+    "normals": "assets/schooner_fit_pumps_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_bulkheads": {
+    "file": "assets/schooner_fit_bulkheads.png",
+    "normals": "assets/schooner_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_magazine": {
+    "file": "assets/schooner_fit_magazine.png",
+    "normals": "assets/schooner_fit_magazine_n.png",
+    "w": 74,
+    "h": 176,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "magazine",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_maneuvering": {
+    "file": "assets/schooner_fit_maneuvering.png",
+    "normals": "assets/schooner_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 30,
+    "cols": 30,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "schooner",
+    "zBase": 9,
+    "tags": "assets/schooner_fit_maneuvering_t.png"
+  },
+  "schooner_fit_tight": {
+    "file": "assets/schooner_fit_tight.png",
+    "normals": "assets/schooner_fit_tight_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 90,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "schooner",
+    "zBase": 13
+  },
+  "schooner_fit_quarters": {
+    "file": "assets/schooner_fit_quarters.png",
+    "normals": "assets/schooner_fit_quarters_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "schooner",
+    "zBase": 13
+  },
+  "schooner_fit_marines": {
+    "file": "assets/schooner_fit_marines.png",
+    "normals": "assets/schooner_fit_marines_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_gunners": {
+    "file": "assets/schooner_fit_gunners.png",
+    "normals": "assets/schooner_fit_gunners_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_strongbox": {
+    "file": "assets/schooner_fit_strongbox.png",
+    "normals": "assets/schooner_fit_strongbox_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_carpenter": {
+    "file": "assets/schooner_fit_carpenter.png",
+    "normals": "assets/schooner_fit_carpenter_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_sailmaker": {
+    "file": "assets/schooner_fit_sailmaker.png",
+    "normals": "assets/schooner_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "schooner",
+    "zBase": 9
+  },
+  "schooner_fit_surgeon": {
+    "file": "assets/schooner_fit_surgeon.png",
+    "normals": "assets/schooner_fit_surgeon_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "schooner",
+    "zBase": 10
+  },
+  "schooner_fit_bosun": {
+    "file": "assets/schooner_fit_bosun.png",
+    "normals": "assets/schooner_fit_bosun_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "schooner",
+    "zBase": 10
+  },
+  "schooner_fit_hold": {
+    "file": "assets/schooner_fit_hold.png",
+    "normals": "assets/schooner_fit_hold_n.png",
+    "w": 74,
+    "h": 176,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "schooner",
     "zBase": 9
   },
@@ -915,6 +2133,57 @@ export default {
     ],
     "parent": "schooner",
     "tags": "assets/schooner_fore_t.png"
+  },
+  "schooner_fore_fit_studding": {
+    "file": "assets/schooner_fore_fit_studding.png",
+    "normals": "assets/schooner_fore_fit_studding_n.png",
+    "w": 52,
+    "h": 23,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "kind": "square",
+    "along": 8.25,
+    "zBase": 82,
+    "mast": "fore",
+    "drive": 0.1,
+    "delay": 0.6,
+    "braceRate": 0.85,
+    "sails": [
+      [
+        12,
+        -4
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "schooner",
+    "rigOf": "schooner_fore",
+    "tags": "assets/schooner_fore_fit_studding_t.png"
+  },
+  "schooner_fore_fit_slings": {
+    "file": "assets/schooner_fore_fit_slings.png",
+    "normals": "assets/schooner_fore_fit_slings_n.png",
+    "w": 38,
+    "h": 17,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "kind": "square",
+    "along": 8.25,
+    "zBase": 93,
+    "mast": "fore",
+    "drive": 0.1,
+    "delay": 0.6,
+    "braceRate": 0.85,
+    "sails": [
+      [
+        1,
+        -15
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "schooner",
+    "rigOf": "schooner_fore"
   },
   "schooner_foresail": {
     "file": "assets/schooner_foresail.png",
@@ -948,6 +2217,39 @@ export default {
     "parent": "schooner",
     "tags": "assets/schooner_foresail_t.png"
   },
+  "schooner_foresail_fit_slings": {
+    "file": "assets/schooner_foresail_fit_slings.png",
+    "normals": "assets/schooner_foresail_fit_slings_n.png",
+    "w": 24,
+    "h": 57,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 8.25,
+    "zBase": 60,
+    "mast": "fore",
+    "drive": 0.38,
+    "delay": 0.2,
+    "sails": [
+      [
+        17,
+        -40
+      ]
+    ],
+    "reach": 20,
+    "gaff": [
+      -40,
+      0,
+      16,
+      19,
+      27
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "schooner",
+    "rigOf": "schooner_foresail"
+  },
   "schooner_mainsail": {
     "file": "assets/schooner_mainsail.png",
     "normals": "assets/schooner_mainsail_n.png",
@@ -979,6 +2281,39 @@ export default {
     "group": 0,
     "parent": "schooner",
     "tags": "assets/schooner_mainsail_t.png"
+  },
+  "schooner_mainsail_fit_slings": {
+    "file": "assets/schooner_mainsail_fit_slings.png",
+    "normals": "assets/schooner_mainsail_fit_slings_n.png",
+    "w": 34,
+    "h": 93,
+    "count": 25,
+    "cols": 25,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -6.25,
+    "zBase": 66,
+    "mast": "main",
+    "drive": 0.52,
+    "delay": 0,
+    "sails": [
+      [
+        23,
+        -46
+      ]
+    ],
+    "reach": 37,
+    "gaff": [
+      -46,
+      0,
+      22,
+      36,
+      51
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "schooner",
+    "rigOf": "schooner_mainsail"
   },
   "schooner_pennant": {
     "file": "assets/schooner_pennant.png",
@@ -1092,10 +2427,203 @@ export default {
     "normals": "assets/fluyt_fit_spars_n.png",
     "w": 74,
     "h": 172,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_ribs": {
+    "file": "assets/fluyt_fit_ribs.png",
+    "normals": "assets/fluyt_fit_ribs_n.png",
+    "w": 74,
+    "h": 172,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "fluyt",
+    "zBase": 7
+  },
+  "fluyt_fit_stern": {
+    "file": "assets/fluyt_fit_stern.png",
+    "normals": "assets/fluyt_fit_stern_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 29,
+    "cols": 29,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "fluyt",
+    "zBase": 5
+  },
+  "fluyt_fit_pumps": {
+    "file": "assets/fluyt_fit_pumps.png",
+    "normals": "assets/fluyt_fit_pumps_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 17,
+    "cols": 17,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_bulkheads": {
+    "file": "assets/fluyt_fit_bulkheads.png",
+    "normals": "assets/fluyt_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 17,
+    "cols": 17,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_magazine": {
+    "file": "assets/fluyt_fit_magazine.png",
+    "normals": "assets/fluyt_fit_magazine_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_maneuvering": {
+    "file": "assets/fluyt_fit_maneuvering.png",
+    "normals": "assets/fluyt_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "fluyt",
+    "zBase": 27,
+    "tags": "assets/fluyt_fit_maneuvering_t.png"
+  },
+  "fluyt_fit_tight": {
+    "file": "assets/fluyt_fit_tight.png",
+    "normals": "assets/fluyt_fit_tight_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 79,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "fluyt",
+    "zBase": 15
+  },
+  "fluyt_fit_quarters": {
+    "file": "assets/fluyt_fit_quarters.png",
+    "normals": "assets/fluyt_fit_quarters_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "fluyt",
+    "zBase": 15
+  },
+  "fluyt_fit_marines": {
+    "file": "assets/fluyt_fit_marines.png",
+    "normals": "assets/fluyt_fit_marines_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_gunners": {
+    "file": "assets/fluyt_fit_gunners.png",
+    "normals": "assets/fluyt_fit_gunners_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_strongbox": {
+    "file": "assets/fluyt_fit_strongbox.png",
+    "normals": "assets/fluyt_fit_strongbox_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "fluyt",
+    "zBase": 27
+  },
+  "fluyt_fit_carpenter": {
+    "file": "assets/fluyt_fit_carpenter.png",
+    "normals": "assets/fluyt_fit_carpenter_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "fluyt",
+    "zBase": 21
+  },
+  "fluyt_fit_sailmaker": {
+    "file": "assets/fluyt_fit_sailmaker.png",
+    "normals": "assets/fluyt_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "fluyt",
+    "zBase": 21
+  },
+  "fluyt_fit_surgeon": {
+    "file": "assets/fluyt_fit_surgeon.png",
+    "normals": "assets/fluyt_fit_surgeon_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_bosun": {
+    "file": "assets/fluyt_fit_bosun.png",
+    "normals": "assets/fluyt_fit_bosun_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 16,
+    "cols": 16,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "fluyt",
+    "zBase": 11
+  },
+  "fluyt_fit_hold": {
+    "file": "assets/fluyt_fit_hold.png",
+    "normals": "assets/fluyt_fit_hold_n.png",
+    "w": 74,
+    "h": 172,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "fluyt",
     "zBase": 11
   },
@@ -1127,6 +2655,65 @@ export default {
     "parent": "fluyt",
     "tags": "assets/fluyt_fore_t.png"
   },
+  "fluyt_fore_fit_studding": {
+    "file": "assets/fluyt_fore_fit_studding.png",
+    "normals": "assets/fluyt_fore_fit_studding_n.png",
+    "w": 74,
+    "h": 37,
+    "count": 46,
+    "cols": 46,
+    "res": 2,
+    "kind": "square",
+    "along": 14.75,
+    "zBase": 31,
+    "mast": "fore",
+    "drive": 0.42,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        19,
+        -5
+      ],
+      [
+        45,
+        25
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "fluyt",
+    "rigOf": "fluyt_fore",
+    "tags": "assets/fluyt_fore_fit_studding_t.png"
+  },
+  "fluyt_fore_fit_slings": {
+    "file": "assets/fluyt_fore_fit_slings.png",
+    "normals": "assets/fluyt_fore_fit_slings_n.png",
+    "w": 54,
+    "h": 23,
+    "count": 37,
+    "cols": 37,
+    "res": 2,
+    "kind": "square",
+    "along": 14.75,
+    "zBase": 49,
+    "mast": "fore",
+    "drive": 0.42,
+    "delay": 0.25,
+    "braceRate": 0.7,
+    "sails": [
+      [
+        1,
+        -23
+      ],
+      [
+        27,
+        7
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "fluyt",
+    "rigOf": "fluyt_fore"
+  },
   "fluyt_main": {
     "file": "assets/fluyt_main.png",
     "normals": "assets/fluyt_main_n.png",
@@ -1154,6 +2741,65 @@ export default {
     ],
     "parent": "fluyt",
     "tags": "assets/fluyt_main_t.png"
+  },
+  "fluyt_main_fit_studding": {
+    "file": "assets/fluyt_main_fit_studding.png",
+    "normals": "assets/fluyt_main_fit_studding_n.png",
+    "w": 80,
+    "h": 39,
+    "count": 57,
+    "cols": 51,
+    "res": 2,
+    "kind": "square",
+    "along": -0.25,
+    "zBase": 30,
+    "mast": "main",
+    "drive": 0.44,
+    "delay": 0,
+    "braceRate": 0.6,
+    "sails": [
+      [
+        24,
+        -6
+      ],
+      [
+        56,
+        30
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "fluyt",
+    "rigOf": "fluyt_main",
+    "tags": "assets/fluyt_main_fit_studding_t.png"
+  },
+  "fluyt_main_fit_slings": {
+    "file": "assets/fluyt_main_fit_slings.png",
+    "normals": "assets/fluyt_main_fit_slings_n.png",
+    "w": 58,
+    "h": 23,
+    "count": 43,
+    "cols": 43,
+    "res": 2,
+    "kind": "square",
+    "along": -0.25,
+    "zBase": 53,
+    "mast": "main",
+    "drive": 0.44,
+    "delay": 0,
+    "braceRate": 0.6,
+    "sails": [
+      [
+        1,
+        -29
+      ],
+      [
+        33,
+        7
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "fluyt",
+    "rigOf": "fluyt_main"
   },
   "fluyt_lateen": {
     "file": "assets/fluyt_lateen.png",
@@ -1186,6 +2832,39 @@ export default {
     "group": 1,
     "parent": "fluyt",
     "tags": "assets/fluyt_lateen_t.png"
+  },
+  "fluyt_lateen_fit_slings": {
+    "file": "assets/fluyt_lateen_fit_slings.png",
+    "normals": "assets/fluyt_lateen_fit_slings_n.png",
+    "w": 26,
+    "h": 79,
+    "count": 37,
+    "cols": 37,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -16.75,
+    "zBase": 42,
+    "mast": "mizzen",
+    "drive": 0.14,
+    "delay": 0.7,
+    "sails": [
+      [
+        35,
+        -4
+      ]
+    ],
+    "reach": 36,
+    "gaff": [
+      -4,
+      0,
+      34,
+      35,
+      35
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "fluyt",
+    "rigOf": "fluyt_lateen"
   },
   "fluyt_pennant": {
     "file": "assets/fluyt_pennant.png",
@@ -1302,10 +2981,203 @@ export default {
     "normals": "assets/galleon_fit_spars_n.png",
     "w": 78,
     "h": 204,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_ribs": {
+    "file": "assets/galleon_fit_ribs.png",
+    "normals": "assets/galleon_fit_ribs_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "ribs",
+    "fitOf": "galleon",
+    "zBase": 8
+  },
+  "galleon_fit_stern": {
+    "file": "assets/galleon_fit_stern.png",
+    "normals": "assets/galleon_fit_stern_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 34,
+    "cols": 34,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "galleon",
+    "zBase": 5
+  },
+  "galleon_fit_pumps": {
+    "file": "assets/galleon_fit_pumps.png",
+    "normals": "assets/galleon_fit_pumps_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 20,
+    "cols": 20,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_bulkheads": {
+    "file": "assets/galleon_fit_bulkheads.png",
+    "normals": "assets/galleon_fit_bulkheads_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_magazine": {
+    "file": "assets/galleon_fit_magazine.png",
+    "normals": "assets/galleon_fit_magazine_n.png",
+    "w": 78,
+    "h": 204,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "magazine",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_maneuvering": {
+    "file": "assets/galleon_fit_maneuvering.png",
+    "normals": "assets/galleon_fit_maneuvering_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "galleon",
+    "zBase": 33,
+    "tags": "assets/galleon_fit_maneuvering_t.png"
+  },
+  "galleon_fit_tight": {
+    "file": "assets/galleon_fit_tight.png",
+    "normals": "assets/galleon_fit_tight_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 99,
+    "cols": 52,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "galleon",
+    "zBase": 17
+  },
+  "galleon_fit_quarters": {
+    "file": "assets/galleon_fit_quarters.png",
+    "normals": "assets/galleon_fit_quarters_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 14,
+    "cols": 14,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "galleon",
+    "zBase": 17
+  },
+  "galleon_fit_marines": {
+    "file": "assets/galleon_fit_marines.png",
+    "normals": "assets/galleon_fit_marines_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 17,
+    "cols": 17,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_gunners": {
+    "file": "assets/galleon_fit_gunners.png",
+    "normals": "assets/galleon_fit_gunners_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "galleon",
+    "zBase": 15
+  },
+  "galleon_fit_strongbox": {
+    "file": "assets/galleon_fit_strongbox.png",
+    "normals": "assets/galleon_fit_strongbox_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "galleon",
+    "zBase": 25
+  },
+  "galleon_fit_carpenter": {
+    "file": "assets/galleon_fit_carpenter.png",
+    "normals": "assets/galleon_fit_carpenter_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "galleon",
+    "zBase": 25
+  },
+  "galleon_fit_sailmaker": {
+    "file": "assets/galleon_fit_sailmaker.png",
+    "normals": "assets/galleon_fit_sailmaker_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "galleon",
+    "zBase": 25
+  },
+  "galleon_fit_surgeon": {
+    "file": "assets/galleon_fit_surgeon.png",
+    "normals": "assets/galleon_fit_surgeon_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_bosun": {
+    "file": "assets/galleon_fit_bosun.png",
+    "normals": "assets/galleon_fit_bosun_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 18,
+    "cols": 18,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "galleon",
+    "zBase": 13
+  },
+  "galleon_fit_hold": {
+    "file": "assets/galleon_fit_hold.png",
+    "normals": "assets/galleon_fit_hold_n.png",
+    "w": 78,
+    "h": 204,
+    "count": 17,
+    "cols": 17,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "galleon",
     "zBase": 13
   },
@@ -1336,6 +3208,65 @@ export default {
     ],
     "parent": "galleon",
     "tags": "assets/galleon_fore_t.png"
+  },
+  "galleon_fore_fit_studding": {
+    "file": "assets/galleon_fore_fit_studding.png",
+    "normals": "assets/galleon_fore_fit_studding_n.png",
+    "w": 82,
+    "h": 39,
+    "count": 53,
+    "cols": 49,
+    "res": 2,
+    "kind": "square",
+    "along": 18.25,
+    "zBase": 40,
+    "mast": "fore",
+    "drive": 0.38,
+    "delay": 0.25,
+    "braceRate": 0.62,
+    "sails": [
+      [
+        22,
+        -6
+      ],
+      [
+        52,
+        28
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "galleon",
+    "rigOf": "galleon_fore",
+    "tags": "assets/galleon_fore_fit_studding_t.png"
+  },
+  "galleon_fore_fit_slings": {
+    "file": "assets/galleon_fore_fit_slings.png",
+    "normals": "assets/galleon_fore_fit_slings_n.png",
+    "w": 60,
+    "h": 21,
+    "count": 41,
+    "cols": 41,
+    "res": 2,
+    "kind": "square",
+    "along": 18.25,
+    "zBase": 61,
+    "mast": "fore",
+    "drive": 0.38,
+    "delay": 0.25,
+    "braceRate": 0.62,
+    "sails": [
+      [
+        1,
+        -27
+      ],
+      [
+        31,
+        7
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "galleon",
+    "rigOf": "galleon_fore"
   },
   "galleon_main": {
     "file": "assets/galleon_main.png",
@@ -1369,6 +3300,73 @@ export default {
     "parent": "galleon",
     "tags": "assets/galleon_main_t.png"
   },
+  "galleon_main_fit_studding": {
+    "file": "assets/galleon_main_fit_studding.png",
+    "normals": "assets/galleon_main_fit_studding_n.png",
+    "w": 86,
+    "h": 41,
+    "count": 79,
+    "cols": 47,
+    "res": 2,
+    "kind": "square",
+    "along": 0.25,
+    "zBase": 40,
+    "mast": "main",
+    "drive": 0.48,
+    "delay": 0,
+    "braceRate": 0.55,
+    "sails": [
+      [
+        28,
+        -8
+      ],
+      [
+        64,
+        34
+      ],
+      [
+        78,
+        68
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "galleon",
+    "rigOf": "galleon_main",
+    "tags": "assets/galleon_main_fit_studding_t.png"
+  },
+  "galleon_main_fit_slings": {
+    "file": "assets/galleon_main_fit_slings.png",
+    "normals": "assets/galleon_main_fit_slings_n.png",
+    "w": 64,
+    "h": 21,
+    "count": 61,
+    "cols": 61,
+    "res": 2,
+    "kind": "square",
+    "along": 0.25,
+    "zBase": 67,
+    "mast": "main",
+    "drive": 0.48,
+    "delay": 0,
+    "braceRate": 0.55,
+    "sails": [
+      [
+        1,
+        -35
+      ],
+      [
+        37,
+        7
+      ],
+      [
+        51,
+        41
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "galleon",
+    "rigOf": "galleon_main"
+  },
   "galleon_lateen": {
     "file": "assets/galleon_lateen.png",
     "normals": "assets/galleon_lateen_n.png",
@@ -1400,6 +3398,39 @@ export default {
     "group": 1,
     "parent": "galleon",
     "tags": "assets/galleon_lateen_t.png"
+  },
+  "galleon_lateen_fit_slings": {
+    "file": "assets/galleon_lateen_fit_slings.png",
+    "normals": "assets/galleon_lateen_fit_slings_n.png",
+    "w": 28,
+    "h": 87,
+    "count": 43,
+    "cols": 43,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -18.25,
+    "zBase": 54,
+    "mast": "mizzen",
+    "drive": 0.14,
+    "delay": 0.7,
+    "sails": [
+      [
+        41,
+        -4
+      ]
+    ],
+    "reach": 40,
+    "gaff": [
+      -4,
+      0,
+      40,
+      39,
+      39
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "galleon",
+    "rigOf": "galleon_lateen"
   },
   "galleon_pennant": {
     "file": "assets/galleon_pennant.png",
@@ -1590,10 +3621,216 @@ export default {
     "normals": "assets/xebec_fit_spars_n.png",
     "w": 74,
     "h": 184,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_ribs": {
+    "file": "assets/xebec_fit_ribs.png",
+    "normals": "assets/xebec_fit_ribs_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "ribs",
+    "fitOf": "xebec",
+    "zBase": 6
+  },
+  "xebec_fit_stern": {
+    "file": "assets/xebec_fit_stern.png",
+    "normals": "assets/xebec_fit_stern_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "xebec",
+    "zBase": 5
+  },
+  "xebec_fit_pumps": {
+    "file": "assets/xebec_fit_pumps.png",
+    "normals": "assets/xebec_fit_pumps_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_bulkheads": {
+    "file": "assets/xebec_fit_bulkheads.png",
+    "normals": "assets/xebec_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_magazine": {
+    "file": "assets/xebec_fit_magazine.png",
+    "normals": "assets/xebec_fit_magazine_n.png",
+    "w": 74,
+    "h": 184,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "magazine",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_maneuvering": {
+    "file": "assets/xebec_fit_maneuvering.png",
+    "normals": "assets/xebec_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 31,
+    "cols": 31,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "xebec",
+    "zBase": 13,
+    "tags": "assets/xebec_fit_maneuvering_t.png"
+  },
+  "xebec_fit_tight": {
+    "file": "assets/xebec_fit_tight.png",
+    "normals": "assets/xebec_fit_tight_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 80,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "xebec",
+    "zBase": 13
+  },
+  "xebec_fit_studding": {
+    "file": "assets/xebec_fit_studding.png",
+    "normals": "assets/xebec_fit_studding_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "studding",
+    "fitOf": "xebec",
+    "zBase": 5,
+    "tags": "assets/xebec_fit_studding_t.png"
+  },
+  "xebec_fit_quarters": {
+    "file": "assets/xebec_fit_quarters.png",
+    "normals": "assets/xebec_fit_quarters_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "xebec",
+    "zBase": 13
+  },
+  "xebec_fit_marines": {
+    "file": "assets/xebec_fit_marines.png",
+    "normals": "assets/xebec_fit_marines_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_gunners": {
+    "file": "assets/xebec_fit_gunners.png",
+    "normals": "assets/xebec_fit_gunners_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_strongbox": {
+    "file": "assets/xebec_fit_strongbox.png",
+    "normals": "assets/xebec_fit_strongbox_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "xebec",
+    "zBase": 13
+  },
+  "xebec_fit_carpenter": {
+    "file": "assets/xebec_fit_carpenter.png",
+    "normals": "assets/xebec_fit_carpenter_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_sailmaker": {
+    "file": "assets/xebec_fit_sailmaker.png",
+    "normals": "assets/xebec_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_surgeon": {
+    "file": "assets/xebec_fit_surgeon.png",
+    "normals": "assets/xebec_fit_surgeon_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_bosun": {
+    "file": "assets/xebec_fit_bosun.png",
+    "normals": "assets/xebec_fit_bosun_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "xebec",
+    "zBase": 9
+  },
+  "xebec_fit_hold": {
+    "file": "assets/xebec_fit_hold.png",
+    "normals": "assets/xebec_fit_hold_n.png",
+    "w": 74,
+    "h": 184,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "xebec",
     "zBase": 9
   },
@@ -1629,6 +3866,39 @@ export default {
     "parent": "xebec",
     "tags": "assets/xebec_foresail_t.png"
   },
+  "xebec_foresail_fit_slings": {
+    "file": "assets/xebec_foresail_fit_slings.png",
+    "normals": "assets/xebec_foresail_fit_slings_n.png",
+    "w": 26,
+    "h": 57,
+    "count": 53,
+    "cols": 53,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 16.25,
+    "zBase": 18,
+    "mast": "fore",
+    "drive": 0.32,
+    "delay": 0.2,
+    "sails": [
+      [
+        51,
+        -4
+      ]
+    ],
+    "reach": 32,
+    "gaff": [
+      -4,
+      0,
+      50,
+      31,
+      31
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "xebec",
+    "rigOf": "xebec_foresail"
+  },
   "xebec_mainsail": {
     "file": "assets/xebec_mainsail.png",
     "normals": "assets/xebec_mainsail_n.png",
@@ -1661,6 +3931,39 @@ export default {
     "parent": "xebec",
     "tags": "assets/xebec_mainsail_t.png"
   },
+  "xebec_mainsail_fit_slings": {
+    "file": "assets/xebec_mainsail_fit_slings.png",
+    "normals": "assets/xebec_mainsail_fit_slings_n.png",
+    "w": 28,
+    "h": 83,
+    "count": 69,
+    "cols": 69,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 0.25,
+    "zBase": 18,
+    "mast": "main",
+    "drive": 0.45,
+    "delay": 0,
+    "sails": [
+      [
+        67,
+        -4
+      ]
+    ],
+    "reach": 40,
+    "gaff": [
+      -4,
+      0,
+      66,
+      39,
+      39
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "xebec",
+    "rigOf": "xebec_mainsail"
+  },
   "xebec_mizzensail": {
     "file": "assets/xebec_mizzensail.png",
     "normals": "assets/xebec_mizzensail_n.png",
@@ -1692,6 +3995,39 @@ export default {
     "group": 1,
     "parent": "xebec",
     "tags": "assets/xebec_mizzensail_t.png"
+  },
+  "xebec_mizzensail_fit_slings": {
+    "file": "assets/xebec_mizzensail_fit_slings.png",
+    "normals": "assets/xebec_mizzensail_fit_slings_n.png",
+    "w": 24,
+    "h": 63,
+    "count": 43,
+    "cols": 43,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -17.75,
+    "zBase": 24,
+    "mast": "mizzen",
+    "drive": 0.23,
+    "delay": 0.4,
+    "sails": [
+      [
+        41,
+        -4
+      ]
+    ],
+    "reach": 28,
+    "gaff": [
+      -4,
+      0,
+      40,
+      27,
+      27
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "xebec",
+    "rigOf": "xebec_mizzensail"
   },
   "xebec_pennant": {
     "file": "assets/xebec_pennant.png",
@@ -1792,10 +4128,216 @@ export default {
     "normals": "assets/dhow_fit_spars_n.png",
     "w": 74,
     "h": 164,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_ribs": {
+    "file": "assets/dhow_fit_ribs.png",
+    "normals": "assets/dhow_fit_ribs_n.png",
+    "w": 74,
+    "h": 164,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "dhow",
+    "zBase": 7
+  },
+  "dhow_fit_stern": {
+    "file": "assets/dhow_fit_stern.png",
+    "normals": "assets/dhow_fit_stern_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 22,
+    "cols": 22,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "dhow",
+    "zBase": 5
+  },
+  "dhow_fit_pumps": {
+    "file": "assets/dhow_fit_pumps.png",
+    "normals": "assets/dhow_fit_pumps_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_bulkheads": {
+    "file": "assets/dhow_fit_bulkheads.png",
+    "normals": "assets/dhow_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_magazine": {
+    "file": "assets/dhow_fit_magazine.png",
+    "normals": "assets/dhow_fit_magazine_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_maneuvering": {
+    "file": "assets/dhow_fit_maneuvering.png",
+    "normals": "assets/dhow_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "dhow",
+    "zBase": 21,
+    "tags": "assets/dhow_fit_maneuvering_t.png"
+  },
+  "dhow_fit_tight": {
+    "file": "assets/dhow_fit_tight.png",
+    "normals": "assets/dhow_fit_tight_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 82,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "dhow",
+    "zBase": 15
+  },
+  "dhow_fit_studding": {
+    "file": "assets/dhow_fit_studding.png",
+    "normals": "assets/dhow_fit_studding_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "studding",
+    "fitOf": "dhow",
+    "zBase": 11,
+    "tags": "assets/dhow_fit_studding_t.png"
+  },
+  "dhow_fit_quarters": {
+    "file": "assets/dhow_fit_quarters.png",
+    "normals": "assets/dhow_fit_quarters_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "dhow",
+    "zBase": 15
+  },
+  "dhow_fit_marines": {
+    "file": "assets/dhow_fit_marines.png",
+    "normals": "assets/dhow_fit_marines_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_gunners": {
+    "file": "assets/dhow_fit_gunners.png",
+    "normals": "assets/dhow_fit_gunners_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_strongbox": {
+    "file": "assets/dhow_fit_strongbox.png",
+    "normals": "assets/dhow_fit_strongbox_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "dhow",
+    "zBase": 21
+  },
+  "dhow_fit_carpenter": {
+    "file": "assets/dhow_fit_carpenter.png",
+    "normals": "assets/dhow_fit_carpenter_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_sailmaker": {
+    "file": "assets/dhow_fit_sailmaker.png",
+    "normals": "assets/dhow_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 16,
+    "cols": 16,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_surgeon": {
+    "file": "assets/dhow_fit_surgeon.png",
+    "normals": "assets/dhow_fit_surgeon_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_bosun": {
+    "file": "assets/dhow_fit_bosun.png",
+    "normals": "assets/dhow_fit_bosun_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "dhow",
+    "zBase": 11
+  },
+  "dhow_fit_hold": {
+    "file": "assets/dhow_fit_hold.png",
+    "normals": "assets/dhow_fit_hold_n.png",
+    "w": 74,
+    "h": 164,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "dhow",
     "zBase": 11
   },
@@ -1831,6 +4373,39 @@ export default {
     "parent": "dhow",
     "tags": "assets/dhow_mizzensail_t.png"
   },
+  "dhow_mizzensail_fit_slings": {
+    "file": "assets/dhow_mizzensail_fit_slings.png",
+    "normals": "assets/dhow_mizzensail_fit_slings_n.png",
+    "w": 26,
+    "h": 65,
+    "count": 41,
+    "cols": 41,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -11.25,
+    "zBase": 34,
+    "mast": "mizzen",
+    "drive": 0.32,
+    "delay": 0.3,
+    "sails": [
+      [
+        39,
+        -4
+      ]
+    ],
+    "reach": 32,
+    "gaff": [
+      -4,
+      0,
+      38,
+      31,
+      31
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "dhow",
+    "rigOf": "dhow_mizzensail"
+  },
   "dhow_mainsail": {
     "file": "assets/dhow_mainsail.png",
     "normals": "assets/dhow_mainsail_n.png",
@@ -1862,6 +4437,39 @@ export default {
     "group": 0,
     "parent": "dhow",
     "tags": "assets/dhow_mainsail_t.png"
+  },
+  "dhow_mainsail_fit_slings": {
+    "file": "assets/dhow_mainsail_fit_slings.png",
+    "normals": "assets/dhow_mainsail_fit_slings_n.png",
+    "w": 32,
+    "h": 87,
+    "count": 67,
+    "cols": 67,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 4.25,
+    "zBase": 32,
+    "mast": "main",
+    "drive": 0.68,
+    "delay": 0,
+    "sails": [
+      [
+        65,
+        -4
+      ]
+    ],
+    "reach": 48,
+    "gaff": [
+      -4,
+      0,
+      64,
+      47,
+      47
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "dhow",
+    "rigOf": "dhow_mainsail"
   },
   "dhow_pennant": {
     "file": "assets/dhow_pennant.png",
@@ -1975,10 +4583,216 @@ export default {
     "normals": "assets/junk_fit_spars_n.png",
     "w": 74,
     "h": 168,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_ribs": {
+    "file": "assets/junk_fit_ribs.png",
+    "normals": "assets/junk_fit_ribs_n.png",
+    "w": 74,
+    "h": 168,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "junk",
+    "zBase": 7
+  },
+  "junk_fit_stern": {
+    "file": "assets/junk_fit_stern.png",
+    "normals": "assets/junk_fit_stern_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 29,
+    "cols": 29,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "junk",
+    "zBase": 5
+  },
+  "junk_fit_pumps": {
+    "file": "assets/junk_fit_pumps.png",
+    "normals": "assets/junk_fit_pumps_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_bulkheads": {
+    "file": "assets/junk_fit_bulkheads.png",
+    "normals": "assets/junk_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_magazine": {
+    "file": "assets/junk_fit_magazine.png",
+    "normals": "assets/junk_fit_magazine_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_maneuvering": {
+    "file": "assets/junk_fit_maneuvering.png",
+    "normals": "assets/junk_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "junk",
+    "zBase": 27,
+    "tags": "assets/junk_fit_maneuvering_t.png"
+  },
+  "junk_fit_tight": {
+    "file": "assets/junk_fit_tight.png",
+    "normals": "assets/junk_fit_tight_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 91,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "junk",
+    "zBase": 15
+  },
+  "junk_fit_studding": {
+    "file": "assets/junk_fit_studding.png",
+    "normals": "assets/junk_fit_studding_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 16,
+    "cols": 16,
+    "res": 2,
+    "fitting": "studding",
+    "fitOf": "junk",
+    "zBase": 12,
+    "tags": "assets/junk_fit_studding_t.png"
+  },
+  "junk_fit_quarters": {
+    "file": "assets/junk_fit_quarters.png",
+    "normals": "assets/junk_fit_quarters_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "junk",
+    "zBase": 15
+  },
+  "junk_fit_marines": {
+    "file": "assets/junk_fit_marines.png",
+    "normals": "assets/junk_fit_marines_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_gunners": {
+    "file": "assets/junk_fit_gunners.png",
+    "normals": "assets/junk_fit_gunners_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_strongbox": {
+    "file": "assets/junk_fit_strongbox.png",
+    "normals": "assets/junk_fit_strongbox_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 15,
+    "cols": 15,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "junk",
+    "zBase": 19
+  },
+  "junk_fit_carpenter": {
+    "file": "assets/junk_fit_carpenter.png",
+    "normals": "assets/junk_fit_carpenter_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "junk",
+    "zBase": 27
+  },
+  "junk_fit_sailmaker": {
+    "file": "assets/junk_fit_sailmaker.png",
+    "normals": "assets/junk_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 14,
+    "cols": 14,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "junk",
+    "zBase": 19
+  },
+  "junk_fit_surgeon": {
+    "file": "assets/junk_fit_surgeon.png",
+    "normals": "assets/junk_fit_surgeon_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_bosun": {
+    "file": "assets/junk_fit_bosun.png",
+    "normals": "assets/junk_fit_bosun_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 14,
+    "cols": 14,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "junk",
+    "zBase": 11
+  },
+  "junk_fit_hold": {
+    "file": "assets/junk_fit_hold.png",
+    "normals": "assets/junk_fit_hold_n.png",
+    "w": 74,
+    "h": 168,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "junk",
     "zBase": 11
   },
@@ -2014,6 +4828,39 @@ export default {
     "parent": "junk",
     "tags": "assets/junk_foresail_t.png"
   },
+  "junk_foresail_fit_slings": {
+    "file": "assets/junk_foresail_fit_slings.png",
+    "normals": "assets/junk_foresail_fit_slings_n.png",
+    "w": 24,
+    "h": 47,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 19.25,
+    "zBase": 70,
+    "mast": "fore",
+    "drive": 0.3,
+    "delay": 0.2,
+    "sails": [
+      [
+        11,
+        -44
+      ]
+    ],
+    "reach": 27,
+    "gaff": [
+      -44,
+      0,
+      10,
+      26,
+      29
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "junk",
+    "rigOf": "junk_foresail"
+  },
   "junk_mainsail": {
     "file": "assets/junk_mainsail.png",
     "normals": "assets/junk_mainsail_n.png",
@@ -2046,6 +4893,39 @@ export default {
     "parent": "junk",
     "tags": "assets/junk_mainsail_t.png"
   },
+  "junk_mainsail_fit_slings": {
+    "file": "assets/junk_mainsail_fit_slings.png",
+    "normals": "assets/junk_mainsail_fit_slings_n.png",
+    "w": 30,
+    "h": 83,
+    "count": 17,
+    "cols": 17,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 3.25,
+    "zBase": 90,
+    "mast": "main",
+    "drive": 0.48,
+    "delay": 0,
+    "sails": [
+      [
+        15,
+        -66
+      ]
+    ],
+    "reach": 38,
+    "gaff": [
+      -66,
+      0,
+      14,
+      37,
+      41
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "junk",
+    "rigOf": "junk_mainsail"
+  },
   "junk_mizzensail": {
     "file": "assets/junk_mizzensail.png",
     "normals": "assets/junk_mizzensail_n.png",
@@ -2077,6 +4957,39 @@ export default {
     "group": 1,
     "parent": "junk",
     "tags": "assets/junk_mizzensail_t.png"
+  },
+  "junk_mizzensail_fit_slings": {
+    "file": "assets/junk_mizzensail_fit_slings.png",
+    "normals": "assets/junk_mizzensail_fit_slings_n.png",
+    "w": 24,
+    "h": 59,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -15.25,
+    "zBase": 72,
+    "mast": "mizzen",
+    "drive": 0.22,
+    "delay": 0.35,
+    "sails": [
+      [
+        11,
+        -38
+      ]
+    ],
+    "reach": 26,
+    "gaff": [
+      -38,
+      0,
+      10,
+      25,
+      27
+    ],
+    "group": 1,
+    "fitting": "slings",
+    "fitOf": "junk",
+    "rigOf": "junk_mizzensail"
   },
   "junk_pennant": {
     "file": "assets/junk_pennant.png",
@@ -2237,10 +5150,204 @@ export default {
     "normals": "assets/piragua_fit_spars_n.png",
     "w": 50,
     "h": 100,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_ribs": {
+    "file": "assets/piragua_fit_ribs.png",
+    "normals": "assets/piragua_fit_ribs_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "ribs",
+    "fitOf": "piragua",
+    "zBase": 3
+  },
+  "piragua_fit_stern": {
+    "file": "assets/piragua_fit_stern.png",
+    "normals": "assets/piragua_fit_stern_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_pumps": {
+    "file": "assets/piragua_fit_pumps.png",
+    "normals": "assets/piragua_fit_pumps_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_bulkheads": {
+    "file": "assets/piragua_fit_bulkheads.png",
+    "normals": "assets/piragua_fit_bulkheads_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_magazine": {
+    "file": "assets/piragua_fit_magazine.png",
+    "normals": "assets/piragua_fit_magazine_n.png",
+    "w": 50,
+    "h": 100,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "magazine",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_maneuvering": {
+    "file": "assets/piragua_fit_maneuvering.png",
+    "normals": "assets/piragua_fit_maneuvering_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 19,
+    "cols": 19,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "piragua",
+    "zBase": 9,
+    "tags": "assets/piragua_fit_maneuvering_t.png"
+  },
+  "piragua_fit_tight": {
+    "file": "assets/piragua_fit_tight.png",
+    "normals": "assets/piragua_fit_tight_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 38,
+    "cols": 38,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "piragua",
+    "zBase": 9
+  },
+  "piragua_fit_studding": {
+    "file": "assets/piragua_fit_studding.png",
+    "normals": "assets/piragua_fit_studding_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 8,
+    "cols": 8,
+    "res": 2,
+    "fitting": "studding",
+    "fitOf": "piragua",
+    "zBase": 6,
+    "tags": "assets/piragua_fit_studding_t.png"
+  },
+  "piragua_fit_quarters": {
+    "file": "assets/piragua_fit_quarters.png",
+    "normals": "assets/piragua_fit_quarters_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "piragua",
+    "zBase": 9
+  },
+  "piragua_fit_marines": {
+    "file": "assets/piragua_fit_marines.png",
+    "normals": "assets/piragua_fit_marines_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_gunners": {
+    "file": "assets/piragua_fit_gunners.png",
+    "normals": "assets/piragua_fit_gunners_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_strongbox": {
+    "file": "assets/piragua_fit_strongbox.png",
+    "normals": "assets/piragua_fit_strongbox_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_carpenter": {
+    "file": "assets/piragua_fit_carpenter.png",
+    "normals": "assets/piragua_fit_carpenter_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_sailmaker": {
+    "file": "assets/piragua_fit_sailmaker.png",
+    "normals": "assets/piragua_fit_sailmaker_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_surgeon": {
+    "file": "assets/piragua_fit_surgeon.png",
+    "normals": "assets/piragua_fit_surgeon_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 8,
+    "cols": 8,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "piragua",
+    "zBase": 5
+  },
+  "piragua_fit_bosun": {
+    "file": "assets/piragua_fit_bosun.png",
+    "normals": "assets/piragua_fit_bosun_n.png",
+    "w": 50,
+    "h": 100,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
     "fitOf": "piragua",
     "zBase": 5
   },
@@ -2275,6 +5382,39 @@ export default {
     "group": 0,
     "parent": "piragua",
     "tags": "assets/piragua_mainsail_t.png"
+  },
+  "piragua_mainsail_fit_slings": {
+    "file": "assets/piragua_mainsail_fit_slings.png",
+    "normals": "assets/piragua_mainsail_fit_slings_n.png",
+    "w": 24,
+    "h": 55,
+    "count": 13,
+    "cols": 13,
+    "res": 2,
+    "kind": "foreaft",
+    "along": 5.25,
+    "zBase": 40,
+    "mast": "main",
+    "drive": 1.0,
+    "delay": 0,
+    "sails": [
+      [
+        11,
+        -30
+      ]
+    ],
+    "reach": 24,
+    "gaff": [
+      -30,
+      0,
+      10,
+      23,
+      27
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "piragua",
+    "rigOf": "piragua_mainsail"
   },
   "piragua_pennant": {
     "file": "assets/piragua_pennant.png",
@@ -2378,10 +5518,203 @@ export default {
     "normals": "assets/brigantine_fit_spars_n.png",
     "w": 74,
     "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "spars",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_ribs": {
+    "file": "assets/brigantine_fit_ribs.png",
+    "normals": "assets/brigantine_fit_ribs_n.png",
+    "w": 74,
+    "h": 160,
     "count": 4,
     "cols": 4,
     "res": 2,
-    "fitting": "spars",
+    "fitting": "ribs",
+    "fitOf": "brigantine",
+    "zBase": 7
+  },
+  "brigantine_fit_stern": {
+    "file": "assets/brigantine_fit_stern.png",
+    "normals": "assets/brigantine_fit_stern_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 16,
+    "cols": 16,
+    "res": 2,
+    "fitting": "stern",
+    "fitOf": "brigantine",
+    "zBase": 5
+  },
+  "brigantine_fit_pumps": {
+    "file": "assets/brigantine_fit_pumps.png",
+    "normals": "assets/brigantine_fit_pumps_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "pumps",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_bulkheads": {
+    "file": "assets/brigantine_fit_bulkheads.png",
+    "normals": "assets/brigantine_fit_bulkheads_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 11,
+    "cols": 11,
+    "res": 2,
+    "fitting": "bulkheads",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_magazine": {
+    "file": "assets/brigantine_fit_magazine.png",
+    "normals": "assets/brigantine_fit_magazine_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "magazine",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_maneuvering": {
+    "file": "assets/brigantine_fit_maneuvering.png",
+    "normals": "assets/brigantine_fit_maneuvering_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 37,
+    "cols": 37,
+    "res": 2,
+    "fitting": "maneuvering",
+    "fitOf": "brigantine",
+    "zBase": 15,
+    "tags": "assets/brigantine_fit_maneuvering_t.png"
+  },
+  "brigantine_fit_tight": {
+    "file": "assets/brigantine_fit_tight.png",
+    "normals": "assets/brigantine_fit_tight_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 81,
+    "cols": 55,
+    "res": 2,
+    "fitting": "tight",
+    "fitOf": "brigantine",
+    "zBase": 15
+  },
+  "brigantine_fit_quarters": {
+    "file": "assets/brigantine_fit_quarters.png",
+    "normals": "assets/brigantine_fit_quarters_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 3,
+    "cols": 3,
+    "res": 2,
+    "fitting": "quarters",
+    "fitOf": "brigantine",
+    "zBase": 15
+  },
+  "brigantine_fit_marines": {
+    "file": "assets/brigantine_fit_marines.png",
+    "normals": "assets/brigantine_fit_marines_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 5,
+    "cols": 5,
+    "res": 2,
+    "fitting": "marines",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_gunners": {
+    "file": "assets/brigantine_fit_gunners.png",
+    "normals": "assets/brigantine_fit_gunners_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 4,
+    "cols": 4,
+    "res": 2,
+    "fitting": "gunners",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_strongbox": {
+    "file": "assets/brigantine_fit_strongbox.png",
+    "normals": "assets/brigantine_fit_strongbox_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "strongbox",
+    "fitOf": "brigantine",
+    "zBase": 15
+  },
+  "brigantine_fit_carpenter": {
+    "file": "assets/brigantine_fit_carpenter.png",
+    "normals": "assets/brigantine_fit_carpenter_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 9,
+    "cols": 9,
+    "res": 2,
+    "fitting": "carpenter",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_sailmaker": {
+    "file": "assets/brigantine_fit_sailmaker.png",
+    "normals": "assets/brigantine_fit_sailmaker_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "fitting": "sailmaker",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_surgeon": {
+    "file": "assets/brigantine_fit_surgeon.png",
+    "normals": "assets/brigantine_fit_surgeon_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 12,
+    "cols": 12,
+    "res": 2,
+    "fitting": "surgeon",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_bosun": {
+    "file": "assets/brigantine_fit_bosun.png",
+    "normals": "assets/brigantine_fit_bosun_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 6,
+    "cols": 6,
+    "res": 2,
+    "fitting": "bosun",
+    "fitOf": "brigantine",
+    "zBase": 11
+  },
+  "brigantine_fit_hold": {
+    "file": "assets/brigantine_fit_hold.png",
+    "normals": "assets/brigantine_fit_hold_n.png",
+    "w": 74,
+    "h": 160,
+    "count": 7,
+    "cols": 7,
+    "res": 2,
+    "fitting": "hold",
     "fitOf": "brigantine",
     "zBase": 11
   },
@@ -2417,6 +5750,73 @@ export default {
     "parent": "brigantine",
     "tags": "assets/brigantine_fore_t.png"
   },
+  "brigantine_fore_fit_studding": {
+    "file": "assets/brigantine_fore_fit_studding.png",
+    "normals": "assets/brigantine_fore_fit_studding_n.png",
+    "w": 68,
+    "h": 37,
+    "count": 61,
+    "cols": 60,
+    "res": 2,
+    "kind": "square",
+    "along": 9.75,
+    "zBase": 30,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        20,
+        -6
+      ],
+      [
+        48,
+        26
+      ],
+      [
+        60,
+        50
+      ]
+    ],
+    "fitting": "studding",
+    "fitOf": "brigantine",
+    "rigOf": "brigantine_fore",
+    "tags": "assets/brigantine_fore_fit_studding_t.png"
+  },
+  "brigantine_fore_fit_slings": {
+    "file": "assets/brigantine_fore_fit_slings.png",
+    "normals": "assets/brigantine_fore_fit_slings_n.png",
+    "w": 50,
+    "h": 23,
+    "count": 51,
+    "cols": 51,
+    "res": 2,
+    "kind": "square",
+    "along": 9.75,
+    "zBase": 49,
+    "mast": "fore",
+    "drive": 0.45,
+    "delay": 0,
+    "braceRate": 0.8,
+    "sails": [
+      [
+        1,
+        -25
+      ],
+      [
+        29,
+        7
+      ],
+      [
+        41,
+        31
+      ]
+    ],
+    "fitting": "slings",
+    "fitOf": "brigantine",
+    "rigOf": "brigantine_fore"
+  },
   "brigantine_mainsail": {
     "file": "assets/brigantine_mainsail.png",
     "normals": "assets/brigantine_mainsail_n.png",
@@ -2448,6 +5848,39 @@ export default {
     "group": 0,
     "parent": "brigantine",
     "tags": "assets/brigantine_mainsail_t.png"
+  },
+  "brigantine_mainsail_fit_slings": {
+    "file": "assets/brigantine_mainsail_fit_slings.png",
+    "normals": "assets/brigantine_mainsail_fit_slings_n.png",
+    "w": 32,
+    "h": 75,
+    "count": 27,
+    "cols": 27,
+    "res": 2,
+    "kind": "foreaft",
+    "along": -3.75,
+    "zBase": 58,
+    "mast": "main",
+    "drive": 0.55,
+    "delay": 0.2,
+    "sails": [
+      [
+        25,
+        -38
+      ]
+    ],
+    "reach": 34,
+    "gaff": [
+      -38,
+      0,
+      24,
+      33,
+      47
+    ],
+    "group": 0,
+    "fitting": "slings",
+    "fitOf": "brigantine",
+    "rigOf": "brigantine_mainsail"
   },
   "brigantine_pennant": {
     "file": "assets/brigantine_pennant.png",

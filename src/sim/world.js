@@ -16,7 +16,7 @@ import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
 import LEGACY_COVES from './legacy-coves.js';
 import { AMMO, MASTS, resolveHull, resolveRig, fell, poisson, energy, loseCrew, crowd } from '../damage.js';
-import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout, baseOf } from '../ships.js';
+import { CLASSES as SHIP_CLASSES, allowedAmmo, computeStats, defaultLoadout, validLoadout, baseOf, BATTERY as SHIP_BATTERY, UPGRADES as SHIP_UPGRADES } from '../ships.js';
 import { Ship, ground, DT, GRAVITY, windAt, clamp, wrap, smoothstep, TAU, CARGO_PER_HOLD, JETTISON_TIME } from './ship.js';
 import { placePorts, placeCays, placeSites, REGIONS, PORT_RADIUS, FORT_RANGE, BASE_RADIUS, TRADE_ROUTES } from './places.js';
 import { placeRoute, sailRoute, rejoin, routeList } from './lanes.js';
@@ -751,7 +751,7 @@ export class World {
     if (BASE_ORDERS.has(msg.c)) return this.baseCommand(p, msg, say);
     if (msg.c === 'yard') return this.shipyard(p, msg.loadout, say);
     if (msg.c === 'spawnEnemy') return this.spawnEnemy(p, say);
-    if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say);
+    if (msg.c === 'debugShip') return this.debugShip(p, msg.cls, say, msg.fit);
     if (msg.c === 'debugWind') return this.debugWind(p, say);
     if (msg.c === 'debugWreck') return this.debugWreck(p, say);
     if (msg.c === 'board') return startBoarding(this, p, say);
@@ -1004,11 +1004,19 @@ export class World {
     say('The wind comes round to blow from dead astern');
   }
 
-  debugShip(p, cls, say) {
+  /**
+   * Debug: swap her for a ship of another class, with her standard guns; or, given fit ({ battery, upgrades }), with
+   * those fitted, whether her sockets would take them or not, to see how they look on her (kept only if they would).
+   */
+  debugShip(p, cls, say, fit = null) {
     if (!this.debug) return say('Debug orders are switched off on this server');
     if (!SHIP_CLASSES[cls]) return say('No such class');
     if (p.ship.sinking) return say('Too late: she’s going down');
     const loadout = defaultLoadout(cls);
+    if (fit && typeof fit === 'object') {
+      if (SHIP_BATTERY[fit.battery]) loadout.battery = fit.battery;
+      if (Array.isArray(fit.upgrades)) loadout.upgrades = fit.upgrades.filter((id) => SHIP_UPGRADES[id]).slice(0, 40);
+    }
     this.replaceShip(p, loadout);
     if (validLoadout(loadout)) {
       p.profile.loadout = loadout;

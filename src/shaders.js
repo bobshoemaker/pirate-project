@@ -517,9 +517,7 @@ uniform float uPix;
 uniform float uTargetH;
 uniform float uCell;
 uniform vec2 uSunScr;      // towards the sun on the screen
-uniform vec4 uVeil;        // smoke is thin over the player's own ship: the ends of her deck on the screen, art px
-uniform float uVeilR;      // and how far either side of it, art px (0: no veil)
-uniform float uTime;
+uniform int uSoft;         // 1: smoke drawn into its own layer, see-through where it is thin (SMOKE_OVER_FS lays it over the frame)
 flat in vec4 vA;
 flat in vec4 vB;
 out vec4 o;
@@ -538,7 +536,7 @@ void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
   ivec2 cell = ivec2(floor(fa / uCell));
   vec2 c = (vec2(cell) + 0.5) * uCell;              // on one half-pixel grid for all of them, so neighbouring drops agree
-  float r = vB.x, op = vB.y;
+  float r = vB.x, op = vB.y, alpha = 0.6;
   vec3 col;
   if (vB.z > 1.5) {
     // smoke: a billow. Its lumps are fixed in the puff, so they swell with it as it grows
@@ -550,19 +548,10 @@ void main() {
     if (q > edge) discard;
     float rim = smoothstep(0.45, 1.0, q / edge);
     float cover = op * (1.0 - 0.72 * rim) + (small - 0.5) * 0.35;   // thick in its middle, thinning from the rim inward
-    if (uVeilR > 0.0) {
-      // over her own deck it is only wisps, drifting, with clear air between them, so she sees her ship through it.
-      // The wisps are laid out on the screen about her, not in each billow, so that billows lying over one another
-      // leave the same gaps. The thinning reaches further up the screen, where her masts and sails stand, than down it.
-      vec2 ab = uVeil.zw - uVeil.xy, pc = c - uVeil.xy;
-      vec2 dv = pc - ab * clamp(dot(pc, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
-      if (dv.y < 0.0) dv.y *= 0.4;
-      float wisp = lumps(pc * 0.13 + vec2(uTime * 0.21, -uTime * 0.13)) * 0.65 + lumps(pc * 0.31 - vec2(uTime * 0.17, uTime * 0.26) + 7.0) * 0.35;
-      float thin = 0.04 + 0.50 * smoothstep(0.38, 0.72, wisp);
-      float far = length(dv) / uVeilR + (wisp - 0.5) * 0.5;                 // a ragged edge to it
-      cover = min(cover, mix(thin, 1.2, smoothstep(0.35, 1.1, far)));
-    }
-    if (bayer(cell) > cover) discard;
+    // thin smoke is see-through, more so toward its rim and as it dies, not dotted: its own layer is laid over the
+    // finished frame (uSoft). Without that layer it thins by an ordered dither, as water in the air does
+    if (uSoft == 1) { alpha = clamp(cover, 0.0, 1.0); if (alpha < 0.02) discard; }
+    else if (bayer(cell) > cover) discard;
     // lit where a lump faces the sun, dark in the hollows between lumps and underneath
     float lit = dot(d, uSunScr) * 0.8 + (big - 0.5) * 1.3 + (small - 0.5) * 0.7;
     int tone = lit > 0.42 ? 0 : (lit > 0.02 ? 1 : (lit > -0.4 ? 2 : 3));
@@ -598,7 +587,7 @@ void main() {
     col = lit > 0.25 ? vec3(0.99, 1.0, 1.0) : (lit > -0.35 ? vec3(0.88, 0.95, 0.97) : vec3(0.68, 0.84, 0.9));
   }
   gl_FragDepth = gl_FragCoord.z;
-  o = vec4(col, 0.6);                               // drawn as smoke and spray are: no ink outline
+  o = vec4(col, alpha);                             // 0.6: drawn as smoke and spray are, no ink outline (or, uSoft, how solid the smoke is)
 }`;
 
 // ---------------------------------------------------------------------------
@@ -1158,6 +1147,48 @@ void main() {
 // A thin line round whatever the pointer rests on: drawn over the finished
 // frame, on every screen pixel just outside its shape (uMask, drawn with the
 // stack shader's uSolid) within uWidth screen px of it.
+// The smoke's own layer laid over the finished frame. The layer holds the billows already blended over one another
+// (its color times how solid it is, and how solid), so where the bank is thin the sea and the ships show through it.
+// Over the player's own ship it is thinned further, to drifting wisps with clear air between them, so she can see
+// her ship inside her own bank: along a strip from her stern to her bow (uVeil), reaching further up the screen,
+// where her masts and sails stand, than down it.
+export const SMOKE_OVER_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uCanvas;
+uniform float uScale;
+uniform vec2 uShake;
+uniform sampler2D uSmoke;
+uniform vec4 uVeil;        // the ends of her deck on the screen, art px
+uniform float uVeilR;      // how far either side of it, art px (0: no veil)
+uniform float uTime;
+out vec4 o;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float lumps(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  ivec2 lim = ivec2(uCanvas) - 1;
+  ivec2 ip = ivec2(gl_FragCoord.xy) + ivec2(round(-uShake.x * uScale), round(uShake.y * uScale));
+  if (ip.x < 0 || ip.y < 0 || ip.x > lim.x || ip.y > lim.y) discard;
+  vec4 s = texelFetch(uSmoke, ip, 0);
+  if (s.a < 0.004) discard;
+  float keep = 1.0;
+  if (uVeilR > 0.0) {
+    vec2 c = vec2(float(ip.x) + 0.5, uCanvas.y - float(ip.y) - 0.5) / uScale;      // art px, as the spray is laid out
+    vec2 ab = uVeil.zw - uVeil.xy, pc = c - uVeil.xy;
+    vec2 dv = pc - ab * clamp(dot(pc, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+    if (dv.y < 0.0) dv.y *= 0.4;
+    float wisp = lumps(pc * 0.13 + vec2(uTime * 0.21, -uTime * 0.13)) * 0.65 + lumps(pc * 0.31 - vec2(uTime * 0.17, uTime * 0.26) + 7.0) * 0.35;
+    float most = 0.10 + 0.42 * smoothstep(0.34, 0.74, wisp);                         // how solid it may be over her deck
+    float far = length(dv) / uVeilR + (wisp - 0.5) * 0.5;                            // a ragged edge to the thinning
+    keep = min(1.0, mix(most, 1.0, smoothstep(0.35, 1.1, far)) / s.a);
+  }
+  o = s * keep;
+}`;
+
 export const OUTLINE_FS = `#version 300 es
 precision highp float;
 precision highp int;

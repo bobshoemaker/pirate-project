@@ -517,6 +517,9 @@ uniform float uPix;
 uniform float uTargetH;
 uniform float uCell;
 uniform vec2 uSunScr;      // towards the sun on the screen
+uniform vec4 uVeil;        // smoke is thin over the player's own ship: the ends of her deck on the screen, art px
+uniform float uVeilR;      // and how far either side of it, art px (0: no veil)
+uniform float uTime;
 flat in vec4 vA;
 flat in vec4 vB;
 out vec4 o;
@@ -547,6 +550,18 @@ void main() {
     if (q > edge) discard;
     float rim = smoothstep(0.45, 1.0, q / edge);
     float cover = op * (1.0 - 0.72 * rim) + (small - 0.5) * 0.35;   // thick in its middle, thinning from the rim inward
+    if (uVeilR > 0.0) {
+      // over her own deck it is only wisps, drifting, with clear air between them, so she sees her ship through it.
+      // The wisps are laid out on the screen about her, not in each billow, so that billows lying over one another
+      // leave the same gaps. The thinning reaches further up the screen, where her masts and sails stand, than down it.
+      vec2 ab = uVeil.zw - uVeil.xy, pc = c - uVeil.xy;
+      vec2 dv = pc - ab * clamp(dot(pc, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+      if (dv.y < 0.0) dv.y *= 0.4;
+      float wisp = lumps(pc * 0.13 + vec2(uTime * 0.21, -uTime * 0.13)) * 0.65 + lumps(pc * 0.31 - vec2(uTime * 0.17, uTime * 0.26) + 7.0) * 0.35;
+      float thin = 0.04 + 0.50 * smoothstep(0.38, 0.72, wisp);
+      float far = length(dv) / uVeilR + (wisp - 0.5) * 0.5;                 // a ragged edge to it
+      cover = min(cover, mix(thin, 1.2, smoothstep(0.35, 1.1, far)));
+    }
     if (bayer(cell) > cover) discard;
     // lit where a lump faces the sun, dark in the hollows between lumps and underneath
     float lit = dot(d, uSunScr) * 0.8 + (big - 0.5) * 1.3 + (small - 0.5) * 0.7;

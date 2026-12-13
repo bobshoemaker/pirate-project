@@ -7,13 +7,18 @@
  * They sail the same ships by the same rules as the players: they have to
  * tack to get upwind, keep off the rocks, and bring a broadside to bear.
  */
-import { BEST_UPWIND, DT, clamp, wrap } from './ship.js';
+import { BEST_UPWIND, DT, STORE_USE, clamp, wrap } from './ship.js';
 import { hostile } from './factions.js';
 import { portOwner } from './factions.js';
 
 const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
 const SHIP_LOOK = [35, 75, 120];   // and for other ships
 export const SEARCH_TIME = 30;     // seconds a hunter who has lost her quarry in the fog looks about where she saw her last
+const KEG_LOOK = 150;              // art px ahead the lookout watches for powder kegs afloat (World.dropKeg)
+const KEG_CLEAR = 10;              // and how much water she leaves between her side and one, beyond what sets it off
+/** How many powder kegs a pirate carries to drop in the path of a chaser (a consumable for captains; flee drops them). */
+export const PIRATE_KEGS = [0, 1, 2, 3];
+const KEG_EVERY = 4;               // seconds between the kegs she drops, so they lie spread along her wake
 
 /**
  * The heading to make for a point: straight there if the wind allows,
@@ -34,7 +39,23 @@ export function headingFor(ship, tx, ty, wind, ai) {
   return ai.tack > 0 ? h1 : h2;
 }
 
-/** Bear away from land, a cay or another ship ahead: the nearest clear heading to the one wanted. */
+/**
+ * Whether a powder keg afloat lies in her path sailing the way hh: close enough to her track over the next KEG_LOOK px
+ * that her side would touch it, with a little to spare. Any keg, armed or still arming (it will be by the time she
+ * gets there), and her own as much as anyone's.
+ */
+function kegInPath(ship, hh, kegs) {
+  const fx = Math.cos(hh), fy = Math.sin(hh), wide = ship.info.beam + STORE_USE.keg.touch + KEG_CLEAR;
+  return kegs.some((g) => {
+    const dx = g.x - ship.x, dy = g.y - ship.y, al = dx * fx + dy * fy;
+    return al > 0 && al < KEG_LOOK + ship.half && Math.abs(-dx * fy + dy * fx) < wide;
+  });
+}
+
+/**
+ * Bear away from land, a cay, another ship or a powder keg ahead: the nearest clear heading to the one wanted. Land
+ * and hulls come first: if no heading clears a keg as well, she takes her chance with the keg.
+ */
 export function avoid(ship, h, env, ai) {
   // other hulls close ahead (not the one she means to fight or lay alongside): ships collide (collide.js)
   const hulls = env.near ? env.near(ship.x, ship.y, 170).filter((o) => o !== ship && o.id !== ai.target && !o.gone && !(o.sinking && o.sunk > 10)) : [];
@@ -47,12 +68,16 @@ export function avoid(ship, h, env, ai) {
     const t = L / Math.max(ship.speed, 12), ox = o.x + Math.cos(o.heading) * o.speed * t, oy = o.y + Math.sin(o.heading) * o.speed * t;
     return Math.hypot(ship.x + Math.cos(hh) * L - ox, ship.y + Math.sin(hh) * L - oy) > o.half * 0.7 + ship.info.beam + 14;
   }));
-  if (clearAt(h)) return h;
-  for (let k = 1; k <= 12; k++) {
-    // try the side she turned to last time first, so she doesn't dither
-    for (const s of ai.dodge > 0 ? [1, -1] : [-1, 1]) {
-      const hh = h + s * k * 0.22;
-      if (clearAt(hh)) { ai.dodge = s; ai.tack = 0; return hh; }
+  const kegs = env.kegs ? env.kegs(ship.x, ship.y, KEG_LOOK + ship.half + 30) : [];
+  const tests = kegs.length ? [(hh) => clearAt(hh) && !kegInPath(ship, hh, kegs), clearAt] : [clearAt];
+  for (const clear of tests) {
+    if (clear(h)) return h;
+    for (let k = 1; k <= 12; k++) {
+      // try the side she turned to last time first, so she doesn't dither
+      for (const s of ai.dodge > 0 ? [1, -1] : [-1, 1]) {
+        const hh = h + s * k * 0.22;
+        if (clear(hh)) { ai.dodge = s; ai.tack = 0; return hh; }
+      }
     }
   }
   return h + Math.PI;
@@ -119,10 +144,26 @@ export function flee(ship, foe, env, world, ai) {
   const dx = foe.x - ship.x, dy = foe.y - ship.y, d = Math.hypot(dx, dy);
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
+  dropKegAstern(ship, foe, world, ai, d, al, ac);
   if (d < 150 * (ship.stats.range || 1) && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
     ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
     world.fireBroadsides(ship, [Math.sign(ac) || 1]);
   }
+}
+
+/**
+ * A pirate on the run drops a powder keg in the path of the ship chasing her: when the chaser is astern of her and
+ * coming on, near enough that the keg lies across her way, a keg every few seconds while she has any (ai.kegs).
+ */
+function dropKegAstern(ship, foe, world, ai, d, al, ac) {
+  if (ai.kegs === undefined) ai.kegs = ai.role === 'raider' ? PIRATE_KEGS[Math.floor(Math.random() * PIRATE_KEGS.length)] : 0;
+  if (!(ai.kegs > 0) || !world.dropKeg || ship.lashed || ship.kegCooldown > 0 || (ai.kegAt ?? -Infinity) > world.t - KEG_EVERY) return;
+  if (d < 50 || d > 260 || al > -ship.half || Math.abs(ac) > d * 0.5) return;      // not dead astern of her, near enough
+  // and she is coming on: her bow pointed at us, near enough
+  const toUs = Math.atan2(ship.y - foe.y, ship.x - foe.x);
+  if (Math.abs(wrap(toUs - foe.heading)) > 0.6 || foe.speed < 8) return;
+  world.dropKeg(ship);
+  ai.kegs--; ai.kegAt = world.t;
 }
 
 /**

@@ -147,6 +147,7 @@ export class World {
       explode: (ship) => world.explode(ship),
       onSinking: (ship) => world.onSinking(ship),
       near: (x, y, r) => world.shipsNear(x, y, r),   // ships about a point, for the NPCs to keep clear of
+      kegs: (x, y, r) => world.kegsNear(x, y, r),    // and powder kegs afloat (dropKeg)
     };
     this.populate();
     this.index();
@@ -1368,6 +1369,13 @@ export class World {
     ship.kegCooldown = k.every;
     this.emit({ t: 'keg', id: keg.id, x: r1(keg.x), y: r1(keg.y), ship: ship.id });
     return keg;
+  }
+
+  /** The powder kegs afloat within r of (x, y). */
+  kegsNear(x, y, r) {
+    const out = [];
+    for (const g of this.kegs.values()) if (Math.abs(g.x - x) <= r && Math.abs(g.y - y) <= r) out.push(g);
+    return out;
   }
 
   /** Kegs within r of (x, y) go off a moment later, one after another: a burst or a ball in the water beside them. */

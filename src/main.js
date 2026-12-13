@@ -59,8 +59,9 @@ import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
-import { gaugeURL } from './client/gilt.js';
+import { gaugeURL, ringURL } from './client/gilt.js';
 import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
+import { statusesOf, showStatuses, StatusTip } from './client/status.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -514,6 +515,7 @@ function onMessage(data) {
     for (const [id, name, player] of msg.info) names.set(id, { name, player: !!player });
     onMe(msg.me);
     kegs = msg.kegs || [];
+    shipFx = new Map((msg.fx || []).map(([id, ...t]) => [id, t])); shipFxAt = nowS(); meAt = nowS();
     for (const ev of msg.ev) onEvent(ev);
   } else if (msg.t === 'kicked') {
     showMsg('This captain has come aboard in another window');
@@ -1473,6 +1475,7 @@ let hudState = '';
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 // the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
 document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
+for (const kind of ['buff', 'nerf', 'off']) document.documentElement.style.setProperty('--ring-' + kind, `url(${ringURL(kind)})`);   // the status icons' rings
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
 // a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
 hud.ammo.innerHTML = AMMO_ORDER.map((id, k) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (${k + 1})">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
@@ -1601,6 +1604,12 @@ function ringMark(renderer, el, at, name) {
 
 /** Names over the ships in sight and the ports nearby, as floating labels. */
 const labelPool = [];
+const statusTip = new StatusTip(hud.labels);   // the card for the status icon the pointer is on
+/** The seconds left on the stores at work on the ships in sight, as last sent ([smoke, grog, tallow, douse, boost] by id), and when. */
+let shipFx = new Map(), shipFxAt = 0, meAt = 0;
+const FX_FIELDS = ['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft'];
+/** What they will have come down to by now: the timers run on between the server's messages, so the rings drain smoothly. */
+function timersNow(t, at) { const gone = nowS() - at, out = {}; for (const [k, v] of Object.entries(t)) out[k] = v > 0 ? Math.max(0, v - gone) : v; return out; }
 function drawLabels(renderer) {
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   let n = 0;
@@ -1609,17 +1618,31 @@ function drawLabels(renderer) {
     if (!el) {
       el = document.createElement('div');
       el.className = 'label';
-      el.innerHTML = '<span></span><small></small><div class="bar"><i></i></div>';
+      el.innerHTML = '<div class="fx"></div><span></span><small></small><div class="bar"><i></i></div>';
+      [el.fx, el.name, el.sub, el.bar] = el.children;
       hud.labels.appendChild(el);
       labelPool.push(el);
     }
     n++;
     el.hidden = false;
     el.style.opacity = '';
+    el.fx.hidden = true; el.name.hidden = el.sub.hidden = false;
     return el;
   };
   const W = renderer.w, H = renderer.h;
-  if (inside?.active) { for (const el of labelPool) el.hidden = true; return; }
+  if (inside?.active) { for (const el of labelPool) el.hidden = true; statusTip.hide(); return; }
+  // her own ship: no name over her, only what is in effect on her (src/client/status.js)
+  const ownTimers = profile?.ship && timersNow(Object.fromEntries(['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft', 'mendCooldown', 'repairCooldown'].map((k) => [k, profile.ship[k]])), meAt);
+  const own = statusesOf(profile?.ship, true, ownTimers);
+  if (own.length && meView && !profile.ship.sinking) {
+    const lh = meView.ship.info.masthead + 10;
+    const [x, y] = renderer.project(cam, meView.x, meView.y, lh);
+    const el = label();
+    el.classList.remove('port');
+    el.name.hidden = el.sub.hidden = el.bar.hidden = true;
+    showStatuses(el, own, profile.ship, true);
+    el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
+  }
   for (const [id, v] of views) {
     if (id === shipId || v.sunk > 30 || (v.fade ?? 1) < 0.15) continue;
     const s = v.ship;
@@ -1635,16 +1658,18 @@ function drawLabels(renderer) {
     const ours = !!mine;
     const risen = profile?.fleetInfo?.risen?.includes(id);              // one of ours, her prisoners risen and running
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
-    if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
+    if (el._t !== text) { el._t = text; el.name.textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
     const gold = voyage.treasure?.id === id;   // the treasure galleon (src/sim/voyage.js)
     const sub = (gold && s.struck && !s.sinking && !ours ? 'Treasure galleon · ' : '') + (s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
       : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
-    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
+    const fxt = shipFx.get(id);
+    showStatuses(el, statusesOf(s, false, fxt && timersNow(Object.fromEntries(FX_FIELDS.map((k, i) => [k, fxt[i]])), shipFxAt)), s, false);
     const hurt = s.hull < 99 && !s.sinking;
-    el.children[2].hidden = !hurt;
-    if (hurt) el.children[2].firstChild.style.width = Math.round(s.hull) + '%';
+    el.bar.hidden = !hurt;
+    if (hurt) el.bar.firstChild.style.width = Math.round(s.hull) + '%';
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
   for (const p of ports) {
@@ -1655,11 +1680,11 @@ function drawLabels(renderer) {
     el.classList.add('port');
     const owner = portOwner(p.control);
     const text = p.name;
-    if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
+    if (el._t !== text) { el._t = text; el.name.textContent = text; }
     const sub = owner === 'neutral' ? 'Free port' : owner === 'crown' ? 'Held for the Crown' : 'Pirate haven';
-    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = owner === 'crown' ? FACTIONS.crown.color : owner === 'pirate' ? '#f3e9cf' : '#e8b84a';
-    el.children[2].hidden = true;
+    el.bar.hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
   for (const q of voyage.sites) {
@@ -1668,13 +1693,13 @@ function drawLabels(renderer) {
     if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
     const el = label();
     el.classList.add('port');
-    if (el._t !== q.name) { el._t = q.name; el.children[0].textContent = q.name; }
+    if (el._t !== q.name) { el._t = q.name; el.name.textContent = q.name; }
     const sub = siteWords(q);
-    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = SITE_KINDS[q.kind]?.settled ? (profile?.voyage?.unwelcome?.includes(q.id) ? '#e0866e' : '#f3e9cf') : q.hp > 0 ? FACTIONS.crown.color : '#e8b84a';
     const walls = q.hpMax > 0 && q.hp > 0 && q.hp < q.hpMax;
-    el.children[2].hidden = !walls;
-    if (walls) el.children[2].firstChild.style.width = Math.round(q.hp / q.hpMax * 100) + '%';
+    el.bar.hidden = !walls;
+    if (walls) el.bar.firstChild.style.width = Math.round(q.hp / q.hpMax * 100) + '%';
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
   for (const e of voyage.edges) {
@@ -1683,12 +1708,12 @@ function drawLabels(renderer) {
     if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
     const el = label();
     el.classList.add('port');
-    if (el._t !== e.name) { el._t = e.name; el.children[0].textContent = e.name; }
+    if (el._t !== e.name) { el._t = e.name; el.name.textContent = e.name; }
     const soon = closesIn(e);
     const sub = e.closed ? 'Closed: no way out here' : soon !== null ? `Way out · closes in ${clock(soon)}` : 'Way out: hold here 10 s';
-    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = e.closed ? '#e06048' : soon !== null ? '#e8b84a' : '#8fd08a';
-    el.children[2].hidden = true;
+    el.bar.hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
   const mine = profile?.base?.id;
@@ -1699,15 +1724,16 @@ function drawLabels(renderer) {
     const el = label();
     el.classList.add('port');
     const text = b.id === mine ? 'Your cove' : `${b.name}’s cove`;
-    if (el._t !== text) { el._t = text; el.children[0].textContent = text; }
+    if (el._t !== text) { el._t = text; el.name.textContent = text; }
     const f = FACTIONS[b.faction] || FACTIONS.none;
     const sub = b.id === mine ? 'Home' : f.short;
-    if (el._s !== sub) { el._s = sub; el.children[1].textContent = sub; }
+    if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = b.id === mine ? '#6fd0f0' : f.color;
-    el.children[2].hidden = true;
+    el.bar.hidden = true;
     el.style.transform = `translate(${Math.round(x * k)}px, ${Math.round(y * k)}px) translate(-50%, -100%)`;
   }
   for (let i = n; i < labelPool.length; i++) labelPool[i].hidden = true;
+  statusTip.update();
 }
 
 /**

@@ -58,4 +58,7 @@ with an `<i>` child for the fill, add `thin` for a slimmer one, and it picks up
 the shared rules in `index.html`. Don't give bars their own borders, stripes or
 colors. Use another fill color only where the color itself is the information,
 and keep it inside the gold rim: your side vs. theirs when boarding, better vs.
-worse in the ledger's stats comparison, the prize crew's mood.
+worse in the ledger's stats comparison, the prize crew's mood. The one exception is the status icons over the
+ships at sea (`src/client/status.js`): the owner asked for them round, each in a ring made like the gauges' gold rim (lit at
+the top left, shaded at the bottom right, ink round it) but green for a buff and red for a nerf, that drains as its
+time runs out. Keep them that way, and keep their pictures sober: plain objects, no faces or jokes.

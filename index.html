@@ -138,6 +138,13 @@
   .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320, 1px 0 0 #121320, -1px 0 0 #121320, 0 -1px 0 #121320; display: grid; gap: 2px; width: 120px; text-align: center; white-space: nowrap; }
   .label[hidden] { display: none; }
   .label .bar { height: 10px; width: 64px; justify-self: center; }
+  /* what is in effect on a ship, over her name (src/client/status.js): each a pixel picture at 2 px to the pixel, in a
+     gauge's gold rim round its dark recess; the pointer can rest on one to read what it does */
+  .label .fx { display: flex; justify-content: center; gap: 2px; margin-bottom: 1px; }
+  .label .fx[hidden], .label .fx b[hidden], .label > [hidden] { display: none; }
+  .label .fx b.status { pointer-events: auto; cursor: help; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; }
+  .label .fx b.status svg { display: block; width: 20px; height: 20px; }
+  .status-pop em { display: block; margin-top: 3px; font-style: normal; color: var(--faded); }
   .label.port { font-size: 11px; color: #e8b84a; }
   .label small { font-size: 8px; opacity: 0.85; }
   #purse { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; white-space: nowrap; }

@@ -1,0 +1,51 @@
+// The status icons over the ships at sea (src/client/status.js): what each ship shows, and what its card says.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STATUSES, statusesOf, statusCard } from '../src/client/status.js';
+import { Ship, STORE_USE } from '../src/sim/ship.js';
+import { CONSUMABLES } from '../src/sim/inventory.js';
+import { encodeSnapshot, decodeSnapshot } from '../src/sim/protocol.js';
+import { defaultLoadout } from '../src/ships.js';
+
+const ship = () => new Ship(defaultLoadout('brig'), 0, 0, 0);
+const keys = (list) => list.map((q) => q.key);
+
+test('her own ship shows each thing in effect on her, with the seconds it has left', () => {
+  const s = ship();
+  assert.deepEqual(statusesOf(s.state(), true), [], 'nothing at all: no row');
+  for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
+  s.fire = 0.2; s.wounded = 3; s.mendCooldown = 5; s.repairCooldown = 9; s.boostLeft = 12; s.douseLeft = 4;
+  const list = statusesOf(JSON.parse(JSON.stringify(s.state())), true);
+  assert.deepEqual(keys(list), ['fire', 'wounded', 'smoke', 'grog', 'tallow', 'boost', 'douse', 'busy', 'repair'], 'what hurts first, then her stores, then the cooldowns');
+  assert.equal(list.find((q) => q.key === 'grog').left, STORE_USE.grog.time);
+  assert.equal(list.find((q) => q.key === 'fire').left, null, 'a fire has no time to run');
+  const c = statusCard('grog', s, true, 12.3);
+  assert.equal(c.title, 'Grog served');
+  assert.match(c.text, /20% faster/);
+  assert.equal(c.left, '13 s left');
+  assert.match(statusCard('wounded', s.state(), true, null).text, /^3 of her hands/);
+});
+
+test('another ship shows only what can be seen from outside her, as her snapshot carries it', () => {
+  const s = ship();
+  s.id = 7; s.fire = 0.3; s.wounded = 4; s.mendCooldown = 6; s.repairCooldown = 3;
+  for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
+  s.douseLeft = 5; s.boostLeft = 8;
+  const seen = decodeSnapshot(encodeSnapshot(1, [s], [])).ships[0];
+  for (const k of ['smoke', 'grog', 'tallow', 'douse', 'boost']) assert.equal(seen[k], true, k);
+  seen.fire = s.fire;     // the client has her fire from her snapshot too (applyRemote)
+  assert.deepEqual(keys(statusesOf(seen, false)), ['fire', 'smoke', 'grog', 'tallow', 'boost', 'douse'], 'not her wounded nor her hands\' cooldowns');
+  assert.ok(statusesOf(seen, false).every((q) => q.left === null), 'nor how long anything has to run');
+  assert.equal(statusCard('tallow', seen, false, null).left, '');
+  const plain = decodeSnapshot(encodeSnapshot(1, [Object.assign(ship(), { id: 8 })], [])).ships[0];
+  assert.deepEqual(statusesOf(plain, false), []);
+});
+
+test('every status has a picture, a name and words for both her own ship and, if it shows, another', () => {
+  for (const d of STATUSES) {
+    assert.match(d.icon, /^<svg/, d.key);
+    assert.ok(d.title, d.key);
+    assert.ok(d.own, d.key);
+    if (!d.mine) assert.ok(d.theirs, `${d.key} shows on other ships, so it needs words for them`);
+  }
+});

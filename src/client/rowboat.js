@@ -10,6 +10,7 @@
  * every boat's crew is different and changes as men fall or come back with
  * chests; a boat is a few thousand voxels, so building one takes no time.
  */
+import { packStack } from './voxstack.js';
 
 export const RES = 2;                 // voxels per art px, as the ships
 export const FRAMES = 4;              // points of the oars' stroke
@@ -128,7 +129,7 @@ export function buildRowboat(men, frame, chests = 0) {
     for (const x of [CX - 1, CX + 1]) for (let y = 3; y < 27; y++) set(x, y, 4, y > 22 ? BLADE : OAR);
   }
 
-  return pack(a);
+  return packStack(a, W, L, H, { file: 'rowboat', res: RES });
 }
 
 /** Voxels along p0..p1, ends included; thick: one more alongside, towards +y. */
@@ -139,57 +140,4 @@ function line(set, p0, p1, c, thick = 0) {
     set(x, y, z, c);
     if (thick) set(x, y + 1, z, c);
   }
-}
-
-/**
- * Lay the slices out ground slice first, `cols` to a row, with their normals:
- * the occupancy blurred and its gradient taken, as tools/build_assets.py does.
- */
-function pack(a) {
-  const P = 4, PW = W + 2 * P, PL = L + 2 * P, PH = H + 2 * P;
-  let o = new Float32Array(PW * PL * PH);
-  const at = (x, y, z) => (z * PL + y) * PW + x;
-  for (let z = 0; z < H; z++) for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
-    if (a[((z * L + y) * W + x) * 4 + 3]) o[at(x + P, y + P, z + P)] = 1;
-  }
-  // whatever stands on the ground continues into it
-  for (let z = 0; z < P; z++) for (let i = 0; i < PW * PL; i++) o[z * PW * PL + i] = o[P * PW * PL + i];
-  const K = [1, 2, 3, 2, 1];
-  const strides = [1, PW, PW * PL], sizes = [PW, PL, PH];
-  for (let axis = 0; axis < 3; axis++) {
-    const n = new Float32Array(o.length), st = strides[axis], size = sizes[axis];
-    for (let z = 0; z < PH; z++) for (let y = 0; y < PL; y++) for (let x = 0; x < PW; x++) {
-      const i = at(x, y, z), c = [x, y, z][axis];
-      let s = 0;
-      for (let k = -2; k <= 2; k++) if (c + k >= 0 && c + k < size) s += o[i + k * st] * K[k + 2];
-      n[i] = s / 9;
-    }
-    o = n;
-  }
-  const g = (i, axis, c) => {
-    const st = strides[axis], size = sizes[axis];
-    if (c === 0) return o[i + st] - o[i];
-    if (c === size - 1) return o[i] - o[i - st];
-    return (o[i + st] - o[i - st]) / 2;
-  };
-
-  const cols = H, cw = W * cols, ch = L;
-  const img = new ImageData(cw, ch), nrm = new ImageData(cw, ch);
-  for (let z = 0; z < H; z++) for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
-    const s = ((z * L + y) * W + x) * 4, d = (y * cw + z * W + x) * 4;
-    if (!a[s + 3]) { nrm.data.set([128, 128, 255, 255], d); continue; }
-    img.data.set(a.subarray(s, s + 4), d);
-    const i = at(x + P, y + P, z + P);
-    let nx = -g(i, 0, x + P), ny = -g(i, 1, y + P), nz = -g(i, 2, z + P);
-    const ln = Math.hypot(nx, ny, nz);
-    if (ln > 1e-4) { nx /= ln; ny /= ln; nz /= ln; } else { nx = 0; ny = 0; nz = 1; }
-    nrm.data.set([Math.round((nx * 0.5 + 0.5) * 255), Math.round((ny * 0.5 + 0.5) * 255), Math.round((nz * 0.5 + 0.5) * 255), 255], d);
-  }
-  const canvas = (data) => {
-    const c = document.createElement('canvas');
-    c.width = cw; c.height = ch;
-    c.getContext('2d').putImageData(data, 0, 0);
-    return c;
-  };
-  return { image: canvas(img), normals: canvas(nrm), meta: { file: 'rowboat', w: W, h: L, count: H, cols, res: RES } };
 }

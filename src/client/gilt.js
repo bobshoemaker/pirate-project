@@ -13,6 +13,7 @@
  *     border image (8 px border, paper in the middle): a torus, beads and a fillet,
  *     with a carved rosette on a block at each corner.
  *   - `paperURL()`: the parchment alone, 64 px, which tiles.
+ *   - `sheetURL()`: a loose sheet of parchment with a hand-cut edge, for the cards under the pointer.
  *   - `brassURL()`: a small brass socket, a nine-slice of 4 px, for slots that take a fitting.
  *   - `coinURL(mark)`: a gold doubloon, 11 px, with a red stone (`gem`, the split bar's handle) or a mark struck
  *     in it (`minus`, `plus`, `close`): the ledger's small round buttons.
@@ -267,6 +268,39 @@ const toURL = (w, h, draw) => {
 
 /** The parchment alone: 64 px square, tiles. `soft` below 1 for a wide sheet, so its blotches don't repeat like wallpaper. */
 export const paperURL = (soft = 1) => toURL(64, 64, (put) => { for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) put(x, y, paperAt(x, y, soft)); });
+
+/**
+ * A loose sheet of parchment, for the cards that come up under the pointer (.inventory-pop), as a nine-slice border
+ * image: 76 px square, a 6 px edge round 64 px of paper that tiles. Used as `border-image: var(--sheet) 6 fill repeat`.
+ * Only a little is done to it, so the words on it stay easy to read: its edge is cut by hand (in and out by a pixel
+ * along its length, the corners rounded off), a brown line round it, and the paper browned for two or three px inside
+ * that, as a sheet that has been handled is. The paper itself is the ledger's, kept pale and even.
+ */
+export const SHEET = { size: 76, edge: 6 };
+/** How far in the sheet's edge lies at `a` px along side `side` (0 to 3): 0 or 1, in runs, the same every 64 px so it tiles. */
+const sheetCut = (a, side) => (pnoise((((a % 64) + 64) % 64) / 4, side * 5.3, 16, 31 + side) > 0.6 ? 1 : 0);
+/** Is (x, y) on the sheet? */
+export function sheetHas(x, y) {
+  const N = SHEET.size, B = SHEET.edge;
+  if (x < 0 || y < 0 || x >= N || y >= N) return false;
+  const l = x - sheetCut(y - B, 0), r = N - 1 - x - sheetCut(y - B, 1), t = y - sheetCut(x - B, 2), b = N - 1 - y - sheetCut(x - B, 3);
+  if (l < 0 || r < 0 || t < 0 || b < 0) return false;
+  return Math.min(l, r) + Math.min(t, b) >= 2;      // the corners rounded off
+}
+const SHEET_LINE = [104, 74, 40], SHEET_STAIN = [[196, 164, 108], C.paperLo, C.paper];
+export const sheetURL = () => toURL(SHEET.size, SHEET.size, (put) => {
+  const N = SHEET.size, B = SHEET.edge;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!sheetHas(x, y)) continue;
+    // how deep into the sheet this pixel lies: 0 on its edge
+    let d = 4;
+    for (let r = 1; r < 4 && d === 4; r++) for (let j = -r; j <= r && d === 4; j++) for (let i = -r; i <= r; i++) if (Math.abs(i) + Math.abs(j) <= r && !sheetHas(x + i, y + j)) { d = r - 1; break; }
+    const paper = paperAt(x - B, y - B, 0.4);
+    if (d === 0) put(x, y, SHEET_LINE);
+    else if (d < 4) put(x, y, dither([...SHEET_STAIN, paper], (d - 0.6) / 2.6 + (hash(x, y, 17) - 0.5) * 0.2, x, y));
+    else put(x, y, paper);
+  }
+});
 
 /**
  * A HUD panel's frame as a data URL: 80 px square, the outer 8 px a slim gilt

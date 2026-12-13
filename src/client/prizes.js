@@ -106,6 +106,6 @@ export function prizeSection(p, confirm, onReady) {
     <div class="pane-title"><div><small>III · IN COMPANY</small><h3>Your prizes</h3></div><span>${list.length} ${list.length === 1 ? 'SHIP' : 'SHIPS'}</span></div>
     ${risen ? `<p class="prize-risen">${risen === 1 ? 'A prize has' : risen + ' prizes have'} risen against you and ${risen === 1 ? 'is' : 'are'} running for it. Board ${risen === 1 ? 'her' : 'them'} again before ${risen === 1 ? 'she gets' : 'they get'} away.</p>` : ''}
     ${cards}
-    <p class="pane-hint">${empty ? 'Board a beaten ship and she may strike: she follows you as a prize, and sells for her worth when you get out with her.' : 'While you fight, prisoners grow bolder: the more of them to each guard, the further off she lies and the worse the fight goes for you. Keep her close, send men across, or set them adrift.'}</p>
+    <p class="pane-hint">${empty ? 'Board a beaten ship and she may strike: she follows you as a prize, and joins your fleet with what is in her hold when you get out with her (with your fleet full, she is sold).' : 'While you fight, prisoners grow bolder: the more of them to each guard, the further off she lies and the worse the fight goes for you. Keep her close, send men across, or set them adrift.'}</p>
   </div>`;
 }

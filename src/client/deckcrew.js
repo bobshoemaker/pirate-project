@@ -9,7 +9,10 @@
  *  - a lookout in a mast's top, looking about, gone if that mast is;
  *  - her hands, who stand, talk and pace what clear deck they have. They
  *    serve the guns of a side that is loading, haul when her sails are going
- *    up or coming in, and turn on boarders with a cutlass.
+ *    up or coming in, and turn on boarders with a cutlass;
+ *  - in a war canoe, a paddler at each of her paddles (the view's oarRig),
+ *    sitting facing her bow and paddling in time with the stroke the view
+ *    draws. A paddle with nobody at it is not drawn (view.oarsManned).
  *
  * Fewer are seen as her crew falls (mustered), the captain last; nobody is
  * left on a ship with no crew. They are dressed by whom she sails for
@@ -28,7 +31,7 @@ const HAIR = ['#2a1e18', '#4a3020', '#1e1a1c', '#1e1a1c', '#7a5230'];
 // a stroke of a fight, a frame at a time: on guard, up, down, through
 const STROKE = [0, 0, 1, 2, 3, 0, 0, 0, 1, 2, 3, 0];
 const PACE = 2.2;                      // art px a second, walking the deck
-const QUARTER = Math.PI / 2;
+const QUARTER = Math.PI / 2, TAU = Math.PI * 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Whose people they are, to look at: 'navy' (the Crown's and a garrison's), 'merchant' or 'pirate' (anyone else). */
@@ -67,16 +70,17 @@ export class DeckCrew {
    */
   constructor(view, crowd, places = manifest[view.ship.tex]?.crew || []) {
     this.view = view; this.crowd = crowd;
+    places = withPaddlers(view.oarRig, places);
     this.stacks = [];                    // as of the last update
     let seed = (Math.imul(view.ship.id | 0, 2654435761) + 97) >>> 0;
     this.rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-    this.hands = places.map(([ax, fw, up, face, role, shirt, hat, aft = 0, fore = 0], i) => ({
-      i, ax, fw, up, role, shirt, hat, lo: fw - aft, hi: fw + fore, face: face * Math.PI / 180, h: face * Math.PI / 180,
+    this.hands = places.map(([ax, fw, up, face, role, shirt, hat, aft = 0, fore = 0, lock = -1], i) => ({
+      i, ax, fw, up, role, shirt, hat, lock, lo: fw - aft, hi: fw + fore, face: face * Math.PI / 180, h: face * Math.PI / 180,
       n: Math.floor(this.rnd() * 1000), state: 'stand', until: this.rnd() * 6, to: fw, gone: 0, talk: false, look: null, blade: null,
     }));
     // who is missed first as her crew falls: the lookout comes down, then her hands one by one, her captain last
-    const order = this.hands.filter((h) => h.role === 'hand').sort((a, b) => a.n - b.n);
-    this.hands.forEach((h) => { h.rank = h.role === 'lookout' ? this.hands.length - 1 : h.role === 'hand' ? 1 + order.indexOf(h) : 0; });
+    const order = this.hands.filter((h) => h.role === 'hand' || h.role === 'paddler').sort((a, b) => a.n - b.n);
+    this.hands.forEach((h) => { h.rank = h.role === 'lookout' ? this.hands.length - 1 : order.includes(h) ? 1 + order.indexOf(h) : 0; });
     this.company = null;
     this.fightSide = 0; this.fightUntil = -1;
     this.captainAshore = false;          // at anchor in her cove, with her captain walking the beach (haven.js)
@@ -100,8 +104,12 @@ export class DeckCrew {
     const port = s.reloadPort > 0.05, stbd = s.reloadStbd > 0.05;
     const hauling = !!s.set && [0, 1].some((i) => Math.abs((s.sail > i ? 1 : 0) - s.set[i]) > 0.02);
     const sunk = v.sunk || 0, fx = Math.cos(v.heading), fy = Math.sin(v.heading);
+    const stroke = Math.floor((((v.oarPhase || 0) % TAU) + TAU) % TAU / QUARTER) % 4;   // where the paddles are in their stroke
+    const paddles = v.oarRig && this.hands.some((h) => h.lock >= 0) ? (v.oarsManned ||= new Set()) : null;
+    paddles?.clear();
     for (const h of this.hands) {
       if (h.rank >= manned || h.up - sunk < 0.5) continue;              // not aboard any more, or his deck is awash
+      if (h.lock >= 0) paddles.add(h.lock);
       if (this.captainAshore && h.rank === 0) continue;
       let look = h.look, pose = 'stand', frame = 0, want = h.face, busy = true;
       if (h.role === 'helm') pose = 'aim';                               // both hands to the wheel
@@ -114,6 +122,8 @@ export class DeckCrew {
       } else if (fight) {
         look = h.blade ||= armed(h.look, 'cutlass');
         pose = 'fight'; frame = STROKE[Math.floor(t * 9 + h.n) % STROKE.length]; want = fight * QUARTER;
+      } else if (h.role === 'paddler') {
+        pose = 'paddle'; frame = stroke + (h.ax < 0 ? 4 : 0); want = 0;   // his paddle on his right, or his left
       } else {
         // the guns of his own side, or of either for a hand amidships
         const side = h.ax < -1 ? 1 : h.ax > 1 ? -1 : port ? 1 : -1;
@@ -147,6 +157,21 @@ export class DeckCrew {
     }
     return out;
   }
+}
+
+/**
+ * A war canoe is paddled (oars short enough to be paddles, as view.js has it): her hands become a paddler at each paddle
+ * of her art, sitting a little inboard of it and aft of it on her bottom boards, dressed as her hands are. A xebec's long
+ * sweeps are worked from below, so nobody is shown at them and her hands stay as they are.
+ */
+export function withPaddlers(oars, places) {
+  const hands = places.filter((c) => c[4] === 'hand');
+  if (!oars || oars.reach >= 6 || !hands.length) return places;
+  const up = Math.min(...hands.map((c) => c[2]));
+  return [...places.filter((c) => c[4] !== 'hand'), ...oars.locks.map(([al, ac], k) => {
+    const side = Math.sign(ac) || 1, [, , , , , shirt, hat] = hands[k % hands.length];
+    return [ac - side * 1.4, al - 0.8, up, 0, 'paddler', shirt, hat, 0, 0, k];
+  })];
 }
 
 /** The rig whose mast stands nearest `fw` along her: the one a lookout there is in. */

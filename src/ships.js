@@ -156,6 +156,8 @@ export const CLASSES = {
 };
 // the order the shipyard lists them in: small to large
 export const PLAYABLE = ['starter', 'piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'fluyt', 'junk', 'frigate', 'galleon'];
+/** The classes a captain may own and sail: the playable ones, and a merchantman she took as a prize and brought home. */
+export const OWNABLE = [...PLAYABLE, 'trader'];
 
 /** The classes that belong in a sea (a WATERS key), playable ones only unless npc is set. */
 export function classesIn(water, npc = false) {
@@ -707,7 +709,7 @@ export function computeStats(loadout, guns) {
 
 /** Is this a loadout a player may sail (well formed, a playable class, known parts)? */
 export function validLoadout(l) {
-  return !!l && typeof l === 'object' && PLAYABLE.includes(l.cls) && Object.hasOwn(BATTERY, l.battery)
+  return !!l && typeof l === 'object' && OWNABLE.includes(l.cls) && Object.hasOwn(BATTERY, l.battery)
     && Array.isArray(l.upgrades) && l.upgrades.every((id) => typeof id === 'string' && Object.hasOwn(UPGRADES, id));
 }
 

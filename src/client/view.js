@@ -263,7 +263,7 @@ export class ShipView {
   /** The blades in the world, for the splash at the catch. */
   oarTips() {
     if (!this.oarRig) return [];
-    return this.oarRig.locks.map((l) => this.shipPoint(...this.blade(l)));
+    return this.oarRig.locks.filter((l, i) => !this.oarsManned || this.oarsManned.has(i)).map((l) => this.shipPoint(...this.blade(l)));
   }
 
   /**
@@ -273,7 +273,8 @@ export class ShipView {
   oarPoints(out) {
     const o = this.oarRig, s = this.ship;
     if (!o || s.gone || s.sunk > 2) return;
-    for (const lock of o.locks) {
+    for (const [i, lock] of o.locks.entries()) {
+      if (this.oarsManned && !this.oarsManned.has(i)) continue;            // nobody at her (deckcrew.js): her paddle lies inboard
       const [ba, bc, bz] = this.blade(lock);
       const [la, lc, lz] = lock;
       const a0 = la + (la - ba) * 0.3, c0 = lc + (lc - bc) * 0.3, z0 = lz + (lz - bz) * 0.3;   // the loom, in the rowers' hands

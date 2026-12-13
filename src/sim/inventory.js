@@ -821,6 +821,7 @@ function performCommand(world, p, msg, say) {
   if (msg.action === 'service') return world.serviceVessel(p, say);
   if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
+  if (msg.action === 'sellShip') return world.sellVessel(p, msg.item, say);
   if (!def) return say('Unknown item');
   if (msg.action === 'load' || msg.action === 'unload') {
     const [from, to] = msg.action === 'load' ? [inv.stash, inv.cargo] : [inv.cargo, inv.stash];

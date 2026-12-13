@@ -34,7 +34,7 @@ import { VIEW } from './protocol.js';
 import { planWeather, fogAt, sightRange, windward, ROLL, WARN as FOG_WARN } from './weather.js';
 import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
-import { prizesOf, prizeValue, dismissFleet } from './boarding.js';
+import { prizesOf, dismissFleet, homePrize } from './boarding.js';
 import { MARKETS, refusal, deal, exploreFind, stow } from './settlements.js';
 import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
 
@@ -723,13 +723,14 @@ export class Voyage extends World {
   finish(p, result, keep = false) {
     const s = p.ship, v = p.voyage;
     if (v.done) return;
-    // the prizes in company with her get out too, and are sold with what they carry; the rest are lost
+    // the prizes in company with her get out too: each joins her fleet with what she carries, or is sold if it is full
+    // (homePrize); the rest are lost
     const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
-    const prizeList = prizes.map((q) => ({ name: q.name, cls: q.cls, value: prizeValue(q) }));
+    const prizeList = prizes.map((q) => homePrize(p.profile, q));
     dismissFleet(this, p, ['escaped', 'abandoned', 'fled'].includes(result) ? 'remove' : 'scuttle');
-    // got out: the coin in her hold comes home as gold to her captain's name, with what her prizes fetch
+    // got out: the coin in her hold comes home as gold to her captain's name, with her prizes' coin, ransoms and sales
     const coin = result === 'escaped' ? takeGold(p.profile.inventory) : 0;
-    const haul = result === 'escaped' ? coin + Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.value, 0) : 0;
+    const haul = result === 'escaped' ? coin + Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.gold, 0) : 0;
     const prof = p.profile;
     const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
     rec.made++;

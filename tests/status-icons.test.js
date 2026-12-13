@@ -91,3 +91,42 @@ test('each picture is 16 by 16 and stays inside the disc its ring leaves; the ri
   assert.equal(ringAt(Math.round(mid), Math.round(mid)), 'disc');
   assert.ok(at(-Math.PI * 0.75, crest) > at(Math.PI * 0.25, crest) + 0.3, 'bright at the top left, in shade at the bottom right');
 });
+
+test('a row holds four: more fold into a "+N", the cooldowns first, and one about to run out takes a place to be seen out', async () => {
+  const { foldStatuses, moreCard, STATUS_ROW, STATUS_SOON } = await import('../src/client/status.js');
+  const s = ship();
+  s.fire = 0.3; s.wounded = 4; s.mendCooldown = STORE_USE.mend; s.repairCooldown = 12;
+  for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
+  s.douseLeft = 8; s.boostLeft = 15;
+  const all = statusesOf(s.state(), true);
+  assert.equal(all.length, 9);
+  const { shown, more } = foldStatuses(all);
+  assert.equal(shown.length, STATUS_ROW);
+  assert.deepEqual(keys(shown), ['fire', 'wounded', 'smoke', 'grog'], 'what hurts, then her stores at work');
+  assert.deepEqual(keys(more), ['tallow', 'boost', 'douse', 'busy', 'repair']);
+  const card = moreCard(more, s, true);
+  assert.equal(card.title, '5 more in effect');
+  assert.deepEqual(card.rows.map((r) => r.title), ['Bottom greased', 'Sail stimulant', 'Deck awash', 'Hands busy', 'Repair kit cooling']);
+  assert.equal(card.rows[1].left, '15 s left');
+  assert.equal(card.rows[0].kind, 'buff');
+
+  // up to one past the row, all show: a "+1" would take the room of the picture it hides
+  assert.deepEqual(foldStatuses(all.slice(0, 5)), { shown: all.slice(0, 5), more: [] });
+  assert.equal(foldStatuses(all.slice(0, 6)).more.length, 2);
+  assert.deepEqual(foldStatuses([]), { shown: [], more: [] });
+
+  // the repair kit's cooldown nearly out: it takes the place of the last in the row with time to spare
+  s.repairCooldown = STATUS_SOON - 1;
+  let f = foldStatuses(statusesOf(s.state(), true));
+  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'smoke', 'repair']);
+  assert.deepEqual(keys(f.more), ['grog', 'tallow', 'boost', 'douse', 'busy']);
+  // three more nearly out: only the two with time to run give up their places, never the fire or her wounded
+  s.douseLeft = 2; s.boostLeft = 3; s.tallowLeft = 4;
+  f = foldStatuses(statusesOf(s.state(), true));
+  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'tallow', 'boost']);
+  assert.equal(f.shown.length + f.more.length, 9, 'none lost');
+  // one in the row already running out keeps its place
+  s.douseLeft = 8; s.boostLeft = 15; s.tallowLeft = 30; s.repairCooldown = 12; s.grogLeft = 2; s.mendCooldown = 1;
+  f = foldStatuses(statusesOf(s.state(), true));
+  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'grog', 'busy']);
+});

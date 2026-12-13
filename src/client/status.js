@@ -5,6 +5,9 @@
  *
  * Each sits in a thin ring, green for a buff and red for a nerf, that drains as its time runs out.
  *
+ * The row holds four pictures. With more than that in effect the rest fold into a "+N" at its end (foldStatuses), whose
+ * card lists them; one of those with only seconds left takes a place in the row to be seen out.
+ *
  * Of her own ship she knows everything. Of another ship she sees only what shows from outside, carried in the
  * snapshot's flags (src/sim/protocol.js): fire, smoke, grog, tallow, a wet deck, a stimulant, with the seconds each has
  * left sent alongside (src/sim/host.js), not her wounded nor her hands' cooldowns.
@@ -275,6 +278,32 @@ export function statusesOf(s, own, timers = own ? s : null) {
   return out;
 }
 
+/**
+ * How many pictures a row holds (what fits the width of a ship's name), and how few seconds a folded one must have left
+ * to take a place in the row.
+ */
+export const STATUS_ROW = 4, STATUS_SOON = 5;
+
+/**
+ * A ship's statuses (statusesOf) split into those the row shows and those folded into the "+N" after them:
+ * { shown, more }, both in the order they came. Up to one past the row's count all show, since a "+1" would take the
+ * room of the picture it hides. Past that the first four show: what hurts, then her stores at work, so the hands'
+ * cooldowns fold first. A folded one with under STATUS_SOON seconds left changes places with the last in the row whose
+ * time is not as short, so it is seen running out; one with no time to run (a fire, her wounded) keeps its place.
+ */
+export function foldStatuses(list, row = STATUS_ROW) {
+  if (list.length <= row + 1) return { shown: list, more: [] };
+  const soon = (q) => q.left != null && q.left < STATUS_SOON;
+  const pick = new Set(list.slice(0, row));
+  for (const q of list.slice(row)) {
+    if (!soon(q)) continue;
+    const out = list.filter((p) => pick.has(p) && p.left != null && !soon(p)).pop();
+    if (!out) break;
+    pick.delete(out); pick.add(q);
+  }
+  return { shown: list.filter((q) => pick.has(q)), more: list.filter((q) => !pick.has(q)) };
+}
+
 /** The card for one: its name, what it does, and how long it has left. */
 export function statusCard(key, s, own, left) {
   const d = BY_KEY.get(key);
@@ -284,31 +313,43 @@ export function statusCard(key, s, own, left) {
   return { title: d.title, text, left: left > 0 ? `${Math.ceil(left)} s left` : key === 'fire' ? `${Math.round(Math.min(1, s.fire) * 100)}% spread` : '' };
 }
 
+/** The card for the "+N": each folded status by name, with its ring and how long it has left. */
+export function moreCard(more, s, own) {
+  return { title: `${more.length} more in effect`, rows: more.map((q) => ({ key: q.key, kind: q.kind, ring: q.ring, title: BY_KEY.get(q.key).title, left: statusCard(q.key, s, own, q.left).left })) };
+}
+
+const ringStep = (ring) => (Math.round(ring * 200) / 200).toFixed(3);   // in steps of half a percent, so the style is not set every frame for nothing
+
 /**
  * The row of icons in a label (el.fx), brought up to date with list: each icon a <b> with its picture, kept from
- * frame to frame so the pointer can rest on it. Each knows what it stands for (b.status), for the card.
+ * frame to frame so the pointer can rest on it, and after them the "+N" for those folded away (foldStatuses). Each
+ * knows what it stands for (b.status), for the card.
  */
 export function showStatuses(el, list, ship, own) {
-  const fx = el.fx;
+  const fx = el.fx, { shown, more } = foldStatuses(list);
   fx.hidden = !list.length;
-  while (fx.children.length < list.length) { const b = document.createElement('b'); b.className = 'status'; fx.append(b); }
-  for (let i = 0; i < fx.children.length; i++) {
-    const b = fx.children[i], q = list[i];
+  const badge = fx.more ||= (() => { const b = document.createElement('b'); b.className = 'status more'; b.innerHTML = '<i></i>'; b.hidden = true; fx.append(b); return b; })();
+  while (fx.children.length - 1 < shown.length) { const b = document.createElement('b'); b.className = 'status'; fx.insertBefore(b, badge); }
+  for (let i = 0; i < fx.children.length - 1; i++) {
+    const b = fx.children[i], q = shown[i];
     b.hidden = !q;
     if (!q) { b.status = null; continue; }
     if (b.dataset.k !== q.key) {
       b.dataset.k = q.key; b.className = 'status ' + q.kind;
       b.innerHTML = `<i>${BY_KEY.get(q.key).icon}</i>`; b.setAttribute('aria-label', BY_KEY.get(q.key).title);
     }
-    // the ring: what is left of it, in steps of half a percent so the style is not set every frame for nothing
-    const p = (Math.round(q.ring * 200) / 200).toFixed(3);
+    const p = ringStep(q.ring);   // the ring: what is left of it
     if (b._p !== p) { b._p = p; b.style.setProperty('--p', p); }
     b.status = { key: q.key, left: q.left, ship, own };
   }
+  badge.hidden = !more.length;
+  badge.status = more.length ? { more, ship, own } : null;
+  if (more.length && badge._n !== more.length) { badge._n = more.length; badge.firstChild.textContent = '+' + more.length; badge.setAttribute('aria-label', `${more.length} more in effect`); }
 }
 
 /**
- * The card for the icon the pointer is on, in the ledger's style (.inventory-pop), below and right of the pointer.
+ * The card for the icon the pointer is on, in the ledger's style (.inventory-pop), below and right of the pointer:
+ * what one status does, or for the "+N" the list of those folded into it.
  * It follows the icon's status as it changes (the seconds counting down), and goes when the pointer leaves it or the
  * icon goes.
  */
@@ -328,16 +369,30 @@ export class StatusTip {
     if (!b) return;
     const q = b.status;
     if (!q || b.hidden || !b.isConnected || b.closest('.label')?.hidden) { this.hide(); return; }
-    const c = statusCard(q.key, q.ship, q.own, q.left);
+    const c = q.more ? moreCard(q.more, q.ship, q.own) : statusCard(q.key, q.ship, q.own, q.left);
     if (!c) { this.hide(); return; }
-    const key = c.title + c.text + c.left;
+    const key = c.title + (c.rows ? c.rows.map((r) => r.key + r.left + ringStep(r.ring)).join() : c.text + c.left);
     if (key !== this.key) {
       this.key = key;
       this.el.replaceChildren();
       const strong = document.createElement('strong'); strong.textContent = c.title;
-      const p = document.createElement('p'); p.textContent = c.text;
-      this.el.append(strong, p);
-      if (c.left) { const em = document.createElement('em'); em.textContent = c.left; this.el.append(em); }
+      this.el.append(strong);
+      if (c.rows) {
+        const ul = document.createElement('ul');
+        for (const r of c.rows) {
+          const li = document.createElement('li'), icon = document.createElement('b'), name = document.createElement('span');
+          icon.className = 'status ' + r.kind; icon.innerHTML = `<i>${BY_KEY.get(r.key).icon}</i>`; icon.style.setProperty('--p', ringStep(r.ring));
+          name.textContent = r.title;
+          li.append(icon, name);
+          if (r.left) { const em = document.createElement('em'); em.textContent = r.left; li.append(em); }
+          ul.append(li);
+        }
+        this.el.append(ul);
+      } else {
+        const p = document.createElement('p'); p.textContent = c.text;
+        this.el.append(p);
+        if (c.left) { const em = document.createElement('em'); em.textContent = c.left; this.el.append(em); }
+      }
     }
     if (!this.el.isConnected) document.body.append(this.el);
     this.place();

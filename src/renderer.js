@@ -831,12 +831,15 @@ export class Renderer {
   }
 
   /** Water in the air, into the full-resolution layer, over everything. */
-  _drawSpray(batch, cam, sun) {
+  _drawSpray(batch, cam, sun, veil) {
     if (!batch || !batch.count) return;
     const gl = this.gl, u = this.spray.u;
     gl.useProgram(this.spray.p);
     this._space(u, true);
     gl.uniform1f(u.uCell, 0.5);
+    // smoke lies thin over the player's own deck (scene.veil: { a, b, r }, a strip on the screen in art px)
+    gl.uniform4f(u.uVeil, veil?.a[0] ?? 0, veil?.a[1] ?? 0, veil?.b[0] ?? 0, veil?.b[1] ?? 0);
+    gl.uniform1f(u.uVeilR, veil?.r ?? 0);
     // towards the sun on the screen: its bearing, and up, since it stands high
     const [sx, sy] = this.projectDir(cam, sun.x, sun.y), l = Math.hypot(sx, sy - 0.9) || 1;
     gl.uniform2f(u.uSunScr, sx / l, (sy - 0.9) / l);
@@ -872,7 +875,7 @@ export class Renderer {
   }
 
   /**
-   * scene: { cam, time, sun, wind, stacks, foam, shadows, air, under, critters }
+   * scene: { cam, time, sun, wind, stacks, foam, shadows, air, under, critters, veil }
    * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows,
    *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
@@ -1001,7 +1004,7 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     this._critters(scene.critters, true);    // the birds, over the mastheads
     this._drawDiscs(scene.air, true);
-    this._drawSpray(scene.spray, cam, sun);
+    this._drawSpray(scene.spray, cam, sun, scene.veil);
     gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };

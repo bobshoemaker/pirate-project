@@ -421,10 +421,16 @@ function drawKegs(renderer, cam, t, dt) {
     const top = 4.6 + bob, rate = armed ? (left < 6 ? 22 : 12) : 5;
     const on = armed ? Math.sin(t * rate + id * 3) > -0.3 : true, hot = 0.5 + 0.5 * Math.sin(t * rate + id);
     const [sx, sy] = renderer.project(cam, x, y, top);
-    if (on) batches.air.add(sx, sy, armed ? 0.9 : 0.6, armed ? 0.9 : 0.6, 1, 0.55 + 0.4 * hot, 0.15 + 0.25 * hot, 1);
+    // big enough to pick out across the water: a red glow, a yellow flame in it and a white-hot heart, swelling as it sputters
+    if (on) {
+      const r = armed ? 1.5 + 0.5 * hot : 1.15;
+      batches.air.add(sx, sy, r, r, 1, 0.36 + 0.1 * hot, 0.08, 1);
+      batches.air.add(sx, sy, r * 0.62, r * 0.62, 1, 0.74 + 0.12 * hot, 0.22, 1);
+      if (armed) batches.air.add(sx, sy, 0.5, 0.5, 1, 0.97, 0.78, 1);
+    } else batches.air.add(sx, sy, 0.6, 0.6, 0.62, 0.2, 0.08, 1);   // between sputters: a dull ember, so it is never lost
     if (armed && Math.random() < dt * (left < 6 ? 14 : 6)) {
       const a = Math.random() * Math.PI * 2, v = 6 + Math.random() * 8;
-      fx.air.push({ x, y, z: top, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 8 + Math.random() * 10, r0: 0.45, r1: 0.2, life: 0.35, age: 0, g: 60, col: [1, 0.75, 0.3] });
+      fx.air.push({ x, y, z: top, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 8 + Math.random() * 10, r0: 0.6, r1: 0.25, life: 0.4, age: 0, g: 60, col: [1, 0.75, 0.3] });
     }
     if (Math.random() < dt * 1.6) fx.air.push({ x, y, z: top + 0.5, vx: wind.x * 5, vy: wind.y * 5, vz: 5, r0: 0.5, r1: 1.6, life: 1.1, age: 0, g: 0, drag: 0.8, smoke: true });
     batches.foam.add(...renderer.project(cam, x, y), 2.4, 2.4 * SQUASH, 0, 0.3 + 0.12 * Math.sin(t * 3 + id), 0, 1);
@@ -1033,6 +1039,16 @@ function sightNow(t) {
   return sight;
 }
 
+/**
+ * Where smoke is drawn thin so she can see her own ship in it (the spray shader's uVeil): a strip along her deck on
+ * the screen, from stern to bow, as wide as her beam and a little more. Art px.
+ */
+function ownVeil(renderer) {
+  if (!meView || !me || me.sinking) return null;
+  const fx = Math.cos(meView.heading), fy = Math.sin(meView.heading), reach = me.half * 0.9;
+  const a = renderer.project(cam, meView.x - fx * reach, meView.y - fy * reach, 4), b = renderer.project(cam, meView.x + fx * reach, meView.y + fy * reach, 4);
+  return { a, b, r: (me.info?.beam || 8) + 7 };
+}
 function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
@@ -1111,6 +1127,7 @@ function draw(renderer, t) {
     sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather
     fog: fogNow(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
+    veil: ownVeil(renderer),
     under: batches.under, critters,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });

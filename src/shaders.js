@@ -517,6 +517,8 @@ uniform float uPix;
 uniform float uTargetH;
 uniform float uCell;
 uniform vec2 uSunScr;      // towards the sun on the screen
+uniform vec4 uVeil;        // smoke is thin over the player's own ship: the ends of her deck on the screen, art px
+uniform float uVeilR;      // and how far either side of it, art px (0: no veil)
 flat in vec4 vA;
 flat in vec4 vB;
 out vec4 o;
@@ -547,6 +549,14 @@ void main() {
     if (q > edge) discard;
     float rim = smoothstep(0.45, 1.0, q / edge);
     float cover = op * (1.0 - 0.72 * rim) + (small - 0.5) * 0.35;   // thick in its middle, thinning from the rim inward
+    if (uVeilR > 0.0) {
+      // over her own deck it is only a veil, a third of it drawn, so she sees her ship through it; the veil reaches
+      // further up the screen, where her masts and sails stand, than down it
+      vec2 ab = uVeil.zw - uVeil.xy, pc = c - uVeil.xy;
+      vec2 dv = pc - ab * clamp(dot(pc, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+      if (dv.y < 0.0) dv.y *= 0.4;
+      cover = min(cover, mix(0.30 + (small - 0.5) * 0.25, 4.0, smoothstep(0.6, 1.0, length(dv) / uVeilR)));
+    }
     if (bayer(cell) > cover) discard;
     // lit where a lump faces the sun, dark in the hollows between lumps and underneath
     float lit = dot(d, uSunScr) * 0.8 + (big - 0.5) * 1.3 + (small - 0.5) * 0.7;

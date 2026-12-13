@@ -178,7 +178,11 @@ export class Host {
       // powder kegs afloat in sight (World.dropKeg): where, whether armed, and how long their fuses have left
       const kegs = [];
       for (const g of w.kegs?.values() || []) if (within(g, range) && sees(w.chart, s.x, s.y, g.x, g.y)) kegs.push([g.id, Math.round(g.x * 10) / 10, Math.round(g.y * 10) / 10, w.t >= g.armAt ? 1 : 0, Math.round((g.endAt - w.t) * 10) / 10]);
-      se.send(JSON.stringify({ t: 's', me: w.me(p), ev: se.outbox, info, ...(kegs.length ? { kegs } : {}) }));
+      // the seconds left on the stores at work on the other ships in sight, for the rings round their status icons (src/client/status.js)
+      const fx = [];
+      const r1 = (v) => Math.round((v || 0) * 10) / 10;
+      for (const o of ships) if (o !== s && (o.smokeLeft > 0 || o.grogLeft > 0 || o.tallowLeft > 0 || o.douseLeft > 0 || o.boostLeft > 0)) fx.push([o.id, r1(o.smokeLeft), r1(o.grogLeft), r1(o.tallowLeft), r1(o.douseLeft), r1(o.boostLeft)]);
+      se.send(JSON.stringify({ t: 's', me: w.me(p), ev: se.outbox, info, ...(kegs.length ? { kegs } : {}), ...(fx.length ? { fx } : {}) }));
       se.outbox = [];
     }
   }

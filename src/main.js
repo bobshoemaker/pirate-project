@@ -514,6 +514,7 @@ function onMessage(data) {
     for (const [id, name, player] of msg.info) names.set(id, { name, player: !!player });
     onMe(msg.me);
     kegs = msg.kegs || [];
+    shipFx = new Map((msg.fx || []).map(([id, ...t]) => [id, t])); shipFxAt = nowS(); meAt = nowS();
     for (const ev of msg.ev) onEvent(ev);
   } else if (msg.t === 'kicked') {
     showMsg('This captain has come aboard in another window');
@@ -1614,6 +1615,11 @@ function ringMark(renderer, el, at, name) {
 /** Names over the ships in sight and the ports nearby, as floating labels. */
 const labelPool = [];
 const statusTip = new StatusTip(hud.labels);   // the card for the status icon the pointer is on
+/** The seconds left on the stores at work on the ships in sight, as last sent ([smoke, grog, tallow, douse, boost] by id), and when. */
+let shipFx = new Map(), shipFxAt = 0, meAt = 0;
+const FX_FIELDS = ['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft'];
+/** What they will have come down to by now: the timers run on between the server's messages, so the rings drain smoothly. */
+function timersNow(t, at) { const gone = nowS() - at, out = {}; for (const [k, v] of Object.entries(t)) out[k] = v > 0 ? Math.max(0, v - gone) : v; return out; }
 function drawLabels(renderer) {
   const k = renderer.scale / Math.min(window.devicePixelRatio || 1, 2);
   let n = 0;
@@ -1636,7 +1642,8 @@ function drawLabels(renderer) {
   const W = renderer.w, H = renderer.h;
   if (inside?.active) { for (const el of labelPool) el.hidden = true; statusTip.hide(); return; }
   // her own ship: no name over her, only what is in effect on her (src/client/status.js)
-  const own = statusesOf(profile?.ship, true);
+  const ownTimers = profile?.ship && timersNow(Object.fromEntries(['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft', 'mendCooldown', 'repairCooldown'].map((k) => [k, profile.ship[k]])), meAt);
+  const own = statusesOf(profile?.ship, true, ownTimers);
   if (own.length && meView && !profile.ship.sinking) {
     const lh = meView.ship.info.masthead + 10;
     const [x, y] = renderer.project(cam, meView.x, meView.y, lh);
@@ -1668,7 +1675,8 @@ function drawLabels(renderer) {
       : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
     if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
-    showStatuses(el, statusesOf(s, false), s, false);
+    const fxt = shipFx.get(id);
+    showStatuses(el, statusesOf(s, false, fxt && timersNow(Object.fromEntries(FX_FIELDS.map((k, i) => [k, fxt[i]])), shipFxAt)), s, false);
     const hurt = s.hull < 99 && !s.sinking;
     el.bar.hidden = !hurt;
     if (hurt) el.bar.firstChild.style.width = Math.round(s.hull) + '%';

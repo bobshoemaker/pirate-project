@@ -15,6 +15,56 @@ const STAGGER = 0.5;                     // each mast starts up to this share of
 // with the art (rig.delay: the main goes first on a frigate); the jibs on the hull start here
 const JIB_DELAY = 0.45;
 
+/** Art px a ship sails between one mark of her wake and the next. */
+export const WAKE_STEP = 2.2;
+/** A bow wave's arm opens at this share of her speed, either side: the angle of a ship's wake, near enough (about 19 degrees). */
+export const WAKE_OPEN = 0.34;
+/**
+ * What a ship leaves on the water at one step of her way (pushed onto `out`, the foam: src/client/fx.js): she is at
+ * (x, y) heading (fx, fy), `info` her hull (bow, stern, beam), making `speed`, `way` of her best (0 to 1); `seen` fades
+ * it with her in the mist.
+ *
+ *  - The bow wave: a curl of white water at her stem, and from it an arm either side, a thin line of foam that stands
+ *    still along her track and runs straight out from it at WAKE_OPEN of her speed, so the two open into a V behind
+ *    her however she turns. They break into dashes as they die.
+ *  - The quarter waves: a fainter, narrower V from her stern.
+ *  - The churned water: one band dead astern as wide as her hull, white and solid for the first third of its life,
+ *    then torn into patches and lace, then only pale water, which lingers longest (`fade` 3.2: it thins fast and trails long).
+ *
+ * A ship barely moving leaves almost nothing.
+ */
+export function leaveWake(out, x, y, fx, fy, info, speed, way, seen, rnd = rand) {
+  const rx = -fy, ry = fx, beam = info.beam || 8, go = Math.min(1, Math.max(0, (speed - 3) / 12));
+  if (go <= 0) return;
+  for (const side of [-1, 1]) {
+    const open = speed * WAKE_OPEN * rnd(0.94, 1.06);
+    out.push({                                                           // an arm of the bow wave
+      x: x + fx * (info.bow - 3) + rx * side * 1.5, y: y + fy * (info.bow - 3) + ry * side * 1.5,
+      vx: rx * side * open, vy: ry * side * open,
+      r0: 1.2, r1: 2.6 + way, life: 3.4 + way * 3, age: 0, k: (0.32 + way * 0.26) * go * seen, drag: 0.12, fade: 1.6,
+    });
+    const curl = (4 + speed * 0.12) * rnd(0.5, 1.2);
+    out.push({                                                           // the curl at her stem, washing down her side
+      x: x + fx * (info.bow - 5) + rx * side * 2, y: y + fy * (info.bow - 5) + ry * side * 2,
+      vx: rx * side * curl - fx * 3, vy: ry * side * curl - fy * 3,
+      r0: 1.6, r1: 3.6, life: 1.1 + way * 0.9, age: 0, k: (0.30 + way * 0.30) * go * seen, drag: 1.4,
+    });
+    const qopen = speed * WAKE_OPEN * 0.45 * rnd(0.9, 1.1);
+    out.push({                                                           // a quarter wave
+      x: x + fx * (info.stern + 1) + rx * side * beam * 0.55, y: y + fy * (info.stern + 1) + ry * side * beam * 0.55,
+      vx: rx * side * qopen, vy: ry * side * qopen,
+      r0: 1.1, r1: 2.2, life: 2.4 + way * 2, age: 0, k: (0.14 + way * 0.16) * go * seen, drag: 0.15, fade: 1.6,
+    });
+  }
+  // the churned water astern: some of it thick and some thin, so that it tears into patches as it dies
+  const j = rnd(-0.5, 0.5) * beam, thick = rnd(0.25, 1.6);
+  out.push({
+    x: x + fx * (info.stern + 2) + rx * j, y: y + fy * (info.stern + 2) + ry * j,
+    vx: rx * rnd(-2.5, 2.5), vy: ry * rnd(-2.5, 2.5),
+    r0: 2.2, r1: beam * rnd(0.4, 0.8) + 2.5, life: 6 + way * 6, age: 0, k: (0.24 + way * 0.20) * thick * go * seen, drag: 0.5, fade: 3.2,
+  });
+}
+
 export class ShipView {
   /** ship: a sim Ship; tex: the renderer's textures by manifest name. */
   constructor(ship, tex) {
@@ -168,27 +218,10 @@ export class ShipView {
     }
 
     // wake: foam is left behind on the water, it does not follow the ship; faint while she is, coming out of the mist
-    const seen = this.fade ?? 1;
     this.wake += (s.sinking ? 0 : s.speed) * dt;
-    const fx = Math.cos(this.heading), fy = Math.sin(this.heading), rx = -fy, ry = fx;
-    while (this.wake > 2.2) {
-      this.wake -= 2.2;
-      for (const side of [-1, 1]) {
-        // two churning streams off the stern that spread into a V
-        const j = side * rand(1.5, 5.5), drift = side * rand(1.5, 5) * (0.5 + way);
-        foam.push({
-          x: this.x + fx * (s.info.stern + 2) + rx * j, y: this.y + fy * (s.info.stern + 2) + ry * j,
-          vx: rx * drift, vy: ry * drift,
-          r0: 2.4, r1: 8.5, life: 4.5 + way * 4.5, age: 0, k: (0.20 + way * 0.20) * seen, drag: 0.25,
-        });
-        // the bow wave peeling away down each side
-        const out = (6 + s.speed * 0.24) * rand(0.55, 1.3);
-        foam.push({
-          x: this.x + fx * (s.info.bow - 6) + rx * side * 2, y: this.y + fy * (s.info.bow - 6) + ry * side * 2,
-          vx: rx * side * out - fx * 3, vy: ry * side * out - fy * 3,
-          r0: 1.8, r1: 4.6, life: 2.2 + way * 2.4, age: 0, k: (0.34 + way * 0.34) * seen, drag: 0.6,
-        });
-      }
+    if (this.wake > WAKE_STEP) {
+      const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
+      while (this.wake > WAKE_STEP) { this.wake -= WAKE_STEP; leaveWake(foam, this.x, this.y, fx, fy, s.info, s.speed, way, this.fade ?? 1, rand); }
     }
   }
 

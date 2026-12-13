@@ -426,7 +426,7 @@ export function draw(renderer, cam, sun, b) {
     const [x, y] = renderer.project(cam, f.x, f.y);
     if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
     const a = f.age / f.life, r = f.r0 + (f.r1 - f.r0) * Math.sqrt(a);
-    b.foam.add(x, y, r, r * SQUASH, 0, f.k * Math.pow(1 - a, 1.3), 0, 1);
+    b.foam.add(x, y, r, r * SQUASH, 0, f.k * Math.pow(1 - a, f.fade || 1.3), 0, 1);   // fade: how fast it thins (a wake's churn fast, with a long tail)
   }
   // the banks of smoke: the far billows first, so the near ones lie over them, each with its shadow on the water
   // while it is thick

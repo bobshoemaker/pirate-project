@@ -387,6 +387,33 @@ void main() {
   }
 }`;
 
+// A puff of smoke (a gun's, a fire's): a round of flat color on the art-pixel grid with a lit cap on its sunward
+// side, as solid as its alpha says. Drawn with DISC_VS into the smoke's own layer (the renderer's _smoke), so a puff
+// thins away see-through as it ages instead of shrinking.
+export const PUFF_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform float uPix;
+uniform float uTargetH;
+uniform float uCell;     // grid cell in art px
+in vec2 vLocal;
+in vec4 vColor;          // r: its tone, 0 fresh and pale to 3 old and gray; a: how solid
+flat in vec2 vCenter;
+flat in vec2 vRadius;
+out vec4 o;
+const vec3 TONE[4] = vec3[4](vec3(0.97, 0.95, 0.9), vec3(0.86, 0.84, 0.8), vec3(0.7, 0.69, 0.68), vec3(0.55, 0.55, 0.57));
+void main() {
+  vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
+  vec2 c = vCenter + (floor((fa - vCenter) / uCell) + 0.5) * uCell;
+  vec2 d = (c - vCenter) / vRadius;
+  if (dot(d, d) > 1.0) discard;
+  int k = clamp(int(vColor.r + 0.5), 0, 3);
+  vec3 col = TONE[k];
+  vec2 e = (d - vec2(-0.28, -0.3)) / 0.62;
+  if (vRadius.x > 1.6 && dot(e, e) <= 1.0) col = min(TONE[max(k - 1, 0)] * 1.03, vec3(1.0));   // the lit cap
+  o = vec4(col, vColor.a);
+}`;
+
 // ---------------------------------------------------------------------------
 // Debris: planks, broken timbers and splinters as real boxes, tumbling in 3D.
 // Each is a quad over where it can fall on the screen; the fragment shader

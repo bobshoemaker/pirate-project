@@ -9,7 +9,10 @@ import { AMMO } from '../damage.js';
 
 const TAU = Math.PI * 2;
 export const rand = (a, b) => a + Math.random() * (b - a);
-const SMOKE = [[0.97, 0.95, 0.9], [0.86, 0.84, 0.8], [0.7, 0.69, 0.68], [0.55, 0.55, 0.57]];
+/** How solid a puff of smoke is at age a (0 to 1 of its life): whole while it is young, then thinning away to nothing. */
+export const puffSolid = (a) => a < 0.35 ? 1 : Math.pow(Math.max(0, 1 - (a - 0.35) / 0.65), 1.3);
+/** Its tone as it ages: 0 fresh and pale to 3 old and gray (the renderer's PUFF_FS has the colors). */
+export const puffTone = (a) => Math.min(3, Math.floor(a * 4.4));
 const SHADOW_LEN = 0.62;
 
 export const foam = [];       // blobs on the water surface
@@ -481,18 +484,14 @@ export function draw(renderer, cam, sun, b) {
     const [x, y] = renderer.project(cam, p.x, p.y, p.z);
     if (x < -20 || y < -40 || x > W + 20 || y > H + 20) continue;
     const a = p.age / p.life;
-    let r = p.r0 + (p.r1 - p.r0) * Math.sqrt(a);
-    let col = p.col;
+    const r = p.r0 + (p.r1 - p.r0) * Math.sqrt(a);
     if (p.smoke) {
-      col = SMOKE[Math.min(3, Math.floor(a * 4.4))];
-      if (a > 0.6) r *= 1 - (a - 0.6) / 0.4 * 0.85;       // puffs shrink away instead of fading
+      // a puff of smoke swells and thins away see-through, in the smoke's own batch (the renderer's scene.puffs)
       const [sx, sy] = renderer.project(cam, p.x - sun.x * p.z * SHADOW_LEN, p.y - sun.y * p.z * SHADOW_LEN);
       if (a < 0.5) b.shadows.add(sx, sy, r, r * SQUASH, 1, 0, 0, 1);
+      b.puffs?.add(x, y, r, r, puffTone(a), 0, 0, puffSolid(a));
+      continue;
     }
-    b.air.add(x, y, r, r, col[0], col[1], col[2], 0.6);
-    if (p.smoke && r > 1.6) {                             // a lit cap on the sunward side of each puff
-      const hi = SMOKE[Math.max(0, Math.min(3, Math.floor(a * 4.4)) - 1)];
-      b.air.add(x - r * 0.28, y - r * 0.3, r * 0.62, r * 0.62, hi[0] * 1.03, hi[1] * 1.03, hi[2] * 1.03, 0.6);
-    }
+    b.air.add(x, y, r, r, p.col[0], p.col[1], p.col[2], 0.6);
   }
 }

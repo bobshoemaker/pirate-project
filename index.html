@@ -138,12 +138,18 @@
   .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320, 1px 0 0 #121320, -1px 0 0 #121320, 0 -1px 0 #121320; display: grid; gap: 2px; width: 120px; text-align: center; white-space: nowrap; }
   .label[hidden] { display: none; }
   .label .bar { height: 10px; width: 64px; justify-self: center; }
-  /* what is in effect on a ship, over her name (src/client/status.js): each a pixel picture at 2 px to the pixel, in a
-     gauge's gold rim round its dark recess; the pointer can rest on one to read what it does */
-  .label .fx { display: flex; justify-content: center; gap: 2px; margin-bottom: 1px; }
+  /* what is in effect on a ship, over her name (src/client/status.js): each a 16 px pixel picture on a dark disc, in a
+     thin ring, green for a buff and red for a nerf, that drains clockwise from the top as its time runs out (--p, what
+     is left of it); the pointer can rest on one to read what it does. Asked for round and quiet by the owner, so not
+     the gauges' gold rim: the ring's color is the information */
+  .label .fx { display: flex; justify-content: center; gap: 3px; margin-bottom: 2px; }
   .label .fx[hidden], .label .fx b[hidden], .label > [hidden] { display: none; }
-  .label .fx b.status { pointer-events: auto; cursor: help; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; }
-  .label .fx b.status svg { display: block; width: 20px; height: 20px; }
+  .label .fx b.status { --ring: rgba(243, 233, 207, 0.7); pointer-events: auto; cursor: help; box-sizing: border-box; width: 24px; height: 24px; padding: 2px; border-radius: 50%;
+    background: conic-gradient(var(--ring) calc(var(--p, 1) * 1turn), rgba(18, 19, 32, 0.45) 0); }
+  .label .fx b.status.buff { --ring: rgba(138, 208, 112, 0.9); }
+  .label .fx b.status.nerf { --ring: rgba(226, 98, 72, 0.9); }
+  .label .fx b.status i { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: rgba(24, 19, 14, 0.78); }
+  .label .fx b.status svg { display: block; width: 16px; height: 16px; }
   .status-pop em { display: block; margin-top: 3px; font-style: normal; color: var(--faded); }
   .label.port { font-size: 11px; color: #e8b84a; }
   .label small { font-size: 8px; opacity: 0.85; }

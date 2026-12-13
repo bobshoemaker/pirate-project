@@ -18,6 +18,8 @@ uniform float uSpacing;
 uniform float uLift;     // whole-stack lift (bobbing)
 uniform vec2 uShear;     // screen px per slice: roll and pitch tilt
 uniform vec2 uShadow;    // screen px per slice: where the sun throws it
+uniform float uShadeBase;  // slices of footing under its floor (a piece ashore): its shadow starts above them
+uniform float uShadeLift;  // how high the ground it stands on lies, art px
 uniform int uMode;       // 0 colour, 1 shadow, 2 flat footprint
 uniform int uFirst;
 uniform int uCount;
@@ -34,7 +36,7 @@ void main() {
   vec2 r = vec2(l.x * uRot.x - l.y * uRot.y, l.x * uRot.y + l.y * uRot.x);
   r.y *= uSquash;
   vec2 p = uCenter + r;
-  if (uMode == 1) p += uShadow * z;
+  if (uMode == 1) p += uShadow * max(z - uShadeBase, 0.0) - vec2(0.0, uShadeLift);   // thrown from its floor, onto the ground it stands on
   else if (uMode == 0) p += (vec2(0.0, -(z * uSpacing + uLift)) + uShear * z) * (uMirror == 1 ? -1.0 : 1.0);
   vec2 c = p / uRes * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
@@ -1230,6 +1232,40 @@ float siteClear(vec2 w) {
   }
   return c;
 }
+// What a site's people have made of the ground (src/client/sites.js lays its pieces out to match): x 1 on bare
+// trodden earth, a fort's yard or a village's streets and square; y 1 on the worn grass beside them. A site's w says
+// what it is (1 a fortification, 2 a village, 3 a town; 0 only a clearing) and, in its fraction, which way the sea lies.
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 d = b - a;
+  return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+}
+vec2 siteGround(vec2 w) {
+  vec2 g = vec2(0.0);
+  float n = (vnoise(w * 0.21 + 3.0) - 0.5) * 2.6 + (vnoise(w * 0.6 + 9.0) - 0.5) * 1.4;   // ragged edges
+  for (int i = 0; i < 48; i++) {
+    if (i >= uSiteCount) break;
+    vec4 q = uSites[i];
+    float kd = floor(q.w), R = q.z;
+    vec2 d = w - q.xy;
+    float r = length(d);
+    if (kd < 0.5 || r > R * 1.6) continue;
+    if (kd < 1.5) {
+      g = max(g, vec2(1.0 - step(R * 0.56, r + n * 2.2), 1.0 - step(R * 1.0, r + n * 3.0)));
+      continue;
+    }
+    float an = fract(q.w) * 6.2831853;
+    vec2 s = vec2(cos(an), sin(an));
+    vec2 l = vec2(dot(d, s), dot(d, vec2(-s.y, s.x))) / R;      // toward the sea, and across
+    float sd = kd < 2.5
+      ? min(segDist(l, vec2(0.0), vec2(1.3, 0.0)), segDist(l, vec2(0.0, -0.7), vec2(0.0, 0.7)))
+      : min(min(segDist(l, vec2(-0.8, 0.0), vec2(1.3, 0.0)), segDist(l, vec2(0.0, -0.85), vec2(0.0, 0.85))), segDist(l, vec2(-0.45, -0.6), vec2(-0.45, 0.6)));
+    sd = sd * R;
+    float sq = kd < 2.5 ? 6.5 : 10.0;
+    float way = min(sd - 2.2, r - sq) + n;
+    g = max(g, vec2(1.0 - step(0.0, way), 1.0 - step(5.0, way + n)));
+  }
+  return g;
+}
 float coast(vec2 w) {
   float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
   float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
@@ -1295,7 +1331,8 @@ void main() {
   // ---- the lie of the land: a beach, then rising ground, hills and mountains far inland.
   // How cliffy the coast is comes and goes gradually: dunes and low banks behind a wide beach,
   // then bluffs, then sheer walls with only a strip of shingle at their foot.
-  float cl = smoothstep(0.48 - uClime.z, 0.76 - uClime.z, fbm(w * 0.0015 + 31.0)) * near;       // 0 a beach coast .. 1 a cliff coast
+  // no cliff runs through a fort or a village: the ground there slopes up from its beach, and what stands on it follows the slope
+  float cl = smoothstep(0.48 - uClime.z, 0.76 - uClime.z, fbm(w * 0.0015 + 31.0)) * near * (1.0 - sc);       // 0 a beach coast .. 1 a cliff coast
   float tall = smoothstep(0.12, 0.90, cl);                                  // how high the cliffs have grown
   float bw = mix(mix(8.0, 32.0, fbm(w * 0.004 + 5.0)), 2.0, smoothstep(0.30, 0.95, cl));
   bw = mix(bw, 9.0, 1.0 - near) + (vnoise(w * 0.15) - 0.5) * 3.0;          // beach width, with a ragged back
@@ -1343,8 +1380,8 @@ void main() {
     mat = r < 0.30 ? 6 : r < 0.58 ? (vnoise(w * 0.3 + 21.0) + (dth - 0.5) * 0.3 > 0.55 ? 8 : 7) : 8;
   }
   else if (hr >= 46.0) mat = 8;                                             // bare peaks
-  else if (h > 6.0 && orc > 0.64) { mat = 8; h = min(63.0, h + 2.0 + floor((orc - 0.64) * 40.0)); }   // outcrops standing out of the hillside
-  else if (h > 6.0 && orc > 0.60) mat = vnoise(w * 0.33 + 14.0) + (dth - 0.5) * 0.3 > 0.62 ? 8 : 7;   // and the scree round them, in drifts
+  else if (h > 6.0 && orc > 0.64 && sc < 0.3) { mat = 8; h = min(63.0, h + 2.0 + floor((orc - 0.64) * 40.0)); }   // outcrops standing out of the hillside
+  else if (h > 6.0 && orc > 0.60 && sc < 0.3) mat = vnoise(w * 0.33 + 14.0) + (dth - 0.5) * 0.3 > 0.62 ? 8 : 7;   // and the scree round them, in drifts
   else if (hr >= 36.0) mat = 12;
   else if (m < 0.36) mat = fbm(w * 0.043 + 71.0) + (vnoise(w * 0.37) - 0.5) * 0.16 + (dth - 0.5) * 0.10 > 0.63 ? 7 : 6;   // dry country, bare in ragged patches
   // one kind of country goes over to the next in tufts and patches a few px across, not pixel by pixel
@@ -1354,6 +1391,12 @@ void main() {
   else mat = 4;
   // scrub behind the beach, thinning out inland
   if ((mat == 4 || mat == 5) && e < bw + 22.0 && vnoise(w * 0.26 + 5.0) + (dth - 0.5) * 0.25 > 0.30 + (e - bw) / 22.0 * 0.55) mat = 6;
+  if (sc > 0.01 && (mat == 4 || mat == 5 || mat == 6 || mat == 11 || mat == 12)) {
+    // a fort's yard, a village's streets and square: beaten earth, and worn grass beside it
+    vec2 sg = siteGround(w);
+    if (sg.x > 0.5) mat = 7;
+    else if (sg.y > 0.5) mat = dth > 0.94 || vnoise(w * 0.17 + 31.0) > 0.78 ? 7 : 5;
+  }
   if (clr > 0.05 && mat != 1 && mat != 2 && mat != 3 && mat != 9) {
     // round the cove's buildings: short grass, trodden bare in patches nearest them
     float k = clr + (vnoise(w * 0.07) - 0.5) * 0.5;
@@ -1398,7 +1441,7 @@ void main() {
       if (h3 > 0.55 * uClime.y) continue;
       vec2 foot = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.5) * 13.0;
       float rb = rawDist(foot);
-      if (rb > -16.0 || rb < -80.0 || coveClear(foot) > 0.05 + 0.2 * h2) continue;
+      if (rb > -16.0 || rb < -80.0 || coveClear(foot) > 0.05 + 0.2 * h2 || siteClear(foot) > 0.25 + 0.5 * h2) continue;
       float ang = h1 * 6.2832;
       vec2 L = vec2(cos(ang), sin(ang)) * (2.5 + h2 * 3.0);
       float th = 8.0 + h3 * 10.0;
@@ -1793,6 +1836,9 @@ uniform vec2 uCamRot;
 uniform float uSquash;
 uniform vec2 uSwell;     // the clouds drift with the swell, as their shadows on the sea do
 uniform float uTime;
+uniform sampler2D uMask; // R: the shadows the stacks throw (the water's mask), for those that fall on the land
+uniform vec2 uRes;       // the view in art px, and the mask's buffer
+uniform vec2 uBuf;
 out vec4 o;
 ${WATER_NOISE}
 // The clouds' shadows cross the land as they cross the sea: the same clouds (WATER_FIELD_FS), on the land pixel's own
@@ -1804,6 +1850,9 @@ vec4 clouded(vec4 c, vec2 fa) {
   vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
   float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * uTime * 7.0) * 0.0021 + 40.0));
   c.rgb *= mix(vec3(1.0), vec3(0.74, 0.78, 0.84), cloud);
+  // what stands on the land throws its shadow on it: a wall, a house, a ship close under the beach
+  float shade = step(0.4, texture(uMask, vec2(q.x, uRes.y - q.y) / uBuf).r);
+  c.rgb *= mix(vec3(1.0), vec3(0.66, 0.70, 0.80), shade * (1.0 - cloud * 0.5));
   return c;
 }
 void main() {

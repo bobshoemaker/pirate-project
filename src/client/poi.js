@@ -88,17 +88,6 @@ export function placeHamlets(map, chart, drawn, cliffs, places, room = 20) {
   });
 }
 
-/** A hamlet as sprite stacks, standing on the ground where it lies. */
-export function hamletStacks(h, tex) {
-  if (h.stacks) return h.stacks;
-  const list = [];
-  const add = (name, x, y, heading, lift) => { const t = tex[name]; if (t) list.push({ tex: t, x, y, heading, lift, ao: 2, shallows: false, foamRing: 0 }); };
-  if (h.kind === 'ruin') add(`poi_outpost_${h.walls}_ruin`, h.x, h.y, h.heading, h.lift - 1);
-  let i = 0;
-  for (const [x, y, lift, big] of h.houses) add(`poi_house_${h.style}_${big ? 1 : 0}`, x, y, h.heading + ((i++ * 0.37) % 0.6) - 0.3, lift - 1);
-  return (h.stacks = list);
-}
-
 // ---------------------------------------------------------------------------
 // Wrecks and castaways
 // ---------------------------------------------------------------------------

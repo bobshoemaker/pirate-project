@@ -38,8 +38,9 @@ import { ShipView, applyRemote } from './client/view.js';
 import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
-import { drawnCoast } from './client/coast.js';
-import { placeHamlets, hamletStacks, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
+import { drawnCoast, groundHeight } from './client/coast.js';
+import { siteLayout, hamletLayout, wanted } from './client/sites.js';
+import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
 import { shipCard } from './client/shipcard.js';
 import { MARKETS, salePrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
@@ -873,12 +874,12 @@ const seaEnv = {
 const outlineDots = new DiscBatch(256);   // castaways the pointer rests on, for their outline
 const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch(), under: new DiscBatch() };
 const cablePts = [];
-let decor = [], decorAt = -1;
+let decor = [], decorAt = -1, decorX = 0, decorY = 0;
 
-/** The cays near the camera, as sprite stacks. Picked again every half second. */
+/** The cays near the camera, as sprite stacks. Picked again every half second, or at once when the camera has jumped. */
 function nearbyCays(t) {
-  if (t - decorAt < 0.5) return decor;
-  decorAt = t;
+  if (t - decorAt < 0.5 && Math.abs(cam.x - decorX) < 300 && Math.abs(cam.y - decorY) < 300) return decor;
+  decorAt = t; decorX = cam.x; decorY = cam.y;
   decor = cays.list.filter((c) => Math.abs(c.x - cam.x) < 1400 && Math.abs(c.y - cam.y) < 1400).map((c) => c.stack ||= {
     tex: tex[c.kind], x: c.x, y: c.y, heading: c.heading, ao: c.kind.startsWith('island') ? 0 : 3,
     shallows: c.kind.startsWith('island'), foamRing: c.kind.startsWith('island') ? 0 : 0.42,
@@ -891,7 +892,7 @@ function nearbyCays(t) {
   // and the farms, hamlets and old ruins scattered over the country inland
   for (const h of voyage.hamlets) {
     if (Math.abs(h.x - cam.x) > 1400 || Math.abs(h.y - cam.y) > 1400) continue;
-    decor.push(...hamletStacks(h, tex));
+    decor.push(...(h.stacks ||= hamletLayout(h, siteEnv).filter((p) => tex[p.name]).map(pieceStack)));
   }
   // captains' coves: a sketch of each one's inside on the shore, its buildings round its lagoon
   for (const b of bases.values()) {
@@ -902,34 +903,22 @@ function nearbyCays(t) {
 }
 
 /**
- * What stands at a voyage's site, as sprite stacks: a fort in its region's
- * stone (a ruin once its guns are silenced), or a village or town of its
- * region's houses scattered over the ground behind the shore, the same every
- * time: a town's along two ways at right angles, with more of the big houses.
+ * What stands at a voyage's site, as sprite stacks: a fortification in its
+ * region's stone, piece by piece (ruins once its guns are silenced), or a
+ * village or town of its region's houses along its streets (burned out once
+ * it is sacked). src/client/sites.js lays it out, the same every time, each
+ * piece at the height of the ground under it.
  */
+let siteEnv = null;       // the ground a voyage's sites stand on: { ground(x, y), drawn(x, y) }
+const pieceStack = (p) => ({ tex: tex[p.name], x: p.x, y: p.y, heading: p.heading, lift: p.lift, sunk: p.sunk, ground: p.floor, foot: p.foot, ao: -1, shallows: false, foamRing: 0 });
 function siteStacks(q) {
   const settled = !!SITE_KINDS[q.kind]?.settled;
-  const ruin = !settled && q.hp <= 0;
-  if (q.stack && q.stack.ruin === ruin) return q.stack.list;
-  const turn = q.heading - Math.PI / 2, list = [], placed = [];
-  const add = (name, x, y, heading) => { const t = tex[name]; if (t) list.push({ tex: t, x, y, heading, ao: 2, shallows: false, foamRing: 0 }); };
-  if (!settled) add(`poi_${q.kind}_${q.walls}${ruin ? '_ruin' : ''}`, q.fx, q.fy, turn);
-  else {
-    let seed = q.seed >>> 0;
-    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const town = q.kind === 'town', want = town ? 17 : 7, gap = town ? 15 : 17, big = town ? 4 : 1;
-    for (let i = 0; i < (town ? 260 : 80) && placed.length < want; i++) {
-      const a = rnd() * Math.PI * 2, r = (placed.length ? 8 + rnd() * q.radius : 0);
-      const x = q.fx + Math.cos(a) * r, y = q.fy + Math.sin(a) * r;
-      if (chart.dist(x, y) > -8 || placed.some((o) => Math.hypot(o[0] - x, o[1] - y) < gap)) continue;
-      placed.push([x, y]);
-      // a town's houses face its streets; a village's stand as they please
-      const face = town ? turn + (rnd() < 0.5 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.15 : turn + (rnd() - 0.5) * 0.9;
-      add(`poi_house_${q.houses}_${placed.length <= big ? 1 : 0}`, x, y, face);
-    }
-  }
-  q.stack = { ruin, list };
-  if (settled) q.homes = placed;
+  const ruin = settled ? !!q.sacked : q.hp <= 0;
+  if (q.stack && q.stack.ruin === ruin && !q.stack.missing) return q.stack.list;
+  const lay = siteLayout(q, siteEnv, { ruin, sacked: ruin });
+  const list = lay.list.filter((p) => tex[p.name]).map(pieceStack);
+  q.stack = { ruin, list, missing: list.length < lay.list.length };     // a piece still loading: asked for again next time
+  if (settled) q.homes = lay.homes;
   return list;
 }
 
@@ -1763,7 +1752,7 @@ function hoverOutline(renderer, t) {
 function poiOutline(renderer, t, h = hovered) {
   if (!h) return null;
   if (h.kind === 'site') return { stacks: siteStacks(h.ref) };
-  if (h.kind === 'hamlet') return { stacks: hamletStacks(h.ref, tex) };
+  if (h.kind === 'hamlet') return { stacks: h.ref.stacks || [] };
   if (h.kind === 'wreck') return h.ref.stack ? { stacks: [h.ref.stack] } : null;
   if (h.kind === 'crate') {      // its stack, or the same two blocks it is drawn with when there is none (draw())
     const cs = crateStack(h.ref, t);
@@ -2436,7 +2425,10 @@ async function boot() {
   // the forts and villages of the voyages are only wanted on one
   // a fitting's stack comes the first time our ship shows it (makeView)
   loadTex = load;
-  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && !manifest[n].fitting && (!manifest[n].voyage || VOYAGE)).map(load));
+  // and of those, only what is built in this map's own stone and its own kind of house
+  const styles = VOYAGE && [[...new Set([VOYAGE.walls, ...VOYAGE.sites.map((q) => q.walls).filter(Boolean)])], [VOYAGE.houses]];
+  const onVoyage = (m) => VOYAGE && (!m.style || wanted(m.style, ...styles));
+  await Promise.all(Object.keys(manifest).filter((n) => !manifest[n].lazy && !manifest[n].fitting && (!manifest[n].voyage || onVoyage(manifest[n]))).map(load));
   showMsg(VOYAGE ? `Charting ${VOYAGE.name}…` : 'Charting the Caribbean…');
   await new Promise((r) => setTimeout(r, 0));
   let coast = polys;
@@ -2449,8 +2441,13 @@ async function boot() {
     // the hamlets inland stand in clearings of their own, as the sites do (48 at most in all)
     const siteRings = lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]);
     voyage.hamlets = placeHamlets(VOYAGE, chart, drawnCoast(chart, siteRings, 1), c.cliffs, lay.places, Math.min(22, 48 - siteRings.length));
+    // what each site is and which way the sea lies from it, for its yard or its streets (siteGround in src/shaders.js)
+    const what = (q) => (q.kind === 'town' ? 3 : q.kind === 'village' ? 2 : 1) + ((q.heading % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 0.999;
+    const allRings = [...siteRings, ...voyage.hamlets.map((h) => [h.x, h.y, h.r * 0.8])];
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true, clime: [c.moist, c.palms, c.cliffs], sea: c.sea,
-      sites: [...siteRings, ...voyage.hamlets.map((h) => [h.x, h.y, h.r * 0.8])] });
+      sites: allRings.map((r, i) => [...r, i < lay.places.length ? what(lay.places[i]) : 0]) });
+    const drawnAll = drawnCoast(chart, allRings, renderer.chart.rough);
+    siteEnv = { drawn: drawnAll, ground: (x, y) => groundHeight(drawnAll, c.cliffs, x, y) };
     ports = [];
     cays = lay.cays;
     // until the server's word comes, the sites as they stand at the start
@@ -2459,7 +2456,7 @@ async function boot() {
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
     raids = new Raids({
-      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; },
+      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; }, ground: siteEnv.ground,
       texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
       camAngle: () => cam.angle,
       coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),

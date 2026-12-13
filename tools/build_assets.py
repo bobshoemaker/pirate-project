@@ -2527,7 +2527,7 @@ def bush(v: Vol, x, y, z0, r, rng):
     v.ball(x, y, cz, r, col)
 
 
-def build_island(seed: int, size: int, peak: float, tower: bool) -> Vol:
+def build_island(seed: int, size: int, peak: float) -> Vol:
     rng = np.random.default_rng(seed)
     H = 46
     v = Vol(size, size, H)
@@ -2582,12 +2582,6 @@ def build_island(seed: int, size: int, peak: float, tower: bool) -> Vol:
     def far(x, y, d):
         return all((x - px) ** 2 + (y - py) ** 2 >= d * d for px, py in placed)
 
-    tower_at = None
-    if tower:
-        p = spot(lambda x, y: hf[y, x] > 0.5 and abs(x - c) < size * 0.2 and abs(y - c) < size * 0.2)
-        if p:
-            tower_at = p
-            placed.append(p)
     for _ in range(int(size * 0.12)):
         p = spot(lambda x, y: 0.10 < hf[y, x] < 0.26 and far(x, y, 7))
         if p:
@@ -2599,31 +2593,6 @@ def build_island(seed: int, size: int, peak: float, tower: bool) -> Vol:
             placed.append(p)
             bush(v, p[0], p[1], height[p[1], p[0]], 3 + int(rng.integers(0, 3)), rng)
 
-    if tower_at:
-        tx, ty = tower_at
-        base = int(height[ty, tx]) - 1
-        stone = [hexc("#8c8578"), hexc("#a39c8d"), hexc("#b9b2a2")]
-        for z in range(base, base + 17):
-            for dy in range(-5, 6):
-                for dx in range(-5, 6):
-                    d = math.hypot(dx, dy)
-                    k = z - base
-                    rad = 4.3 if k < 13 else 5.2
-                    if d <= rad:
-                        col = stone[(dx + dy + k * 2) % 3 if (k % 3) else 0]
-                        if k >= 13 and d > 3.4 and k == 16 and (dx + dy) % 2 == 0:
-                            continue                               # crenellations
-                        if k in (6, 7, 10, 11) and 3.3 < d and (abs(dx) <= 0 or abs(dy) <= 0):
-                            col = hexc("#ffe08a") if k in (10, 11) else hexc("#2c2a30")
-                        if k >= 14 and d <= 3.4:
-                            continue                               # open top
-                        v.set(tx + dx, ty + dy, z, col)
-        for z in range(base + 14, base + 22):                      # flag pole
-            v.set(tx, ty, z, hexc("#4a3020"))
-        for i in range(1, 7):
-            for z in range(base + 19, base + 22):
-                v.set(tx + i, ty, z, hexc("#c22f2f"))
-                v.set(tx + i, ty + 1, z, hexc("#c22f2f"))
     return v.trimmed()
 
 
@@ -3126,392 +3095,1083 @@ def cove_items() -> dict[str, Vol]:
 
 # --------------------------------------------------------------------------
 # What stands ashore on the voyage maps (src/sim/maps.js): castles, forts and
-# outposts in the stone of their part of the world, the houses of its villages,
-# and each fortification again as a ruin, for once it has been stormed. Seaward
-# is +y, as for the cove's buildings. Drawn at sea scale, a voxel to an art px.
+# outposts in the stone of their part of the world, and the houses of its
+# villages. None is one block: each is a piece (a length of wall, a tower, a
+# gate, a keep, a house, a well) that the game sets down where it belongs
+# (src/client/sites.js), at the height of the ground under it, so walls step
+# up a hillside and no two forts are laid out alike. Every piece stands on a
+# footing FOOT voxels deep, of which the game shows as much as the fall of the
+# ground under it needs. Fortifications and houses come again as ruins, for
+# once they have been stormed or burned. Outward (seaward, for a gate) is +y.
+# Drawn as the ships are, two voxels to an art px.
 # --------------------------------------------------------------------------
+
+PR = 2                       # voxels to an art px
+FOOT = 10                    # voxels of footing under the floor: keep in step with FOOT in src/client/sites.js (art px there)
 
 WALLS = {
     # stone: grey ashlar under slate, with copper-green spires (the Sound, Gibraltar's Rock)
-    "stone": dict(wall=["#8c8578", "#a39c8d", "#b9b2a2"], roof=["#4a505c", "#5a6170", "#3c414b"], spire=["#5f9e8a", "#73b19b", "#4d8573"], flat=False),
+    "stone": dict(wall=["#8c8578", "#a39c8d", "#b9b2a2"], roof=["#4a505c", "#5a6170", "#3c414b"], spire=["#5f9e8a", "#73b19b", "#4d8573"],
+                  flag=["#b8402f", "#8a2a22"], top="cone"),
     # sand: limestone and whitewash under flat roofs (the Mediterranean)
-    "sand": dict(wall=["#cbb68c", "#dac69c", "#e8d6ae"], roof=["#b8a27a", "#c8b28a", "#a8926a"], spire=["#d8c49a", "#e8d6ae", "#c8b28a"], flat=True),
+    "sand": dict(wall=["#cbb68c", "#dac69c", "#e8d6ae"], roof=["#b8a27a", "#c8b28a", "#a8926a"], spire=["#3b74b8", "#2f5f9e", "#4a86c8"],
+                 flag=["#e8b84a", "#c9962e"], top="flat"),
     # laterite: red-brown blocks of the tropics, thatch over the towers (Malacca, Madagascar)
-    "laterite": dict(wall=["#93553a", "#a86646", "#ba7653"], roof=["#c4a564", "#b39454", "#a18446"], spire=["#c4a564", "#b39454", "#a18446"], flat=False),
+    "laterite": dict(wall=["#93553a", "#a86646", "#ba7653"], roof=["#c4a564", "#b39454", "#a18446"], spire=["#c4a564", "#b39454", "#a18446"],
+                     flag=["#e4ddcc", "#c9bfa8"], top="thatch"),
     # brick: grey brick under dark curved tile (the coast of China)
-    "brick": dict(wall=["#6c737c", "#7c838d", "#8d949e"], roof=["#3a3f45", "#4a5057", "#2c3035"], spire=["#a03028", "#b8402f", "#8a2a22"], flat=False),
+    "brick": dict(wall=["#6c737c", "#7c838d", "#8d949e"], roof=["#3a3f45", "#4a5057", "#2c3035"], spire=["#a03028", "#b8402f", "#8a2a22"],
+                  flag=["#e8b84a", "#a03028"], top="curved"),
 }
 WHITE = ["#e4ddcc", "#d6cebb", "#ece6d8"]   # whitewash, a shade under white so the light still models it
-ROOF = ["#c9bfa8", "#bdb39b"]                # a flat roof: lime plaster gone grey
+ROOF = ["#c9bfa8", "#bdb39b", "#d2c8b2"]    # a flat roof: lime plaster gone gray
 THATCH = ["#c8aa6a", "#b89a5a", "#a88a4a"]
 WOVEN = ["#a07a48", "#8a6a3e", "#b08a56"]
 CHAR = ["#2e2a26", "#3d3833", "#4e4842"]
-BLUE = ["#2f5f9e", "#3b74b8"]
+BLUE = ["#2f5f9e", "#3b74b8", "#27528a"]
+GREYBRICK = ["#6c737c", "#7c838d", "#8d949e"]
+DARKTILE = ["#3a3f45", "#4a5057", "#2c3035"]
 RED = "#a03028"
+LIT = "#ffe08a"              # a window with a lamp behind it (the stack shader keeps this yellow lit)
+CANVAS = ["#d8cdb0", "#c8bc9c", "#e6dcc2"]
 
 
-class C:
-    """A volume drawn about its own centre."""
-
-    def __init__(self, W, L, H):
-        self.v = Vol(W, L, H)
-        self.ox, self.oy = W // 2, L // 2
-
-    def set(self, x, y, z, c):
-        self.v.set(x + self.ox, y + self.oy, z, hexc(c) if isinstance(c, str) else c)
-
-    def has(self, x, y, z):
-        return self.v.has(x + self.ox, y + self.oy, z)
-
-    def box(self, x0, x1, y0, y1, z0, z1, c):
-        for z in range(z0, z1 + 1):
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1):
-                    self.set(x, y, z, c(x, y, z) if callable(c) else c)
+def _hash3(a, b, c):
+    h = (np.asarray(a).astype(np.int64) * 73856093) ^ (np.asarray(b).astype(np.int64) * 19349663) ^ (np.asarray(c).astype(np.int64) * 83492791)
+    h = (h ^ (h >> 13)) * 1274126177
+    return ((h >> 8) & 1023).astype(np.float32) / 1023.0
 
 
-def _wallc(pal, x, y, z):
-    return pal["wall"][(x * 3 + y * 5 + z * 2 + (z // 2) * 7) % 3]
+def _rgb(cols):
+    return np.array([hexc(c) if isinstance(c, str) else c for c in cols], np.float32)
 
 
-def curtain(V, pal, x0, x1, y0, y1, h, t=3, gate=None):
-    """A square of curtain walls t thick and h high, crenellated, with a gate gap (x0, x1) on the seaward side."""
-    for z in range(1, h + 1):
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                if x - x0 < t or x1 - x < t or y - y0 < t or y1 - y < t:
-                    if gate and y1 - y < t and gate[0] <= x <= gate[1] and z <= h - 3:
-                        continue
-                    V.set(x, y, z, _wallc(pal, x, y, z))
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            edge = x in (x0, x1) or y in (y0, y1)
-            if edge and (x + y) % 2 == 0 and not (gate and y == y1 and gate[0] <= x <= gate[1]):
-                V.set(x, y, h + 1, pal["wall"][1])
-    if gate:
-        for x in range(gate[0], gate[1] + 1):
-            for y in range(y1 - t + 1, y1 + 1):
-                V.set(x, y, h - 2, pal["wall"][2])
-                V.set(x, y, h - 1, pal["wall"][2])
-                V.set(x, y, h, pal["wall"][1])
-        for x in range(gate[0] + 1, gate[1]):
-            for z in range(1, h - 3):
-                V.set(x, y1 - t, z, DARK)
+def _pick(w, k):
+    return w[np.minimum(len(w) - 1, (k * len(w)).astype(int))]
 
 
-def tower(V, pal, cx, cy, r, h, roof=True):
-    """A round tower: r its radius, h its height, crenels or a roof."""
-    for z in range(1, h + 1):
-        for y in range(-r, r + 1):
-            for x in range(-r, r + 1):
-                if x * x + y * y <= r * r + r:
-                    V.set(cx + x, cy + y, z, _wallc(pal, x + cx, y + cy, z))
-    if roof and not pal["flat"]:
-        cone = r + 1
-        for k in range(cone + 2):
-            rr = cone - k
-            for y in range(-rr, rr + 1):
-                for x in range(-rr, rr + 1):
-                    if x * x + y * y <= rr * rr + rr:
-                        V.set(cx + x, cy + y, h + 1 + k, pal["roof"][(x + y + k) % 3])
-        V.set(cx, cy, h + cone + 3, pal["spire"][0]); V.set(cx, cy, h + cone + 4, pal["spire"][1])
+def m_flat(col, grain=0.06):
+    """One color with a little grain."""
+    c = np.array(hexc(col) if isinstance(col, str) else col, np.float32)
+    return lambda X, Y, Z: c * (1 - grain / 2 + grain * _hash3(X, Y, Z))[..., None]
+
+
+def m_mix(cols, grain=0.06, size=1):
+    """A few shades in flecks size voxels across: plaster, earth, canvas."""
+    w = _rgb(cols)
+    return lambda X, Y, Z: _pick(w, _hash3(X // size, Y // size, Z // size)) * (1 - grain / 2 + grain * _hash3(X, Y, Z + 9))[..., None]
+
+
+def m_stone(cols, course=3, block=6, k=1.0):
+    """Coursed masonry: each block its own shade, the joints a little darker and staggered from course to course."""
+    w = _rgb(cols)
+
+    def f(X, Y, Z):
+        c = Z // course
+        run = X + Y + (c % 2) * (block // 2)
+        rgb = _pick(w, _hash3(c, run // block, c * 0 + 7))
+        s = 0.96 + 0.07 * _hash3(X, Y, Z)
+        s = np.where((Z % course == 0) | (run % block == 0), s * 0.87, s)
+        return rgb * (s * k)[..., None]
+    return f
+
+
+def m_tile(cols, axis="x"):
+    """Roof tiles: courses down the slope, the tiles of each a shade apart."""
+    w = _rgb(cols)
+
+    def f(X, Y, Z):
+        along = X if axis == "x" else Y
+        rgb = _pick(w, _hash3((along + (Z % 2)) // 2, Z, Z * 0 + 3))
+        return rgb * np.where(Z % 2 == 0, 1.0, 0.85)[..., None]
+    return f
+
+
+def m_thatch(cols, axis="x"):
+    """Thatch: streaks running down the slope, ragged at the ends."""
+    w = _rgb(cols)
+
+    def f(X, Y, Z):
+        along = X if axis == "x" else Y
+        rgb = _pick(w, _hash3(along, Z // 3, Z * 0 + 5))
+        return rgb * (0.93 + 0.12 * _hash3(along, Z * 0, Z * 0 + 6))[..., None]
+    return f
+
+
+def m_wood(cols, upright=True, board=2):
+    """Boards: upright (a palisade, a door) or laid along (clapboard, a deck), each its own shade, a dark seam between."""
+    w = _rgb(cols)
+
+    def f(X, Y, Z):
+        u = (X + Y) if upright else Z
+        rgb = _pick(w, _hash3(u // board, (Z * 0 if upright else (X + Y) // 7), Z * 0 + 11))
+        s = np.where(u % board == 0, 0.86, 1.0) * (0.96 + 0.07 * _hash3(X, Y, Z))
+        return rgb * s[..., None]
+    return f
+
+
+def m_frame(plaster, beam=DARK, post=6, rail=8):
+    """Half-timbering: plaster between dark posts and rails, with a brace here and there."""
+    w, b = _rgb(plaster), np.array(hexc(beam), np.float32)
+
+    def f(X, Y, Z):
+        u = X + Y
+        on = (u % post == 0) | (Z % rail == 0) | ((((u % post) == (Z % rail)) | ((u % post) == post - (Z % rail))) & (_hash3(u // post, Z // rail, Z * 0 + 2) < 0.3))
+        rgb = _pick(w, _hash3(X // 2, Y // 2, Z // 2)) * (0.97 + 0.05 * _hash3(X, Y, Z))[..., None]
+        return np.where(on[..., None], b * (0.92 + 0.14 * _hash3(X, Y, Z))[..., None], rgb)
+    return f
+
+
+def m_weave(cols):
+    """Woven palm matting."""
+    w = _rgb(cols)
+    return lambda X, Y, Z: _pick(w, _hash3((X + Y) // 2, Z // 2, Z * 0 + 4)) * np.where(((X + Y) // 2 + Z // 2) % 2 == 0, 1.0, 0.86)[..., None]
+
+
+class Part:
+    """A piece drawn about its own centre, floor at z 0, on FOOT voxels of footing below it."""
+
+    def __init__(self, W, L, H, foot=FOOT):
+        self.v = Vol(W, L, H + foot)
+        self.v.res = PR
+        self.ox, self.oy, self.f = W // 2, L // 2, foot
+
+    def _clip(self, x0, x1, y0, y1, z0, z1):
+        x0, x1 = max(int(x0), -self.ox), min(int(x1), self.v.W - 1 - self.ox)
+        y0, y1 = max(int(y0), -self.oy), min(int(y1), self.v.L - 1 - self.oy)
+        z0, z1 = max(int(z0), -self.f), min(int(z1), self.v.H - 1 - self.f)
+        if x0 > x1 or y0 > y1 or z0 > z1:
+            return None
+        Z, Y, X = np.meshgrid(np.arange(z0, z1 + 1), np.arange(y0, y1 + 1), np.arange(x0, x1 + 1), indexing="ij")
+        sl = (slice(z0 + self.f, z1 + self.f + 1), slice(y0 + self.oy, y1 + self.oy + 1), slice(x0 + self.ox, x1 + self.ox + 1))
+        return X, Y, Z, sl
+
+    def put(self, x0, x1, y0, y1, z0, z1, col, where=None, only=None):
+        """Fill a box (or where(X, Y, Z) of it) with a color or a material; only: 'empty' or 'solid' voxels alone."""
+        g = self._clip(x0, x1, y0, y1, z0, z1)
+        if g is None:
+            return
+        X, Y, Z, sl = g
+        m = np.ones(X.shape, bool) if where is None else np.broadcast_to(where(X, Y, Z), X.shape).copy()
+        a = self.v.a[sl]
+        if only == "empty":
+            m &= a[..., 3] == 0
+        elif only == "solid":
+            m &= a[..., 3] > 0
+        if not m.any():
+            return
+        if callable(col):
+            rgb = np.broadcast_to(col(X, Y, Z), X.shape + (3,))
+        else:
+            rgb = np.broadcast_to(np.array(hexc(col) if isinstance(col, str) else col, np.float32), X.shape + (3,))
+        a[m, :3] = np.clip(rgb[m], 0, 255).astype(np.uint8)
+        a[m, 3] = 255
+
+    def cut(self, x0, x1, y0, y1, z0, z1, where=None):
+        g = self._clip(x0, x1, y0, y1, z0, z1)
+        if g is None:
+            return
+        X, Y, Z, sl = g
+        m = np.ones(X.shape, bool) if where is None else np.broadcast_to(where(X, Y, Z), X.shape)
+        self.v.a[sl][m] = 0
+
+    def done(self) -> Vol:
+        return self.v.trimmed()
+
+
+def disc(cx, cy, r):
+    return lambda X, Y, Z: (X - cx) ** 2 + (Y - cy) ** 2 <= r * r + r * 0.6
+
+
+def footing(P, x0, x1, y0, y1, mat, where=None):
+    """What a piece stands on: its walls carried down into the ground, a voxel wider all round, darker toward the bottom."""
+    P.put(x0 - 1, x1 + 1, y0 - 1, y1 + 1, -P.f, -1, lambda X, Y, Z: mat(X, Y, Z) * np.clip(0.9 + Z * 0.012, 0.7, 0.9)[..., None], where)
+
+
+def gable(P, x0, x1, y0, y1, z0, pitch, axis, roofc, wallc, over=1, thick=2, bow=0.0):
+    """A pitched roof on a box, its ridge along axis, the gable ends walled up under it. bow: eaves that curve up."""
+    half = ((y1 - y0) if axis == "x" else (x1 - x0)) / 2 + over
+    mid = ((y0 + y1) if axis == "x" else (x0 + x1)) / 2
+    a0, a1 = (x0 - over, x1 + over) if axis == "x" else (y0 - over, y1 + over)
+
+    def top(X, Y):
+        d = np.abs((Y if axis == "x" else X) - mid)
+        t = z0 + np.floor((half - over - d) * pitch)
+        if bow:
+            end = np.minimum((X if axis == "x" else Y) - a0, a1 - (X if axis == "x" else Y))
+            t = t + np.floor(np.clip(bow - end, 0, bow) * np.clip(d / half, 0, 1)) + np.floor(np.clip(d / half - 0.75, 0, 1) * bow * 2)
+        return t
+    zt = int(z0 + (half - over) * pitch + bow + 2)
+    P.put(x0, x1, y0, y1, z0, zt, wallc, lambda X, Y, Z: Z <= top(X, Y) - thick)
+    P.put(x0 - over, x1 + over, y0 - over, y1 + over, z0 - int(over * pitch) - thick - 1, zt, roofc,
+          lambda X, Y, Z: (Z <= top(X, Y)) & (Z > top(X, Y) - thick))
+    return zt
+
+
+def hip(P, x0, x1, y0, y1, z0, pitch, roofc, over=1, thick=2, cap=None):
+    """A roof sloping in from all four sides."""
+    def top(X, Y):
+        return z0 + np.floor(np.minimum(np.minimum(X - x0, x1 - X), np.minimum(Y - y0, y1 - Y)) * pitch)
+    zt = int(z0 + min(x1 - x0, y1 - y0) / 2 * pitch + 2)
+    if cap is not None:
+        zt = min(zt, z0 + cap)
+    P.put(x0 - over, x1 + over, y0 - over, y1 + over, z0 - int(over * pitch) - thick - 1, zt, roofc,
+          lambda X, Y, Z: (Z <= np.minimum(top(X, Y), zt)) & (Z > np.minimum(top(X, Y), zt) - thick))
+    return zt
+
+
+def cone(P, cx, cy, r, z0, pitch, roofc, cap=None):
+    """A conical roof on a round tower."""
+    def top(X, Y):
+        return z0 + np.floor((r - np.hypot(X - cx, Y - cy)) * pitch)
+    P.put(cx - r - 1, cx + r + 1, cy - r - 1, cy + r + 1, z0, z0 + int(r * pitch) + 1, roofc,
+          lambda X, Y, Z: (np.hypot(X - cx, Y - cy) <= r + 0.3) & (Z <= top(X, Y)))
+    if cap:
+        P.put(cx, cx, cy, cy, z0 + int(r * pitch), z0 + int(r * pitch) + 3, cap)
+
+
+def crenels(P, x0, x1, y0, y1, z0, mat, h=3, sides="nsew", every=5, gap=2):
+    """Merlons round the top of a wall (those sides of it), a gap between each."""
+    for s in sides:
+        if s in "ns":
+            y = y1 if s == "s" else y0
+            P.put(x0, x1, y, y, z0, z0 + h - 1, mat, lambda X, Y, Z: (X - x0) % every < every - gap)
+            P.put(x0, x1, y, y, z0, z0, mat)
+        else:
+            x = x1 if s == "e" else x0
+            P.put(x, x, y0, y1, z0, z0 + h - 1, mat, lambda X, Y, Z: (Y - y0) % every < every - gap)
+            P.put(x, x, y0, y1, z0, z0, mat)
+
+
+def ring_crenels(P, cx, cy, r, z0, mat, h=3):
+    """Merlons round the top of a round tower."""
+    def w(X, Y, Z):
+        d = np.hypot(X - cx, Y - cy)
+        a = np.floor((np.arctan2(Y - cy, X - cx) + math.pi) / (2 * math.pi) * max(6, int(r * 1.3)) * 2)
+        return (d <= r + 0.4) & (d > r - 1.3) & ((a % 2 == 0) | (Z == z0))
+    P.put(cx - r - 1, cx + r + 1, cy - r - 1, cy + r + 1, z0, z0 + h - 1, mat, w)
+
+
+def piece_gun(P, x, y, z, dx, dy):
+    """A gun on its carriage, pointing along (dx, dy)."""
+    px, py = -dy, dx
+    for i in range(-2, 2):                                   # the carriage: two cheeks and its trucks
+        for s in (-1, 1):
+            P.put(x + dx * i + px * s, x + dx * i + px * s, y + dy * i + py * s, y + dy * i + py * s, z, z + 1, PLANK[2] if i % 2 else PLANK[0])
+    for i in range(-2, 6):                                   # the barrel, swelling at the breech
+        P.put(x + dx * i, x + dx * i, y + dy * i, y + dy * i, z + 2, z + 2, IRON if i != 5 else "#15161a")
+    P.put(x - dx, x - dx, y - dy, y - dy, z + 3, z + 3, "#3a3d46")
+
+
+def banner(P, x, y, z, h, cols, dx=1, dy=0):
+    """A flagstaff and its flag, flying out along (dx, dy)."""
+    P.put(x, x, y, y, z, z + h, DARK)
+    P.put(x, x, y, y, z + h + 1, z + h + 1, "#e8b84a")
+    for i in range(1, 8):
+        drop = i // 3
+        P.put(x + dx * i, x + dx * i, y + dy * i, y + dy * i, z + h - 4 - drop, z + h - drop, cols[0] if (i // 2) % 2 == 0 else cols[1])
+
+
+def slit(P, x, y, z, lit=False, h=3):
+    """An arrow slit, or a narrow window with a lamp behind it."""
+    P.put(x, x, y, y, z, z + h - 1, LIT if lit else "#1e1a1c", only="solid")
+
+
+def roof_of(P, pal, x0, x1, y0, y1, z0, axis="x", big=False):
+    """A building's roof in the manner of its part of the world."""
+    wallc = m_stone(pal["wall"])
+    kind = pal["top"]
+    if kind == "flat":
+        P.put(x0, x1, y0, y1, z0, z0, m_mix(ROOF, size=2))
+        crenels(P, x0, x1, y0, y1, z0 + 1, wallc, h=2)
+        return z0 + 2
+    if kind == "thatch":
+        return gable(P, x0, x1, y0, y1, z0, 1.1, axis, m_thatch(pal["roof"], axis), wallc, over=2, thick=3)
+    if kind == "curved":
+        return gable(P, x0, x1, y0, y1, z0, 0.7, axis, m_tile(pal["roof"], axis), wallc, over=3, thick=2, bow=3)
+    return gable(P, x0, x1, y0, y1, z0, 1.0 if big else 0.9, axis, m_tile(pal["roof"], axis), wallc, over=1)
+
+
+# ---- fortifications ------------------------------------------------------
+
+def build_wall(style: str, kind: str = "wall", gun: bool = False) -> Vol:
+    """
+    A length of wall, 10 art px of it along x (the game laps each over the next), its outer face to +y.
+    wall: a castle's curtain, tall and thin, a walk behind its battlements. rampart: a fort's, low and thick,
+    its outer face leaning back, earth on top behind a parapet cut for guns.
+    """
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    if kind == "wall":
+        P = Part(20, 12, 30)
+        footing(P, -10, 9, -4, 3, st)
+        P.put(-10, 9, -4, 3, 0, 21, st)
+        P.put(-10, 9, -4, 3, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86)                       # damp at the foot
+        P.put(-10, 9, 4, 4, 17, 21, st, lambda X, Y, Z: (Z >= 20) | ((X + 100) % 5 < 2))       # corbels under the battlements
+        P.put(-10, 9, -3, 2, 21, 21, m_mix(pal["wall"][1:], size=2))                            # the wall walk
+        crenels(P, -10, 9, 4, 4, 22, st, h=4, sides="s")
+        P.put(-10, 9, -4, -4, 22, 22, st)                                                       # a curb on the inner side
+        for x in (-6, 4):
+            slit(P, x, 3, 9, h=4)
     else:
-        for y in range(-r, r + 1):
-            for x in range(-r, r + 1):
-                d = x * x + y * y
-                if r * r - r <= d <= r * r + r and (x + y) % 2 == 0:
-                    V.set(cx + x, cy + y, h + 1, pal["wall"][1])
+        P = Part(20, 18, 22)
+        lean = lambda X, Y, Z: Y <= 7 - Z // 4                                                   # the outer face leans back
+        footing(P, -10, 9, -7, 7, st)
+        P.put(-10, 9, -7, 8, 0, 13, st, lean)
+        P.put(-10, 9, -7, 8, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86, lean)
+        P.put(-10, 9, 3, 4, 13, 13, st)
+        P.put(-10, 9, -6, 2, 13, 13, m_mix(EARTH, size=2))                                      # the terreplein: beaten earth
+        P.put(-10, 9, -6, 2, 13, 13, m_mix(GRASS[1:3], size=2), lambda X, Y, Z: _hash3(X // 3, Y // 3, Z) < 0.3)
+        P.put(-10, 9, -7, -7, 13, 14, st)
+        P.put(-10, 9, 3, 4, 14, 17, st, lambda X, Y, Z: (Z <= 14) | (np.abs(X) > 2))            # the parapet, an embrasure in the middle
+        P.put(-10, 9, 3, 4, 17, 17, lambda X, Y, Z: st(X, Y, Z) * 1.06, lambda X, Y, Z: np.abs(X) > 2)
+        if gun:
+            piece_gun(P, 0, 0, 14, 0, 1)
+            P.put(-5, -4, -3, -2, 14, 15, IRON)                                                 # shot piled by the gun
+            P.put(4, 6, -4, -2, 14, 16, m_wood(PLANK, False))                                   # and a cask of powder
+    return P.done()
 
 
-def keep(V, pal, x0, x1, y0, y1, h):
-    """A square keep with a roof (or a parapet, flat-roofed), its windows dark."""
-    for z in range(1, h + 1):
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                c = _wallc(pal, x, y, z)
-                if (x in (x0, x1) or y in (y0, y1)) and z % 5 == 3 and (x + y) % 4 == 0:
-                    c = DARK
-                V.set(x, y, z, c)
-    if pal["flat"]:
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                if (x in (x0, x1) or y in (y0, y1)) and (x + y) % 2 == 0:
-                    V.set(x, y, h + 1, pal["wall"][1])
+def build_tower(style: str, k: int) -> Vol:
+    """A corner tower: 0 round, under a roof where they build them so; 1 square and open-topped, a gun on it."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    if k == 0:
+        r, h = 11, 34
+        P = Part(30, 30, 60)
+        footing(P, -r, r, -r, r, st, disc(0, 0, r + 1))
+        P.put(-r, r, -r, r, 0, h, st, disc(0, 0, r))
+        P.put(-r, r, -r, r, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86, disc(0, 0, r))
+        P.put(-r - 1, r + 1, -r - 1, r + 1, h - 3, h, st, disc(0, 0, r + 1))                    # the head swells out on corbels
+        P.put(-r, r, -r, r, h, h, m_mix(pal["wall"][1:], size=2), disc(0, 0, r))
+        ring_crenels(P, 0, 0, r + 1, h + 1, st, 4)
+        for (x, y) in ((0, r), (r, 0), (-r, 0), (0, -r)):
+            slit(P, x, y, 12, h=4)
+            slit(P, x, y, 24, lit=(x > 0), h=3)
+        if pal["top"] == "cone":
+            cone(P, 0, 0, r - 2, h + 1, 1.5, m_tile(pal["roof"]), pal["spire"][0])
+        elif pal["top"] == "thatch":
+            cone(P, 0, 0, r, h + 3, 1.1, m_thatch(pal["roof"]))
+            for a in range(8):
+                x, y = round(math.cos(a * math.pi / 4) * (r - 1)), round(math.sin(a * math.pi / 4) * (r - 1))
+                P.put(x, x, y, y, h + 1, h + 3, TRUNK[0])
+        elif pal["top"] == "curved":
+            hip(P, -r + 2, r - 2, -r + 2, r - 2, h + 4, 0.8, m_tile(pal["roof"]), over=4)
+            for (x, y) in ((-r + 3, -r + 3), (r - 3, -r + 3), (-r + 3, r - 3), (r - 3, r - 3)):
+                P.put(x, x, y, y, h + 1, h + 4, RED)
+        else:
+            banner(P, 0, 0, h + 1, 12, pal["flag"])
     else:
-        mid, half = (x0 + x1) / 2, (x1 - x0) / 2
-        for x in range(x0 - 1, x1 + 2):
-            rz = h + 1 + int(round(max(0.0, half + 0.5 - abs(x - mid)) * 0.8))
-            for y in range(y0 - 1, y1 + 2):
-                for z in range(h + 1, rz + 1):
-                    if z == rz or y in (y0 - 1, y1 + 1):
-                        V.set(x, y, z, pal["roof"][(x // 2 + y + z) % 3] if z == rz else _wallc(pal, x, y, z))
+        r, h = 10, 28
+        P = Part(28, 28, 48)
+        footing(P, -r, r, -r, r, st)
+        P.put(-r, r, -r, r, 0, h, st)
+        P.put(-r, r, -r, r, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86)
+        P.put(-r - 1, r + 1, -r - 1, r + 1, h - 2, h, st)
+        P.put(-r, r, -r, r, h, h, m_mix(pal["wall"][1:], size=2))
+        crenels(P, -r - 1, r + 1, -r - 1, r + 1, h + 1, st, h=4)
+        for s in (-1, 1):                                                                       # buttresses at the corners
+            for t in (-1, 1):
+                P.put(s * r - (1 if s < 0 else -0), s * r + (1 if s > 0 else 0), t * r - 1, t * r + 1, 0, 12, st)
+        for (x, y) in ((0, r), (r, 0), (-r, 0)):
+            slit(P, x, y, 10, h=4)
+            slit(P, x, y, 20, lit=(y > 0), h=3)
+        piece_gun(P, 0, 3, h + 1, 0, 1)
+        P.put(-6, -5, -6, -5, h + 1, h + 3, m_wood(PLANK, False))
+        banner(P, 6, -6, h + 1, 12, pal["flag"])
+    return P.done()
 
 
-def flag(V, x, y, z, colours=("#e8b84a", "#c9962e")):
-    for k in range(6):
-        V.set(x, y, z + k, DARK)
-    for i in range(1, 5):
-        for k in (4, 5):
-            V.set(x + i, y, z + k, colours[0] if k == 5 else colours[1])
+def build_bastion(style: str) -> Vol:
+    """A fort's corner: an arrowhead of rampart pointing out (+y), earth on top, a gun to each face."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    P = Part(36, 36, 26)
+    R, h = 15, 15
+    arrow = lambda g: (lambda X, Y, Z: np.abs(X) * 1.0 + np.maximum(Y, -Y * 0.55) <= R - g - np.maximum(Z, 0) // 4)
+    footing(P, -R, R, -R, R, st, lambda X, Y, Z: np.abs(X) + np.maximum(Y, -Y * 0.55) <= R + 1)
+    P.put(-R, R, -R, R, 0, h, st, arrow(0))
+    P.put(-R, R, -R, R, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86, arrow(0))
+    inner = lambda X, Y, Z: np.abs(X) + np.maximum(Y, -Y * 0.55) <= R - 6
+    P.put(-R, R, -R, R, h, h, m_mix(EARTH, size=2), inner)
+    P.put(-R, R, -R, R, h, h, m_mix(GRASS[1:3], size=2), lambda X, Y, Z: inner(X, Y, Z) & (_hash3(X // 3, Y // 3, Z) < 0.25))
+    rim = lambda X, Y, Z: (np.abs(X) + np.maximum(Y, -Y * 0.55) <= R - 3) & ~inner(X, Y, Z)
+    P.put(-R, R, -R, R, h, h + 3, st, lambda X, Y, Z: rim(X, Y, Z) & ((Z <= h) | ((X - Y) % 9 > 2) | (Y < -2)))
+    piece_gun(P, -3, 2, h + 1, -1, 1)
+    piece_gun(P, 3, 2, h + 1, 1, 1)
+    P.put(-1, 1, -4, -2, h + 1, h + 2, IRON, lambda X, Y, Z: (Z == h + 1) | ((X == 0) & (Y == -3)))   # a pile of shot
+    banner(P, 0, -7, h + 1, 12, pal["flag"])
+    return P.done()
 
 
-def gun(V, x, y, z, along=(0, 1)):
-    for i in range(5):
-        V.set(x + along[0] * i, y + along[1] * i, z, IRON)
-
-
-def courtyard(V, r, rnd):
-    for y in range(-r, r + 1):
-        for x in range(-r, r + 1):
-            V.set(x, y, 0, EARTH[int(rnd.random() * 3)])
-
-
-def build_castle(style: str) -> Vol:
-    """Curtain walls on a square 64 across, a tower at each corner, a keep, a gate to seaward."""
-    pal, rnd = WALLS[style], np.random.default_rng(11)
-    V = C(80, 80, 40)
-    courtyard(V, 30, rnd)
-    curtain(V, pal, -30, 30, -30, 30, 12, t=4, gate=(-4, 4))
-    for (tx, ty) in ((-30, -30), (30, -30), (-30, 30), (30, 30)):
-        tower(V, pal, tx, ty, 7, 18)
-    tower(V, pal, -7, 30, 4, 15, roof=False); tower(V, pal, 7, 30, 4, 15, roof=False)    # the gatehouse
-    keep(V, pal, -11, 11, -20, 2, 24)
-    flag(V, 0, -9, 26 if pal["flat"] else 37)
-    for gx in (-20, -12, 12, 20):
-        gun(V, gx, 27, 13)
-    for gy in (-16, -4, 8, 18):
-        gun(V, -27, gy, 13, (-1, 0)); gun(V, 27, gy, 13, (1, 0))
-    if style == "brick":                     # a red-pillared hall in the yard
-        for (px, py) in ((-22, 8), (-14, 8), (-22, 18), (-14, 18)):
-            for z in range(1, 7):
-                V.set(px, py, z, RED)
-        V.box(-24, -12, 6, 20, 7, 7, lambda x, y, z: pal["roof"][(x + y) % 3])
-    return V.v.trimmed()
-
-
-def build_fort(style: str) -> Vol:
-    """A square redoubt with a bastion at each corner and a gun platform to seaward, a barrack inside."""
-    pal, rnd = WALLS[style], np.random.default_rng(5)
-    V = C(60, 60, 30)
-    courtyard(V, 20, rnd)
-    curtain(V, pal, -20, 20, -20, 20, 9, t=3, gate=(-3, 3))
-    for (bx, by) in ((-20, -20), (20, -20), (-20, 20), (20, 20)):
-        # a bastion: a diamond pointing out from the corner
-        for z in range(1, 10):
-            for y in range(-8, 9):
-                for x in range(-8, 9):
-                    if abs(x) + abs(y) <= 8:
-                        V.set(bx + x, by + y, z, _wallc(pal, bx + x, by + y, z))
-        for y in range(-8, 9):
-            for x in range(-8, 9):
-                if abs(x) + abs(y) in (7, 8) and (x + y) % 2 == 0:
-                    V.set(bx + x, by + y, 10, pal["wall"][1])
-        sx, sy = (1 if bx > 0 else -1), (1 if by > 0 else -1)
-        gun(V, bx + sx * 3, by + sy * 3, 10, (sx, 0)); gun(V, bx + sx * 3, by + sy * 3, 10, (0, sy))
-    if style == "laterite" or style == "brick":
-        keep(V, pal, -9, 9, -12, 2, 9)
+def build_gatehouse(style: str) -> Vol:
+    """The gatehouse: an arch between two turrets, doors of oak studded with iron, the way out to +y."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    P = Part(38, 20, 58)
+    footing(P, -15, 15, -6, 6, st)
+    P.put(-8, 8, -5, 5, 0, 26, st)
+    for s in (-1, 1):
+        cx = s * 11
+        footing(P, cx - 6, cx + 6, -5, 7, st, disc(cx, 1, 7))
+        P.put(cx - 6, cx + 6, -5, 7, 0, 32, st, disc(cx, 1, 6))
+        P.put(cx - 7, cx + 7, -6, 8, 30, 32, st, disc(cx, 1, 7))
+        P.put(cx - 6, cx + 6, -5, 7, 32, 32, m_mix(pal["wall"][1:], size=2), disc(cx, 1, 6))
+        ring_crenels(P, cx, 1, 7, 33, st, 3)
+        slit(P, cx, 7, 12, h=4)
+        slit(P, cx, 7, 22, lit=(s > 0))
+        if pal["top"] == "cone":
+            cone(P, cx, 1, 5, 33, 1.5, m_tile(pal["roof"]), pal["spire"][0])
+    arch = lambda X, Y, Z: (np.abs(X) <= 4) & ((Z <= 9) | ((X * X + (Z - 9) ** 2) <= 20))
+    P.put(-5, 5, 3, 5, 0, 14, "#1e1a1c", arch)                                                   # the passage, dark
+    P.put(-5, 5, 2, 2, 0, 14, m_wood(PLANK), arch)                                               # the doors, shut
+    P.put(-5, 5, 2, 2, 0, 14, IRON, lambda X, Y, Z: arch(X, Y, Z) & (((Z % 4 == 2) & (X % 2 == 0)) | (X == 0)))
+    P.put(-8, 8, -4, 4, 26, 26, m_mix(pal["wall"][1:], size=2))
+    crenels(P, -8, 8, 5, 5, 27, st, h=3, sides="s")
+    P.put(-2, 2, 6, 6, 17, 22, pal["flag"][0], lambda X, Y, Z: (np.abs(X) + (22 - Z) // 2) <= 3)  # arms over the arch
+    P.put(-1, 1, 6, 6, 19, 21, pal["flag"][1], lambda X, Y, Z: X == 0)
+    if pal["top"] == "curved":                                                                   # a gate tower under tile
+        P.put(-7, 7, -3, 3, 27, 33, m_stone(pal["wall"]), lambda X, Y, Z: (np.abs(X) == 7) | (np.abs(Y) == 3))
+        for (x, y) in ((-7, 4), (7, 4), (-7, -4), (7, -4), (0, 4)):
+            P.put(x, x, y, y, 27, 33, RED)
+        gable(P, -7, 7, -3, 3, 34, 0.7, "x", m_tile(pal["roof"], "x"), st, over=3, bow=3)
+    elif pal["top"] == "thatch":
+        gable(P, -8, 8, -4, 4, 30, 1.1, "x", m_thatch(pal["roof"], "x"), st, over=2, thick=3)
     else:
-        keep(V, pal, -9, 9, -12, 2, 11)
-    flag(V, 12, -12, 10)
-    for gx in (-10, 10):
-        gun(V, gx, 17, 10)
-    return V.v.trimmed()
+        banner(P, 0, -3, 27, 14, pal["flag"])
+    return P.done()
 
 
-def build_outpost(style: str) -> Vol:
-    """A stockade round a watchtower, with a gun to seaward: timber for the tropics, stone elsewhere."""
-    pal, rnd = WALLS[style], np.random.default_rng(3)
-    V = C(42, 42, 30)
-    courtyard(V, 14, rnd)
-    timber = style == "laterite"
-    for a in range(0, 360, 4):
-        x, y = int(round(math.cos(math.radians(a)) * 14)), int(round(math.sin(math.radians(a)) * 14))
-        if y > 11 and abs(x) <= 2:
-            continue
-        h = 7 + (a // 4) % 2
-        for z in range(1, h + 1):
-            V.set(x, y, z, TRUNK[(x + y) % 2] if timber else _wallc(pal, x, y, z))
-    if timber:
-        for (px, py) in ((-3, -6), (3, -6), (-3, 0), (3, 0)):
-            for z in range(1, 19):
-                V.set(px, py, z, TRUNK[z % 2])
-        V.box(-4, 4, -7, 1, 19, 19, PLANK[1])
-        for k in range(4):
-            V.box(-5 + k, 5 - k, -8 + k, 2 - k, 20 + k, 20 + k, THATCH[k % 3])
+def build_keep(style: str, k: int) -> Vol:
+    """The strong place inside: 0 a square donjon with turrets at its corners, 1 a great hall with a stair tower."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    if k == 0:
+        r, h = 16, 42
+        P = Part(48, 48, 84)
+        footing(P, -r, r, -r, r, st)
+        P.put(-r, r, -r, r, 0, h, st)
+        P.put(-r - 1, r + 1, -r - 1, r + 1, 0, 5, st, lambda X, Y, Z: np.maximum(np.abs(X), np.abs(Y)) <= r + 1 - Z // 3)   # a battered plinth
+        P.put(-r - 1, r + 1, -r - 1, r + 1, h - 2, h, st)
+        P.put(-r, r, -r, r, h, h, m_mix(pal["wall"][1:], size=2))
+        crenels(P, -r - 1, r + 1, -r - 1, r + 1, h + 1, st, h=4)
+        for s in (-1, 1):
+            for t in (-1, 1):
+                cx, cy = s * r, t * r
+                P.put(cx - 5, cx + 5, cy - 5, cy + 5, 6, h + 8, st, disc(cx, cy, 4))
+                P.put(cx - 5, cx + 5, cy - 5, cy + 5, h + 8, h + 8, m_mix(pal["wall"][1:]), disc(cx, cy, 4))
+                if pal["top"] == "cone":
+                    cone(P, cx, cy, 5, h + 9, 1.6, m_tile(pal["roof"]), pal["spire"][0])
+                elif pal["top"] == "thatch":
+                    cone(P, cx, cy, 6, h + 9, 1.0, m_thatch(pal["roof"]))
+                else:
+                    ring_crenels(P, cx, cy, 5, h + 9, st, 3)
+        for z, lit in ((10, 0), (20, 1), (31, 2)):                                               # three floors of windows
+            for u in (-9, -3, 3, 9):
+                for (x, y) in ((u, r), (r, u), (-r, u)):
+                    slit(P, x, y, z, lit=(lit == 1 and u == 3) or (lit == 2 and u == -3 and y == r), h=4)
+        P.put(-3, 3, r + 1, r + 4, 0, 5, st, lambda X, Y, Z: Z <= 5 - (Y - r - 1) * 2)           # steps up to the door
+        P.put(-2, 2, r, r, 5, 12, m_wood(PLANK), lambda X, Y, Z: (Z <= 10) | (np.abs(X) <= 1))
+        P.put(-2, 2, r, r, 5, 12, IRON, lambda X, Y, Z: (Z == 8) & (X % 2 == 0))
+        if pal["top"] == "curved":                                                               # a hall on top, two tiers of tile
+            P.put(-10, 10, -8, 8, h + 1, h + 9, st)
+            for x in (-10, -4, 4, 10):
+                P.put(x, x, 9, 9, h + 1, h + 9, RED)
+            gable(P, -10, 10, -8, 8, h + 10, 0.7, "x", m_tile(pal["roof"], "x"), st, over=4, bow=4)
+            banner(P, 0, 0, h + 22, 10, pal["flag"])
+        elif pal["top"] == "cone":
+            hip(P, -r + 4, r - 4, -r + 4, r - 4, h + 1, 1.0, m_tile(pal["roof"]), over=0, cap=10)
+            banner(P, 0, 0, h + 11, 14, pal["flag"])
+        elif pal["top"] == "flat":
+            P.put(-6, 6, -6, 6, h + 1, h + 4, m_mix(WHITE, size=2), disc(0, 0, 6))               # a whitewashed lantern and its dome
+            dome = lambda X, Y, Z: X * X + Y * Y + ((Z - h - 5) * 1.3) ** 2 <= 40
+            P.put(-7, 7, -7, 7, h + 5, h + 11, m_mix(pal["spire"], size=2), dome)
+            banner(P, 9, -9, h + 1, 14, pal["flag"])
+        else:
+            hip(P, -r + 3, r - 3, -r + 3, r - 3, h + 1, 0.9, m_thatch(pal["roof"]), over=0, thick=3)
+            banner(P, 0, 0, h + 14, 12, pal["flag"])
     else:
-        tower(V, pal, 0, -3, 5, 20)
-    gun(V, -2, 9, 2); gun(V, 4, 9, 2)
-    flag(V, 9, -9, 1)
-    return V.v.trimmed()
+        P = Part(60, 44, 70)
+        x0, x1, y0, y1, h = -24, 16, -11, 11, 22
+        footing(P, x0, x1, y0, y1, st)
+        P.put(x0, x1, y0, y1, 0, h, st)
+        P.put(x0, x1, y0, y1, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86)
+        for x in range(x0 + 4, x1, 9):                                                           # buttresses down both sides
+            for (ya, yb) in ((y1 + 1, y1 + 2), (y0 - 2, y0 - 1)):
+                P.put(x, x + 1, ya, yb, 0, 16, st, lambda X, Y, Z: (np.abs(Y) <= 12) | (Z <= 10))
+        for x in range(x0 + 8, x1 - 2, 9):                                                       # tall windows between them
+            slit(P, x, y1, 8, lit=(x % 2 == 0), h=8)
+            slit(P, x + 1, y1, 8, lit=(x % 2 == 0), h=8)
+            slit(P, x, y0, 8, h=8)
+        zt = roof_of(P, pal, x0, x1, y0, y1, h + 1, "x", big=True)
+        if pal["top"] in ("cone", "thatch"):
+            P.put(x0 + 6, x0 + 9, y0 + 2, y0 + 5, h, zt + 3, st)                                 # a chimney
+            P.put(x0 + 7, x0 + 8, y0 + 3, y0 + 4, zt + 4, zt + 4, "#1e1a1c")
+        P.put(x0, x0, -2, 2, 0, 9, m_wood(PLANK), lambda X, Y, Z: (Z <= 7) | (np.abs(Y) <= 1))   # the door in the end wall
+        # the stair tower at the other end, taller than the hall
+        cx, r, th = x1 + 4, 8, 38
+        footing(P, cx - r, cx + r, -r, r, st, disc(cx, 0, r + 1))
+        P.put(cx - r, cx + r, -r, r, 0, th, st, disc(cx, 0, r))
+        P.put(cx - r - 1, cx + r + 1, -r - 1, r + 1, th - 2, th, st, disc(cx, 0, r + 1))
+        P.put(cx - r, cx + r, -r, r, th, th, m_mix(pal["wall"][1:]), disc(cx, 0, r))
+        ring_crenels(P, cx, 0, r + 1, th + 1, st, 3)
+        for z in (9, 19, 29):
+            slit(P, cx + r, 0, z, lit=(z == 29), h=4)
+            slit(P, cx, r, z + 3, h=4)
+        if pal["top"] == "cone":
+            cone(P, cx, 0, r - 1, th + 1, 1.6, m_tile(pal["roof"]), pal["spire"][0])
+        elif pal["top"] == "thatch":
+            cone(P, cx, 0, r + 1, th + 2, 1.0, m_thatch(pal["roof"]))
+        elif pal["top"] == "curved":
+            hip(P, cx - r + 2, cx + r - 2, -r + 2, r - 2, th + 4, 0.8, m_tile(pal["roof"]), over=4)
+            for (x, y) in ((cx - r + 3, -r + 3), (cx + r - 3, -r + 3), (cx - r + 3, r - 3), (cx + r - 3, r - 3)):
+                P.put(x, x, y, y, th + 1, th + 4, RED)
+        banner(P, cx, 0, th + (16 if pal["top"] != "flat" else 1), 12, pal["flag"])
+    return P.done()
+
+
+def build_barrack(style: str) -> Vol:
+    """A long low building for the yard: a barrack, a store, a powder house."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    P = Part(40, 26, 34)
+    x0, x1, y0, y1, h = -15, 15, -6, 6, 10
+    footing(P, x0, x1, y0, y1, st)
+    P.put(x0, x1, y0, y1, 0, h, st)
+    P.put(x0, x1, y0, y1, 0, 1, lambda X, Y, Z: st(X, Y, Z) * 0.86)
+    for x in (-10, 0, 10):
+        P.put(x - 1, x + 1, y1, y1, 0, 6, m_wood(PLANK))
+        P.put(x - 1, x + 1, y1, y1, 6, 6, DARK)
+    for x in (-5, 5):
+        slit(P, x, y1, 4, lit=(x > 0), h=3)
+        slit(P, x + 1, y1, 4, lit=(x > 0), h=3)
+    zt = roof_of(P, pal, x0, x1, y0, y1, h + 1, "x")
+    if pal["top"] != "flat":
+        P.put(x1 - 5, x1 - 3, y0 + 1, y0 + 3, h, zt + 2, st)
+        P.put(x1 - 4, x1 - 4, y0 + 2, y0 + 2, zt + 3, zt + 3, "#1e1a1c")
+    P.put(x0 - 4, x0 - 2, y1 - 3, y1, 0, 3, m_wood(PLANK, False), lambda X, Y, Z: (Z < 3) | (X == x0 - 3))   # casks by the end wall
+    return P.done()
+
+
+def build_watch(style: str, k: int) -> Vol:
+    """An outpost's lookout: 0 a slender tower of stone with a beacon on it, 1 a platform on timber legs under thatch."""
+    pal = WALLS[style]
+    st = m_stone(pal["wall"])
+    if k == 0:
+        r, h = 7, 36
+        P = Part(28, 28, 62)
+        footing(P, -r, r, -r, r, st, disc(0, 0, r + 1))
+        P.put(-r - 1, r + 1, -r - 1, r + 1, 0, h, st, lambda X, Y, Z: X * X + Y * Y <= (r + 1 - np.minimum(Z, 12) / 12.0) ** 2 + r * 0.6)
+        P.put(-r - 3, r + 3, -r - 3, r + 3, h - 1, h, m_wood(PLANK, False), disc(0, 0, r + 3))      # a timber gallery round the head
+        P.put(-r - 3, r + 3, -r - 3, r + 3, h + 1, h + 3, DARK, lambda X, Y, Z: disc(0, 0, r + 3)(X, Y, Z) & ~disc(0, 0, r + 2)(X, Y, Z) & ((Z == h + 3) | ((X + Y) % 3 == 0)))
+        P.put(-r, r, -r, r, h + 1, h + 6, st, disc(0, 0, r - 2))
+        for a in range(8):                                                                         # struts under the gallery
+            x, y = round(math.cos(a * math.pi / 4) * (r + 1)), round(math.sin(a * math.pi / 4) * (r + 1))
+            P.put(x, x, y, y, h - 5, h - 2, DARK)
+        P.put(-1, 1, r, r, 0, 6, m_wood(PLANK))
+        for z in (12, 22):
+            slit(P, 0, r, z, lit=(z == 22), h=4)
+            slit(P, r, 0, z + 3, h=4)
+        P.put(-3, 3, -3, 3, h + 7, h + 7, IRON, disc(0, 0, 3))                                     # the beacon: an iron basket of fire
+        P.put(-2, 2, -2, 2, h + 8, h + 10, lambda X, Y, Z: np.where((_hash3(X, Y, Z) < 0.5)[..., None], np.array(hexc(LIT), np.float32), np.array(hexc("#f08a2e"), np.float32)),
+              lambda X, Y, Z: X * X + Y * Y <= 5 - (Z - h - 8) * 2)
+        banner(P, -r + 1, -r + 1, h + 1, 12, pal["flag"])
+    else:
+        P = Part(26, 26, 56)
+        legs = ((-5, -5), (5, -5), (-5, 5), (5, 5))
+        for (x, y) in legs:
+            P.put(x - 1, x, y - 1, y, -P.f, 27, m_wood(TRUNK))
+        for z0, z1 in ((2, 13), (14, 25)):                                                         # cross braces from leg to leg
+            for i in range(0, 11):
+                z = z0 + round(i * (z1 - z0) / 10)
+                for (ax, ay, bx, by) in ((-5, 5, 1, 0), (-5, -5, 1, 0), (-5, -5, 0, 1), (5, -5, 0, 1)):
+                    P.put(ax + bx * i, ax + bx * i, ay + by * i, ay + by * i, z, z, PLANK[2])
+        P.put(-7, 7, -7, 7, 27, 28, m_wood(PLANK, False))
+        P.put(-7, 7, -7, 7, 29, 32, m_wood(PLANK), lambda X, Y, Z: (np.maximum(np.abs(X), np.abs(Y)) == 7) & ((Z <= 30) | ((X + Y) % 4 == 0)))
+        for (x, y) in ((-6, -6), (6, -6), (-6, 6), (6, 6)):
+            P.put(x, x, y, y, 29, 38, TRUNK[0])
+        hip(P, -6, 6, -6, 6, 39, 1.1, m_thatch(THATCH), over=2, thick=3)
+        for z in range(-2, 28):                                                                    # the ladder
+            P.put(-1, 1, 6, 6, z, z, PLANK[0], lambda X, Y, Z: (np.abs(X) == 1) | (Z % 3 == 0))
+        banner(P, 7, -7, 29, 14, pal["flag"])
+        piece_gun(P, -2, 2, 29, 0, 1)
+    return P.done()
+
+
+def build_stockade(gate: bool = False) -> Vol:
+    """A length of palisade (10 art px of it along x), logs sharpened at the top; or its gate, between two taller posts."""
+    P = Part(20, 8, 24)
+    log = m_wood(TRUNK + PLANK[:1], True, 2)
+    top = lambda X, Y, Z: Z <= 9 + ((X + 100) // 2 % 3) + ((X + 100) % 2 == 0)
+    if not gate:
+        P.put(-10, 9, -1, 1, -P.f, 14, log, lambda X, Y, Z: top(X, Y, Z) & ((np.abs(Y) < 1) | ((X + 100) % 2 == 0) | (Z < 8)))
+        P.put(-10, 9, -2, -2, 5, 6, PLANK[2])                                                      # a rail lashed along the inside
+    else:
+        for s in (-1, 1):
+            P.put(s * 8 - 1, s * 8 + 1, -1, 1, -P.f, 17, m_wood(TRUNK))
+        P.put(-9, 9, -1, 1, 15, 16, m_wood(PLANK, False))
+        P.put(-6, 6, 0, 0, 0, 10, m_wood(PLANK), lambda X, Y, Z: X != 0)
+        P.put(-6, 6, 0, 0, 0, 10, IRON, lambda X, Y, Z: (Z % 5 == 3) & (X != 0))
+    return P.done()
+
+
+def build_tent() -> Vol:
+    """A soldier's tent of canvas, pegged down."""
+    P = Part(20, 24, 16, foot=4)
+    cv = m_mix(CANVAS, size=2)
+    P.put(-6, 6, -8, 8, -P.f, 9, cv, lambda X, Y, Z: (Z <= 9 - np.abs(X) * 1.4) & (Z >= 0))
+    P.put(-6, 6, -8, 8, -P.f, -1, m_mix(EARTH, size=2), lambda X, Y, Z: np.abs(X) <= 6)
+    P.put(0, 0, -9, 9, 0, 10, DARK, lambda X, Y, Z: (np.abs(Y) == 9))
+    P.put(-2, 2, 8, 8, 0, 6, "#1e1a1c", lambda X, Y, Z: Z <= 6 - np.abs(X) * 2.4)                 # the flap, open
+    return P.done()
+
+
+# ---- houses --------------------------------------------------------------
+
+def _chimney(P, x, y, z0, z1, mat):
+    P.put(x, x + 2, y, y + 2, z0, z1, mat)
+    P.put(x + 1, x + 1, y + 1, y + 1, z1, z1, "#1e1a1c")
+
+
+def _door(P, x, y, z, w=2, h=6, col=None, face="y"):
+    c = m_wood(PLANK) if col is None else col
+    if face == "y":
+        P.put(x, x + w - 1, y, y, z, z + h - 1, c, only="solid")
+        P.put(x - 1, x + w, y, y, z + h, z + h, DARK, only="solid")
+    else:
+        P.put(x, x, y, y + w - 1, z, z + h - 1, c, only="solid")
+        P.put(x, x, y - 1, y + w, z + h, z + h, DARK, only="solid")
+
+
+def _window(P, x, y, z, lit=False, shutter=None, w=2, h=3, face="y"):
+    glass = LIT if lit else "#2a3038"
+    if face == "y":
+        P.put(x, x + w - 1, y, y, z, z + h - 1, glass, only="solid")
+        if shutter:
+            P.put(x - 1, x - 1, y, y, z, z + h - 1, shutter, only="solid")
+            P.put(x + w, x + w, y, y, z, z + h - 1, shutter, only="solid")
+    else:
+        P.put(x, x, y, y + w - 1, z, z + h - 1, glass, only="solid")
+        if shutter:
+            P.put(x, x, y - 1, y - 1, z, z + h - 1, shutter, only="solid")
+            P.put(x, x, y + w, y + w, z, z + h - 1, shutter, only="solid")
+
+
+def _house_timber(P, k):
+    """Half-timbered, white plaster between dark beams on a stone footing, under red tile (the north)."""
+    fr, st, tl = m_frame(WHITE), m_stone(STONE), TILE
+
+    def wing(x0, x1, y0, y1, h, axis, pitch=1.0):
+        footing(P, x0, x1, y0, y1, st)
+        P.put(x0, x1, y0, y1, 0, 2, st)
+        P.put(x0, x1, y0, y1, 3, h, fr)
+        for (x, y) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            P.put(x, x, y, y, 3, h, DARK)
+        return gable(P, x0, x1, y0, y1, h + 1, pitch, axis, m_tile(tl, axis), fr, over=1)
+    if k == 0:                      # a cottage
+        zt = wing(-9, 9, -6, 6, 10, "x")
+        _door(P, -1, 6, 0); _window(P, -6, 6, 5, True); _window(P, 5, 6, 5)
+        _chimney(P, 5, -3, 10, zt + 1, st)
+    elif k == 1:                    # a cottage with a lean-to and a woodpile
+        zt = wing(-10, 6, -6, 6, 10, "x")
+        P.put(7, 12, -5, 5, 0, 7, m_wood(PLANK), lambda X, Y, Z: Z <= 8 - (X - 7) * 0.5)
+        P.put(7, 13, -6, 6, 0, 9, m_wood(PLANK, False, 3), lambda X, Y, Z: (Z == np.floor(9 - (X - 7) * 0.5)))
+        footing(P, 7, 12, -5, 5, st)
+        _door(P, -3, 6, 0); _window(P, -8, 6, 5); _window(P, 2, 6, 5, True)
+        _chimney(P, -8, -2, 10, zt + 1, st)
+        P.put(-10, -4, 8, 9, 0, 3, m_wood(TRUNK + PLANK, False, 1), lambda X, Y, Z: Z <= 3 - (Y - 8))
+    elif k == 2:                    # an L of two wings round a yard
+        wing(-12, 6, -9, 0, 10, "x")
+        zt = wing(0, 12, -9, 10, 10, "y")
+        _door(P, -5, 0, 0); _window(P, -10, 0, 5, True); _door(P, 5, 10, 0); _window(P, 9, 10, 5)
+        _window(P, 12, -4, 5, face="x"); _window(P, 12, 3, 5, True, face="x")
+        _chimney(P, -10, -8, 10, zt, st)
+    elif k == 3:                    # two floors, the upper jettied out over the street
+        footing(P, -8, 8, -6, 6, st)
+        P.put(-8, 8, -6, 6, 0, 2, st)
+        P.put(-8, 8, -6, 6, 3, 10, fr)
+        P.put(-9, 9, -7, 7, 11, 19, fr)
+        P.put(-9, 9, -7, 7, 11, 11, DARK)
+        zt = gable(P, -9, 9, -7, 7, 20, 1.1, "y", m_tile(tl, "y"), fr, over=1)
+        _door(P, -1, 6, 0); _window(P, -6, 6, 5); _window(P, 5, 6, 5, True)
+        _window(P, -5, 7, 14, True); _window(P, 0, 7, 14); _window(P, 5, 7, 14)
+        _window(P, 9, -2, 14, face="x"); _window(P, -9, 2, 14, True, face="x")
+        _chimney(P, 4, -5, 19, zt + 1, st)
+    else:                           # the church: a nave, and a tower under a copper spire
+        zt = wing(-16, 6, -7, 7, 14, "x", 1.2)
+        for x in (-12, -6, 0):
+            _window(P, x, 7, 5, x == -6, h=6); _window(P, x, -7, 5, h=6)
+        footing(P, 7, 17, -5, 5, st)
+        P.put(7, 17, -5, 5, 0, 34, m_mix(WHITE, size=2))
+        P.put(7, 17, -5, 5, 0, 2, st)
+        for (x, y) in ((7, -5), (17, -5), (7, 5), (17, 5)):
+            P.put(x, x, y, y, 0, 34, st)
+        _door(P, 17, -1, 0, 3, 7, face="x")
+        P.put(17, 17, -2, 2, 26, 30, "#2a3038", lambda X, Y, Z: (np.abs(Y) <= 1) | (Z <= 28))    # the belfry's louvres
+        P.put(10, 14, 5, 5, 26, 30, "#2a3038", lambda X, Y, Z: (np.abs(X - 12) <= 1) | (Z <= 28))
+        P.put(11, 13, 5, 5, 16, 18, "#e8b84a", lambda X, Y, Z: (X - 12) ** 2 + (Z - 17) ** 2 <= 2)   # a clock
+        hip(P, 7, 17, -5, 5, 35, 2.2, m_mix(["#5f9e8a", "#73b19b", "#4d8573"], size=2), over=1)
+        P.put(12, 12, 0, 0, 48, 52, "#e8b84a", lambda X, Y, Z: Z != 49)
+        P.put(11, 13, 0, 0, 51, 51, "#e8b84a")
+
+
+def _house_white(P, k):
+    """Whitewashed cubes under flat roofs, blue doors and shutters, a stair to the roof (the Mediterranean)."""
+    wh = m_mix(WHITE, 0.04, 2)
+
+    def cube(x0, x1, y0, y1, z0, h, foot=True):
+        if foot:
+            footing(P, x0, x1, y0, y1, m_stone(["#a9a08c", "#b9b09c", "#99907c"]))
+            P.put(x0, x1, y0, y1, 0, 0, "#a9a08c")
+        P.put(x0, x1, y0, y1, max(z0, 1), z0 + h, wh)
+        P.put(x0 + 1, x1 - 1, y0 + 1, y1 - 1, z0 + h, z0 + h, m_mix(ROOF, size=2))
+        P.put(x0, x1, y0, y1, z0 + h + 1, z0 + h + 1, wh, lambda X, Y, Z: (X == x0) | (X == x1) | (Y == y0) | (Y == y1))
+        for (x, y) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):                               # corners rounded by coats of lime
+            P.cut(x, x, y, y, z0 + h + 1, z0 + h + 1)
+
+    def stair(x, y0, y1, z1):                                                                   # up the end wall to the roof
+        n = y1 - y0
+        P.put(x, x + 1, y0, y1, 0, z1, wh, lambda X, Y, Z: Z <= (Y - y0) * z1 / max(1, n))
+
+    def pergola(x0, x1, y0, y1, z):
+        for (x, y) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            P.put(x, x, y, y, 0, z, PLANK[0], only="empty")
+        P.put(x0, x1, y0, y1, z + 1, z + 1, m_mix(["#4f7a34", "#6a9a3e", "#3f6a2c"]), lambda X, Y, Z: _hash3(X, Y, Z) < 0.8)
+    if k == 0:
+        cube(-8, 8, -6, 6, 0, 10)
+        _door(P, -2, 6, 1, col=BLUE[0]); _window(P, 4, 6, 5, shutter=BLUE[1]); _window(P, -7, 6, 5, True, BLUE[1])
+        stair(9, -6, 4, 10)
+        _chimney(P, -6, -5, 11, 14, wh)
+    elif k == 1:
+        cube(-10, 4, -7, 5, 0, 10)
+        cube(5, 12, -3, 8, 0, 7)
+        _door(P, -4, 5, 1, col=BLUE[0]); _window(P, 1, 5, 5, shutter=BLUE[1]); _door(P, 8, 8, 1, col=BLUE[2])
+        pergola(-10, 3, 6, 11, 8)
+        P.put(-9, -8, 9, 10, 0, 2, "#b5673f")                                                   # an oil jar in its shade
+    elif k == 2:
+        cube(-11, 11, -7, 7, 0, 10)
+        cube(-11, 1, -7, 2, 11, 9, foot=False)
+        _door(P, 4, 7, 1, col=BLUE[0]); _window(P, -7, 7, 5, True, BLUE[1]); _window(P, -1, 7, 5, shutter=BLUE[1])
+        _window(P, -6, 2, 15, shutter=BLUE[1]); _window(P, -11, -3, 15, face="x", shutter=BLUE[1])
+        stair(12, -7, 5, 10)
+        P.put(4, 9, -4, 4, 11, 11, CANVAS[1], lambda X, Y, Z: (X + Y) % 3 == 0)                 # washing laid out on the roof
+    elif k == 3:                    # a mill: a round tower under a cap of thatch, its sails of canvas
+        footing(P, -7, 7, -7, 7, m_stone(["#a9a08c", "#b9b09c", "#99907c"]), disc(0, 0, 8))
+        P.put(-8, 8, -8, 8, 0, 20, wh, lambda X, Y, Z: X * X + Y * Y <= (7.5 - Z * 0.08) ** 2)
+        cone(P, 0, 0, 7, 21, 1.0, m_thatch(THATCH))
+        _door(P, -1, 7, 0, col=BLUE[0]); P.put(0, 0, 7, 7, 12, 14, "#2a3038", only="solid")
+        for a in range(8):
+            ca, sa = math.cos(a * math.pi / 4), math.sin(a * math.pi / 4)
+            for i in range(1, 12):
+                x, z = round(ca * i), 22 + round(sa * i)
+                P.put(x, x, 8, 8, z, z, DARK)
+                if i > 3 and a % 2 == 0:
+                    P.put(x - round(sa), x - round(sa), 9, 9, z + round(ca), z + round(ca), CANVAS[0])
+        P.put(0, 0, 6, 8, 22, 22, DARK)
+    else:                           # the chapel: a blue dome on a drum, a bell gable over the door
+        cube(-9, 9, -11, 9, 0, 12)
+        P.put(-7, 7, -8, 6, 13, 16, wh, disc(0, -1, 7))
+        P.put(-8, 8, -9, 7, 17, 26, m_mix(BLUE, size=2), lambda X, Y, Z: X * X + (Y + 1) ** 2 + ((Z - 17) * 1.25) ** 2 <= 52)
+        P.put(0, 0, -1, -1, 23, 27, "#e8b84a", lambda X, Y, Z: Z >= 24)
+        P.put(-1, 1, -1, -1, 26, 26, "#e8b84a")
+        P.put(-4, 4, 9, 10, 13, 22, wh, lambda X, Y, Z: (np.abs(X) <= 4 - np.maximum(0, Z - 18)) & ~((np.abs(X) <= 1) & (Z >= 15) & (Z <= 18)))
+        P.put(0, 0, 9, 10, 15, 16, "#8a6a2a")                                                   # the bell
+        _door(P, -1, 9, 1, 3, 7, col=BLUE[0])
+        _window(P, 9, -5, 5, True, face="x", h=5); _window(P, -9, -5, 5, face="x", h=5)
+        cube(10, 15, -8, 0, 0, 6)
+
+
+def _house_thatch(P, k):
+    """On stilts, walls of woven palm, a steep thatched roof coming low over a veranda (the tropics)."""
+    wv, th = m_weave(WOVEN), THATCH
+
+    def hut(x0, x1, y0, y1, floor, h, axis, pitch=1.3, over=2, veranda=0):
+        for x in sorted({x0, x1, (x0 + x1) // 2}):
+            for y in sorted({y0, y1 + veranda, (y0 + y1) // 2}):
+                P.put(x, x, y, y, -P.f, floor - 1, m_wood(TRUNK))
+        P.put(x0 - 1, x1 + 1, y0 - 1, y1 + 1 + veranda, floor, floor, m_wood(PLANK, False))
+        P.put(x0, x1, y0, y1, floor + 1, floor + h, wv)
+        for (x, y) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            P.put(x, x, y, y, floor + 1, floor + h, TRUNK[0])
+        if veranda:
+            for x in (x0, x1):
+                P.put(x, x, y1 + veranda, y1 + veranda, floor + 1, floor + h, TRUNK[1])
+            P.put(x0, x1, y1 + veranda, y1 + veranda, floor + 3, floor + 3, PLANK[0])
+        return gable(P, x0, x1, y0, y1 + veranda, floor + h + 1, pitch, axis, m_thatch(th, axis), wv, over=over, thick=3)
+
+    def ladder(x, y, floor):
+        P.put(x - 1, x + 1, y, y, -2, floor, PLANK[0], lambda X, Y, Z: (X != x) | (Z % 3 == 0))
+    if k == 0:
+        hut(-7, 7, -6, 5, 6, 7, "x")
+        P.put(-1, 1, 5, 5, 7, 12, "#1e1a1c", only="solid"); ladder(0, 7, 6)
+    elif k == 1:
+        hut(-9, 9, -7, 3, 6, 7, "x", veranda=4)
+        P.put(-5, -3, 3, 3, 7, 12, "#1e1a1c", only="solid"); ladder(6, 9, 6)
+        P.put(2, 3, 5, 6, 7, 9, "#b5673f")
+    elif k == 2:                    # a house and its cook house, a walk between them
+        hut(-12, 0, -7, 5, 6, 7, "y")
+        hut(4, 12, -3, 5, 4, 6, "y", 1.2, 2)
+        P.put(1, 3, 0, 2, 5, 5, m_wood(PLANK, False))
+        P.put(-7, -5, 5, 5, 7, 12, "#1e1a1c", only="solid"); ladder(-6, 7, 6)
+        P.put(8, 8, 1, 1, 14, 17, "#8a8a8a", lambda X, Y, Z: _hash3(X, Y, Z) < 0.7)              # smoke through the thatch
+    elif k == 3:                    # a rice barn, high off the ground, its roof bellying out
+        for (x, y) in ((-5, -5), (5, -5), (-5, 5), (5, 5)):
+            P.put(x, x + 1, y, y + 1, -P.f, 9, m_wood(TRUNK))
+            P.put(x - 1, x + 2, y - 1, y + 2, 8, 8, PLANK[2])                                    # rat guards
+        P.put(-7, 8, -7, 8, 10, 10, m_wood(PLANK, False))
+        P.put(-6, 7, -6, 7, 11, 17, wv, lambda X, Y, Z: np.maximum(np.abs(X - 0.5), np.abs(Y - 0.5)) <= 4.5 + (Z - 11) * 0.4)
+        hip(P, -7, 8, -7, 8, 18, 1.4, m_thatch(th), over=3, thick=3)
+    else:                           # the long house of the chief, horns of carved wood at its gables
+        zt = hut(-18, 18, -7, 5, 7, 8, "x", 1.4, 3, veranda=4)
+        for x in (-10, 0, 10):
+            P.put(x - 1, x + 1, 5, 5, 8, 14, "#1e1a1c", only="solid")
+        ladder(-5, 11, 7); ladder(5, 11, 7)
+        for s in (-1, 1):
+            for i in range(6):
+                P.put(s * (20 + i // 2), s * (20 + i // 2), -1 - i // 3, -1 - i // 3, zt - 3 + i, zt - 3 + i, DARK)
+                P.put(s * (20 + i // 2), s * (20 + i // 2), 1 + i // 3, 1 + i // 3, zt - 3 + i, zt - 3 + i, DARK)
+        P.put(-16, -14, 7, 8, 8, 10, "#b5673f", lambda X, Y, Z: X != -15)
+
+
+def _house_tile(P, k):
+    """Gray brick, red doors and pillars, dark tile with the eaves turned up (the coast of China)."""
+    bk = m_stone(GREYBRICK, 2, 4)
+
+    def hall(x0, x1, y0, y1, h, axis, bow=3, over=3, z0=0, pillars=True):
+        if z0 == 0:
+            footing(P, x0, x1, y0, y1, m_stone(STONE))
+            P.put(x0 - 1, x1 + 1, y0 - 1, y1 + 1, 0, 0, m_stone(STONE))
+        P.put(x0, x1, y0, y1, z0 + 1, z0 + h, bk)
+        if pillars and axis == "x":
+            for x in range(x0, x1 + 1, max(3, (x1 - x0) // 3)):
+                P.put(x, x, y1 + 2, y1 + 2, z0 + 1, z0 + h, RED)
+        P.put(x0, x1, y0, y1, z0 + h, z0 + h, "#e4ddcc", lambda X, Y, Z: (X == x0) | (X == x1) | (Y == y0) | (Y == y1))   # a white band under the eaves
+        return gable(P, x0, x1, y0, y1, z0 + h + 1, 0.75, axis, m_tile(DARKTILE, axis), bk, over=over, bow=bow)
+
+    def reddoor(x, y, z=1, w=3):
+        _door(P, x, y, z, w, 6, col=RED)
+        P.put(x + w // 2, x + w // 2, y, y, z + 2, z + 3, "#e8b84a", only="solid")
+    if k == 0:
+        hall(-9, 9, -6, 5, 9, "x")
+        reddoor(-1, 5); _window(P, -7, 5, 4, True); _window(P, 6, 5, 4)
+    elif k == 1:                    # a shop, its front open under an awning
+        hall(-9, 9, -6, 4, 9, "x", pillars=False)
+        P.put(-7, 7, 4, 4, 1, 6, "#1e1a1c", only="solid")
+        P.put(-7, 7, 5, 5, 1, 3, m_wood(PLANK, False))
+        P.put(-6, 6, 5, 5, 4, 4, lambda X, Y, Z: np.where((X % 4 < 2)[..., None], np.array(hexc("#b5673f"), np.float32), np.array(hexc("#e4ddcc"), np.float32)), lambda X, Y, Z: X % 2 == 0)
+        P.put(-9, 9, 5, 9, 6, 8, RED, lambda X, Y, Z: Z == 8 - (Y - 5) // 2)
+        for x in (-9, 9):
+            P.put(x, x, 9, 9, 0, 7, DARK)
+        P.put(-11, -10, 6, 7, 0, 5, RED, lambda X, Y, Z: (Z % 3 != 2))                           # a pair of lanterns
+    elif k == 2:                    # a courtyard house: three halls round a yard, a wall and a gate across the front
+        hall(-13, 13, -11, -4, 9, "x")
+        hall(-13, -7, -3, 9, 7, "y", 2, 2, pillars=False)
+        hall(7, 13, -3, 9, 7, "y", 2, 2, pillars=False)
+        P.put(-6, 6, 9, 10, 1, 6, bk)
+        P.put(-6, 6, 8, 11, 7, 7, m_tile(DARKTILE, "x"))
+        reddoor(-1, 10); reddoor(-1, -4)
+        P.put(-6, 6, -3, 8, 0, 0, m_mix(["#8c8578", "#a39c8d"], size=2), only="empty")
+        P.put(3, 4, 2, 3, 1, 4, m_mix(LEAF[1:], size=1))                                         # a tree in a pot
+    elif k == 3:                    # two floors, a balcony along the upper
+        hall(-9, 9, -6, 5, 8, "x", bow=2, over=2)
+        P.cut(-12, 12, -9, 9, 9, 40)
+        P.put(-9, 9, -6, 5, 9, 17, bk)
+        P.put(-10, 10, 6, 7, 9, 9, m_wood(PLANK, False))
+        P.put(-10, 10, 7, 7, 10, 12, RED, lambda X, Y, Z: (Z == 12) | (X % 3 == 0))
+        for x in (-10, 10):
+            P.put(x, x, 7, 7, 1, 17, RED)
+        gable(P, -9, 9, -6, 5, 18, 0.75, "x", m_tile(DARKTILE, "x"), bk, over=3, bow=3)
+        reddoor(-1, 5); _window(P, -7, 5, 4); _window(P, 6, 5, 4, True)
+        reddoor(-5, 5, 10, 2); _window(P, 3, 5, 12, True)
+    else:                           # the temple: a hall of two tiers on a terrace, an incense burner before it
+        footing(P, -16, 16, -12, 12, m_stone(STONE))
+        P.put(-16, 16, -12, 12, 0, 2, m_stone(STONE))
+        P.put(-4, 4, 13, 15, 0, 2, m_stone(STONE), lambda X, Y, Z: Z <= 2 - (Y - 13))
+        P.put(-12, 12, -9, 6, 3, 11, m_mix(["#a03028", "#8a2a22", "#b8402f"], 0.05, 2))
+        for x in range(-12, 13, 6):
+            P.put(x, x, 8, 8, 3, 11, RED)
+        gable(P, -12, 12, -9, 6, 12, 0.7, "x", m_tile(DARKTILE, "x"), bk, over=4, bow=4)
+        P.cut(-9, 9, -6, 3, 16, 60)
+        P.put(-8, 8, -5, 2, 16, 21, m_mix(["#a03028", "#8a2a22", "#b8402f"], 0.05, 2))
+        P.put(-8, 8, 2, 2, 18, 19, LIT, lambda X, Y, Z: X % 4 == 0)
+        zt = gable(P, -8, 8, -5, 2, 22, 0.75, "x", m_tile(DARKTILE, "x"), bk, over=3, bow=3)
+        P.put(-9, 9, -2, -1, zt - 2, zt - 1, "#e8b84a", lambda X, Y, Z: (np.abs(X) == 9) | ((X == 0) & (Z == zt - 1)))
+        _door(P, -2, 6, 3, 5, 7, col="#1e1a1c")
+        P.put(-1, 1, 10, 11, 3, 5, IRON, lambda X, Y, Z: (Z < 5) | (X == 0))
+        P.put(0, 0, 10, 10, 6, 7, "#9a9a9a")
+
+
+HOUSES = {"timber": (_house_timber, (48, 40, 72)), "white": (_house_white, (40, 40, 48)),
+          "thatch": (_house_thatch, (56, 40, 48)), "tile": (_house_tile, (48, 44, 56))}
+HOUSE_KINDS = 5              # of each style, the last the big one (a church, a chapel, a long house, a temple): keep in step with src/client/sites.js
 
 
 def build_house(style: str, k: int) -> Vol:
-    """A house of a village: two of each style, the second the larger (a church, a temple, a chief's house)."""
-    V = C(26, 26, 22)
-    rnd = np.random.default_rng(31 + k)
-    if style == "timber":
-        # half-timbered, white plaster between dark beams, under a tiled roof
-        x0, x1, y0, y1, h = (-6, 6, -4, 4, 6) if k == 0 else (-9, 9, -5, 5, 7)
-        for z in range(1, h + 1):
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1):
-                    if x in (x0, x1) or y in (y0, y1):
-                        beam = x in (x0, x1) or (x - x0) % 4 == 0 or z in (1, h) or (z == h // 2 + 1)
-                        V.set(x, y, z, DARK if beam else WHITE[(x + z) % 3])
-        mid, half = (y0 + y1) / 2, (y1 - y0) / 2
-        for y in range(y0 - 1, y1 + 2):
-            rz = h + 1 + int(round(max(0.0, half + 1 - abs(y - mid)) * 0.9))
-            for x in range(x0 - 1, x1 + 2):
-                V.set(x, y, rz, TILE[(x // 2 + y) % 3])
-                if x in (x0 - 1, x1 + 1):
-                    for z in range(h + 1, rz):
-                        V.set(x, y, z, WHITE[0])
-        for z in range(1, 4):
-            V.set(0, y1, z, PLANK[0])
-        if k == 1:                                   # a church tower at one end
-            V.box(x1 - 3, x1, y0, y0 + 3, 1, h + 9, lambda x, y, z: WHITE[(y + z) % 3])
-            for j in range(4):
-                V.box(x1 - 3 + j // 2, x1 - j // 2, y0 + j // 2, y0 + 3 - j // 2, h + 10 + j, h + 10 + j, "#5f9e8a")
-    elif style == "white":
-        # whitewashed cubes stepping up a slope, flat roofs behind a parapet, blue doors and shutters,
-        # a stair up to the roof; the larger a chapel with a blue dome and a bell gable
-        blocks = [(-6, 3, -5, 3, 6), (0, 7, -1, 6, 4)] if k == 0 else [(-6, 6, -6, 5, 7), (-3, 3, 5, 8, 4)]
-        for bi, (x0, x1, y0, y1, h) in enumerate(blocks):
-            V.box(x0, x1, y0, y1, 1, h, lambda x, y, z: WHITE[(x * 2 + y + z) % 3])
-            V.box(x0 + 1, x1 - 1, y0 + 1, y1 - 1, h, h, lambda x, y, z: ROOF[(x + y) % 2])
-            for x in range(x0, x1 + 1):                       # the parapet round the roof
-                for y in (y0, y1):
-                    V.set(x, y, h + 1, WHITE[2])
-            for y in range(y0, y1 + 1):
-                for x in (x0, x1):
-                    V.set(x, y, h + 1, WHITE[2])
-            for z in range(0, h + 1):                          # a grey plinth line at the foot, darker corners
-                for (cx, cy) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
-                    V.set(cx, cy, z + 1 if z < h else h, WHITE[1])
-            V.box(x0, x1, y0, y1, 1, 1, lambda x, y, z: "#a9a08c")
-            dx = (x0 + x1) // 2
-            for z in range(1, 4):                              # a blue door, and shutters on two sides
-                V.set(dx, y1, z, BLUE[0])
-            for z in (3, 4):
-                V.set(x0 + 1, y1, z, BLUE[1]); V.set(x1 - 1, y1, z, BLUE[1])
-                V.set(x1, (y0 + y1) // 2, z, BLUE[1])
-            if bi == 0 and k == 0:                             # a stair climbing the end wall to the roof
-                for j in range(h - 1):
-                    V.set(x0 - 1, y1 - j, 1 + j, WHITE[1])
-            if bi == 0 and k == 0:                             # a chimney and a little pergola of vine
-                V.box(x0 + 2, x0 + 3, y0 + 1, y0 + 2, h + 1, h + 3, WHITE[0])
-                V.set(x0 + 2, y0 + 1, h + 4, DARK)
-                for x in range(x0 + 5, x1):
-                    V.set(x, y0 + 2, h + 3, "#4f7a34" if (x + k) % 3 else "#6a9a3e")
-                    V.set(x, y0 + 3, h + 3, "#4f7a34")
-                for (px, py) in ((x0 + 5, y0 + 2), (x1 - 1, y0 + 2)):
-                    V.set(px, py, h + 2, PLANK[0])
-        if k == 1:
-            for z in range(8, 14):                             # the dome, on a drum
-                r = max(0, int(round(math.sqrt(max(0, 25 - (z - 8) ** 2)))))
-                for y in range(-r - 1, r):
-                    for x in range(-r, r + 1):
-                        if x * x + (y + 1) ** 2 <= r * r:
-                            V.set(x, y - 0, z, BLUE[(x + y + z) % 2] if z > 8 else WHITE[1])
-            V.set(0, -1, 14, WHITE[2]); V.set(0, -1, 15, "#e8b84a")
-            for z in range(8, 12):                             # the bell gable over the door
-                for x in range(-2, 3):
-                    if not (z in (9, 10) and x == 0) and abs(x) <= 2 - (z - 8) // 2:
-                        V.set(x, 5, z, WHITE[2])
-            V.set(0, 5, 9, "#8a6a2a")
-    elif style == "thatch":
-        # a house on stilts, walls of woven palm, a steep thatched roof; the larger a long house
-        x0, x1, y0, y1 = (-5, 5, -4, 4) if k == 0 else (-9, 9, -5, 5)
-        for (px, py) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1), (0, y0), (0, y1)):
-            for z in range(1, 4):
-                V.set(px, py, z, TRUNK[0])
-        V.box(x0, x1, y0, y1, 4, 4, PLANK[1])
-        for z in range(5, 9):
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1):
-                    if x in (x0, x1) or y in (y0, y1):
-                        V.set(x, y, z, WOVEN[(x + y + z) % 3])
-        for z in range(5, 8):
-            V.set(0, y1, z, DARK)
-        for j in range(0, (y1 - y0) // 2 + 2):
-            for x in range(x0 - 2, x1 + 3):
-                for y in (y0 - 1 + j, y1 + 1 - j):
-                    V.set(x, y, 9 + j, THATCH[(x + j) % 3])
-        for z in range(1, 4):                       # the ladder up
-            V.set(0, y1 + 1, z, PLANK[0])
-    else:
-        # tile: grey brick walls, red doors and pillars, a dark tiled roof with its eaves turned up
-        x0, x1, y0, y1, h = (-6, 6, -4, 4, 5) if k == 0 else (-8, 8, -6, 6, 6)
-        V.box(x0, x1, y0, y1, 1, h, lambda x, y, z: ["#6c737c", "#7c838d", "#8d949e"][(x + y * 2 + z) % 3])
-        for x in (x0 + 1, x1 - 1):
-            for z in range(1, h + 1):
-                V.set(x, y1 + 1, z, RED)
-        for z in range(1, 4):
-            V.set(0, y1, z, RED); V.set(1, y1, z, RED)
-        mid, half = (y0 + y1) / 2, (y1 - y0) / 2 + 2
-        layers = 2 if k == 1 else 1
-        for L in range(layers):
-            base = h + 1 + L * 5
-            sx = 2 - L * 2
-            for y in range(y0 - 2 + L, y1 + 3 - L):
-                dy = abs(y - mid)
-                rz = base + int(round(max(0.0, half - dy) * 0.55))
-                for x in range(x0 - sx, x1 + sx + 1):
-                    end = x in (x0 - sx, x1 + sx)
-                    V.set(x, y, rz + (1 if end and dy > half - 2 else 0), ["#3a3f45", "#4a5057", "#2c3035"][(x + y) % 3])
-            if L == 0 and layers == 2:
-                V.box(x0 + 3, x1 - 3, y0 + 3, y1 - 3, base, base + 3, lambda x, y, z: ["#6c737c", "#7c838d"][(x + z) % 2])
-    return V.v.trimmed()
+    fn, (W, L, H) = HOUSES[style]
+    P = Part(W, L, H)
+    fn(P, k)
+    return P.done()
 
 
-def ruin(vol: Vol, seed: int) -> Vol:
-    """The same building stormed and burnt: broken down to stumps of wall, blackened, with rubble round it."""
+# ---- what stands about a village ------------------------------------------
+
+def build_prop(name: str) -> Vol:
+    P = Part(28, 28, 26, foot=6)
+    st = m_stone(STONE)
+    if name == "well":
+        P.put(-4, 4, -4, 4, -P.f, 4, st, lambda X, Y, Z: disc(0, 0, 4)(X, Y, Z) & ((Z < 4) | ~disc(0, 0, 2)(X, Y, Z)))
+        P.put(-3, 3, -3, 3, 3, 3, "#1e2a34", disc(0, 0, 2))
+        for x in (-4, 4):
+            P.put(x, x, 0, 0, 5, 13, DARK)
+        P.put(-4, 4, 0, 0, 11, 11, PLANK[0])
+        gable(P, -4, 4, -2, 2, 13, 1.0, "x", m_wood(PLANK, False), m_wood(PLANK), over=1, thick=1)
+        P.put(0, 0, 0, 0, 6, 10, "#a8875a")
+        P.put(-1, 1, 0, 0, 5, 6, PLANK[2])
+    elif name == "stall":
+        for (x, y) in ((-7, -4), (7, -4), (-7, 4), (7, 4)):
+            P.put(x, x, y, y, -P.f, 11, DARK)
+        P.put(-8, 8, -6, 6, 11, 14, lambda X, Y, Z: np.where(((X + 100) // 3 % 2 == 0)[..., None], np.array(hexc("#b8402f"), np.float32), np.array(hexc("#e4ddcc"), np.float32)),
+              lambda X, Y, Z: Z == np.floor(14 - (Y + 6) * 0.25))
+        P.put(-6, 6, 1, 4, 0, 4, m_wood(PLANK, False))
+        P.put(-6, 6, 1, 4, 5, 5, lambda X, Y, Z: _pick(_rgb(["#c9962e", "#8f3b2a", "#6a9a3e", "#d8cdb0"]), _hash3(X // 2, Y // 2, Z)), lambda X, Y, Z: _hash3(X // 2, Y // 2, Z + 1) < 0.75)
+        P.put(-8, -7, 5, 6, 0, 3, m_wood(PLANK, False))
+        P.put(7, 8, -2, 0, 0, 3, "#b5673f")
+    elif name == "boat":                # a fishing boat hauled up, her oars across her
+        hull = lambda X, Y, Z: (np.abs(X) <= (3.6 - (Y / 11.0) ** 2 * 3.4) * (0.55 + Z * 0.15)) & (np.abs(Y) <= 11)
+        P.put(-4, 4, -11, 11, 0, 3, m_wood(PLANK, False, 1), hull)
+        P.put(-4, 4, -11, 11, 2, 3, DARK, lambda X, Y, Z: hull(X, Y, Z) & (np.abs(X) <= (3.6 - (Y / 11.0) ** 2 * 3.4) * (0.55 + Z * 0.15) - 1) & (np.abs(Y) <= 9))
+        for y in (-4, 3):
+            P.put(-3, 3, y, y, 3, 3, PLANK[1])
+        P.put(-1, -1, -8, 8, 4, 4, RAW[1]); P.put(1, 1, -7, 9, 4, 4, RAW[1])
+        P.put(-5, -5, -6, 6, -P.f, 1, TRUNK[0], lambda X, Y, Z: Y % 6 == 0)                       # props under her bilge
+        P.put(5, 5, -6, 6, -P.f, 1, TRUNK[0], lambda X, Y, Z: Y % 6 == 0)
+    elif name == "racks":               # nets and fish drying on poles
+        for x in (-8, 0, 8):
+            for y in (-3, 3):
+                P.put(x, x, y, y, -P.f, 9, TRUNK[0])
+        for y in (-3, 3):
+            P.put(-9, 9, y, y, 9, 9, PLANK[0])
+        P.put(-8, 8, -3, 3, 5, 8, m_mix(["#7a7462", "#8c8672", "#6a6454"]), lambda X, Y, Z: ((X + Z) % 2 == 0) & (np.abs(Y) == 3) & (X < 1))
+        P.put(1, 8, -3, 3, 6, 8, "#c8c0b0", lambda X, Y, Z: (X % 2 == 0) & (np.abs(Y) == 3) & (Z >= 8 - (X % 3)))
+        P.put(-9, -6, 5, 7, 0, 2, m_weave(WOVEN))                                                 # baskets
+    elif name == "stack":               # a hayrick, and a cart by it
+        P.put(-6, 6, -6, 6, -P.f, 12, m_thatch(THATCH), lambda X, Y, Z: X * X + Y * Y <= (6.5 - np.maximum(0, Z - 4) * 0.75) ** 2)
+        P.put(0, 0, 0, 0, 12, 14, DARK)
+        P.put(8, 12, -3, 3, 2, 3, m_wood(PLANK, False))
+        P.put(8, 12, -3, 3, 4, 5, m_wood(PLANK), lambda X, Y, Z: (X == 8) | (X == 12) | (np.abs(Y) == 3))
+        for y in (-4, 4):
+            P.put(9, 11, y, y, 0, 3, DARK, lambda X, Y, Z: (X - 10) ** 2 + (Z - 1.5) ** 2 <= 3)
+        P.put(10, 10, 4, 9, 3, 3, PLANK[2])
+    elif name == "crates":              # casks and bales set down by the shore
+        P.put(-5, -1, -4, 0, -P.f, 4, m_wood(PLANK, False))
+        P.put(-5, -1, -4, 0, 4, 4, m_wood(PLANK, True))
+        P.put(-4, -2, -3, -1, 5, 7, m_wood(PLANK, False))
+        for (cx, cy) in ((3, -3), (5, 2), (0, 4)):
+            P.put(cx - 2, cx + 2, cy - 2, cy + 2, -P.f, 5, m_wood(PLANK + TRUNK), disc(cx, cy, 1.6))
+            P.put(cx - 2, cx + 2, cy - 2, cy + 2, 1, 4, IRON, lambda X, Y, Z, cx=cx, cy=cy: disc(cx, cy, 1.6)(X, Y, Z) & ((Z == 1) | (Z == 4)))
+        P.put(-7, -3, 3, 6, 0, 2, m_mix(CANVAS, size=2))
+    elif name == "plot":                # a kitchen garden: rows of green in dug earth, a fence of sticks round it
+        P.put(-11, 11, -8, 8, -P.f, 0, m_mix(["#7a5c3c", "#8a6a46", "#6b5034"], size=1))
+        P.put(-10, 10, -7, 7, 1, 2, m_mix(["#4f8a3a", "#6aa64a", "#3f7a34", "#8fb868"]), lambda X, Y, Z: (Y % 3 == 0) & ((Z == 1) | (_hash3(X, Y, Z) < 0.35)))
+        P.put(-11, 11, -8, 8, 1, 3, PLANK[2], lambda X, Y, Z: ((np.abs(X) == 11) | (np.abs(Y) == 8)) & (((X + Y) % 3 == 0) | (Z == 2)) & ~((np.abs(X) <= 1) & (Y == 8)))
+    return P.done()
+
+
+PROPS = ("well", "stall", "boat", "racks", "stack", "crates", "plot")
+
+
+# ---- ruins ----------------------------------------------------------------
+
+def ruin(vol: Vol, seed: int, foot: int = FOOT) -> Vol:
+    """The same piece stormed and burned: broken down to stumps of wall, blackened, with rubble round it."""
     rnd = np.random.default_rng(seed)
     v = Vol(vol.W, vol.L, vol.H)
     v.res = vol.res
     v.a = vol.a.copy()
     v.t = vol.t.copy()
     H, L, W = vol.H, vol.L, vol.W
-    # a broken height for each column, wandering across the building
-    nz = noise2(max(W, L), seed, ((6, 1.0), (12, 0.5)))[:L, :W]
-    top = (2 + (0.25 + 0.55 * nz) * H * 0.6).astype(int)
+    # a broken height for each column, wandering across the piece; its footing stays
+    nz = noise2(max(W, L, 8), seed, ((5, 1.0), (11, 0.6), (23, 0.3)))[:L, :W]
+    top = (foot + 3 + (0.12 + 0.62 * nz) * (H - foot) * 0.7).astype(int)
     alpha = v.a[..., 3] > 0
     zs = np.arange(H)[:, None, None]
     cut = zs > top[None, :, :]
     fallen = alpha & cut
     v.a[cut] = 0
     v.t[cut] = 0
-    # what fell lies round about as rubble, a voxel or two high
+    # what fell lies round about as rubble, a few voxels high
     cols = fallen.any(axis=0)
     ys, xs = np.nonzero(cols)
+    stones = [hexc(c) for c in STONE]
     for (y, x) in zip(ys, xs):
-        if rnd.random() < 0.35:
-            nx, ny = x + int(rnd.integers(-3, 4)), y + int(rnd.integers(-3, 4))
+        if rnd.random() < 0.3:
+            nx, ny = x + int(rnd.integers(-4, 5)), y + int(rnd.integers(-4, 5))
             if 0 <= nx < W and 0 <= ny < L:
-                for z in range(1, 1 + int(rnd.integers(1, 3))):
+                base = v.a[foot, y, x, :3] if v.a[foot, y, x, 3] else stones[int(rnd.integers(0, 3))]
+                for z in range(foot, foot + int(rnd.integers(1, 4))):
                     if not v.a[z, ny, nx, 3]:
-                        v.a[z, ny, nx, :3] = hexc(STONE[int(rnd.integers(0, 3))])
+                        v.a[z, ny, nx, :3] = base
                         v.a[z, ny, nx, 3] = 255
-    # scorched: darkened all over, black where it burned worst
+    # scorched: darkened all over, black where it burned worst, nothing left alight
     a = v.a[..., :3].astype(np.float32)
-    burn = (rnd.random(a.shape[:3]) < 0.25)[..., None]
-    a = a * 0.72
-    a = np.where(burn, a * 0.45 + np.array(hexc(CHAR[0]), np.float32) * 0.4, a)
+    lit = (v.a[..., 0] > 235) & (v.a[..., 1] > 200) & (v.a[..., 2] < 190)
+    a[lit] = hexc("#1e1a1c")
+    scorch = noise2(max(W, L, 8), seed + 5, ((4, 1.0), (9, 0.5)))[:L, :W]
+    burn = ((rnd.random(a.shape[:3]) < 0.22) | (scorch[None] > 0.62))[..., None]
+    a = a * 0.74
+    a = np.where(burn, a * 0.5 + np.array(hexc(CHAR[0]), np.float32) * 0.4, a)
     v.a[..., :3] = np.clip(a, 0, 255).astype(np.uint8)
+    v.a[v.a[..., 3] == 0] = 0
     return v.trimmed()
 
 
-def poi_items() -> dict[str, Vol]:
+def hollow(v: Vol) -> Vol:
+    """What is buried in the middle of a wall can never be seen: make it all one color, so the image packs small."""
+    occ = v.a[..., 3] > 0
+    p = np.pad(occ, 1)
+    Hh, Ll, Ww = occ.shape
+    inner = np.ones_like(occ)
+    for dz in (0, 1):
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                inner &= p[1 + dz:1 + dz + Hh, 1 + dy:1 + dy + Ll, 1 + dx:1 + dx + Ww]
+    v.a[inner, :3] = INSIDE
+    return v
+
+
+def poi_items() -> tuple[dict[str, Vol], dict[str, dict]]:
+    """Every piece, and for each what the game's loader needs to know of it: whose style it is in (a map loads only its own)."""
     items: dict[str, Vol] = {}
+    meta: dict[str, dict] = {}
+
+    def add(name, vol, style, ruins=1, foot=FOOT):
+        for i in range(ruins):
+            key = f"{name}_ruin" + (str(i) if ruins > 1 else "")
+            items[key] = hollow(ruin(vol, sum(map(ord, name)) * 7 + i * 131, foot))
+            meta[key] = dict(style=style)
+        items[name] = hollow(vol)
+        meta[name] = dict(style=style)
     for style in WALLS:
-        for kind, fn in (("castle", build_castle), ("fort", build_fort), ("outpost", build_outpost)):
-            vol = fn(style)
-            items[f"poi_{kind}_{style}"] = vol
-            items[f"poi_{kind}_{style}_ruin"] = ruin(vol, len(kind) * 31 + len(style))
-    for style in ("timber", "white", "thatch", "tile"):
+        s = f"walls:{style}"
+        add(f"poi_wall_{style}", build_wall(style, "wall"), s, 2)
+        add(f"poi_rampart_{style}", build_wall(style, "rampart"), s, 2)
+        add(f"poi_rampart_{style}_gun", build_wall(style, "rampart", True), s, 0)
         for k in (0, 1):
-            items[f"poi_house_{style}_{k}"] = build_house(style, k)
-    return items
+            add(f"poi_tower_{style}_{k}", build_tower(style, k), s)
+            add(f"poi_keep_{style}_{k}", build_keep(style, k), s)
+            add(f"poi_watch_{style}_{k}", build_watch(style, k), s)
+        add(f"poi_bastion_{style}", build_bastion(style), s)
+        add(f"poi_gate_{style}", build_gatehouse(style), s)
+        add(f"poi_barrack_{style}", build_barrack(style), s)
+    add("poi_stockade", build_stockade(), "all", 2)
+    add("poi_stockgate", build_stockade(True), "all")
+    add("poi_tent", build_tent(), "all", 0, 4)
+    for style in HOUSES:
+        for k in range(HOUSE_KINDS):
+            add(f"poi_house_{style}_{k}", build_house(style, k), f"houses:{style}")
+    for name in PROPS:
+        add(f"poi_{name}", build_prop(name), "all", 0, 6)
+    return items, meta
 
 
 # --------------------------------------------------------------------------
@@ -3697,12 +4357,6 @@ def solid(vol: Vol) -> Vol:
             v.a[z, y, x, :3] = INSIDE; v.a[z, y, x, 3] = 255
             z += 1
     return v
-
-
-def _hash3(a, b, c):
-    h = (a.astype(np.int64) * 73856093) ^ (b.astype(np.int64) * 19349663) ^ (c.astype(np.int64) * 83492791)
-    h = (h ^ (h >> 13)) * 1274126177
-    return ((h >> 8) & 1023).astype(np.float32) / 1023.0
 
 
 def hd(vol: Vol, R: int = HD) -> Vol:
@@ -4192,14 +4846,16 @@ def main():
             print(f"{name:16s} fine: {parts[0][1].W}x{parts[0][1].L} x{parts[0][1].H} slices, {size / 1e6:.2f} MB")
     if args.fine is not None:
         return
-    items["island_a"] = build_island(7, 121, 26, True)
-    items["island_b"] = build_island(23, 91, 20, False)
-    items["island_c"] = build_island(41, 67, 16, False)
+    items["island_a"] = build_island(7, 121, 26)
+    items["island_b"] = build_island(23, 91, 20)
+    items["island_c"] = build_island(41, 67, 16)
     for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
         items[f"rocks_{i}"] = build_rocks(seed, size)
     items.update(cove_items())
     items.update(cove_hd_items(items))
-    items.update(poi_items())
+    poi, poi_meta = poi_items()
+    items.update(poi)
+    extra.update(poi_meta)
     items.update(flotsam_items())
 
     manifest = {}

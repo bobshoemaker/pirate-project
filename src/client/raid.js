@@ -41,6 +41,7 @@ export class Raids {
    */
   constructor(o) {
     this.chart = o.chart; this.audio = o.audio; this.homes = o.homes;
+    this.ground = o.ground || (() => 0);
     this.coast = o.coast || ((x, y) => o.chart.dist(x, y));
     this.camAngle = o.camAngle || (() => 0);
     this.texture = o.texture; this.dropTexture = o.dropTexture;
@@ -506,7 +507,7 @@ export class Raids {
     for (const r of this.list.values()) {
       // back to front, so nearer men stand in front
       const men = [...r.defenders, ...r.fleeing, ...r.pirates].filter((m) => m.state !== 'boat' && m.state !== 'aboard' && m.state !== 'gone' && m.state !== 'hide');
-      const placed = men.map((m) => ({ m, p: at(m.x, m.y, 0) })).sort((a, b) => a.p[1] - b.p[1]);
+      const placed = men.map((m) => ({ m, p: at(m.x, m.y, this.ground(m.x, m.y)) })).sort((a, b) => a.p[1] - b.p[1]);
       for (const { m, p } of placed) this.drawMan(c, p, k, m);
     }
     c.fillStyle = '#ffe9a0';

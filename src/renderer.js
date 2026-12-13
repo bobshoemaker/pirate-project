@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, CRITTER_VS, CRITTER_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, SMOKE_OVER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, PUFF_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, CRITTER_VS, CRITTER_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, SMOKE_OVER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 import { lookUniforms } from './client/fitlook.js';
 
@@ -135,6 +135,7 @@ export class Renderer {
     this.outlineProg = program(gl, FULL_VS, OUTLINE_FS);
     this.mistProg = program(gl, FULL_VS, MIST_FS);
     this.smokeOver = program(gl, FULL_VS, SMOKE_OVER_FS);
+    this.puff = program(gl, DISC_VS, PUFF_FS);
     // how far we see each way before the land hides the sea (src/sim/sight.js sightRays): one row, art px
     this.sightTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.sightTex);
@@ -623,7 +624,7 @@ export class Renderer {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.hi.see, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.outlineMask = this._target(cw, ch, gl.NEAREST);   // the shape of what is outlined
-      this.smokeLayer = this._target(cw, ch, gl.NEAREST);    // the banks of smoke, see-through where they are thin
+      this.smokeLayer = this._target(cw, ch, gl.NEAREST);    // the smoke, see-through where it is thin
     }
     this.w = w; this.h = h;
     // The view is a whole number of art px, rounded up, so it can run a little past the canvas; the camera
@@ -852,39 +853,66 @@ export class Renderer {
   }
 
   /**
-   * The banks of smoke (scene.smoke, a SprayBatch of billows, the far ones first): blended over one another into their
-   * own layer, then that layer over the finished frame, so thin smoke is see-through. Over the player's own ship it is
-   * thinned to wisps (scene.veil: { a, b, r }, a strip along her deck on the screen, art px).
+   * Smoke, see-through where it is thin: the puffs of the guns and the fires (scene.puffs, a DiscBatch: x, y, r, r,
+   * tone, 0, 0, how solid), and over them the banks of the smoke pots (scene.smoke, a SprayBatch of billows, the far
+   * ones first). Each lot is blended into a layer of its own and the layer is laid over the finished frame. Over the
+   * player's own ship the bank is thinned to wisps (scene.veil: { a, b, r }, a strip along her deck on the screen,
+   * art px); the puffs are not.
    */
   _smoke(scene, shake) {
-    const batch = scene.smoke;
-    if (!batch || !batch.count) return;
-    const gl = this.gl, { cam, sun } = scene, cw = this.canvas.width, ch = this.canvas.height;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.smokeLayer.fbo);
-    gl.viewport(0, 0, cw, ch);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    const puffs = scene.puffs?.count ? scene.puffs : null, bank = scene.smoke?.count ? scene.smoke : null;
+    if (!puffs && !bank) return;
+    const gl = this.gl, { cam, sun } = scene;
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // color times how solid, and how solid
-    this._drawSpray(batch, cam, sun, true);
+    if (puffs) {
+      this._smokeInto();
+      const u = this.puff.u;
+      gl.useProgram(this.puff.p);
+      this._space(u, true);
+      gl.uniform1f(u.uCell, 1);
+      gl.bindVertexArray(this.discVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.discBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, puffs.data.subarray(0, puffs.count * 8), gl.DYNAMIC_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, puffs.count);
+      this._smokeOver(shake, null, scene.time);
+    }
+    if (bank) {
+      this._smokeInto();
+      this._drawSpray(bank, cam, sun, true);
+      this._smokeOver(shake, scene.veil, scene.time);
+    }
+    gl.disable(gl.BLEND);
+  }
+
+  /** Start drawing into the smoke's layer, cleared: color times how solid, and how solid. */
+  _smokeInto() {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.smokeLayer.fbo);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Lay the smoke's layer over the frame; veil: thinned over the player's own deck. */
+  _smokeOver(shake, veil, time) {
+    const gl = this.gl, cw = this.canvas.width, ch = this.canvas.height, u = this.smokeOver.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, cw, ch);
     gl.useProgram(this.smokeOver.p);
     gl.bindVertexArray(this.quadVao);
-    const u = this.smokeOver.u, veil = scene.veil;
     gl.uniform2f(u.uCanvas, cw, ch);
     gl.uniform1f(u.uScale, this.scale);
     gl.uniform2f(u.uShake, shake.x, shake.y);
     gl.uniform4f(u.uVeil, veil?.a[0] ?? 0, veil?.a[1] ?? 0, veil?.b[0] ?? 0, veil?.b[1] ?? 0);
     gl.uniform1f(u.uVeilR, veil?.r ?? 0);
-    gl.uniform1f(u.uTime, scene.time);
+    gl.uniform1f(u.uTime, time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.smokeLayer.tex);
     gl.uniform1i(u.uSmoke, 0);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.disable(gl.BLEND);
   }
 
   /** Set the coordinate uniforms for drawing into the art-pixel buffers, or the full-resolution layer. */
@@ -913,7 +941,7 @@ export class Renderer {
   }
 
   /**
-   * scene: { cam, time, sun, wind, stacks, foam, shadows, air, under, critters, smoke, veil }
+   * scene: { cam, time, sun, wind, stacks, foam, shadows, air, under, critters, puffs, smoke, veil }
    * stacks: [{ tex, x, y, heading, lift, roll, pitch, ao, foamRing, shallows,
    *            deploy, flap, phase, anchor (the hull a rig stands on), tiltHeading }]
    * foam / shadows / air: DiscBatch in art-pixel screen coordinates
@@ -1049,7 +1077,7 @@ export class Renderer {
     const ol = scene.outline && (scene.outline.stacks?.length || scene.outline.dots?.count) ? scene.outline : null;
     if (ol) this._outlineMask(scene, ol);
     this._water(scene, visible, shake);
-    this._smoke(scene, shake);                             // the banks of smoke, over the ships and the sea, under the weather
+    this._smoke(scene, shake);                             // the smoke, over the ships and the sea, under the weather
     if (scene.mist > 0 || scene.fog) this._mist(scene);   // only in thick weather: a clear day is clear
     if (ol) this._outline(ol, shake);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

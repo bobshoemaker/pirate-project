@@ -56,3 +56,29 @@ test('smoke pots: each billow is drawn as smoke, dirty off the pot and clean and
   assert.ok(old.length && old.every((v) => v[2] < 0.5), 'thin old smoke is pale');
   assert.ok(b.shadows.count > 0 && b.shadows.count < rows.length, 'only the thick billows throw a shadow');
 });
+
+test("a gun's smoke thins away see-through: it keeps its size and loses its body, and is drawn in the smoke's own batch", () => {
+  clear();
+  fx.balls.clear();
+  fx.muzzle({ x: 0, y: 0, z: 5, balls: [] }, 0, 1, { x: 0, y: 0 });
+  const renderer = { w: 2000, h: 2000, project: (cam, x, y, z = 0) => [x + 1000, y + 1000 - z], projectDir: (cam, x, y) => [x, y] };
+  const drawn = () => {
+    const b = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), spray: new SprayBatch(), puffs: new DiscBatch() };
+    fx.draw(renderer, {}, { x: 0.5, y: -0.5 }, b);
+    return { b, puffs: [...Array(b.puffs.count)].map((_, i) => [...b.puffs.data.subarray(i * 8, i * 8 + 8)]) };
+  };
+  const young = drawn();
+  assert.equal(young.puffs.length, 4);
+  assert.ok(young.puffs.every((v) => v[7] === 1 && v[4] === 0), 'fresh smoke is solid and pale');
+  assert.equal(young.b.air.count, 1, 'only the flash is left among the solid things in the air');
+  for (let i = 0; i < 12; i++) fx.update(0.05);      // 0.6 s: every puff is past the first third of its life
+  const old = drawn();
+  assert.ok(old.puffs.length >= 1);
+  assert.ok(old.puffs.every((v) => v[7] > 0 && v[7] < 1), 'older smoke is see-through');
+  assert.ok(old.puffs.every((v) => v[2] > 1.5), 'and has not shrunk away');
+  // how solid: whole, then falling steadily to nothing, never climbing again
+  let last = 1;
+  for (let a = 0; a <= 1.0001; a += 0.05) { const s = fx.puffSolid(a); assert.ok(s <= last + 1e-9 && s >= 0); last = s; }
+  assert.equal(fx.puffSolid(0.2), 1);
+  assert.ok(fx.puffSolid(1) < 1e-6);
+});

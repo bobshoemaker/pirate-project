@@ -92,7 +92,11 @@ export class BoxBatch {
   }
 }
 
-/** A growable list of water in the air: head x, y, streak dx, dy (art px); radius, opacity, kind (0 drop, 1 mist), seed. */
+/**
+ * A growable list of water in the air: head x, y, streak dx, dy (art px); radius, opacity, kind (0 drop, 1 mist), seed.
+ * A billow of smoke (kind 2) goes in it too: its middle x, y, how dirty it is (0..1), nothing; radius, how thick it is
+ * (3 solid .. 0 gone), 2, seed.
+ */
 export class SprayBatch {
   constructor(cap = 512) { this.data = new Float32Array(cap * 8); this.count = 0; }
   clear() { this.count = 0; }

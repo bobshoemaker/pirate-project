@@ -484,18 +484,25 @@ void main() {
 // Water in the air: drops drawn as little lit beads trailing a streak along
 // their flight (the streak thinned by an ordered dither, as in hand-made pixel
 // art), and white water and mist as solid shaded puffs that shrink away, as
-// the smoke does. All in half-art-pixel cells.
+// the gun smoke does. All in half-art-pixel cells.
+//
+// The bank of smoke from a ship's smoke pots is drawn here too (kind 2): each
+// puff a billow with a lumpy outline, lit in four flat tones on its sunward
+// lumps and dark in its hollows, dirty brown-gray where it boils off the pots
+// and paling as it rolls away, then thinning by the same ordered dither from
+// its rim inward till it is a few wisps and gone.
 // ---------------------------------------------------------------------------
 export const SPRAY_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
-layout(location=1) in vec4 aA;      // head x, y (art px), streak back to the tail (art px)
-layout(location=2) in vec4 aB;      // radius, opacity, kind (0 drop, 1 mist), seed
+layout(location=1) in vec4 aA;      // head x, y (art px), streak back to the tail (art px); smoke: how dirty it is, and unused
+layout(location=2) in vec4 aB;      // radius, opacity (smoke: how thick, 3 solid .. 0 gone), kind (0 drop, 1 mist, 2 smoke), seed
 uniform vec2 uRes;
 flat out vec4 vA;
 flat out vec4 vB;
 void main() {
-  vec2 lo = min(aA.xy, aA.xy - aA.zw) - aB.x - 1.0, hi = max(aA.xy, aA.xy - aA.zw) + aB.x + 1.0;
+  vec2 back = aB.z > 1.5 ? vec2(0.0) : aA.zw;
+  vec2 lo = min(aA.xy, aA.xy - back) - aB.x - 1.0, hi = max(aA.xy, aA.xy - back) + aB.x + 1.0;
   vec2 p = mix(lo, hi, aPos);
   vec2 c = p / uRes * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
@@ -515,13 +522,38 @@ float bayer(ivec2 p) {
   const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
   return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0;
 }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// smooth noise, 0..1: the lumps of a billow
+float lumps(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
   ivec2 cell = ivec2(floor(fa / uCell));
   vec2 c = (vec2(cell) + 0.5) * uCell;              // on one half-pixel grid for all of them, so neighbouring drops agree
   float r = vB.x, op = vB.y;
   vec3 col;
-  if (vB.z < 0.5) {
+  if (vB.z > 1.5) {
+    // smoke: a billow. Its lumps are fixed in the puff, so they swell with it as it grows
+    vec2 d = (c - vA.xy) / max(r, 0.01);
+    float q = length(d);
+    vec2 sd = d + vB.w * vec2(37.0, 91.0);
+    float big = lumps(sd * 1.7), small = lumps(sd * 4.3 + 11.0);
+    float edge = 0.6 + 0.3 * big + 0.12 * small;     // a lumpy outline, never a circle
+    if (q > edge) discard;
+    float rim = smoothstep(0.45, 1.0, q / edge);
+    float cover = op * (1.0 - 0.72 * rim) + (small - 0.5) * 0.35;   // thick in its middle, thinning from the rim inward
+    if (bayer(cell) > cover) discard;
+    // lit where a lump faces the sun, dark in the hollows between lumps and underneath
+    float lit = dot(d, uSunScr) * 0.8 + (big - 0.5) * 1.3 + (small - 0.5) * 0.7;
+    int tone = lit > 0.42 ? 0 : (lit > 0.02 ? 1 : (lit > -0.4 ? 2 : 3));
+    const vec3 clean[4] = vec3[4](vec3(0.93, 0.92, 0.88), vec3(0.81, 0.80, 0.77), vec3(0.66, 0.66, 0.67), vec3(0.50, 0.51, 0.55));
+    const vec3 dirty[4] = vec3[4](vec3(0.80, 0.75, 0.64), vec3(0.65, 0.60, 0.52), vec3(0.49, 0.45, 0.40), vec3(0.35, 0.33, 0.31));
+    float dirt = floor(clamp(vA.z, 0.0, 1.0) * 3.0 + 0.5) / 3.0;   // in steps, so the colors stay few
+    col = mix(clean[tone], dirty[tone], dirt);
+  } else if (vB.z < 0.5) {
     // a drop: its head, and a tapering streak behind it
     vec2 head = vA.xy, back = vA.zw;
     float L2 = dot(back, back);

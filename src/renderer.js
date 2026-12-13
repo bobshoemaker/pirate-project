@@ -233,9 +233,11 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // opts.clime: the land's climate [lush, palms, cliffs] and opts.sea the sea's tint (src/sim/maps.js); the Caribbean's by default
-    // opts.sites: a voyage's forts and villages, [x, y, radius] each (48 at most: its hamlets too), kept clear of rivers and woods
+    // opts.sites: a voyage's forts and villages, [x, y, radius, what] each (48 at most: its hamlets too), kept clear of rivers and
+    // woods. what: 0 only that; else what it is (1 a fortification, 2 a village, 3 a town) plus, as a fraction, which way the
+    // sea lies from it as a share of a turn, for its yard or its streets (siteGround in src/shaders.js)
     const sites = new Float32Array(48 * 4);
-    (opts.sites || []).slice(0, 48).forEach(([x, y, r], i) => sites.set([x, y, r, 0], i * 4));
+    (opts.sites || []).slice(0, 48).forEach(([x, y, r, what = 0], i) => sites.set([x, y, r, what], i * 4));
     return { tex, w, h, cell, origin: opts.origin || [0, 0], rough: opts.rough ?? 1, terrain: !!opts.terrain, clime: opts.clime || [0, 1, 0], sea: opts.sea || [1, 1, 1],
       sites, siteCount: Math.min(48, opts.sites?.length || 0) };
   }
@@ -401,6 +403,11 @@ export class Renderer {
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
     gl.uniform1f(u.uTime, time);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.targets.mask.tex);
+    gl.uniform1i(u.uMask, 1);
+    gl.uniform2f(u.uRes, this.w, this.h);
+    gl.uniform2f(u.uBuf, this.buf.w, this.buf.h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -686,6 +693,8 @@ export class Renderer {
     gl.uniform1f(u.uZBase, t.zBase);
     const bob = (s.lift || 0) - (s.sunk || 0);       // a sinking ship goes down, losing its lower slices to the sea
     gl.uniform1f(u.uDepthLift, bob * SPACING);
+    gl.uniform1f(u.uShadeBase, (s.foot || 0) * t.res);   // a piece ashore (src/client/sites.js): its shadow falls from its floor
+    gl.uniform1f(u.uShadeLift, s.ground || 0);          // onto ground this high
     gl.uniform1i(u.uRipple, t.ripple);
     const sl = this._sails;
     sl.fill(0);

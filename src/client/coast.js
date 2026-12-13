@@ -40,13 +40,20 @@ function fbm(x, y) {
  * signed distance, negative ashore, in art px.
  */
 export function drawnCoast(chart, sites = [], rough = 1) {
-  return (x, y) => {
+  const drawn = (x, y) => {
     let d = chart.dist(x, y) + ((fbm(x * 0.018, y * 0.018) - 0.5) * 26 + (vnoise(x * 0.11, y * 0.11) - 0.5) * 5) * rough;
     for (const [sx, sy, r] of sites) {
       d = Math.min(d, Math.hypot(x - sx, y - sy) - r * 1.15 - 8 + (fbm(x * 0.05 + 17, y * 0.05 + 17) - 0.5) * 10);
     }
     return d;
   };
+  // the shader's siteClear(): 1 on a site, fading to 0 a little way beyond its walls
+  drawn.clear = (x, y) => {
+    let c = 0;
+    for (const [sx, sy, r] of sites) c = Math.max(c, 1 - smooth(r * 1.25, r * 2.2, Math.hypot(x - sx, y - sy)));
+    return c;
+  };
+  return drawn;
 }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -55,13 +62,14 @@ const mix = (a, b, t) => a + (b - a) * t;
 /**
  * How high the land shader raises the ground at a point, in art px (slices):
  * its beach, rising ground, hills, mountains and cliffs (src/shaders.js,
- * TERRAIN_FS), leaving out the rivers and the coves. drawn: drawnCoast's
+ * TERRAIN_FS), leaving out the rivers, the coves and the outcrops of rock. drawn: drawnCoast's
  * function; cliffs: the climate's cliffiness (CLIMATES[..].cliffs).
  */
 export function groundHeight(drawn, cliffs, x, y) {
   const e = -drawn(x, y);
   if (e <= 0) return 0;
-  const cl = smooth(0.48 - cliffs, 0.76 - cliffs, fbm(x * 0.0015 + 31, y * 0.0015 + 31));
+  // no cliff runs through a fort or a village: the ground there slopes up from its beach (drawn.clear, where it has sites)
+  const cl = smooth(0.48 - cliffs, 0.76 - cliffs, fbm(x * 0.0015 + 31, y * 0.0015 + 31)) * (1 - (drawn.clear ? drawn.clear(x, y) : 0));
   const tall = smooth(0.12, 0.90, cl);
   const bw = mix(mix(8, 32, fbm(x * 0.004 + 5, y * 0.004 + 5)), 2, smooth(0.30, 0.95, cl)) + (vnoise(x * 0.15, y * 0.15) - 0.5) * 3;
   if (e < bw * 0.5) return 0;

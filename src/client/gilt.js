@@ -24,6 +24,7 @@
  * all catch the light the same way.
  */
 import { C, BAYER, hash } from './pix.js';
+import { RING, RING_RAMPS, ringAt } from './status.js';
 
 /** The gold, from the red-brown bole showing in the hollows to the burnished highlight. */
 export const GOLD = [[46, 26, 12], [84, 52, 20], [128, 88, 32], [172, 128, 48], [210, 168, 74], [238, 208, 120], [254, 240, 186]];
@@ -378,6 +379,22 @@ export function gaugeURL() {
     'KDSSSSK',
     '.KKKKK.',
   ]);
+}
+/**
+ * The ring round a status icon as an image: its shape and colors are in src/client/status.js (ringAt, RING_RAMPS).
+ * `kind`: 'buff', 'nerf' or 'off'; only 'off' carries the dark disc the picture sits on.
+ */
+export function ringURL(kind) {
+  const ramp = RING_RAMPS[kind], N = RING.size;
+  return toURL(N, N, (put) => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const v = ringAt(x, y, L);
+      if (v === null) continue;
+      if (v === 'ink') put(x, y, [28, 18, 10]);
+      else if (v === 'disc') { if (kind === 'off') put(x, y, [24, 19, 14], 235); }
+      else put(x, y, ramp[Math.min(ramp.length - 1, Math.floor(v * ramp.length))]);
+    }
+  });
 }
 /** The split bar's handle. */
 export const knobURL = () => coinURL('gem');

@@ -139,16 +139,18 @@
   .label[hidden] { display: none; }
   .label .bar { height: 10px; width: 64px; justify-self: center; }
   /* what is in effect on a ship, over her name (src/client/status.js): each a 16 px pixel picture on a dark disc, in a
-     thin ring, green for a buff and red for a nerf, that drains clockwise from the top as its time runs out (--p, what
-     is left of it); the pointer can rest on one to read what it does. Asked for round and quiet by the owner, so not
-     the gauges' gold rim: the ring's color is the information */
-  .label .fx { display: flex; justify-content: center; gap: 3px; margin-bottom: 2px; }
+     ring made like the gauges' gold rim (lit at the top left, shaded at the bottom right, ink round it) but in green
+     enamel for a buff and red for a nerf (src/client/gilt.js ringURL, set as --ring-buff and --ring-nerf by
+     src/main.js). The colored ring drains clockwise from the top as its time runs out (--p, what is left of it),
+     leaving the dull groove under it (--ring-off). The pointer can rest on one to read what it does. Asked for round
+     by the owner: the ring's color is the information */
+  .label .fx { display: flex; justify-content: center; gap: 2px; margin-bottom: 2px; }
   .label .fx[hidden], .label .fx b[hidden], .label > [hidden] { display: none; }
-  .label .fx b.status { --ring: rgba(243, 233, 207, 0.7); pointer-events: auto; cursor: help; box-sizing: border-box; width: 24px; height: 24px; padding: 2px; border-radius: 50%;
-    background: conic-gradient(var(--ring) calc(var(--p, 1) * 1turn), rgba(18, 19, 32, 0.45) 0); }
-  .label .fx b.status.buff { --ring: rgba(138, 208, 112, 0.9); }
-  .label .fx b.status.nerf { --ring: rgba(226, 98, 72, 0.9); }
-  .label .fx b.status i { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: rgba(24, 19, 14, 0.78); }
+  .label .fx b.status { position: relative; pointer-events: auto; cursor: help; width: 28px; height: 28px; background: var(--ring-off) center / 28px 28px no-repeat; image-rendering: pixelated; }
+  .label .fx b.status::before { content: ""; position: absolute; inset: 0; background: var(--ring-nerf) center / 28px 28px no-repeat; image-rendering: pixelated;
+    -webkit-mask: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); mask: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); }
+  .label .fx b.status.buff::before { background-image: var(--ring-buff); }
+  .label .fx b.status i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
   .label .fx b.status svg { display: block; width: 16px; height: 16px; }
   .status-pop em { display: block; margin-top: 3px; font-style: normal; color: var(--faded); }
   .label.port { font-size: 11px; color: #e8b84a; }

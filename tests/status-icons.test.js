@@ -75,3 +75,19 @@ test('another ship\'s rings drain too, from the seconds the server sends with wh
   assert.ok(Math.abs(q.ring - 0.5) < 1e-9);
   assert.equal(statusCard('smoke', seen, false, q.left).left, `${Math.ceil(s.smokeLeft)} s left`);
 });
+
+test('each picture is 16 by 16 and stays inside the disc its ring leaves; the ring is lit from the top left', async () => {
+  const { STATUS_ROOM, ringAt, RING } = await import('../src/client/status.js');
+  for (const d of STATUSES) {
+    assert.match(d.icon, /viewBox="0 0 16 16"/, d.key);
+    for (const [, x, y, w] of d.icon.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)"/g)) {
+      for (const px of [+x, +x + +w - 1]) assert.ok(Math.hypot(px - 7.5, +y - 7.5) <= STATUS_ROOM, `${d.key} at ${px},${y}`);
+    }
+  }
+  const N = RING.size, mid = (N - 1) / 2, at = (a, r) => ringAt(Math.round(mid + Math.cos(a) * r), Math.round(mid + Math.sin(a) * r));
+  const crest = N / 2 - 1 - RING.band / 2;
+  assert.equal(ringAt(0, 0), null, 'clear outside the ring');
+  assert.equal(at(0, N / 2 - 0.6), 'ink');
+  assert.equal(ringAt(Math.round(mid), Math.round(mid)), 'disc');
+  assert.ok(at(-Math.PI * 0.75, crest) > at(Math.PI * 0.25, crest) + 0.3, 'bright at the top left, in shade at the bottom right');
+});

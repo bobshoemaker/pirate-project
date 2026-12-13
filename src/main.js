@@ -38,7 +38,7 @@ import { ShipView, applyRemote } from './client/view.js';
 import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
-import { Crowd, makeLook } from './client/men.js';
+import { Crowd, makeLook, dressed } from './client/men.js';
 import { drawnCoast, groundHeight } from './client/coast.js';
 import { siteLayout, hamletLayout, wanted } from './client/sites.js';
 import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
@@ -369,6 +369,7 @@ for (const b of document.querySelectorAll('[data-tap]')) {
 // ---------------------------------------------------------------------------
 const cam = { x: 0, y: 0, angle: 0, spin: 0, cos: 1, sin: 0 };
 let tex = null;                         // textures by manifest name
+let deckMen = null;                     // the figures' textures, for the ships' companies on deck (set at boot: theCrowd)
 let loadTex = null;                     // loads one more of them (set once the renderer exists)
 const fitsAsked = new Set();            // the fittings' stacks, loaded the first time our ship shows one
 const images = {};                      // the cove buildings' slice strips, as loaded
@@ -482,7 +483,7 @@ const serverNow = () => nowS() + (clockOffset ?? 0);
 /** loadout: a class name (other ships: only their class is known here) or our own full loadout. */
 function makeView(loadout, id) {
   const ship = new Ship(loadout, 0, 0, 0, id);
-  const view = new ShipView(ship, tex);
+  const view = new ShipView(ship, tex, deckMen);
   // our own ship is drawn as she is fitted; other ships' loadouts aren't known here, so they go plain
   if (typeof loadout === 'object') {
     const look = fitLook(ship.loadout);
@@ -971,7 +972,8 @@ const PLANK = [0.66, 0.48, 0.28], PLANK_EDGE = [0.42, 0.29, 0.17];
 const railAt = (ship, al) => { const r = ship.info.rail; return (r.find((q) => al >= q[0] && al < q[1]) || r[r.length - 1])[2]; };
 /** Who mans a ship, to look at: the Crown's and a garrison's are soldiers, a merchantman's are her hands, the rest pirates. */
 const handsOf = (ship) => (ship.faction === 'crown' || ship.faction === 'garrison' ? 'soldier' : ship.faction === 'trade' ? 'sailor' : 'pirate');
-const handOf = (ship, i) => { const kind = handsOf(ship); return makeLook(kind, kind === 'soldier' ? 'musket' : kind === 'sailor' && i % 2 ? 'fork' : 'cutlass'); };
+// cut a size smaller, as everyone on a deck is (src/client/deckcrew.js)
+const handOf = (ship, i) => { const kind = handsOf(ship); return dressed(makeLook(kind, kind === 'soldier' ? 'musket' : kind === 'sailor' && i % 2 ? 'fork' : 'cutlass'), { small: true }); };
 // a stroke of a fight, a frame at a time: on guard, up, down, through
 const STROKE = [0, 0, 1, 2, 3, 0, 0, 0, 1, 2, 3, 0];
 /** The planks into the cable batch, and the people as stacks for the renderer. */
@@ -994,6 +996,8 @@ function drawBoardings(renderer, t) {
     const fx = Math.cos(va.heading), fy = Math.sin(va.heading), nx = -fy, ny = fx;
     const s = Math.sign((vd.x - va.x) * nx + (vd.y - va.y) * ny) || 1;
     const dfx = Math.cos(vd.heading), dfy = Math.sin(vd.heading), dnx = -dfy, dny = dfx;
+    // the hands on both decks turn to it, blades out
+    if (run >= 1) { va.crew?.fight(s, t); vd.crew?.fight(Math.sign((va.x - vd.x) * dnx + (va.y - vd.y) * dny) || 1, t); }
     for (const [k, along] of [[0, -0.24], [1, 0.16]]) {
       // from her rail...
       const al = along * A.half;
@@ -2476,6 +2480,7 @@ async function boot() {
   };
   const url = (f) => new URL(f, document.baseURI).href;
   tex = {};
+  deckMen = theCrowd(renderer);
   const load = async (n) => {
     const m = manifest[n];
     const [img, nrm, tags] = await Promise.all([

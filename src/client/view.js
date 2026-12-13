@@ -9,6 +9,7 @@ import { MASTS } from '../damage.js';
 import { clamp, wrap, approach, smoothstep, ease, SAIL_SPEED } from '../sim/ship.js';
 import { foam, flames, smokeScreen, rand } from './fx.js';
 import { PLAIN } from './fitlook.js';
+import { DeckCrew } from './deckcrew.js';
 
 const STAGGER = 0.5;                     // each mast starts up to this share of the sail time after the first
 // when each part of the rig starts on the sails, as a share of the stagger, comes
@@ -66,8 +67,8 @@ export function leaveWake(out, x, y, fx, fy, info, speed, way, seen, rnd = rand)
 }
 
 export class ShipView {
-  /** ship: a sim Ship; tex: the renderer's textures by manifest name. */
-  constructor(ship, tex) {
+  /** ship: a sim Ship; tex: the renderer's textures by manifest name; crowd: the figures' textures (men.js), for her company on deck. */
+  constructor(ship, tex, crowd = null) {
     this.ship = ship;
     this.texAll = tex;
     this.tex = tex[ship.tex];
@@ -97,9 +98,11 @@ export class ShipView {
         phase: this.phase * 3 + i * 1.7, part: r.part, sim: r, group: r.group, belly: 0,
       };
     });
+    // her company on deck (deckcrew.js), where her art says they stand
+    this.crew = crowd && manifest[ship.tex]?.crew ? new DeckCrew(this, crowd) : null;
   }
 
-  get stacks() { return [this, ...this.rigs, ...this.fits.filter((f) => f.tex)]; }
+  get stacks() { return [this, ...this.rigs, ...this.fits.filter((f) => f.tex), ...(this.crew ? this.crew.stacks : [])]; }
 
   /**
    * Dress her as she is fitted (src/client/fitlook.js fitLook): the look her guns, canvas, bottom and planking are
@@ -200,6 +203,7 @@ export class ShipView {
     this.flash *= Math.exp(-dt * 14);
     this.trim(dt, t, wind);
     if (this.oarRig) this.row(dt);
+    this.crew?.update(dt, t);
     this.anchorHide = ['starboard', 'port'].map((n) => (s.anchors[n].lost || (s.bower === n && s.drop > 0) ? 1 : 0));
     // a shot-away mast leaves a stump a few feet above the deck
     MASTS.forEach((m, i) => { this.mastCut[i] = s.felled[m] ? s.mastBase[m] + 10 : 0; });

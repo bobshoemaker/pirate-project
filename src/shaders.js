@@ -854,6 +854,8 @@ uniform vec2 uCamRot;
 uniform float uSquash;
 uniform float uTime;
 uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
+uniform vec2 uWind;       // the wind as it blows now (toward), and
+uniform vec2 uWindOff;    // how far the whitecaps have run before it so far, art px
 uniform vec2 uSun;       // horizontal direction to the sun
 uniform int uDetail;     // swell octaves; lowered on slow machines
 uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land, A what lies under the water
@@ -963,8 +965,8 @@ ${field ? `  float depth = fb.y, weed = fb.z;
 `}  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth)) * uSeaTint;
   deep *= 1.0 - weed * 0.32;                                   // dark patches of weed and reef
   vec3 scatter = vec3(0.180, 0.800, 0.690) * uSeaTint;
-  vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.18 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.22);
-  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.30;      // the lit and shaded faces of each ripple
+  vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.30 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.26);   // the crests stand paler, the light through them
+  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.38;      // the lit and shaded faces of each ripple
   float cloud = ${field ? 'fb.w' : 'smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0))'};
   body *= 1.0 - cloud * 0.20;
 
@@ -1010,9 +1012,32 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   col += vec3(1.0, 0.96, 0.86) * spec * (1.0 - shadow) * (1.0 - cloud * 0.6);
 
   // ---- foam: wakes and splashes, whitecaps on the tallest crests, surf at the shore
-  col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, mk.g) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
-  // Foam needs a wake, a tall crest or the shore; open water between them has none, so skip the work there
-  if (mk.g > 0.0 || h > 0.69 || land > 0.5) {
+  // The wind's whitecaps: short crests breaking across the wind and running before it, so the eye can tell where it
+  // blows. They come in gusts (patches that drift downwind too), each crest lasting a second or two, and only out in
+  // open water. First the gusts, which is cheap; the crests themselves only where a gust is.
+  float white = 0.0, paled = 0.0;
+  vec2 wq = q - uWindOff, wa = vec2(dot(wq, uWind), dot(wq, vec2(-uWind.y, uWind.x)));   // along the wind, and across it
+  float gust = smoothstep(0.47, 0.71, vnoise(wa * vec2(0.0045, 0.0075) + 3.0) * 0.7 + vnoise(wa * 0.019 + 17.0) * 0.3) * (1.0 - sh) * (river ? 0.0 : 1.0);
+  if (gust > 0.0) {
+    // one crest to a cell of sea at a time, each on its own clock: it rises as a thin line bowed before the wind,
+    // spreads as it breaks, and is gone; the next rises somewhere else in the cell
+    const vec2 CELL = vec2(24.0, 38.0);                                   // art px along the wind, and across it
+    vec2 ci = floor(wa / CELL), cf = fract(wa / CELL);
+    float turn = t * 0.28 + hash2(ci).x * 9.0, ph = fract(turn);
+    vec2 rr = hash2(ci + floor(turn) * 7.31);
+    vec2 d = (cf - 0.5 - 0.27 * rr) * CELL;                              // from the crest's middle: along the wind, across it
+    float len = 5.0 + 7.0 * abs(rr.x), along = d.y / len;
+    float bow = d.x + d.y * d.y * 0.012 + (vnoise(wa * 0.33 + 5.0) - 0.5) * 3.0;   // a ragged line, its ends lagging a little behind its middle
+    float wide = max((0.65 + 1.7 * ph) * (1.0 - along * along), 0.05);                // thickest in its middle, spreading as it breaks
+    float crest = smoothstep(wide, wide * 0.35, abs(bow - ph * 1.5)) * step(abs(along), 1.0);
+    float tall = gust * smoothstep(0.30, 0.55, h);
+    white = crest * smoothstep(0.0, 0.10, ph) * smoothstep(0.50, 0.20, ph) * tall;
+    // and the pale, aerated water it leaves behind it for a moment
+    paled = smoothstep(wide * 2.2 + 2.5, 0.0, abs(bow - ph * 1.5 + 1.2)) * step(abs(along), 1.0) * smoothstep(0.05, 0.25, ph) * smoothstep(0.85, 0.40, ph) * tall;
+  }
+  col = mix(col, vec3(0.60, 0.93, 0.87), max(smoothstep(0.0, 0.30, mk.g), paled * 0.8) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
+  // Foam needs a wake, a tall crest, a whitecap or the shore; open water between them has none, so skip the work there
+  if (mk.g > 0.0 || h > 0.69 || land > 0.5 || white > 0.0) {
     float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
     float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
     float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
@@ -1023,7 +1048,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
     float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
                 * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
     surf = max(surf, lines * 0.45);
-    float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
+    float foam = clamp(max(max(max(wake, cap * 0.85), surf), smoothstep(0.20, 0.50, white * 1.15 - (grain - 0.5) * 0.4 - (lace - 0.5) * 0.25) * 0.88), 0.0, 1.0);
     vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
     col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
   }

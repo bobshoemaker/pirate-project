@@ -45,6 +45,11 @@ const ROUND = 2;                     // seconds a round of the fight takes (the 
 const APPROACH = 6;                  // seconds at most to run in alongside her; she is lashed on then wherever she lies
 const PLANKS = 0.7;                  // seconds from lashing on to the first blows: the gangplanks run out
 export const MIN_ROUNDS = 5;          // a fight decided sooner still runs this long on deck before it is called (ten seconds), so it can be seen
+const HARRIED_ROUND = 1;             // seconds a round takes once a third ship fires on either of them: no minimum then either
+export const CLAIM_TIME = 30;        // seconds the crates of a ship sunk under her boarder are the boarder's alone to search
+const CLAIM_GRACE = 5;               // seconds after the boarding ends that her sinking still counts as sunk under the boarder
+const SHOVE = 0.45;                  // cutting loose, she shoves off at this share of her best speed
+const SHOVE_TURN = 0.25;             // and her head goes this far (radians) away from the other ship
 const MAX_ROUNDS = 12;
 export const BOARD_GAP = 9;          // px of water between the two hulls lashed alongside: the gangplanks span it
 const RATE = 0.08;                   // men a fighting man puts down a round, before quality and the ships' state
@@ -156,14 +161,16 @@ export function startBoarding(world, p, say) {
   const a = p.ship;
   if (a.sinking) return;
   const on = world.boardings.get(a.id);
-  if (on) { endBoarding(world, on); return say('Cut the lashings! The boarders scramble back'); }
+  if (on) { endBoarding(world, on); shoveOff(a, on.d); return say('Cut the lashings! The boarders scramble back and she shoves off'); }
   const t = boardTarget(world, a);
   if (!t) return say(a.stats.boarder ? 'Run alongside a ship to board her' : `Shoot a ship down below ${boardHull(a)}% hull, then run alongside her to board`);
   if (t.block) return say(t.block);
   const d = t.ship;
   // she lies alongside the way she came up: on the other's heading, or bow to stern if she was heading the other way
   const dir = Math.cos(a.heading - d.heading) >= 0 ? 1 : -1;
-  world.boardings.set(a.id, { a, d, p, t: 0, clock: 0, lashed: false, dir, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
+  world.boardings.set(a.id, { a, d, p, t: 0, since: world.t, clock: 0, lashed: false, dir, round: 0, startA: a.crew, startD: d.crew, side: sideOf(d, a) });
+  // sunk under her boarder (by a third ship, or fired when carried), her crates are the boarder's to search first
+  d.claimFor = { uid: p.profile.uid, name: p.profile.name, until: null };
   a.held = d.held = true;
   a.lashed = d.lashed = a.id;                     // neither works her guns on the other while they are lashed together
   world.struck(d, { from: a });                    // an attack: she remembers, and her escort comes; a Crown captain is a pirate for it
@@ -177,8 +184,18 @@ function sideOf(a, d) {
   return -dx * Math.sin(a.heading) + dy * Math.cos(a.heading) > 0 ? 1 : -1;
 }
 
+/** Her best speed under all plain sail, px/s: what the shove off is a share of. */
+export const shoveTop = (a) => SAIL_SPEED[2] * (a.maxSpeed || 1);
+
+/** Cut loose: the boarders back aboard, she shoves off from the other's side with way on her, her head turned away. */
+function shoveOff(a, d) {
+  a.heading = wrap(a.heading + SHOVE_TURN * -sideOf(a, d));
+  a.speed = Math.max(a.speed, SHOVE * shoveTop(a));
+}
+
 function endBoarding(world, b) {
   world.boardings.delete(b.a.id);
+  if (b.d.claimFor && b.d.claimFor.until == null) b.d.claimFor.until = world.t + CLAIM_GRACE;
   world.emit({ t: 'boardEnd', ship: b.a.id, at: b.d.id, x: Math.round(b.a.x), y: Math.round(b.a.y) });
   b.a.held = false;
   b.a.lashed = b.d.lashed = 0;
@@ -246,11 +263,18 @@ export function updateBoarding(world, dt) {
       if (!close && b.t < APPROACH) continue;
       b.lashed = true; b.clock = PLANKS;
     }
+    // a third ship firing on either of them: no more holding the fight on deck to be watched, it is pressed home
+    if (!b.harried && (harried(world, b, a) || harried(world, b, d))) {
+      b.harried = true;
+      b.clock = Math.min(b.clock, HARRIED_ROUND);
+      const by = world.ships.get((harried(world, b, a) ? a : d).lastHit.by);
+      world.emit({ t: 'toast', to: b.p.id, text: `Fired on${by?.name ? ` by the ${by.name}` : ''}! The boarders press the fight home.` });
+    }
     if ((b.clock -= dt) > 0) continue;
-    b.clock = ROUND;
+    b.clock = b.harried ? HARRIED_ROUND : ROUND;
     b.round++;
     // decided already: the struggle on deck plays out a little longer before the colours come down
-    if (b.decided) { if (b.round >= MIN_ROUNDS) b.decided(); continue; }
+    if (b.decided) { if (b.round >= MIN_ROUNDS || b.harried) b.decided(); continue; }
     const edge = hullEdge(a, d);
     const fa = strength(a, edge, world), fd = strength(d, 1 / edge, world);
     // swivels loaded with their shot (a charge from her hold, if she is a captain's) sweep the deck as the boarders go over
@@ -271,9 +295,16 @@ export function updateBoarding(world, dt) {
     if (broke && !repelled) { const struck = d.crew > 0 && (d.crew >= b.startD * 0.3 || Math.random() < 0.5); end = () => win(world, b, struck); }
     else if (repelled) end = () => repel(world, b);
     else if (b.round >= MAX_ROUNDS) { const struck = Math.random() < 0.4; end = fa2 >= fd2 ? () => win(world, b, struck) : () => repel(world, b); }
-    if (end && b.round >= MIN_ROUNDS) end();
+    if (end && (b.round >= MIN_ROUNDS || b.harried)) end();
     else if (end) b.decided = end;
   }
+}
+
+/** Whether a ship in the boarding `b` has been hit since it began by a ship outside it (not one of her captain's prizes). */
+function harried(world, b, s) {
+  const h = s.lastHit;
+  if (!h || h.t < b.since || h.by === b.a.id || h.by === b.d.id) return false;
+  return world.ships.get(h.by)?.prizeOf !== b.p.id;
 }
 
 /** The boarders carry her. struck: her people threw down their arms, rather than being cut down to a man. */

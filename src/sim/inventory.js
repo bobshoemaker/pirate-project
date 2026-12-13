@@ -383,9 +383,11 @@ export const weight = occupiedSlots; // Compatibility for existing HUD consumers
 /** Floating cargo with goods in it is searched from alongside: within LOOT_REACH art px, hove to (LOOT_SPEED px/s), for SEARCH_TIME seconds. */
 export const LOOT_REACH = 140, LOOT_SPEED = 14, SEARCH_TIME = 2.5;
 /** Why a captain cannot work at this loot now, or null. */
-export function lootBlocked(p, c) {
+export function lootBlocked(p, c, t = 0) {
   const s = p.ship;
   if (p.inside || s.sinking || !c?.items || Math.hypot(c.x - s.x, c.y - s.y) > LOOT_REACH) return 'No searchable wreck or ship cargo within reach';
+  // the wreck of a ship sunk under her boarder is the boarder's alone for a while (src/sim/boarding.js, CLAIM_TIME)
+  if (c.claim && c.claim.uid !== p.profile.uid && c.claim.until > t) return `${c.claim.name}'s boarders have first claim on this wreck: ${Math.ceil(c.claim.until - t)} s`;
   if (Math.abs(s.speed) > LOOT_SPEED) return 'Slow down to search';
   return null;
 }
@@ -623,7 +625,7 @@ function performCommand(world, p, msg, say) {
   }
   if (msg.action === 'take' || msg.action === 'leave' || msg.action === 'arrange' || (msg.action === 'split' && msg.bag === 'loot')) {
     // a crate adrift, or the hold of a ship that struck to her or is her prize (World.lootSource)
-    const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c) }; })();
+    const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c, world.t) }; })();
     if (why) return say(why);
     if (!c.ship && !searchedBy(c, p)) return say('Search it first');
     if (msg.action === 'split') {
@@ -738,7 +740,7 @@ function performCommand(world, p, msg, say) {
     if (names.includes('stash') && (!p.inside || names.includes('loot'))) return say('Return home to access storage');
     let crate = null;
     if (names.includes('loot')) {
-      const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c) }; })();
+      const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c, world.t) }; })();
       if (why) return say(why);
       if (!c.ship && !searchedBy(c, p)) return say('Search it first');
       crate = c;

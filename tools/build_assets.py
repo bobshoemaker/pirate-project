@@ -4810,6 +4810,10 @@ def main():
             x, y, z = s["box"]
             bare.a[z:z + 7, y:y + 2, x:x + 2] = s["under"]
             bare.t[z:z + 7, y:y + 2, x:x + 2] = s["under_t"]
+        # where each hand stands, for figures drawn in their place: [across, forward, up] in art px from the hull's
+        # middle at the water, the way he faces (degrees from the bow), and his shirt and hat
+        extra[name]["crew"] = [[round((s["box"][0] + 1 - bare.W / 2) / bare.res, 2), round((s["box"][1] + 1 - bare.L / 2) / bare.res, 2),
+                                round(s["box"][2] / bare.res, 2), s["face"], *s["fig"].split("_")[:3]] for s in hull.sailors]
         parts = None
         if want_fine(name):
             # the fine hull goes without the game's few-voxel hands too

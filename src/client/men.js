@@ -63,7 +63,15 @@ export function makeLook(kind, arm = 'none', rnd = Math.random) {
       sash: rnd() < 0.6 ? pick(['#b23a2e', '#c9a23a', '#7a2a5a'], rnd) : null, beard: rnd() < 0.4 });
     if (o.hat === 'tricorne') o.hatCol = '#24222a';
   }
-  o.key = [kind, arm, o.skin, o.hair, o.shirt, o.sleeve, o.legs, o.hat, o.hatCol, o.sash, +o.beard, +o.stripes].join();
+  o.key = keyOf(o);
+  return o;
+}
+const keyOf = (o) => [o.kind, o.arm, o.skin, o.hair, o.shirt, o.sleeve, o.legs, o.hat, o.hatCol, o.sash, +o.beard, +o.stripes, +!!o.small].join();
+
+/** The same person dressed otherwise: any of a look's fields changed (small: cut a size smaller, for a ship's deck). */
+export function dressed(look, changes) {
+  const o = { ...look, ...changes };
+  o.key = keyOf(o);
   return o;
 }
 
@@ -109,8 +117,11 @@ function stance(pose, frame, arm) {
  */
 export function carve(look, pose = 'stand', frame = 0) {
   const a = new Uint8ClampedArray(W * L * H * 4);
+  const small = !!look.small;                                       // a size smaller: a body two voxels across, and shorter
   const set = (x, y, z, c) => {
-    x = Math.round(x) + CX; y = Math.round(y) + CY; z = Math.round(z);
+    x = Math.round(x); y = Math.round(y) + CY; z = Math.round(z);
+    if (small && x < 0) x += 1;                                     // his left side drawn in by a voxel
+    x += CX;
     if (x < 0 || y < 0 || z < 0 || x >= W || y >= L || z >= H) return;
     const i = ((z * L + y) * W + x) * 4;
     a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]; a[i + 3] = 255;
@@ -125,7 +136,7 @@ export function carve(look, pose = 'stand', frame = 0) {
   const skin = hex(look.skin), hair = hex(look.hair), shirt = hex(look.shirt), sleeve = hex(look.sleeve), legs = hex(look.legs);
   const hatCol = hex(look.hatCol), sash = look.sash && hex(look.sash);
   const child = look.kind === 'child', woman = look.kind === 'woman', soldier = look.kind === 'soldier';
-  const LEG = child ? 2 : 4, TORSO = child ? 3 : 4, ARM = child ? 2.2 : 3.2;
+  const LEG = child ? 2 : small ? 3 : 4, TORSO = child || small ? 3 : 4, ARM = child ? 2.2 : small ? 2.4 : 3.2;
 
   if (pose === 'dead') { lying(set, line, look, { skin, hair, shirt, sleeve, legs, hatCol, sash }, LEG, TORSO); return a; }
 
@@ -279,7 +290,7 @@ function lying(set, line, look, c, LEG, TORSO) {
 /** The same person with something else in his hands. */
 export function armed(look, arm) {
   if (look.arm === arm) return look;
-  return { ...look, arm, key: look.key.replace(`${look.kind},${look.arm},`, `${look.kind},${arm},`) };
+  return dressed(look, { arm });
 }
 
 /**
@@ -288,8 +299,8 @@ export function armed(look, arm) {
  * texture(image, meta, normals) and drop(tex): the renderer's.
  */
 export class Crowd {
-  constructor(texture, drop, max = 900) {
-    this.texture = texture; this.drop = drop; this.max = max;
+  constructor(texture, drop, max = 900, res = RES) {
+    this.texture = texture; this.drop = drop; this.max = max; this.res = res;   // res: voxels to the art px they are drawn at
     this.kept = new Map();
   }
 
@@ -297,7 +308,7 @@ export class Crowd {
     const f = frame % POSES[pose], key = `${look.key}|${pose}|${f}`;
     let t = this.kept.get(key);
     if (t) { this.kept.delete(key); this.kept.set(key, t); return t; }
-    const { image, normals, meta } = packStack(carve(look, pose, f), W, L, H, { file: 'man', res: RES });
+    const { image, normals, meta } = packStack(carve(look, pose, f), W, L, H, { file: 'man', res: this.res });
     t = this.texture(image, meta, normals);
     this.kept.set(key, t);
     if (this.kept.size > this.max) {

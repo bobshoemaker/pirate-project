@@ -38,7 +38,7 @@ import { ShipView, applyRemote } from './client/view.js';
 import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
-import { Crowd, makeLook } from './client/men.js';
+import { Crowd, makeLook, dressed } from './client/men.js';
 import { drawnCoast, groundHeight } from './client/coast.js';
 import { siteLayout, hamletLayout, wanted } from './client/sites.js';
 import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
@@ -1035,6 +1035,55 @@ function drawBoardings(renderer, t) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// A PREVIEW, not yet the game's way. With ?crew=full, fine or small in the
+// address, the hands on a ship's deck are voxel figures (src/client/men.js)
+// standing where the few-voxel hands sculpted into her hull stand (the
+// manifest's crew), on her bare hull:
+//   full   the figures of a raid as they are, two voxels to the art px
+//   fine   the same figures drawn at three voxels to the art px, so two
+//          thirds the size, their voxels smaller than the ship's
+//   small  a figure cut a size smaller at the ship's own two voxels to the px
+// ---------------------------------------------------------------------------
+const CREW = params.get('crew');
+const bareHull = {};                 // a hull's art name -> its stack with nobody on deck, once loaded
+let deckCrowd = null;
+const SLOPS = { white: '#ece8de', red: '#be342e', blue: '#405c96', dark: '#28242c' };
+function deckCrew(renderer, v, list, t) {
+  const art = v.ship.tex, m = manifest[art];
+  if (!m?.crew || !m.bare) return list;
+  if (bareHull[art] === undefined) {
+    bareHull[art] = null;
+    const url = (f) => new URL(f, document.baseURI).href;
+    Promise.all([loadImage(url(m.bare.file)), loadImage(url(m.bare.normals || m.normals)), m.bare.tags || m.tags ? loadImage(url(m.bare.tags || m.tags)) : null])
+      .then(([img, nrm, tags]) => { bareHull[art] = renderer.texture(img, m, nrm, tags); });
+  }
+  if (!bareHull[art] || v.sunk > 1) return list;
+  deckCrowd ||= new Crowd((img, meta, nrm) => renderer.texture(img, meta, nrm), (x) => renderer.dropTexture(x), 400, CREW === 'fine' ? 3 : 2);
+  if (!v.hands) {
+    let seed = (v.ship.id * 2654435761) >>> 0;
+    const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    v.hands = m.crew.map(([ax, fw, up, face, who, shirt, hat], i) => {
+      const small = CREW === 'small';
+      const look = who === 'captain'
+        ? dressed(makeLook('pirate', 'none', rnd), { shirt: SLOPS[shirt], sleeve: SLOPS[shirt], stripes: false, hat: 'tricorne', hatCol: '#24222a', legs: '#2e3048', sash: '#c9a23a', small })
+        : dressed(makeLook('sailor', 'none', rnd), { shirt: SLOPS[shirt], sleeve: SLOPS[shirt], stripes: false, hat: hat === 'dark' ? 'none' : 'cap', hatCol: SLOPS[hat], small });
+      return { ax, fw, up, face: face * Math.PI / 180, look, pose: hat === 'wheel' ? 'aim' : i % 3 === 1 ? 'talk' : 'stand', i };
+    });
+  }
+  const out = list.map((s) => (s === v ? Object.assign(Object.create(v), { tex: bareHull[art] }) : s));
+  const fx = Math.cos(v.heading), fy = Math.sin(v.heading);
+  for (const h of v.hands) {
+    // as far over as the deck under him is carried when she heels
+    const lx = (-fy * v.roll + fx * v.pitch) * h.up, ly = (fx * v.roll + fy * v.pitch) * h.up;
+    const st = deckCrowd.stack(h.look, h.pose, h.pose === 'talk' ? Math.floor(t * 1.5 + h.i) % 2 : 0,
+      v.x + fx * h.fw + fy * h.ax + lx, v.y + fy * h.fw - fx * h.ax + ly, v.lift + h.up, v.heading + h.face);
+    st.roll = v.roll; st.pitch = v.pitch; st.tiltHeading = v.heading;
+    out.push(st);
+  }
+  return out;
+}
+
 /**
  * How far we can see each way before the land hides the sea (src/sim/sight.js), for the water
  * to mist over the rest. The same rule as the server's, which sends only the ships in sight.
@@ -1137,7 +1186,7 @@ function draw(renderer, t) {
   if (crateStacks.size > crates.length) { const ids = new Set(crates.map((c) => c.id)); for (const id of crateStacks.keys()) if (!ids.has(id)) crateStacks.delete(id); }
   if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats, and everyone ashore
   stacks.push(...boarders);                                        // the people in a boarding
-  for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
+  for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...(CREW ? deckCrew(renderer, v, v.stacks, t) : v.stacks));
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
     outline: hoverOutline(renderer, t),

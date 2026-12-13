@@ -417,17 +417,17 @@ function drawKegs(renderer, cam, t, dt) {
       const [sx, sy] = renderer.project(cam, x, y, 1 + bob);
       batches.air.add(Math.round(sx) + 0.5, Math.round(sy) + 0.5, 1.8, 1.8, 0.25, 0.17, 0.11, 1);
     }
-    // the lit end of the match: it glows while the keg arms, then sputters, faster as the fuse runs down
-    const top = 4.6 + bob, rate = armed ? (left < 6 ? 22 : 12) : 5;
+    // the lit end of the match: it glows while the keg arms, then sputters, faster as the fuse runs down. Big enough to
+    // pick out across the water. (A disc lies on a grid of art px about its own middle: 0.9 is a block of four, 1.65 a
+    // round dozen.)
+    const top = 4.2 + bob, rate = armed ? (left < 6 ? 22 : 12) : 5;
     const on = armed ? Math.sin(t * rate + id * 3) > -0.3 : true, hot = 0.5 + 0.5 * Math.sin(t * rate + id);
     const [sx, sy] = renderer.project(cam, x, y, top);
-    // big enough to pick out across the water: a red glow, a yellow flame in it and a white-hot heart, swelling as it sputters
-    if (on) {
-      const r = armed ? 1.5 + 0.5 * hot : 1.15;
-      batches.air.add(sx, sy, r, r, 1, 0.36 + 0.1 * hot, 0.08, 1);
-      batches.air.add(sx, sy, r * 0.62, r * 0.62, 1, 0.74 + 0.12 * hot, 0.22, 1);
-      if (armed) batches.air.add(sx, sy, 0.5, 0.5, 1, 0.97, 0.78, 1);
-    } else batches.air.add(sx, sy, 0.6, 0.6, 0.62, 0.2, 0.08, 1);   // between sputters: a dull ember, so it is never lost
+    if (!armed) batches.air.add(sx, sy, 0.9, 0.9, 1, 0.5 + 0.12 * hot, 0.1, 1);          // arming: a steady orange coal
+    else if (on) {                                                                          // armed: a red glow with a yellow heart
+      batches.air.add(sx, sy, 1.65, 1.65, 1, 0.3 + 0.12 * hot, 0.06, 1);
+      batches.air.add(sx, sy, 0.9, 0.9, 1, 0.8 + 0.17 * hot, 0.25 + 0.4 * hot, 1);
+    } else batches.air.add(sx, sy, 0.9, 0.9, 0.7, 0.2, 0.06, 1);                            // between sputters: a dull ember, so it is never lost
     if (armed && Math.random() < dt * (left < 6 ? 14 : 6)) {
       const a = Math.random() * Math.PI * 2, v = 6 + Math.random() * 8;
       fx.air.push({ x, y, z: top, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 8 + Math.random() * 10, r0: 0.6, r1: 0.25, life: 0.4, age: 0, g: 60, col: [1, 0.75, 0.3] });

@@ -831,7 +831,7 @@ export class Renderer {
   }
 
   /** Water in the air, into the full-resolution layer, over everything. */
-  _drawSpray(batch, cam, sun, veil) {
+  _drawSpray(batch, cam, sun, veil, time = 0) {
     if (!batch || !batch.count) return;
     const gl = this.gl, u = this.spray.u;
     gl.useProgram(this.spray.p);
@@ -840,6 +840,7 @@ export class Renderer {
     // smoke lies thin over the player's own deck (scene.veil: { a, b, r }, a strip on the screen in art px)
     gl.uniform4f(u.uVeil, veil?.a[0] ?? 0, veil?.a[1] ?? 0, veil?.b[0] ?? 0, veil?.b[1] ?? 0);
     gl.uniform1f(u.uVeilR, veil?.r ?? 0);
+    gl.uniform1f(u.uTime, time);
     // towards the sun on the screen: its bearing, and up, since it stands high
     const [sx, sy] = this.projectDir(cam, sun.x, sun.y), l = Math.hypot(sx, sy - 0.9) || 1;
     gl.uniform2f(u.uSunScr, sx / l, (sy - 0.9) / l);
@@ -1004,7 +1005,7 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     this._critters(scene.critters, true);    // the birds, over the mastheads
     this._drawDiscs(scene.air, true);
-    this._drawSpray(scene.spray, cam, sun, scene.veil);
+    this._drawSpray(scene.spray, cam, sun, scene.veil, scene.time);
     gl.viewport(0, 0, W, H);
 
     const shake = { x: scene.shake?.x || 0, y: scene.shake?.y || 0 };

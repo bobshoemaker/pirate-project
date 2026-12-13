@@ -14,19 +14,18 @@
  * the houses and back, and the people there go about their business.
  *
  * The boats are voxel stacks drawn among the ships (src/client/rowboat.js), with
- * their crews at the oars. The people ashore are little pixel figures on a
- * see-through canvas over the game's, on its art-pixel grid; the smoke and the
- * boats' wakes go into the game's own effects (src/client/fx.js).
+ * their crews at the oars, and the people ashore are voxel figures cut to the
+ * same size (src/client/men.js), each standing on the ground where he is, lit
+ * and shadowed as the houses are and hidden behind them. The smoke and the
+ * boats' wakes go into the game's own effects (src/client/fx.js); only the
+ * sparks off the steel are drawn over the top, on a see-through canvas.
  */
 import { foam, air, rand } from './fx.js';
 import { buildRowboat, FRAMES } from './rowboat.js';
+import { makeLook, armed } from './men.js';
 
 const ROW = 30;                 // art px a second, a boat under oars
 const RUN = 16;                 // art px a second, a man running on sand
-const SKIN = ['#c98d5a', '#a8693e', '#7a4a2a', '#e0b088'];
-const SHIRT = ['#e9e2cf', '#b23a2e', '#3d5a8a', '#d9c9a0', '#6a7b3c'];
-const SCARF = ['#b23a2e', '#1e1e24', '#c9a23a', '#3d5a8a'];
-const LEGS = '#3a2c22';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -34,7 +33,8 @@ const settled = (q) => q.kind === 'village' || q.kind === 'town';
 
 export class Raids {
   /**
-   * o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y]] where a site's houses stand,
+   * o: { chart, audio (src/client/audio.js), homes(q) -> [[x, y, floor]] where a site's houses stand,
+   *      crowd: the figures' stack textures (a Crowd, src/client/men.js), ground(x, y) -> how high the land is there,
    *      texture(image, meta, normals) and dropTexture(tex): the renderer's, for the boats,
    *      coast(x, y) -> the coast as drawn, negative ashore (src/client/coast.js),
    *      camAngle() -> which way the camera is turned }
@@ -42,6 +42,7 @@ export class Raids {
   constructor(o) {
     this.chart = o.chart; this.audio = o.audio; this.homes = o.homes;
     this.ground = o.ground || (() => 0);
+    this.crowd = o.crowd;
     this.coast = o.coast || ((x, y) => o.chart.dist(x, y));
     this.camAngle = o.camAngle || (() => 0);
     this.texture = o.texture; this.dropTexture = o.dropTexture;
@@ -117,11 +118,22 @@ export class Raids {
     // who stands against them: armed villagers among the houses, or what's left of a garrison
     // (in peace: the people of the place, going about their business)
     const homes = settled(q) ? (this.homes(q) || [[q.fx, q.fy]]) : null;
+    // nobody stands inside a house, or within a fort's walls where he could not be seen: the garrison comes out to
+    // meet the boats on the ground between its walls and the beach
+    r.blocks = homes ? homes.map(([x, y]) => [x, y, 7.5]) : [[q.fx, q.fy, q.radius * 0.95]];
+    const reach = Math.hypot(bx - q.fx, by - q.fy) || 1, gx = (bx - q.fx) / reach, gy = (by - q.fy) / reach;
+    r.front = homes ? [q.fx, q.fy] : [q.fx + gx * Math.min(q.radius + 8, reach), q.fy + gy * Math.min(q.radius + 8, reach)];
+    // somewhere to stand: clear of the houses and the walls, and on dry land
+    const dry = (at) => { let p; for (let k = 0; k < 16; k++) { p = this.outside(r, ...at(), 1); if (coast(p[0], p[1]) < -3) break; } return p; };
     const nDef = q.kind === 'town' ? 7 : q.kind === 'village' ? 5 : q.kind === 'castle' ? 7 : q.kind === 'fort' ? 6 : 4;
     for (let i = 0; i < nDef; i++) {
-      const [hx, hy] = homes ? homes[i % homes.length] : [q.fx + rand(-0.4, 0.4) * q.radius, q.fy + rand(-0.4, 0.4) * q.radius];
-      const m = this.man(settled(q) ? 'villager' : 'soldier', peaceful);
-      m.x = hx + rand(-6, 6) - ux * 4; m.y = hy + rand(-6, 6) - uy * 4;
+      const [hx, hy] = homes ? homes[i % homes.length] : [q.fx, q.fy];
+      const m = this.man(!settled(q) ? 'soldier' : peaceful && i % 3 === 1 ? 'woman' : 'villager', peaceful);
+      // in peace they are about their houses; against a landing they stand on the open ground above the beach,
+      // where the fight can be seen (among the houses it would be hidden behind them)
+      if (!homes) [m.x, m.y] = dry(() => { const out = Math.min(q.radius + rand(3, 14), reach - 3), along = rand(-16, 16); return [q.fx + gx * out - gy * along, q.fy + gy * out + gx * along]; });
+      else if (peaceful) [m.x, m.y] = dry(() => [hx + rand(-7, 7) + ux * 7, hy + rand(-7, 7) + uy * 7]);
+      else [m.x, m.y] = dry(() => { const up = rand(9, 22), by2 = rand(-20, 20); return [bx - ux * up + px * by2, by - uy * up + py * by2]; });
       m.home = [m.x, m.y];
       m.gunner = !peaceful && (!settled(q) || i % 2 === 0);
       m.shootAt = rand(1, 4);
@@ -131,8 +143,8 @@ export class Raids {
       // the rest of the village runs for it
       for (let i = 0; i < 4; i++) {
         const [hx, hy] = homes[(i + 1) % homes.length];
-        const m = this.man('villager', true);
-        m.x = hx + rand(-4, 4); m.y = hy + rand(-4, 4); m.state = 'hide';
+        const m = this.man(['woman', 'child', 'woman', 'villager'][i], true);
+        [m.x, m.y] = dry(() => [hx + rand(-5, 5) + ux * 8, hy + rand(-5, 5) + uy * 8]); m.state = 'hide';
         r.fleeing.push(m);
       }
     }
@@ -179,10 +191,12 @@ export class Raids {
   }
 
   man(kind, unarmed = false) {
+    const look = makeLook(kind);
     return {
-      kind, unarmed, x: 0, y: 0, state: 'idle', target: null, face: 1, step: Math.random() * 10, swing: rand(0, 0.5), pose: 0,
-      flash: 0, gunner: false, reload: rand(2, 4), shootAt: 0, loot: false, dead: 0,
-      skin: pick(SKIN), shirt: kind === 'soldier' ? '#b23a2e' : pick(SHIRT), scarf: pick(SCARF),
+      kind, unarmed, x: 0, y: 0, state: 'idle', target: null, dir: rand(0, Math.PI * 2), step: Math.random() * 10, swing: rand(0, 0.5), act: 9, pace: 0,
+      flash: 0, gunner: false, reload: rand(2, 4), shootAt: 0, loot: false, dead: 0, look,
+      // as he sits in the boat: his shirt (the sleeves, under a waistcoat), his face, and what is on his head
+      skin: look.skin, shirt: look.sleeve, scarf: look.hat === 'none' ? look.hair : look.hat === 'straw' ? '#d8c27a' : look.hatCol,
     };
   }
 
@@ -215,9 +229,9 @@ export class Raids {
       r.t += dt;
       this.boats(r, dt, views);
       if (r.phase === 'fight') r.fightT += dt;
-      for (const m of r.pirates) this.pirate(r, m, dt);
-      for (const m of r.defenders) this.defender(r, m, dt);
-      for (const m of r.fleeing) this.flee(r, m, dt);
+      for (const m of r.pirates) { this.pirate(r, m, dt); this.keepOut(r, m); }
+      for (const m of r.defenders) { this.defender(r, m, dt); this.keepOut(r, m); }
+      for (const m of r.fleeing) { this.flee(r, m, dt); this.keepOut(r, m); }
       this.pace(r);
       this.smoke(r, dt);
       // done once the boats are back aboard
@@ -316,8 +330,30 @@ export class Raids {
           foamRing: rowing ? 0.25 : 0, roll: rowing ? sway * 0.05 : 0, pitch: rowing ? Math.cos(time * 3.3 + b.from[1]) * 0.03 : 0,
         });
       }
+      // and everyone ashore, each on the ground where he stands
+      if (!this.crowd) continue;
+      for (const m of [...r.defenders, ...r.fleeing, ...r.pirates]) {
+        if (m.state === 'boat' || m.state === 'aboard' || m.state === 'gone' || m.state === 'hide') continue;
+        const arm = m.unarmed ? 'none' : m.gunner ? 'musket' : m.kind === 'villager' ? 'fork' : 'cutlass';
+        const [pose, frame] = this.pose(m, time);
+        out.push(this.crowd.stack(armed(m.look, arm), pose, frame, m.x, m.y, this.ground(m.x, m.y), m.dir));
+      }
     }
     return out;
+  }
+
+  /** How a man stands just now: [pose, frame] of src/client/men.js. */
+  pose(m, time) {
+    const stride = Math.floor(m.step) % 4;
+    if (m.state === 'dead') return m.dead < 0.14 ? ['fall', 0] : m.dead < 0.32 ? ['fall', 1] : ['dead', 0];
+    // a stroke: up as it comes due, down as it falls (melee sets act to 0 then), through, and back on guard
+    if (m.state === 'fight') return ['fight', m.act < 0.1 ? 2 : m.act < 0.24 ? 3 : m.swing < 0.14 ? 1 : 0];
+    if (m.state === 'shoot') return m.flash > 0 || m.reload < 1 ? ['aim', 0] : ['load', 0];
+    if (m.state === 'flee') return ['flee', stride];
+    if (m.state === 'run' || m.state === 'back') return [m.loot ? 'carry' : m.pace < RUN * 0.6 ? 'walk' : 'run', stride];
+    if (m.gunner && !m.unarmed) return m.flash > 0 || (m.shootAt > 0 && m.shootAt < 1) ? ['aim', 0] : ['load', 0];
+    // standing about: some have something to say
+    return m.unarmed && m.wait > 0 && m.step % 2 < 1 ? ['talk', Math.floor(time * 2.5 + m.step) % 2] : ['stand', 0];
   }
 
   /** A boat runs up the beach: her men jump out and go at them. */
@@ -365,18 +401,44 @@ export class Raids {
     return { o: best, d: bd };
   }
 
+  /** The nearest point to (x, y) that is not inside a house (or a fort's walls), with `room` to spare. */
+  outside(r, x, y, room = 0) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [bx, by, br] of r.blocks) {
+        const d = Math.hypot(x - bx, y - by), R = br + room;
+        if (d >= R) continue;
+        if (d < 0.01) { x = bx + R * r.inland[0] * -1; y = by + R * r.inland[1] * -1; }       // dead center: out the seaward side
+        else { x = bx + (x - bx) / d * R; y = by + (y - by) / d * R; }
+      }
+    }
+    return [x, y];
+  }
+
+  /** A man on his feet goes round a house, not through it: put out again, and along its wall, always the same way round. */
+  keepOut(r, m) {
+    if (m.state === 'boat' || m.state === 'aboard' || m.state === 'dead' || m.state === 'gone' || m.state === 'hide') return;
+    m.round ||= Math.random() < 0.5 ? 1 : -1;
+    for (const [bx, by, br] of r.blocks) {
+      const d = Math.hypot(m.x - bx, m.y - by);
+      if (d >= br) continue;
+      const nx = d > 0.01 ? (m.x - bx) / d : -r.inland[0], ny = d > 0.01 ? (m.y - by) / d : -r.inland[1], in_ = Math.min(br - d, 1.5);
+      m.x = bx + nx * br - ny * in_ * m.round; m.y = by + ny * br + nx * in_ * m.round;
+    }
+  }
+
   move(m, tx, ty, speed, dt) {
     const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
     if (d < 0.5) return true;
     const s = Math.min(d, speed * dt);
     m.x += dx / d * s; m.y += dy / d * s;
     m.step += dt * speed * 0.6;
-    m.face = dx >= 0 ? 1 : -1;
+    m.pace = speed;
+    m.dir = Math.atan2(dy, dx);
     return false;
   }
 
   pirate(r, m, dt) {
-    m.flash = Math.max(0, m.flash - dt);
+    m.flash = Math.max(0, m.flash - dt); m.act += dt;
     if (m.state === 'dead') { m.dead += dt; return; }
     if (m.state === 'boat' || m.state === 'aboard') return;
     if (m.state === 'back') {
@@ -392,19 +454,19 @@ export class Raids {
       if (!m.target) {
         // nobody left to fight: through the houses for what can be carried
         m.state = 'run';
-        const [hx, hy] = m.loiter ||= [r.q.fx + rand(-12, 12), r.q.fy + rand(-12, 12)];
+        const [hx, hy] = m.loiter ||= this.outside(r, r.front[0] + rand(-12, 12), r.front[1] + rand(-12, 12));
         if (this.move(m, hx, hy, RUN * 0.5, dt)) m.loiter = null;
         return;
       }
     }
     const t = m.target, d = Math.hypot(t.x - m.x, t.y - m.y);
     if (m.gunner && d < 34 && d > 10) this.shoot(r, m, t, dt);
-    else if (d > 3.2) { m.state = 'run'; this.move(m, t.x - (t.x > m.x ? 3 : -3), t.y, RUN, dt); }
+    else if (d > 3.4) { m.state = 'run'; this.move(m, t.x - (t.x - m.x) / d * 3, t.y - (t.y - m.y) / d * 3, RUN, dt); }
     else this.melee(r, m, t, dt);
   }
 
   defender(r, m, dt) {
-    m.flash = Math.max(0, m.flash - dt);
+    m.flash = Math.max(0, m.flash - dt); m.act += dt;
     if (m.state === 'dead') { m.dead += dt; return; }
     if (m.state === 'flee') { this.flee(r, m, dt); return; }
     if (r.peaceful) { this.stroll(r, m, dt, RUN * 0.3); return; }
@@ -416,13 +478,13 @@ export class Raids {
     const { o, d } = this.closest(r, m);
     if (!o) return;
     if (m.gunner && d > 7) this.shoot(r, m, o, dt);
-    else if (d > 3.2) this.move(m, o.x, o.y, RUN * 0.8, dt);
+    else if (d > 3.4) { m.state = 'run'; this.move(m, o.x - (o.x - m.x) / d * 3, o.y - (o.y - m.y) / d * 3, RUN * 0.8, dt); }
     else this.melee(r, m, o, dt);
   }
 
   volleyAtBoats(r, m, dt) {
     const b = r.boats[0];
-    m.face = b.x > m.x ? 1 : -1;
+    m.dir = Math.atan2(b.y - m.y, b.x - m.x);
     if ((m.shootAt -= dt) > 0) return;
     m.shootAt = rand(2.5, 4.5);
     this.fire(m, b.x, b.y);
@@ -430,7 +492,7 @@ export class Raids {
 
   shoot(r, m, t, dt) {
     m.state = 'shoot';
-    m.face = t.x >= m.x ? 1 : -1;
+    m.dir = Math.atan2(t.y - m.y, t.x - m.x);
     if ((m.reload -= dt) > 0) return;
     m.reload = rand(2.6, 4.2);
     this.fire(m, t.x, t.y);
@@ -438,11 +500,12 @@ export class Raids {
 
   /** A musket goes off: a flash, a puff of smoke drifting off, the crack. */
   fire(m, tx, ty) {
-    m.flash = 0.08;
+    m.flash = 0.12;
+    m.dir = Math.atan2(ty - m.y, tx - m.x);
     const a = Math.atan2(ty - m.y, tx - m.x);
     for (let i = 0; i < 3; i++) {
       air.push({
-        x: m.x + Math.cos(a) * 4, y: m.y + Math.sin(a) * 4, z: 3 + rand(0, 1),
+        x: m.x + Math.cos(a) * 5, y: m.y + Math.sin(a) * 5, z: this.ground(m.x, m.y) + 3.5 + rand(0, 1),
         vx: Math.cos(a) * rand(6, 14) + rand(-2, 2), vy: Math.sin(a) * rand(6, 14) + rand(-2, 2), vz: rand(1, 4),
         r0: rand(0.8, 1.2), r1: rand(2, 3.2), life: rand(0.9, 1.5), age: 0, g: 0, drag: 2.2, smoke: true,
       });
@@ -451,14 +514,14 @@ export class Raids {
   }
 
   melee(r, m, t, dt) {
-    m.state = 'fight'; m.face = t.x >= m.x ? 1 : -1;
+    m.state = 'fight'; m.dir = Math.atan2(t.y - m.y, t.x - m.x);
     if (t.state !== 'fight' && t.state !== 'dead' && t.kind !== 'pirate') { t.state = 'fight'; t.target = m; }
     if ((m.swing -= dt) > 0) return;
-    m.swing = rand(0.35, 0.75);
-    m.pose = 1 - m.pose;
+    m.swing = rand(0.45, 0.85);
+    m.act = 0;                                                       // the stroke falls now (see pose)
     // steel on steel: a few sparks between them, and the clang (not every stroke, or it's a din)
-    const cx = (m.x + t.x) / 2, cy = (m.y + t.y) / 2;
-    for (let i = 0; i < 3; i++) this.sparks.push({ x: cx, y: cy, z: 3, vx: rand(-14, 14), vy: rand(-6, 6), vz: rand(10, 24), age: 0, life: rand(0.15, 0.3) });
+    const cx = (m.x + t.x) / 2, cy = (m.y + t.y) / 2, gz = this.ground(cx, cy);
+    for (let i = 0; i < 3; i++) this.sparks.push({ x: cx, y: cy, z: gz + 3.5, vx: rand(-14, 14), vy: rand(-6, 6), vz: rand(10, 24), age: 0, life: rand(0.15, 0.3) });
     const now = performance.now();
     if (now - r.clashAt > 260) {
       r.clashAt = now;
@@ -470,7 +533,7 @@ export class Raids {
   stroll(r, m, dt, speed) {
     if (m.wait > 0) { m.wait -= dt; m.state = 'idle'; return; }
     const homes = this.homes(r.q) || [[r.q.fx, r.q.fy]];
-    m.goal ||= (() => { const [hx, hy] = pick(homes); return [hx + rand(-7, 7) - r.inland[0] * 5, hy + rand(-7, 7) - r.inland[1] * 5]; })();
+    m.goal ||= (() => { const [hx, hy] = pick(homes); return this.outside(r, hx + rand(-9, 9) - r.inland[0] * 5, hy + rand(-9, 9) - r.inland[1] * 5, 1.5); })();
     m.state = 'run';
     if (this.move(m, m.goal[0], m.goal[1], speed, dt)) { m.goal = null; m.wait = rand(1.5, 4); }
   }
@@ -490,70 +553,24 @@ export class Raids {
     r.smokeAt = r.t;
     if (!r.burning.length) {
       const homes = settled(r.q) ? (this.homes(r.q) || []) : [[r.q.fx, r.q.fy]];
-      r.burning = homes.slice(0, Math.min(2, homes.length)).map(([x, y]) => [x + rand(-3, 3), y + rand(-3, 3)]);
+      r.burning = homes.slice(0, Math.min(2, homes.length)).map(([x, y, z]) => [x + rand(-3, 3), y + rand(-3, 3), z ?? this.ground(x, y)]);
     }
-    for (const [x, y] of r.burning) {
+    for (const [x, y, z] of r.burning) {
       if (Math.random() < 0.5) continue;
-      air.push({ x: x + rand(-3, 3), y: y + rand(-3, 3), z: 9, vx: rand(-2, 2), vy: rand(-2, 2), vz: rand(5, 10), r0: rand(1.2, 2), r1: rand(3.5, 6), life: rand(1.6, 2.6), age: 0, g: 0, drag: 0.5, smoke: true });
+      air.push({ x: x + rand(-3, 3), y: y + rand(-3, 3), z: z + 9, vx: rand(-2, 2), vy: rand(-2, 2), vz: rand(5, 10), r0: rand(1.2, 2), r1: rand(3.5, 6), life: rand(1.6, 2.6), age: 0, g: 0, drag: 0.5, smoke: true });
     }
   }
 
   // -------------------------------------------------------------------------
   /**
-   * Draw the people ashore (the boats are stacks: see stacks()). c: a 2D context
+   * Draw the sparks off the steel (the boats and the people are stacks: see stacks()). c: a 2D context
    * over the game canvas; at(x, y, z) -> the point on it in art px; k: its pixels to an art px.
    */
   draw(c, at, k) {
-    for (const r of this.list.values()) {
-      // back to front, so nearer men stand in front
-      const men = [...r.defenders, ...r.fleeing, ...r.pirates].filter((m) => m.state !== 'boat' && m.state !== 'aboard' && m.state !== 'gone' && m.state !== 'hide');
-      const placed = men.map((m) => ({ m, p: at(m.x, m.y, this.ground(m.x, m.y)) })).sort((a, b) => a.p[1] - b.p[1]);
-      for (const { m, p } of placed) this.drawMan(c, p, k, m);
-    }
     c.fillStyle = '#ffe9a0';
     for (const s of this.sparks) {
       const [x, y] = at(s.x, s.y, s.z);
       c.fillRect(Math.round(x) * k, Math.round(y) * k, k, k);
     }
-  }
-
-  /**
-   * A man, about 3 art px wide and 6 tall, standing on (x, y): a pirate in his
-   * scarf and shirt, a villager in a straw hat, a soldier in a red coat and black
-   * hat. Running, his legs go; fighting, his cutlass swings; a musket shows as
-   * a long brown line with a flash at its muzzle; fallen, he lies on the sand.
-   */
-  drawMan(c, p, k, m) {
-    const X = Math.round(p[0]), Y = Math.round(p[1]);
-    const px = (dx, dy, w, h, col) => { c.fillStyle = col; c.fillRect((X + dx) * k, (Y + dy) * k, w * k, h * k); };
-    const f = m.face;
-    // a shadow under him
-    c.fillStyle = 'rgba(0, 0, 0, 0.28)'; c.fillRect((X - 1) * k, Y * k, 3 * k, k);
-    if (m.state === 'dead') {
-      const o = f > 0 ? 0 : -3;
-      px(o, -1, 4, 1, m.shirt); px(o + (f > 0 ? 4 : -1), -1, 1, 1, m.skin); px(o - (f > 0 ? 1 : -4), -1, 1, 1, LEGS);
-      return;
-    }
-    const moving = m.state === 'run' || m.state === 'back' || m.state === 'flee';
-    const stride = moving && Math.floor(m.step) % 2 === 1;
-    // legs
-    if (stride) { px(-1, -2, 1, 2, LEGS); px(1, -2, 1, 2, LEGS); } else px(0, -2, 1, 2, m.kind === 'soldier' ? '#e9e2cf' : LEGS);
-    // body
-    px(-1, -4, 3, 2, m.shirt);
-    if (m.kind === 'soldier') px(0, -4, 1, 2, '#e9e2cf');            // his cross-belt
-    // head and hat
-    px(0, -5, 1, 1, m.skin);
-    if (m.kind === 'pirate') { px(0, -6, 1, 1, m.scarf); px(-f, -6, 1, 1, m.scarf); }   // a scarf, its tail behind him
-    else if (m.kind === 'villager') px(-1, -6, 3, 1, '#d8c27a');
-    else px(-1, -6, 3, 1, '#1e1e24');
-    // what he carries
-    if (m.loot) px(-1, -8, 3, 2, '#7a4a22');                           // a chest on his shoulders
-    else if (m.gunner && (m.state === 'shoot' || m.state === 'idle')) {
-      px(f > 0 ? 1 : -4, -4, 4, 1, '#5a3a22');
-      if (m.flash > 0) px(f > 0 ? 5 : -5, -4, 1, 1, '#fff2b0');
-    } else if (!m.unarmed && m.state === 'fight') {
-      if (m.pose) px(f > 0 ? 1 : -2, -7, 1, 3, '#d9dde3');           // cutlass raised
-      else px(f > 0 ? 2 : -4, -4, 3, 1, '#d9dde3');                   // cutlass thrust
-    } else if (!m.unarmed && m.kind === 'pirate') px(f > 0 ? 2 : -2, -3, 1, 2, '#b8bcc4');   // at his side
   }
 }

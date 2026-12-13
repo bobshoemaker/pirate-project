@@ -38,6 +38,7 @@ import { ShipView, applyRemote } from './client/view.js';
 import { fitLook } from './client/fitlook.js';
 import { MapView } from './client/map.js';
 import { Raids } from './client/raid.js';
+import { Crowd, makeLook } from './client/men.js';
 import { drawnCoast, groundHeight } from './client/coast.js';
 import { siteLayout, hamletLayout, wanted } from './client/sites.js';
 import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
@@ -957,18 +958,26 @@ const COVE_BOX = [MARK.x0, MARK.y0, MARK.w, MARK.h];
 // Boarding, as it looks: the boarder comes alongside, two gangplanks run out
 // from her rail onto the other's, and her people file across them while the
 // defenders crowd the far rail. The fight itself is the server's (src/sim/boarding.js);
-// this only draws it, as dots in the depth-tested cable batch so the planks and
-// the men pass in front of and behind the hulls as they should.
+// this only draws it. The planks are dots in the depth-tested cable batch, and
+// the people are the voxel figures of a raid ashore (src/client/men.js), each a
+// stack standing at the height of the plank or the deck under him, so they pass
+// in front of and behind the hulls and the rigging as they should.
 // ---------------------------------------------------------------------------
-const boardFx = new Map();          // boarder's ship id -> { at: the boarded ship's id, t0, lashed }
+/** The figures of a fight, ashore or on deck: their stack textures, made as they are wanted (src/client/men.js). */
+let crowd = null;
+const theCrowd = (renderer) => (crowd ||= new Crowd((img, meta, nrm) => renderer.texture(img, meta, nrm), (t) => renderer.dropTexture(t)));
+const boardFx = new Map();          // boarder's ship id -> { at: the boarded ship's id, t0, lashed, cast }
 const PLANK = [0.66, 0.48, 0.28], PLANK_EDGE = [0.42, 0.29, 0.17];
-const LEGS = [0.22, 0.17, 0.14], SKIN = [0.93, 0.74, 0.58];
-const BOARDER = [0.8, 0.22, 0.17], DEFENDER = [0.24, 0.38, 0.62];
 const railAt = (ship, al) => { const r = ship.info.rail; return (r.find((q) => al >= q[0] && al < q[1]) || r[r.length - 1])[2]; };
+/** Who mans a ship, to look at: the Crown's and a garrison's are soldiers, a merchantman's are her hands, the rest pirates. */
+const handsOf = (ship) => (ship.faction === 'crown' || ship.faction === 'garrison' ? 'soldier' : ship.faction === 'trade' ? 'sailor' : 'pirate');
+const handOf = (ship, i) => { const kind = handsOf(ship); return makeLook(kind, kind === 'soldier' ? 'musket' : kind === 'sailor' && i % 2 ? 'fork' : 'cutlass'); };
+// a stroke of a fight, a frame at a time: on guard, up, down, through
+const STROKE = [0, 0, 1, 2, 3, 0, 0, 0, 1, 2, 3, 0];
+/** The planks into the cable batch, and the people as stacks for the renderer. */
 function drawBoardings(renderer, t) {
   const dot = (x, y, z, c, r = 0.48) => { const [sx, sy] = renderer.project(cam, x, y, z); batches.cable.add(sx, sy, r, r, c[0], c[1], c[2], z); };
-  // a man a pixel wide and four high: legs, a shirt in his side's colour, a head
-  const figure = (x, y, z, shirt) => { dot(x, y, z + 0.5, LEGS); dot(x, y, z + 1.4, shirt); dot(x, y, z + 2.2, shirt); dot(x, y, z + 3.1, SKIN); };
+  const men = theCrowd(renderer), out = [];
   for (const [id, b] of boardFx) {
     const va = views.get(id), vd = views.get(b.at);
     b.t0 ??= t;
@@ -979,6 +988,8 @@ function drawBoardings(renderer, t) {
       if (Math.hypot(va.x - vd.x, va.y - vd.y) > A.info.beam + D.info.beam + BOARD_GAP + 5) continue;
       b.lashed = t;
     }
+    // the same faces for as long as it lasts: by each plank, three going over, one on her deck, and two of hers to meet them
+    b.cast ||= [0, 1].map((k) => ({ over: [0, 1, 2].map((i) => handOf(A, k * 3 + i)), aboard: handOf(A, 6 + k), hers: [0, 1].map((i) => handOf(D, k * 2 + i)) }));
     const run = Math.min(1, (t - b.lashed) / 0.5);
     const fx = Math.cos(va.heading), fy = Math.sin(va.heading), nx = -fy, ny = fx;
     const s = Math.sign((vd.x - va.x) * nx + (vd.y - va.y) * ny) || 1;
@@ -1001,21 +1012,27 @@ function drawBoardings(renderer, t) {
         dot(x0 + ux * u + uy * 0.55, y0 + uy * u - ux * 0.55, z, PLANK_EDGE, 0.42);
       }
       if (run < 1) continue;
-      // the boarders go over in a file, bobbing as they run
+      const cast = b.cast[k], over = Math.atan2(uy, ux), since = t - b.lashed;
+      // the boarders go over in a file, at a run: from her deck, up over her rail, along the plank and down onto the other's
       for (let i = 0; i < 3; i++) {
-        const f = ((t - b.lashed) * 0.45 + i / 3 + k * 0.17) % 1;
-        const bob = Math.abs(Math.sin(t * 9 + i * 1.7 + k * 2.3)) * 0.45;
-        figure(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 + (z1 - z0) * f + 0.4 + bob, BOARDER);
+        const f = (since * 0.42 + i / 3 + k * 0.17) % 1, g = -0.25 + f * 1.4;      // from a little inboard of her rail to a little inboard of the other's
+        const on = clamp(g, 0, 1), z = z0 + (z1 - z0) * on + 0.4 - (g < 0 ? -g * 8 : g > 1 ? (g - 1) * 13 : 0);
+        out.push(men.stack(cast.over[i], 'run', Math.floor(since * 10 + i * 1.3) % 4, x0 + (x1 - x0) * g, y0 + (y1 - y0) * g, z, over));
       }
-      // her people crowd her rail at the end of the plank, swaying in the fight
-      for (const off of [-1.8, 1.8]) {
-        const sway = Math.sin(t * 6 + off + k) * 0.5, back = 1.6 + sway;
-        figure(x1 + dfx * off - dnx * sd * back, y1 + dfy * off - dny * sd * back, z1 - 2, DEFENDER);
-      }
+      // her people crowd her rail at the end of the plank, laying about them
+      const deck = z1 - 2, inx = -dnx * sd, iny = -dny * sd;                       // her deck there, and the way inboard
+      [-2.2, 2.2].forEach((off, i) => {
+        const sway = Math.sin(t * 3 + off + k) * 0.4, px = x1 + dfx * off + inx * (3.6 + sway), py = y1 + dfy * off + iny * (3.6 + sway);
+        out.push(men.stack(cast.hers[i], 'fight', STROKE[Math.floor(t * 9 + i * 5 + k * 3) % STROKE.length], px, py, deck, Math.atan2(y1 + iny - py, x1 + inx - px)));
+      });
       // and the first of the boarders on her deck, at grips with them
-      if (t - b.lashed > 1.2) figure(x1 - dnx * sd * 0.8 + dfx * Math.sin(t * 5 + k) * 0.6, y1 - dny * sd * 0.8 + dfy * Math.sin(t * 5 + k) * 0.6, z1 - 2, BOARDER);
+      if (since > 1.2) {
+        const side = Math.sin(t * 1.7 + k * 2) * 1.2;
+        out.push(men.stack(cast.aboard, 'fight', STROKE[Math.floor(t * 9 + 2 + k * 7) % STROKE.length], x1 + inx * 1.1 + dfx * side, y1 + iny * 1.1 + dfy * side, deck, Math.atan2(iny, inx)));
+      }
     }
   }
+  return out;
 }
 
 /**
@@ -1101,7 +1118,7 @@ function draw(renderer, t) {
     }
   }
   drawKegs(renderer, cam, t, frameDt);
-  drawBoardings(renderer, t);
+  const boarders = drawBoardings(renderer, t);
   // castaways on their rafts, drifting
   if (VOYAGE) {
     flotsam.update(frameDt);
@@ -1118,7 +1135,8 @@ function draw(renderer, t) {
   for (const g of kegs) { const s = kegStack(g, t); if (s) stacks.push(s); }
   if (kegStacks.size > kegs.length) { const ids = new Set(kegs.map((g) => g[0])); for (const id of kegStacks.keys()) if (!ids.has(id)) kegStacks.delete(id); }
   if (crateStacks.size > crates.length) { const ids = new Set(crates.map((c) => c.id)); for (const id of crateStacks.keys()) if (!ids.has(id)) crateStacks.delete(id); }
-  if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats
+  if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats, and everyone ashore
+  stacks.push(...boarders);                                        // the people in a boarding
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);
   const k = shake > 0 ? shake / 0.16 : 0;
   renderer.render({
@@ -2500,7 +2518,7 @@ async function boot() {
       walls: q.walls, houses: q.houses, hpMax: q.hpMax, hp: q.hp, loot: Math.round(q.loot), people: q.people, radius: q.radius, seed: q.seed }));
     voyage.byId = new Map(voyage.sites.map((q) => [q.id, q]));
     raids = new Raids({
-      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; }, ground: siteEnv.ground,
+      chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; }, ground: siteEnv.ground, crowd: theCrowd(renderer),
       texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
       camAngle: () => cam.angle,
       coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),

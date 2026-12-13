@@ -936,6 +936,7 @@ export class Haven {
     if (mk !== this.mooredKey) {
       this.mooredKey = mk;
       this.moored = this.makeView(ship.loadout || ship.cls);
+      if (this.moored.crew) this.moored.crew.captainAshore = true;   // she is the one walking about
       Object.assign(this.moored.ship, { x: MOOR.x, y: MOOR.y, heading: MOOR.heading, speed: 0, sail: 0, set: [0, 0] });
     }
     const m = this.moored.ship;

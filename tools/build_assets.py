@@ -1641,9 +1641,9 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         v.box(x, x + 1, y, y + 1, z0 + 6, z0 + 6, hat)
 
     SHIRT = dict(white=(236, 232, 222), red=(190, 52, 46), blue=(64, 92, 150), dark=(40, 36, 44))
-    # Each hand is noted too (see main): the hull is written a second time without them, for the inventory's portrait,
-    # and the fine hull goes without them as well, with where each stood written beside it for tools/build_crew.mjs,
-    # which can carve a figure for each place. The first of them is her captain.
+    # Each hand sculpted here only marks a place: the hull is written without them (see main), with where each stood
+    # in the manifest, and the game stands a figure there (src/client/deckcrew.js). So does the fine hull, for
+    # tools/build_crew.mjs. The first of them is her captain.
     hull.sailors = []
     for i, (dx, at, on, shirt, hat) in enumerate(K["sailors"]):
         if at[0] == "wheel":
@@ -2426,6 +2426,38 @@ def gun_deck_fittings(hull, occ, across, along, Y, deck, railz, inner, cx, n, wl
                     v.set(x, r[1] + 1, z, FIT_RAM)
     items["ram"] = done(v)
     return items
+
+
+def deck_beat(bare: Vol, rigs: list, s: dict, reach: int = 8) -> list:
+    """How far aft and forward of his place (art px) a hand has the same deck under him and nothing in his way: no
+    step, hatch coaming, gun, mast or rope. Neither the captain at the wheel nor the lookout in the top goes anywhere."""
+    x, y, z = s["box"]
+    if s["fig"].startswith("captain") or s["fig"].endswith("_look"):
+        return [0, 0]
+    solid = bare.a[..., 3] > 0
+    for rig in rigs:
+        occ = rig["vol"].a[..., 3] > 0
+        h = min(occ.shape[0], solid.shape[0])
+        solid[:h] |= occ[:h]
+    def clear(yy):
+        if yy < 0 or yy + 2 > solid.shape[1]:
+            return False
+        return bool(solid[z - 1, yy:yy + 2, x:x + 2].all()) and not solid[z:z + 10, yy:yy + 2, x:x + 2].any()
+    out = []
+    for step in (-1, 1):
+        n = 0
+        while n < reach and clear(y + step * (n + 1)):
+            n += 1
+        out.append(max(0, n - 1) / bare.res)             # and a voxel short of whatever stops him
+    return out
+
+
+def crew_role(s: dict) -> list:
+    """Who a sculpted hand is, his shirt and his hat, from the name of his figure (build_ship)."""
+    who, shirt, *rest = s["fig"].split("_")
+    if who == "captain":
+        return ["helm" if rest[0] == "wheel" else "captain", shirt, "dark"]
+    return ["lookout" if rest[1] == "look" else "hand", shirt, rest[0]]
 
 
 def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
@@ -4740,7 +4772,9 @@ def write_manifest(manifest: dict):
         "// Rigs (parent set) turn about their mast: along is the mast's distance forward of\n"
         "// the hull's centre in art px, zBase the slice they start at, sails each square\n"
         "// sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.\n"
-        "// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.\n"
+        "// A hull has nobody on deck: her crew is where each of her company stands, for src/client/deckcrew.js: [across, forward, up]\n"
+        "// in art px from the hull's middle at the water, the way he faces (degrees from the bow), who he is (helm, captain,\n"
+        "// lookout or hand), his shirt and hat (colors by name), and how far aft and forward of there he can walk.\n"
         "// Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at\n"
         "// the muzzle to 11 at the breech, 12 the knob); kind 12 a gun's carriage (G 2 to 7 inboard from her side, + 10 its bed,\n"
         "// + 20 the step under the breech). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),\n"
@@ -4788,7 +4822,6 @@ def main():
 
     items: dict[str, Vol] = {}
     extra: dict[str, dict] = {}
-    bares: dict[str, Vol] = {}
     for name in CLASSES:
         # a ship as built is bare timber; the merchantman keeps her company's livery
         if name == "trader":
@@ -4799,8 +4832,9 @@ def main():
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
         if hull.oars:
             extra[name]["oars"] = hull.oars
-        # the same hull with nobody aboard, for the inventory's portrait: what was under each hand is put back
-        bare = bares[name] = items[name].trimmed()
+        # the game stands figures on her deck (src/client/deckcrew.js), so the hull is written with nobody aboard:
+        # what was under each sculpted hand is put back
+        bare = items[name]
         if name != "trader":                                    # what she can have fitted that shows on her
             hull.cls = name
             for fit, (fv, z0) in fitting_items(hull).items():
@@ -4810,9 +4844,15 @@ def main():
             x, y, z = s["box"]
             bare.a[z:z + 7, y:y + 2, x:x + 2] = s["under"]
             bare.t[z:z + 7, y:y + 2, x:x + 2] = s["under_t"]
+        # where each hand stands, for the figures the game draws there (src/client/deckcrew.js): [across, forward, up]
+        # in art px from the hull's middle at the water, the way he faces (degrees from the bow), who he is (helm: the
+        # captain at the wheel; captain: standing; lookout: in a mast's top; hand), his shirt and his hat (colors
+        # by name), and how far aft and forward of there he can walk
+        extra[name]["crew"] = [[round((s["box"][0] + 1 - bare.W / 2) / bare.res, 2), round((s["box"][1] + 1 - bare.L / 2) / bare.res, 2),
+                                round(s["box"][2] / bare.res, 2), s["face"], *crew_role(s), *deck_beat(bare, rigs, s)] for s in hull.sailors]
         parts = None
         if want_fine(name):
-            # the fine hull goes without the game's few-voxel hands too
+            # the fine hull's crew, for tools/build_crew.mjs
             crew = []
             for s in hull.sailors:
                 x, y, z = s["box"]
@@ -4872,16 +4912,6 @@ def main():
         if vol.has_tags():
             atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
             manifest[name]["tags"] = f"assets/{name}_t.png"
-        if name in bares:
-            # laid out as the hull is, so everything else in the manifest serves both
-            bare = bares[name]
-            assert bare.a.shape == vol.a.shape, name
-            atlas(bare.strip(), bare, cols).save(OUT / f"{name}_bare.png", optimize=True)
-            atlas(normals_strip(bare), bare, cols).save(OUT / f"{name}_bare_n.png", optimize=True)
-            manifest[name]["bare"] = dict(file=f"assets/{name}_bare.png", normals=f"assets/{name}_bare_n.png")
-            if not (bare.t == vol.t).all():      # a hand stood in a mast: the mast is whole again, and tagged as one
-                atlas(bare.tag_strip(), bare, cols).save(OUT / f"{name}_bare_t.png", optimize=True)
-                manifest[name]["bare"]["tags"] = f"assets/{name}_bare_t.png"
         print(f"{name:16s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
     write_manifest(manifest)
     if args.preview:

@@ -73,13 +73,13 @@ async function loadStack(name, m) {
 }
 const ships = new Map(), fitted = new Map();
 /**
- * A class's hull and rigs, as the game sails them but with nobody on deck (the manifest's bare hull), and the stacks of
+ * A class's hull and rigs, as the game sails them but with nobody on deck (her company are figures of their own: deckcrew.js), and the stacks of
  * the fittings named that show on her (src/client/fitlook.js): { art, hull, rigs, fits }.
  */
 export function loadShip(art, fits = []) {
   if (!ships.has(art)) {
     const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-    ships.set(art, Promise.all([loadStack(art, { ...manifest[art], ...manifest[art].bare }), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
+    ships.set(art, Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r]))]).then(([hull, ...rigs]) => ({ art, hull, rigs })));
   }
   for (const f of fits) if (!fitted.has(f)) fitted.set(f, loadStack(f, manifest[f]));
   return Promise.all([ships.get(art), ...fits.map((f) => fitted.get(f))]).then(([ship, ...stacks]) => ({ ...ship, fits: stacks }));

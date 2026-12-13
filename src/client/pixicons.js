@@ -3,7 +3,7 @@
  * (hull, sails, crew, fire, weight, guns, trim). Shared by the ledger (src/client/inventory.js) and the ship's panel at sea.
  */
 // little pixel-art pictures for her condition card (10 by 10, one letter a pixel, '.' clear), drawn as runs of rects
-export const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877', d: '#4a4850', g: '#8e8c96', y: '#deb254' };
+export const PIXEL_INK = { k: '#2a1a0c', w: '#8a5228', l: '#c4874a', s: '#f4ead0', S: '#cbb98c', r: '#a6301e', f: '#e3a877', d: '#4a4850', g: '#8e8c96', y: '#deb254', b: '#3f78a8', B: '#9ccbe4' };
 export function pixelIcon(rows) {
   let rects = '';
   rows.forEach((row, y) => { for (let x = 0; x < row.length;) {

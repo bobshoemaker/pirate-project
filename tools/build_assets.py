@@ -2481,9 +2481,9 @@ def noise2(n: int, seed: int, octaves=((8, 1.0), (16, 0.5), (32, 0.25))) -> np.n
 
 
 SAND = ["#d9c182", "#ecd99f", "#f3e4b4"]
-GRASS = ["#3f8f4a", "#4fa652", "#62b85a", "#79c766", "#8fd472"]
+GRASS = ["#3c7040", "#4c8446", "#5f974d", "#76a858", "#8fb868"]      # the land shader's greens (TGRASS, TLEAF in src/shaders.js)
 ROCK = ["#5d626c", "#747a85", "#8d939d", "#a7adb6"]
-LEAF = ["#2f7a45", "#3f9650", "#58b05c", "#7cc76a"]
+LEAF = ["#285e3a", "#357642", "#4b8d4a", "#6ba558"]
 TRUNK = ["#6b4a2e", "#7d5836"]
 
 
@@ -2559,12 +2559,15 @@ def build_island(seed: int, size: int, peak: float, tower: bool) -> Vol:
                     col = hexc(SAND[min(2, z + (1 if h > 0.08 else 0))])
                 elif rocky and z >= top - 3:
                     col = hexc(ROCK[min(3, max(0, 3 - (top - z)))])
-                elif z == top:
-                    col = hexc(GRASS[min(4, 1 + (top - 2) // 2)])
-                    if (x * 5 + y * 3) % 13 == 0:
-                        col = hexc(GRASS[min(4, 2 + (top - 2) // 2)])
+                elif z == top or z >= top - 1:
+                    # lighter with height, the bands' edges broken up by the island's own noise so they are
+                    # not contour lines; the lip of each step a shade darker, not a line of earth
+                    g = int(min(4, max(1, 1 + (top - 2) / 2 + (n[y, x] - 0.5) * 2.2)))
+                    if z == top and (x * 5 + y * 3) % 13 == 0:
+                        g = min(4, g + 1)
+                    col = hexc(GRASS[g if z == top else max(0, g - 1)])
                 else:
-                    col = hexc(GRASS[0]) if z >= top - 1 else hexc("#7a6a4a")
+                    col = hexc("#7a6a4a")
                 v.set(x, y, z, col)
 
     def spot(cond, tries=400):

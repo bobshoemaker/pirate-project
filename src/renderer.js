@@ -379,7 +379,7 @@ export class Renderer {
   _landDen() { return this.chart?.terrain && this.terr?.maps[this.terr.front].origin ? this.terr.D : 1; }
 
   /** Lay the land onto the canvas: from the ring it is kept in (ring: see _landRing), or from this frame's land layer. */
-  _blitLand(ring = null) {
+  _blitLand(ring, { cam, time }) {
     const gl = this.gl, u = this.landBlit.u;
     gl.useProgram(this.landBlit.p);
     gl.bindVertexArray(this.quadVao);
@@ -394,6 +394,13 @@ export class Renderer {
     gl.uniform1f(u.uPix, this.scale);
     gl.uniform1f(u.uTargetH, this.canvas.height);
     gl.uniform2f(u.uAnchor, this._anchor[0], this._anchor[1]);
+    // the clouds' shadows, laid on as it goes down (the land itself is kept from frame to frame)
+    gl.uniform2f(u.uMid, this.mid[0], this.mid[1]);
+    gl.uniform2f(u.uCam, cam.x, cam.y);
+    gl.uniform2f(u.uCamRot, cam.cos, cam.sin);
+    gl.uniform1f(u.uSquash, SQUASH);
+    gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
+    gl.uniform1f(u.uTime, time);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -964,7 +971,7 @@ export class Renderer {
     gl.drawBuffers(both);   // the see-through layer is cleared to solid with the rest
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.drawBuffers(spritesOnly);   // only the stacks say how see-through they are
-    this._blitLand(ring);   // the land first, under everything that floats
+    this._blitLand(ring, scene);   // the land first, under everything that floats
     this._critters(scene.critters, false);   // then the sea's own creatures, which the ships sail over
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);

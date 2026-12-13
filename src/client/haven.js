@@ -92,9 +92,10 @@ const PAL = [[0, 0, 0]];
 const C = {};
 function color(name, list) { C[name] = list.map((h) => { PAL.push(hex(h)); return PAL.length - 1; }); }
 color('sand', ['#d9c182', '#ecd99f', '#f3e4b4', '#c8ae70']);
-color('grass', ['#3f8f4a', '#4fa652', '#62b85a', '#79c766', '#8fd472']);
+color('grass', ['#3c7040', '#4c8446', '#5f974d', '#76a858', '#8fb868']);     // the land shader's greens (TGRASS, TLEAF in src/shaders.js)
 color('rock', ['#5d626c', '#747a85', '#8d939d', '#a7adb6']);
-color('leaf', ['#2f7a45', '#3f9650', '#58b05c', '#7cc76a']);
+color('leaf', ['#285e3a', '#357642', '#4b8d4a', '#6ba558']);
+color('jungle', ['#18402e', '#235638', '#307041', '#47874a']);                // the darker trees of the deep woods (TJUNG)
 color('trunk', ['#6b4a2e', '#7d5836']);
 color('earth', ['#9a7a52', '#a8875c', '#8a6c48', '#b49468']);
 color('plank', ['#a37848', '#8f6a42', '#7d5836', '#6b4a2e', '#b88a56']);
@@ -201,11 +202,15 @@ function palm(V, x, y, z0, h, lean, r) {
 function tree(V, x, y, z0, rad, r) {
   const trunk = 10 + Math.floor(r() * 8);
   V.box(x - 2, y - 2, z0, x + 2, y + 2, z0 + trunk, (px, py) => C.trunk[(px + py) & 1]);
+  // no two alike: most are the dark trees of the woods around the cove, some the lighter green, and the leaves sit in clumps
+  const kind = hash(x, y, 71), leaves = kind < 0.6 ? C.jungle : C.leaf, cap = kind > 0.85 ? 0.8 : 0.88;
   V.ball(x, y, z0 + trunk + rad * 0.7, rad, (dx, dy, dz) => {
     const k = (dz + rad) / (2 * rad);
-    let i = k < 0.3 ? 0 : k < 0.55 ? 1 : k < 0.82 ? 2 : 3;
-    if (hash(x + dx, y + dy, dz) < 0.12 && i > 0) i--;
-    return C.leaf[i];
+    let i = k < 0.32 ? 0 : k < 0.6 ? 1 : k < cap ? 2 : 3;
+    const clump = hash((x + dx + 400) >> 2, (y + dy + 400 + ((dz + 64) >> 2) * 3) >> 2, 72);
+    if (clump < 0.28 && i > 0) i--;
+    else if (clump > 0.9 && i < 3) i++;
+    return leaves[i];
   });
 }
 
@@ -436,7 +441,7 @@ function sculpt() {
         const stone = vnoise(x * 0.35, y * 0.35, 21) > 0.7 && hash(x, y, 22) < 0.7;
         c = z === t ? (stone ? C.stone[hash(x >> 2, y >> 2, 23) < 0.5 ? 1 : 3] : C.earth[hash(x, y, 24) < 0.15 ? 2 : vnoise(x * 0.15, y * 0.15, 25) > 0.55 ? 1 : 0]) : C.earth[2];
       } else {
-        let g = 2 + Math.floor((vnoise(x * 0.05, y * 0.05, 9) - 0.5) * 4);
+        let g = Math.floor(2.2 + (vnoise(x * 0.05, y * 0.05, 9) * 0.6 + vnoise(x * 0.19, y * 0.19, 27) * 0.4 - 0.5) * 4.6);
         if (hash(x, y, 26) < 0.06) g++;
         c = z === t ? C.grass[Math.max(0, Math.min(4, g))] : z >= t - 1 ? C.grass[0] : C.earth[2];
       }

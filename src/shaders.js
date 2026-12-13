@@ -1340,18 +1340,20 @@ void main() {
   else if (onFace > 0.5) {
     // the face of a bluff from above: sandy dune grass on the low banks, then bare earth and scree, then rock
     float r = tall + (dth - 0.5) * 0.35 + (vnoise(w * 0.1) - 0.5) * 0.3;
-    mat = r < 0.30 ? 6 : r < 0.58 ? (dth > 0.6 ? 8 : 7) : 8;
+    mat = r < 0.30 ? 6 : r < 0.58 ? (vnoise(w * 0.3 + 21.0) + (dth - 0.5) * 0.3 > 0.55 ? 8 : 7) : 8;
   }
   else if (hr >= 46.0) mat = 8;                                             // bare peaks
   else if (h > 6.0 && orc > 0.64) { mat = 8; h = min(63.0, h + 2.0 + floor((orc - 0.64) * 40.0)); }   // outcrops standing out of the hillside
-  else if (h > 6.0 && orc > 0.60) mat = dth > 0.55 ? 8 : 7;                // and the scree round them
+  else if (h > 6.0 && orc > 0.60) mat = vnoise(w * 0.33 + 14.0) + (dth - 0.5) * 0.3 > 0.62 ? 8 : 7;   // and the scree round them, in drifts
   else if (hr >= 36.0) mat = 12;
-  else if (m < 0.36) mat = vnoise(w * 0.09) + (dth - 0.5) * 0.08 + (vnoise(w * 0.4) - 0.5) * 0.06 > 0.80 ? 7 : 6;   // dry country, bare in ragged patches
-  else if (m < 0.40) mat = dth > 0.5 ? 6 : 5;                                // dry grass going over to meadow
-  else if (m < 0.46) mat = dth > 0.985 ? 11 : 5;                             // open meadow, with flowers
-  else if (m < 0.49) mat = dth > 0.5 ? 4 : 5;                                // meadow going over to lush grass
+  else if (m < 0.36) mat = fbm(w * 0.043 + 71.0) + (vnoise(w * 0.37) - 0.5) * 0.16 + (dth - 0.5) * 0.10 > 0.63 ? 7 : 6;   // dry country, bare in ragged patches
+  // one kind of country goes over to the next in tufts and patches a few px across, not pixel by pixel
+  else if (m < 0.40) mat = vnoise(w * 0.31 + 2.0) + (dth - 0.5) * 0.30 > 0.2 + (m - 0.36) * 15.0 ? 6 : 5;   // dry grass going over to meadow
+  else if (m < 0.46) mat = dth > 0.97 && vnoise(w * 0.12 + 8.0) > 0.62 ? 11 : 5;                            // open meadow, flowers in drifts
+  else if (m < 0.49) mat = vnoise(w * 0.27 + 6.0) + (dth - 0.5) * 0.30 > 0.2 + (m - 0.46) * 20.0 ? 5 : 4;   // meadow going over to lush grass
   else mat = 4;
-  if (e < bw + 18.0 && (mat == 4 || mat == 5) && dth > 0.55) mat = 6;      // scrub behind the beach
+  // scrub behind the beach, thinning out inland
+  if ((mat == 4 || mat == 5) && e < bw + 22.0 && vnoise(w * 0.26 + 5.0) + (dth - 0.5) * 0.25 > 0.30 + (e - bw) / 22.0 * 0.55) mat = 6;
   if (clr > 0.05 && mat != 1 && mat != 2 && mat != 3 && mat != 9) {
     // round the cove's buildings: short grass, trodden bare in patches nearest them
     float k = clr + (vnoise(w * 0.07) - 0.5) * 0.5;
@@ -1371,12 +1373,18 @@ void main() {
       vec2 ctr = (cell + 0.5 + (vec2(h1, h2) - 0.5) * 0.7) * 9.0;
       if (rawDist(ctr) > -34.0 || coveClear(ctr) > 0.05 + 0.3 * h1 || siteClear(ctr) > 0.2 + 0.5 * h1) continue;
       float dens = smoothstep(0.40, 0.58, moisture(ctr)) * (mat == 12 ? 0.25 : 1.0);
-      if (h3 > dens * 0.92 + 0.05) continue;
-      bool big = dens > 0.55 && h3 < dens * 0.8;
-      float r = big ? 4.2 + h1 * 2.3 : 2.2 + h2 * 1.4;
+      // the forest is not one sheet: glades open in it, and it stands old and tall in one place, young and low in another
+      float glade = smoothstep(0.27, 0.40, fbm(ctr * 0.011 + 140.0));
+      float age = vnoise(ctr * 0.017 + 33.0);
+      // dry country grows its scrub in thickets, with open ground between
+      float thicket = (1.0 - smoothstep(0.38, 0.46, moisture(ctr))) * smoothstep(0.50, 0.66, fbm(ctr * 0.019 + 200.0)) * 0.6;
+      if (h3 > max(dens * mix(0.12, 0.92, glade), thicket) + 0.04) continue;
+      bool big = dens > 0.55 && h3 < dens * 0.8 && glade > 0.5;
+      float grown = mix(0.78, 1.28, age) * (h3 < 0.035 ? 1.3 : 1.0);            // and here and there one stands above the rest
+      float r = big ? (4.2 + h1 * 2.3) * grown : 2.2 + h2 * 1.4;
       float dd = length(w - ctr);
       if (dd > r) continue;
-      float trunk = big ? 3.0 + h2 * 4.0 : 1.0 + h1;
+      float trunk = big ? (3.0 + h2 * 4.0) * grown : 1.0 + h1;
       float t = h + trunk + sqrt(max(0.0, 1.0 - dd * dd / (r * r))) * r * 0.85 + 1.0;
       if (t > top) { top = t; bot = h + trunk * 0.6; kind = big ? (h2 > 0.5 ? 1 : 6) : 2; tv = h1; }
     }
@@ -1478,13 +1486,13 @@ const vec3 PALM  = vec3(0.110, 0.380, 0.150);
 #define C(h) vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0
 const vec3 TSAND[3] = vec3[3](C(0xd9c182), C(0xecd99f), C(0xf3e4b4));
 const vec3 TWET[3] = vec3[3](C(0xb39d68), C(0xc4ad76), C(0xd2bc84));
-const vec3 TGRASS[5] = vec3[5](C(0x3f8f4a), C(0x4fa652), C(0x62b85a), C(0x79c766), C(0x8fd472));
-const vec3 TDRY[3] = vec3[3](C(0x8f9a48), C(0xa8b05a), C(0xc2c472));
+const vec3 TGRASS[5] = vec3[5](C(0x3c7040), C(0x4c8446), C(0x5f974d), C(0x76a858), C(0x8fb868));
+const vec3 TDRY[3] = vec3[3](C(0x7c8546), C(0x929853), C(0xa9a965));
 const vec3 TEARTH[3] = vec3[3](C(0x6f5e40), C(0x8a7550), C(0xa08a62));
 const vec3 TROCK[4] = vec3[4](C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
-const vec3 TLEAF[4] = vec3[4](C(0x2f7a45), C(0x3f9650), C(0x58b05c), C(0x7cc76a));
-const vec3 TJUNG[4] = vec3[4](C(0x1f5a36), C(0x2f7a45), C(0x3f9650), C(0x58b05c));
-const vec3 TPALM[4] = vec3[4](C(0x3f9650), C(0x58b05c), C(0x7cc76a), C(0x9ad47a));
+const vec3 TLEAF[4] = vec3[4](C(0x285e3a), C(0x357642), C(0x4b8d4a), C(0x6ba558));
+const vec3 TJUNG[4] = vec3[4](C(0x18402e), C(0x235638), C(0x307041), C(0x47874a));
+const vec3 TPALM[4] = vec3[4](C(0x38793f), C(0x4f9148), C(0x6eaa54), C(0x8fbd66));
 const vec3 TTRUNK[2] = vec3[2](C(0x6b4a2e), C(0x7d5836));
 const vec3 TMUD[3] = vec3[3](C(0x6e6244), C(0x8b7b55), C(0x9e8c62));
 const vec3 TRIVER[3] = vec3[3](C(0x2d8c97), C(0x3fa6a8), C(0x8fd0cc));
@@ -1537,15 +1545,42 @@ vec4 terrain(vec2 px, ivec2 ip) {
   float dthA = bayer(ivec2(floor((vec2(ip) + 0.5) / uDen)));   // on the art-px grid, for the ground's flecks
   vec2 view = vec2(-uCamRot.y, uCamRot.x);          // across the ground towards the camera
   bool topFace = canopy ? fz >= hc.top - 1.0 / uDen : fz >= hc.g;
+  // a low step in the ground is a slope, not a bank: it is shaded as ground, by how it lies to the sun,
+  // so a hillside is one surface and not a stair of little earth faces
+  bool slope = false;
+  if (!canopy && !topFace && hc.mat != 9) {
+    Col lo = cell(hw + view * 2.0);
+    if (lo.mat != 0 && lo.mat != 9 && hc.g - lo.g <= 1.75) { topFace = true; slope = true; }
+  }
 
   // light: the slope of the surface against a high sun, or for the faces the camera sees, which way they look
-  float lam;
+  float lam, occ = 0.0;
   if (topFace) {
     float s0 = canopy ? hc.top : hc.g;
-    float gx = surface(hw + vec2(1.0, 0.0), s0) - surface(hw - vec2(1.0, 0.0), s0);
-    float gy = surface(hw + vec2(0.0, 1.0), s0) - surface(hw - vec2(0.0, 1.0), s0);
+    float gx, gy;
+    if (canopy) {
+      gx = surface(hw + vec2(1.0, 0.0), s0) - surface(hw - vec2(1.0, 0.0), s0);
+      gy = surface(hw + vec2(0.0, 1.0), s0) - surface(hw - vec2(0.0, 1.0), s0);
+    } else {
+      // the ground's own lie, over a few px, so the hills are modelled and a tree beside it doesn't tip it
+      // (a wide base, and two of them: the ground's half-px steps would show as stripes in the light over a narrow one)
+      gx = 0.0; gy = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float b = i == 0 ? 4.0 : 8.0;
+        Col e1 = cell(hw + vec2(b, 0.0)), e2 = cell(hw - vec2(b, 0.0)), e3 = cell(hw + vec2(0.0, b)), e4 = cell(hw - vec2(0.0, b));
+        gx += ((e1.mat == 0 ? s0 : e1.g) - (e2.mat == 0 ? s0 : e2.g)) / (b * 2.0);
+        gy += ((e3.mat == 0 ? s0 : e3.g) - (e4.mat == 0 ? s0 : e4.g)) / (b * 2.0);
+      }
+    }
     vec3 n = normalize(vec3(-gx * 0.5, -gy * 0.5, 1.0));
     lam = dot(n, normalize(vec3(uSun, 1.6)));       // 0.62 px of shadow per px of height, as the stacks throw
+    if (!canopy) lam = 0.848 + (lam - 0.848) * 2.2;  // level ground is 0.848: the hills' light and shade told more strongly
+    // what stands close round about shuts out the sky: the ground under the trees and at a cliff's foot, the gaps between crowns
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854, r = (i & 1) == 0 ? 2.5 : 5.0;
+      occ += clamp((surface(hw + vec2(cos(a), sin(a)) * r, s0) - s0 - 0.5) / (canopy ? 5.0 : 7.0), 0.0, 1.0);
+    }
+    occ *= 0.125;
   } else lam = 0.50 + 0.30 * dot(view, uSun);
   // shadows: anything between here and the sun that stands higher than the sun's ray
   float shade = 0.0;
@@ -1553,19 +1588,35 @@ vec4 terrain(vec2 px, ivec2 ip) {
     float t = float(i) * 2.5;
     if (surface(hw + uSun * t, 0.0) > fz + t * 1.6 + 0.5) { shade = 1.0; break; }
   }
-  float lv = lam + (dth - 0.5) * 0.10 - shade * 0.28;
+  float lv = lam + (dth - 0.5) * 0.10 - shade * 0.28 - occ * 0.40;
   int L = lv > 0.93 ? 3 : lv > 0.76 ? 2 : lv > 0.58 ? 1 : 0;
+  // the country's colour is never one green: broad reaches of it lie yellower or bluer, lighter or darker, patches
+  // within those, and it pales with height. These run smoothly from one to the next (in steps they drew contour
+  // lines of their own across open ground); the light's steps and the art-px grid keep it pixel art.
+  vec2 hwa = floor(hw) + 0.5;                                                     // per art px, as the ground's flecks are
+  float warm = clamp((fbm(hwa * 0.0052 + 60.0) - 0.30) / 0.40, 0.0, 1.0);         // 0 cool and deep .. 1 warm and light
+  float pv = clamp(vnoise(hwa * 0.041 + 12.0) * 0.7 + vnoise(hwa * 0.13 + 5.0) * 0.3, 0.0, 1.0);
 
   vec3 col;
   if (canopy) {
     int k = hc.kind;
     int i = clamp(L - (hc.v == 0 ? 1 : 0) + (topFace ? 0 : -1), 0, 3);
+    // leaves in clumps: a lighter spray here, a darker hollow there, a few px across and different at each height
+    float clump = hash(floor(hw * 0.55 + vec2(fz * 0.37, -fz * 0.23)) + 4.4);
+    int lf = clump > 0.80 ? 1 : clump < 0.16 ? -1 : 0;
     if (k == 4) col = TTRUNK[(int(fz) & 1) ^ (topFace ? 1 : 0)] * (shade > 0.5 ? 0.85 : 1.0);
     else if (k == 5) col = TROCK[clamp(L + (hc.v == 3 ? 1 : 0), 0, 3)];
-    else if (k == 3) col = TPALM[clamp(L + (topFace ? 0 : -1), 0, 3)];
-    else if (k == 6) col = TJUNG[i];
-    else if (k == 2) col = TLEAF[clamp(i + 1, 0, 3)];
-    else col = TLEAF[i];
+    else if (k == 3) col = TPALM[clamp(L + (topFace ? 0 : -1) + (lf > 0 ? 1 : 0), 0, 3)];
+    else if (k == 6) col = TJUNG[clamp(i + lf, 0, 3)];
+    else if (k == 2) col = TLEAF[clamp(i + 1 + lf, 0, 3)];
+    else col = TLEAF[clamp(i + lf, 0, 3)];
+    if (k == 1 || k == 2 || k == 6) {
+      // no two trees quite the same green: by the tree, and by the reach of country it stands in
+      if (hc.v == 1) col *= vec3(1.10, 1.03, 0.82);
+      else if (hc.v == 2) col *= vec3(0.90, 0.98, 1.00);
+      col *= mix(vec3(0.92, 0.98, 1.02), vec3(1.07, 1.03, 0.90), warm);
+      if (hc.mat == 6 || hc.mat == 7) col = mix(col, dot(col, vec3(0.3, 0.6, 0.1)) * vec3(0.98, 1.0, 0.60), 0.62);   // maquis on dry ground: dusty olive
+    }
   } else if (topFace) {
     int m = hc.mat;
     bool fleck = hc.v == 0 && dthA > 0.75;
@@ -1576,7 +1627,12 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else if (m == 5) col = TGRASS[clamp(L + (fleck ? 1 : 0), 0, 4)];
     else if (m == 6) col = TDRY[clamp(L - 1 + (fleck ? 1 : 0), 0, 2)];
     else if (m == 7) col = TEARTH[clamp(L - 1, 0, 2)];
-    else if (m == 8) col = limestone(hw) ? TLIME[clamp(L + 2 + (fleck ? -1 : 0), 0, 5)] : TROCK[clamp(L + (fleck ? -1 : 0), 0, 3)];
+    else if (m == 8) {
+      // bare rock is jointed: dark cracks wander across it, and it breaks into slabs that each catch the light a little differently
+      float crack = abs(vnoise(hw * 0.19 + 3.0) - 0.5), crack2 = abs(vnoise(hw * 0.23 + vec2(40.0, 9.0)) - 0.5);
+      int rk = (min(crack, crack2) < 0.028 ? -1 : 0) + (hash(floor(hw * 0.16 + vec2(vnoise(hw * 0.05) * 2.0)) + 7.7) > 0.6 ? 1 : 0) - 1;
+      col = limestone(hw) ? TLIME[clamp(L + 2 + rk + (fleck ? -1 : 0), 0, 5)] : TROCK[clamp(L + rk + 1 + (fleck ? -1 : 0), 0, 3)];
+    }
     else if (m == 9) {
       col = TRIVER[shade > 0.5 ? 0 : 1];
       if (hash(floor(hw / 2.0) + floor(uTime * 1.5)) > 0.94) col = TRIVER[2];   // glints on the current
@@ -1584,6 +1640,11 @@ vec4 terrain(vec2 px, ivec2 ip) {
     else if (m == 10) col = TMUD[clamp(L - 1, 0, 2)];
     else if (m == 11) col = TFLOWER[hc.v];
     else col = mix(TGRASS[clamp(L - 1, 0, 4)], TROCK[clamp(L, 0, 3)], fleck ? 0.6 : 0.25);
+    if (m == 4 || m == 5 || m == 6 || m == 12) {
+      col *= m == 6 ? mix(vec3(0.95), vec3(1.04, 1.02, 0.94), warm) : mix(vec3(0.90, 0.97, 1.00), vec3(1.10, 1.04, 0.86), warm);   // the reach it lies in
+      col *= mix(vec3(0.93, 0.95, 0.94), vec3(1.05, 1.04, 0.98), pv);            // patches within it
+      col = mix(col, vec3(0.66, 0.70, 0.56), clamp((hc.g - 14.0) / 60.0, 0.0, 0.30));   // thinner and paler on the heights
+    } else if (m == 2 || m == 3 || m == 7 || m == 8) col *= mix(0.95, 1.04, pv);
   } else {
     // the faces the camera sees: sand banks, a lip of turf over earth, rock in the tall cliffs
     int m = hc.mat;
@@ -1726,14 +1787,32 @@ uniform vec2 uAnchor;
 uniform float uDen;
 uniform int uRing;       // 0: uLand is the screen's land layer; else the ring of that many texels a side (Renderer._landRing)
 uniform vec2 uS;         // the ring: where the world's anchor point lies on the screen, art px
+uniform vec2 uMid;       // the camera, as LAND_FS has it, to find the world point under a pixel
+uniform vec2 uCam;
+uniform vec2 uCamRot;
+uniform float uSquash;
+uniform vec2 uSwell;     // the clouds drift with the swell, as their shadows on the sea do
+uniform float uTime;
 out vec4 o;
+${WATER_NOISE}
+// The clouds' shadows cross the land as they cross the sea: the same clouds (WATER_FIELD_FS), on the land pixel's own
+// grid so the shadow's edge is told in land pixels. The land itself is kept from frame to frame; only this moves.
+vec4 clouded(vec4 c, vec2 fa) {
+  if (c.a < 0.72) return c;                                  // a river: not a color but word for the water shader
+  vec2 q = (floor(fa * uDen) + 0.5) / uDen;
+  vec2 r = vec2(q.x - uMid.x, (q.y - uMid.y) / uSquash);
+  vec2 w = uCam + vec2(r.x * uCamRot.x - r.y * uCamRot.y, r.x * uCamRot.y + r.y * uCamRot.x);
+  float cloud = smoothstep(0.50, 0.72, fbm((w + uSwell * uTime * 7.0) * 0.0021 + 40.0));
+  c.rgb *= mix(vec3(1.0), vec3(0.74, 0.78, 0.84), cloud);
+  return c;
+}
 void main() {
   vec2 fa = vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) / uPix;
   if (uRing > 0) {
     ivec2 g = ivec2(floor((fa - uS) * uDen)) & (uRing - 1);   // a power of two: & wraps negative indices too
     vec4 c = texelFetch(uLand, g, 0);
     if (c.a == 0.0) discard;
-    o = c;
+    o = clouded(c, fa);
     return;
   }
   ivec2 a = ivec2(floor((fa - uAnchor) * uDen));
@@ -1741,5 +1820,5 @@ void main() {
   if (t.x < 0 || t.y < 0 || t.x >= int(uLandSize.x) || t.y >= int(uLandSize.y)) discard;
   vec4 c = texelFetch(uLand, t, 0);
   if (c.a == 0.0) discard;
-  o = c;
+  o = clouded(c, fa);
 }`;

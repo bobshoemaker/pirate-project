@@ -33,11 +33,10 @@ async function loadStack(name, m) {
   return s;
 }
 
-/** A class's hull as the game sails her (hands on deck, unless bare) and her rigs, and any fitting stacks named. */
-export async function loadShip(art, { bare = false, fits = [] } = {}) {
+/** A class's hull (nobody on deck: her company are figures of their own, deckcrew.js) and her rigs, and any fitting stacks named. */
+export async function loadShip(art, { fits = [] } = {}) {
   const rigs = Object.keys(manifest).filter((k) => manifest[k].parent === art);
-  const hullM = bare ? { ...manifest[art], ...manifest[art].bare } : manifest[art];
-  const [hull, ...rest] = await Promise.all([loadStack(art, hullM), ...rigs.map((r) => loadStack(r, manifest[r])), ...fits.map((f) => loadStack(f, manifest[f]))]);
+  const [hull, ...rest] = await Promise.all([loadStack(art, manifest[art]), ...rigs.map((r) => loadStack(r, manifest[r])), ...fits.map((f) => loadStack(f, manifest[f]))]);
   return { art, hull, rigs: rest.slice(0, rigs.length), fits: rest.slice(rigs.length) };
 }
 

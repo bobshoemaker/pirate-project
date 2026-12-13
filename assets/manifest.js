@@ -8,7 +8,9 @@
 // Rigs (parent set) turn about their mast: along is the mast's distance forward of
 // the hull's centre in art px, zBase the slice they start at, sails each square
 // sail's head and foot slices, reach how far aft a fore-and-aft sail or flag runs.
-// A hull's bare is the same stack with no hands on deck, for the inventory's portrait.
+// A hull has nobody on deck: her crew is where each of her company stands, for src/client/deckcrew.js: [across, forward, up]
+// in art px from the hull's middle at the water, the way he faces (degrees from the bow), who he is (helm, captain,
+// lookout or hand), his shirt and hat (colors by name), and how far aft and forward of there he can walk.
 // Kinds 8, 9 and 10 are what a fitting may change on her: her bottom, her side's planking, a gun's barrel (G 1 at
 // the muzzle to 11 at the breech, 12 the knob); kind 12 a gun's carriage (G 2 to 7 inboard from her side, + 10 its bed,
 // + 20 the step under the breech). <ship>_fit_<fitting> is a fitting that shows on her (fitting, fitOf),
@@ -76,12 +78,75 @@ export default {
       "stern": -31.0,
       "masthead": 56
     },
-    "tags": "assets/frigate_t.png",
-    "bare": {
-      "file": "assets/frigate_bare.png",
-      "normals": "assets/frigate_bare_n.png",
-      "tags": "assets/frigate_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -15.5,
+        9.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -6.5,
+        0.0,
+        6.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        1.5,
+        0.0
+      ],
+      [
+        5.5,
+        4.0,
+        6.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        1.0,
+        0.0
+      ],
+      [
+        5.0,
+        9.0,
+        6.5,
+        -104,
+        "hand",
+        "white",
+        "dark",
+        1.5,
+        0.0
+      ],
+      [
+        -1.0,
+        22.0,
+        8.5,
+        -17,
+        "hand",
+        "red",
+        "white",
+        1.0,
+        0.5
+      ],
+      [
+        1.5,
+        -3.0,
+        31.5,
+        0,
+        "lookout",
+        "white",
+        "red",
+        0,
+        0
+      ]
+    ],
+    "tags": "assets/frigate_t.png"
   },
   "frigate_fit_swivels": {
     "file": "assets/frigate_fit_swivels.png",
@@ -769,11 +834,64 @@ export default {
       "stern": -26.0,
       "masthead": 50
     },
-    "tags": "assets/brig_t.png",
-    "bare": {
-      "file": "assets/brig_bare.png",
-      "normals": "assets/brig_bare_n.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -19.0,
+        7.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -5.0,
+        0.0,
+        5.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        0.5,
+        1.0
+      ],
+      [
+        4.5,
+        1.5,
+        5.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        2.0,
+        0.0
+      ],
+      [
+        -1.0,
+        21.5,
+        7.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        1.5,
+        -4.5,
+        28.5,
+        0,
+        "lookout",
+        "white",
+        "red",
+        0,
+        0
+      ]
+    ],
+    "tags": "assets/brig_t.png"
   },
   "brig_fit_swivels": {
     "file": "assets/brig_fit_swivels.png",
@@ -1362,11 +1480,42 @@ export default {
       "stern": -20.0,
       "masthead": 44
     },
-    "tags": "assets/sloop_t.png",
-    "bare": {
-      "file": "assets/sloop_bare.png",
-      "normals": "assets/sloop_bare_n.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -16.0,
+        5.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -3.0,
+        2.5,
+        5.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        0.5,
+        1.0
+      ],
+      [
+        1.0,
+        15.0,
+        5.5,
+        -41,
+        "hand",
+        "blue",
+        "dark",
+        1.0,
+        0.5
+      ]
+    ],
+    "tags": "assets/sloop_t.png"
   },
   "sloop_fit_swivels": {
     "file": "assets/sloop_fit_swivels.png",
@@ -1873,11 +2022,75 @@ export default {
       "stern": -31.0,
       "masthead": 56
     },
-    "tags": "assets/trader_t.png",
-    "bare": {
-      "file": "assets/trader_bare.png",
-      "normals": "assets/trader_bare_n.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -15.5,
+        9.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -6.5,
+        0.0,
+        6.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        3.5,
+        0.0
+      ],
+      [
+        5.5,
+        4.0,
+        6.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        3.5,
+        3.5
+      ],
+      [
+        5.0,
+        9.0,
+        6.5,
+        -104,
+        "hand",
+        "white",
+        "dark",
+        3.5,
+        0.0
+      ],
+      [
+        -1.0,
+        22.0,
+        8.5,
+        -17,
+        "hand",
+        "red",
+        "white",
+        1.0,
+        0.5
+      ],
+      [
+        1.5,
+        -3.0,
+        31.5,
+        0,
+        "lookout",
+        "white",
+        "red",
+        0,
+        0
+      ]
+    ],
+    "tags": "assets/trader_t.png"
   },
   "trader_fore": {
     "file": "assets/trader_fore.png",
@@ -2056,12 +2269,53 @@ export default {
       "stern": -25.0,
       "masthead": 53
     },
-    "tags": "assets/schooner_t.png",
-    "bare": {
-      "file": "assets/schooner_bare.png",
-      "normals": "assets/schooner_bare_n.png",
-      "tags": "assets/schooner_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -22.0,
+        4.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -2.5,
+        2.0,
+        4.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        3.0,
+        0.0
+      ],
+      [
+        2.0,
+        5.0,
+        4.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        0.0,
+        1.0
+      ],
+      [
+        0.5,
+        19.5,
+        4.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ]
+    ],
+    "tags": "assets/schooner_t.png"
   },
   "schooner_fit_swivels": {
     "file": "assets/schooner_fit_swivels.png",
@@ -2633,12 +2887,53 @@ export default {
       "stern": -28.0,
       "masthead": 49
     },
-    "tags": "assets/fluyt_t.png",
-    "bare": {
-      "file": "assets/fluyt_bare.png",
-      "normals": "assets/fluyt_bare_n.png",
-      "tags": "assets/fluyt_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -16.5,
+        10.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -4.5,
+        1.0,
+        5.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        4.0,
+        5.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        -1.0,
+        23.0,
+        7.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ]
+    ],
+    "tags": "assets/fluyt_t.png"
   },
   "fluyt_fit_swivels": {
     "file": "assets/fluyt_fit_swivels.png",
@@ -3247,12 +3542,75 @@ export default {
       "stern": -33.0,
       "masthead": 60
     },
-    "tags": "assets/galleon_t.png",
-    "bare": {
-      "file": "assets/galleon_bare.png",
-      "normals": "assets/galleon_bare_n.png",
-      "tags": "assets/galleon_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -17.0,
+        12.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -5.5,
+        0.5,
+        6.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        0.0,
+        0.0
+      ],
+      [
+        5.0,
+        2.5,
+        6.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        2.5,
+        0.5
+      ],
+      [
+        5.0,
+        11.0,
+        6.5,
+        -104,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        -1.5,
+        25.5,
+        11.5,
+        -17,
+        "hand",
+        "red",
+        "white",
+        3.5,
+        3.5
+      ],
+      [
+        1.5,
+        -26.0,
+        16.5,
+        60,
+        "hand",
+        "red",
+        "dark",
+        2.0,
+        0.0
+      ]
+    ],
+    "tags": "assets/galleon_t.png"
   },
   "galleon_fit_swivels": {
     "file": "assets/galleon_fit_swivels.png",
@@ -3948,12 +4306,64 @@ export default {
         ]
       ]
     },
-    "tags": "assets/xebec_t.png",
-    "bare": {
-      "file": "assets/xebec_bare.png",
-      "normals": "assets/xebec_bare_n.png",
-      "tags": "assets/xebec_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -21.0,
+        6.5,
+        0,
+        "captain",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -1.5,
+        -2.5,
+        4.5,
+        12,
+        "hand",
+        "white",
+        "red",
+        0.0,
+        0.0
+      ],
+      [
+        1.5,
+        6.0,
+        4.5,
+        -41,
+        "hand",
+        "red",
+        "white",
+        0.0,
+        0.0
+      ],
+      [
+        -1.0,
+        11.5,
+        4.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        1.5,
+        -7.0,
+        4.5,
+        -17,
+        "hand",
+        "blue",
+        "white",
+        2.0,
+        2.5
+      ]
+    ],
+    "tags": "assets/xebec_t.png"
   },
   "xebec_fit_swivels": {
     "file": "assets/xebec_fit_swivels.png",
@@ -4516,11 +4926,53 @@ export default {
       "stern": -25.0,
       "masthead": 50
     },
-    "tags": "assets/dhow_t.png",
-    "bare": {
-      "file": "assets/dhow_bare.png",
-      "normals": "assets/dhow_bare_n.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -19.5,
+        10.5,
+        0,
+        "captain",
+        "white",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -2.0,
+        -0.5,
+        5.5,
+        102,
+        "hand",
+        "white",
+        "white",
+        0.0,
+        0.0
+      ],
+      [
+        2.0,
+        9.0,
+        5.5,
+        -91,
+        "hand",
+        "blue",
+        "white",
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        18.5,
+        5.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.5
+      ]
+    ],
+    "tags": "assets/dhow_t.png"
   },
   "dhow_fit_swivels": {
     "file": "assets/dhow_fit_swivels.png",
@@ -5031,11 +5483,53 @@ export default {
       "stern": -28.0,
       "masthead": 55
     },
-    "tags": "assets/junk_t.png",
-    "bare": {
-      "file": "assets/junk_bare.png",
-      "normals": "assets/junk_bare_n.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -23.0,
+        13.5,
+        0,
+        "captain",
+        "blue",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -3.0,
+        -0.5,
+        5.5,
+        102,
+        "hand",
+        "blue",
+        "dark",
+        3.5,
+        3.5
+      ],
+      [
+        3.0,
+        5.5,
+        5.5,
+        -91,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        -1.0,
+        24.0,
+        8.5,
+        36,
+        "hand",
+        "blue",
+        "dark",
+        0.5,
+        0.0
+      ]
+    ],
+    "tags": "assets/junk_t.png"
   },
   "junk_fit_swivels": {
     "file": "assets/junk_fit_swivels.png",
@@ -5657,12 +6151,75 @@ export default {
         ]
       ]
     },
-    "tags": "assets/piragua_t.png",
-    "bare": {
-      "file": "assets/piragua_bare.png",
-      "normals": "assets/piragua_bare_n.png",
-      "tags": "assets/piragua_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -12.5,
+        2.5,
+        0,
+        "captain",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -0.5,
+        -6.5,
+        2.5,
+        12,
+        "hand",
+        "white",
+        "red",
+        0.0,
+        0.0
+      ],
+      [
+        1.0,
+        -3.0,
+        2.5,
+        -41,
+        "hand",
+        "blue",
+        "dark",
+        3.5,
+        1.0
+      ],
+      [
+        -0.5,
+        2.5,
+        2.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        1.0,
+        8.5,
+        2.5,
+        -17,
+        "hand",
+        "red",
+        "white",
+        1.0,
+        0.0
+      ],
+      [
+        -0.5,
+        12.0,
+        2.5,
+        60,
+        "hand",
+        "white",
+        "red",
+        0.0,
+        0.0
+      ]
+    ],
+    "tags": "assets/piragua_t.png"
   },
   "piragua_fit_swivels": {
     "file": "assets/piragua_fit_swivels.png",
@@ -6061,12 +6618,53 @@ export default {
       "stern": -24.0,
       "masthead": 50
     },
-    "tags": "assets/brigantine_t.png",
-    "bare": {
-      "file": "assets/brigantine_bare.png",
-      "normals": "assets/brigantine_bare_n.png",
-      "tags": "assets/brigantine_bare_t.png"
-    }
+    "crew": [
+      [
+        0.0,
+        -19.0,
+        7.5,
+        0,
+        "helm",
+        "red",
+        "dark",
+        0,
+        0
+      ],
+      [
+        -4.0,
+        0.5,
+        5.5,
+        102,
+        "hand",
+        "white",
+        "red",
+        1.0,
+        1.0
+      ],
+      [
+        3.5,
+        3.5,
+        5.5,
+        -91,
+        "hand",
+        "blue",
+        "dark",
+        0.0,
+        0.0
+      ],
+      [
+        -1.0,
+        18.5,
+        5.5,
+        36,
+        "hand",
+        "white",
+        "dark",
+        0.0,
+        0.0
+      ]
+    ],
+    "tags": "assets/brigantine_t.png"
   },
   "brigantine_fit_swivels": {
     "file": "assets/brigantine_fit_swivels.png",

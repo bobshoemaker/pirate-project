@@ -26,7 +26,7 @@ const shipK = (h) => (32 + (h - 136) * 0.08) / h;
 const SHIP_SS = 4;                   // samples a side taken in each chart px of her, so she comes out smooth
 
 /**
- * A ship as seen from straight above: the slices of her hull (the manifest's bare hull, nobody on deck) and of her rigs
+ * A ship as seen from straight above: the slices of her hull (nobody on deck) and of her rigs
  * with their sails set (a furled sail's texels left out: tags R 3 or 4, as in src/shaders.js), laid one over the next
  * from the keel up, so what is highest shows. Her flag is left out. { w, h, d } in the hull's voxels, the bow toward
  * +y as in the strips; null until it has loaded, and then onLoad is called.
@@ -43,7 +43,7 @@ function topView(art, onLoad) {
   tops.set(art, null);
   const hull = manifest[art];
   if (!hull) return null;
-  const parts = [{ m: hull, file: hull.bare?.file || hull.file, ox: 0, oy: 0, z0: 0 }];
+  const parts = [{ m: hull, file: hull.file, ox: 0, oy: 0, z0: 0 }];
   for (const m of Object.values(manifest)) {
     if (m.parent !== art || m.kind === 'flag') continue;
     // a rig stands centered across her, along her by m.along art px (two voxels to the px), from m.zBase up

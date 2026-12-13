@@ -58,7 +58,7 @@ import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
-import { gaugeURL } from './client/gilt.js';
+import { gaugeURL, ringURL } from './client/gilt.js';
 import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
 import { statusesOf, showStatuses, StatusTip } from './client/status.js';
 import { Soundscape } from './client/soundscape.js';
@@ -1486,6 +1486,7 @@ let hudState = '';
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 // the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
 document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
+for (const kind of ['buff', 'nerf', 'off']) document.documentElement.style.setProperty('--ring-' + kind, `url(${ringURL(kind)})`);   // the status icons' rings
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
 // a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
 hud.ammo.innerHTML = AMMO_ORDER.map((id, k) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (${k + 1})">${SHOT_ICONS[id]}<b>0</b></button>`).join('');

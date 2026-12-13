@@ -390,6 +390,44 @@ let crates = [];
  * stack kept for each, by id, as the snapshots replace the crates.
  */
 const FLOTSAM = ['flotsam_crate', 'flotsam_cask', 'flotsam_crate_cask'];
+/**
+ * Powder kegs afloat (a consumable: World.dropKeg), as the server last told us: [id, x, y, armed, fuse seconds left].
+ * Each is a little keg on end bobbing in the water (flotsam_keg) with its match sputtering: a steady glow while it
+ * arms, then spitting sparks, faster as the fuse runs down.
+ */
+let kegs = [];
+const kegStacks = new Map();
+function kegStack(g, t) {
+  if (!tex?.flotsam_keg) return null;
+  const [id, x, y] = g;
+  let s = kegStacks.get(id);
+  if (!s) kegStacks.set(id, s = { tex: tex.flotsam_keg, ao: 1, foamRing: 0.3, shallows: false });
+  s.x = x; s.y = y;
+  s.heading = id * 2.1 + Math.sin(t * 0.2 + id) * 0.5;
+  s.sunk = 1.1 - Math.sin(t * 2.3 + id) * 0.3;
+  s.roll = Math.sin(t * 1.6 + id) * 0.09; s.pitch = Math.sin(t * 1.3 + id * 2) * 0.08;
+  return s;
+}
+function drawKegs(renderer, cam, t, dt) {
+  for (const g of kegs) {
+    const [id, x, y, armed, left] = g, bob = Math.sin(t * 2.3 + id) * 0.3;
+    if (!tex?.flotsam_keg) {     // the stacks not loaded: a dark blob for it
+      const [sx, sy] = renderer.project(cam, x, y, 1 + bob);
+      batches.air.add(Math.round(sx) + 0.5, Math.round(sy) + 0.5, 1.8, 1.8, 0.25, 0.17, 0.11, 1);
+    }
+    // the lit end of the match: it glows while the keg arms, then sputters, faster as the fuse runs down
+    const top = 4.6 + bob, rate = armed ? (left < 6 ? 22 : 12) : 5;
+    const on = armed ? Math.sin(t * rate + id * 3) > -0.3 : true, hot = 0.5 + 0.5 * Math.sin(t * rate + id);
+    const [sx, sy] = renderer.project(cam, x, y, top);
+    if (on) batches.air.add(sx, sy, armed ? 0.9 : 0.6, armed ? 0.9 : 0.6, 1, 0.55 + 0.4 * hot, 0.15 + 0.25 * hot, 1);
+    if (armed && Math.random() < dt * (left < 6 ? 14 : 6)) {
+      const a = Math.random() * Math.PI * 2, v = 6 + Math.random() * 8;
+      fx.air.push({ x, y, z: top, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 8 + Math.random() * 10, r0: 0.45, r1: 0.2, life: 0.35, age: 0, g: 60, col: [1, 0.75, 0.3] });
+    }
+    if (Math.random() < dt * 1.6) fx.air.push({ x, y, z: top + 0.5, vx: wind.x * 5, vy: wind.y * 5, vz: 5, r0: 0.5, r1: 1.6, life: 1.1, age: 0, g: 0, drag: 0.8, smoke: true });
+    batches.foam.add(...renderer.project(cam, x, y), 2.4, 2.4 * SQUASH, 0, 0.3 + 0.12 * Math.sin(t * 3 + id), 0, 1);
+  }
+}
 const crateStacks = new Map();
 function crateStack(c, t) {
   const tx = tex?.[FLOTSAM[c.id % FLOTSAM.length]];
@@ -474,6 +512,7 @@ function onMessage(data) {
   } else if (msg.t === 's') {
     for (const [id, name, player] of msg.info) names.set(id, { name, player: !!player });
     onMe(msg.me);
+    kegs = msg.kegs || [];
     for (const ev of msg.ev) onEvent(ev);
   } else if (msg.t === 'kicked') {
     showMsg('This captain has come aboard in another window');
@@ -620,6 +659,9 @@ function playEvent(ev) {
     sealife.scare(ev.x + dx, ev.y + dy);
     sound.event(ev, ev.x + dx, ev.y + dy, ev.ship === shipId);
     if (ev.ship === shipId) shake = Math.max(shake, 0.16 * (ev.recoil || 1));
+  } else if (ev.t === 'keg') {
+    fx.splash(ev.x, ev.y, 0.5);
+    sound.event(ev, ev.x, ev.y, ev.ship === shipId);
   } else if (ev.t === 'hit') {
     fx.balls.delete(ev.id);
     const [dx, dy] = shiftFor(ev.ship, ev.time);
@@ -630,6 +672,17 @@ function playEvent(ev) {
       if (v) { v.flash = 0.5; v.kick += (Math.random() < 0.5 ? -1 : 1) * 0.05; }
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
     else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
+    else if (ev.k === 'keg') {
+      // a powder keg goes off at the waterline: a great column of water, fire and smoke, and the staves flung about
+      const on = views.get(ev.on);
+      fx.splash(x, y, 2.6);
+      fx.burst(x, y, 2, [[1, 0.85, 0.35], [1, 0.55, 0.15], [1, 0.7, 0.25], [0.35, 0.25, 0.18]], 30, 70, wind);
+      for (let i = 0; i < 5; i++) fx.air.push({ x: x + fx.rand(-3, 3), y: y + fx.rand(-3, 3), z: 3, vx: fx.rand(-6, 6) + wind.x * 6, vy: fx.rand(-6, 6) + wind.y * 6, vz: fx.rand(6, 14), r0: 2.5, r1: fx.rand(5, 8), life: fx.rand(1.4, 2.2), age: 0, g: 0, drag: 1.5, smoke: true });
+      fx.hullHit(x, y, 3, wind);
+      if (on) { on.flash = 1; on.kick += (Math.random() < 0.5 ? -1 : 1) * 0.12; }
+      if (meView && Math.hypot(x - meView.x, y - meView.y) < 260) shake = Math.max(shake, ev.on === shipId ? 0.6 : 0.3);
+      kegs = kegs.filter((g) => g[0] !== ev.keg); kegStacks.delete(ev.keg);
+    }
     else if (ev.k === 'bomb') {
       // a mortar's bomb bursts: fire and splinters, on a deck or over the water
       const on = views.get(ev.on);
@@ -1040,6 +1093,7 @@ function draw(renderer, t) {
       batches.cable.add(sx, sy, dot * (kind ? 1.4 : 1), dot * (kind ? 1.4 : 1), c[0], c[1], c[2], z);
     }
   }
+  drawKegs(renderer, cam, t, frameDt);
   drawBoardings(renderer, t);
   // castaways on their rafts, drifting
   if (VOYAGE) {
@@ -1054,6 +1108,8 @@ function draw(renderer, t) {
     const s = crateStack(c, t); if (s) stacks.push(s);
     if (unsearched.has(c.id) && tex?.flotsam_coin) stacks.push(glintStack(c, t, cam));
   }
+  for (const g of kegs) { const s = kegStack(g, t); if (s) stacks.push(s); }
+  if (kegStacks.size > kegs.length) { const ids = new Set(kegs.map((g) => g[0])); for (const id of kegStacks.keys()) if (!ids.has(id)) kegStacks.delete(id); }
   if (crateStacks.size > crates.length) { const ids = new Set(crates.map((c) => c.id)); for (const id of crateStacks.keys()) if (!ids.has(id)) crateStacks.delete(id); }
   if (raids && !inside?.active) stacks.push(...raids.stacks(t));   // the landing parties' boats
   for (const v of views.values()) if (!v.ship.gone && v.sunk < 40) stacks.push(...v.stacks);

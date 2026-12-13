@@ -7249,5 +7249,14 @@ export default {
     "count": 10,
     "cols": 10,
     "res": 2
+  },
+  "flotsam_keg": {
+    "file": "assets/flotsam_keg.png",
+    "normals": "assets/flotsam_keg_n.png",
+    "w": 10,
+    "h": 10,
+    "count": 11,
+    "cols": 11,
+    "res": 2
   }
 };

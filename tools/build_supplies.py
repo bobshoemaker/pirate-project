@@ -590,6 +590,9 @@ HOOP = ["#3c3f46", "#474a52"]
 TIN = ["#a7adb5", "#959ba4"]
 LINT = ["#ece6d6", "#ddd6c4"]
 GLASS = ["#3d6b4a", "#47795a"]
+TALLOW = ["#e8dcb4", "#ddd0a4", "#efe4c0"]         # hard white fat, a little yellowed
+POWDER = ["#4a3424", "#3c2a1d", "#52392a"]         # a powder keg's staves, tarred dark
+COPPER = ["#b0683a", "#c47a46"]                    # its hoops: copper, so no iron strikes a spark
 SPAR = ["#c9a36a", "#bb955e", "#d2ad76"]
 
 
@@ -723,6 +726,34 @@ def smoke_pots() -> BA.Vol:
     return M.done()
 
 
+def tallow() -> BA.Vol:
+    # a squat tub of tallow and slush, filled near to the brim, with a swab of oakum on a stick standing in it
+    M = Model(22, 22, 16)
+    upright(M, 10, 10, 0, 8, 5.2, 5.8, STAVE, seed=1, hollow=0.9, fill=TALLOW[0], fill_at=7, bands=(1.2, 6.4))
+    lump = (np.hypot(M.CX - 11.5, M.CY - 9) < 2.2) & (M.CZ >= 7) & (M.CZ < 7.4 + 1.2 * (1 - np.hypot(M.CX - 11.5, M.CY - 9) / 2.2))
+    _shade(M, lump, 11.5, 9, 7.5, 2.2, TALLOW, seed=2, amt=0.3)
+    M.paint((np.hypot(M.CX - 8 - (M.CZ - 7) * 0.35, M.CY - 11) < 0.6) & (M.CZ >= 6) & (M.CZ < 15), SPAR[0])   # the stick
+    swab = (np.hypot(M.CX - 8 - 0.35, M.CY - 11) < 1.5) & (M.CZ >= 6.5) & (M.CZ < 8)
+    _shade(M, swab, 8.3, 11, 7.2, 1.5, ROPE, seed=0, amt=0.3)
+    return M.done()
+
+
+def powder_keg() -> BA.Vol:
+    # a small keg on end, tarred dark, copper hoops, with a length of slow match standing out of its bung, lit
+    M = Model(20, 20, 20)
+    upright(M, 9, 9, 0, 12, 4.4, 4.4, POWDER, seed=0, bulge=0.9, bands=(1.3, 3.0, 9.0, 10.7), band=COPPER)
+    ang = np.arctan2(M.CY - 9, M.CX - 9)
+    stave = (np.floor((ang + np.pi) / (2 * np.pi) * 12) % 2 == 0) & (M.a[..., 3] > 0) & (np.hypot(M.CX - 9, M.CY - 9) > 4.0) & (M.CZ < 12)
+    M.a[stave, :3] = (M.a[stave, :3].astype(np.float32) * 0.86).astype(np.uint8)
+    M.paint((np.hypot(M.CX - 10, M.CY - 9) < 1.0) & (np.abs(M.CZ - 12.2) < 0.6), TAR)                    # the bung
+    M.paint((np.abs(M.CX - 10) < 0.5) & (np.abs(M.CY - 9) < 0.5) & (M.CZ >= 12) & (M.CZ < 15.5), ROPE[0])  # the match
+    M.paint((np.abs(M.CX - 10.6) < 0.5) & (np.abs(M.CY - 9) < 0.5) & (M.CZ >= 15) & (M.CZ < 16), ROPE[1])
+    M.paint((np.abs(M.CX - 11.3) < 0.6) & (np.abs(M.CY - 9) < 0.6) & (M.CZ >= 15) & (M.CZ < 16.2), "#ff9a30")   # its lit end
+    wisp = (M.CX - 12.2) ** 2 + (M.CY - 9) ** 2 + (M.CZ - 17.6) ** 2 <= 1.3 ** 2
+    _shade(M, wisp, 12.2, 9, 17.6, 1.3, ["#c9cdd2", "#b9bec5"], seed=0, amt=0.2)
+    return M.done()
+
+
 ITEMS = {
     # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
     "round_shot_1": lambda: round_shot(1),
@@ -738,6 +769,8 @@ ITEMS = {
     "spare_spar": spare_spar,
     "grog": grog,
     "smoke_pots": smoke_pots,
+    "tallow": tallow,
+    "powder_keg": powder_keg,
 }
 
 

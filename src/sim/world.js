@@ -46,6 +46,8 @@ const HEAT_FIRE = 5;                     // red-hot shot (a shot furnace) starts
 // what a mortar's bomb does bursting on a deck, and near one: hull points (through any armor), mean hands lost (on a
 // full deck), the chance of a fire
 export const BOMB = { direct: 6, near: 1.5, crew: 1, nearCrew: 0.3, fire: 0.25, nearFire: 0.05 };
+// and a powder keg's (STORE_USE.keg in src/sim/ship.js), in the same terms: it goes off against her side at the waterline
+const KEG_BLOW = (() => { const k = STORE_USE.keg; return { direct: k.hull, near: k.near, crew: k.crew, nearCrew: k.nearCrew, fire: k.fire, nearFire: k.nearFire, text: 'A powder keg goes off against her side!' }; })();
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
 export const MERCHANT_SPEED = 0.85;      // merchantmen sail shorthanded and deep, slower than the same class in a captain's hands
 const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantman, close enough to plunder her
@@ -122,6 +124,8 @@ export class World {
     this.balls = [];
     this.pending = [];
     this.crates = new Map();
+    this.kegs = new Map();             // powder kegs dropped astern, afloat with their fuses lit (dropKeg)
+    this.nextKeg = 1;
     this.boardings = new Map();        // attacker's ship id -> a boarding fight (src/sim/boarding.js)
     this.players = new Map();
     this.events = [];
@@ -1174,7 +1178,7 @@ export class World {
       p.inside = false;
       // Each departure starts a fresh private expedition population.
       for (const [id, other] of this.ships) if (!other.owner) this.ships.delete(id);
-      this.crates.clear(); this.balls.length = 0; this.pending.length = 0;
+      this.crates.clear(); this.kegs.clear(); this.balls.length = 0; this.pending.length = 0;
       for (const [role, count] of Object.entries(this.npcCounts)) for (let i = 0; i < count; i++) this.spawnNpc(role, true);
       prof.inventory.raid = { id: `${prof.uid}-${Date.now()}`, time: this.t };
       Object.assign(s, {
@@ -1353,6 +1357,54 @@ export class World {
   }
 
   /**
+   * A powder keg (a consumable) goes over her stern with its fuse lit. It floats where it fell, drifting a little with
+   * the wind, and once armed goes off against the first hull that touches it, hers too; shot or a burst near it sets it
+   * off at any time, and its fuse burns down in the end (updateKegs).
+   */
+  dropKeg(ship) {
+    const k = STORE_USE.keg, fx = Math.cos(ship.heading), fy = Math.sin(ship.heading), back = ship.half + k.touch + 4;
+    const keg = { id: this.nextKeg++, x: ship.x - fx * back, y: ship.y - fy * back, from: ship, armAt: this.t + k.arm, endAt: this.t + k.life };
+    this.kegs.set(keg.id, keg);
+    ship.kegCooldown = k.every;
+    this.emit({ t: 'keg', id: keg.id, x: r1(keg.x), y: r1(keg.y), ship: ship.id });
+    return keg;
+  }
+
+  /** Kegs within r of (x, y) go off a moment later, one after another: a burst or a ball in the water beside them. */
+  setOffKegs(x, y, r) {
+    for (const g of this.kegs.values()) if (!g.boom && Math.hypot(g.x - x, g.y - y) <= r) { g.boom = true; g.endAt = Math.min(g.endAt, this.t + 0.18); }
+  }
+
+  /** The kegs afloat (dropKeg): they drift, arm, and go off when touched, hit, set off or burned down. */
+  updateKegs(dt) {
+    const k = STORE_USE.keg;
+    for (const g of [...this.kegs.values()]) {
+      g.x += this.wind.x * 2 * dt; g.y += this.wind.y * 2 * dt;
+      if (this.chart.dist(g.x, g.y) < 0) { this.kegs.delete(g.id); this.emit({ t: 'kegGone', id: g.id, x: r1(g.x), y: r1(g.y) }); continue; }
+      let on = null;
+      if (this.t >= g.armAt) {
+        on = this.shipsNear(g.x, g.y, 60).find((s) => !s.gone && !s.sinking && (() => {
+          const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = g.x - s.x, dy = g.y - s.y;
+          return Math.abs(dx * fx + dy * fy) < s.half + k.touch && Math.abs(-dx * fy + dy * fx) < s.info.beam + k.touch;
+        })()) || null;
+      }
+      if (!on && !g.boom) {
+        // a ball skipping along the surface beside it
+        for (const b of this.balls) if (!b.bomb && b.z < 4 && Math.hypot(b.x - g.x, b.y - g.y) < 6) { g.boom = true; g.endAt = this.t; if (b.from) g.by = b.from; break; }
+      }
+      if (on || this.t >= g.endAt) this.kegBurst(g, on);
+    }
+  }
+
+  /** A keg goes off: against the hull that touched it (on), or in open water; anything near takes a share. */
+  kegBurst(g, on = null) {
+    this.kegs.delete(g.id);
+    const from = g.by || g.from;
+    this.burst({ from: from && !from.gone ? from : null, power: 1 }, g.x, g.y, on, KEG_BLOW, STORE_USE.keg.reach);
+    this.emit({ t: 'hit', id: 0, x: r1(g.x), y: r1(g.y), z: 0, k: 'keg', keg: g.id, on: on ? on.id : 0, ...(on ? { ship: on.id } : {}) });
+  }
+
+  /**
    * How much worse shot fired from (x, y) the way (dx, dy) scatters for smoke: STORE_USE.smoke.scatter when it is laid
    * toward a ship in smoke (smoke pots, a consumable) within range, near enough along that line; 1 when not.
    */
@@ -1370,19 +1422,20 @@ export class World {
    * A mortar's bomb bursts at (x, y), on a ship's deck (on) or in the water or on the shore: the ship it falls on takes
    * the full blow, from above, so her armor is no help; any within BOMB_R of it a share of splinters and fire.
    */
-  burst(b, x, y, on = null) {
-    for (const s of this.shipsNear(x, y, BOMB_R + 40)) {
+  burst(b, x, y, on = null, blow = BOMB, reach = BOMB_R) {
+    this.setOffKegs(x, y, reach);
+    for (const s of this.shipsNear(x, y, reach + 40)) {
       if (s.sinking || s.gone) continue;
       const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = x - s.x, dy = y - s.y;
       const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
       // how far the burst is from her hull: 0 on her deck
       const d = s === on ? 0 : Math.hypot(Math.max(0, Math.abs(al) - s.half), Math.max(0, Math.abs(ac) - s.info.beam));
-      if (d > BOMB_R) continue;
-      const k = s === on ? 1 : 1 - d / BOMB_R, power = b.power ?? 1;
-      s.hull = Math.max(0, s.hull - (s === on ? BOMB.direct : BOMB.near * k) * power * (b.bombHull ?? 1) * (s.hullScale ?? 1));
-      const r = { killed: loseCrew(s, poisson((s === on ? BOMB.crew : BOMB.nearCrew * k) * power * crowd(s))), events: [] };
-      if (s === on) r.events.push({ text: 'A bomb bursts on deck!', big: true });
-      if (Math.random() < (s === on ? BOMB.fire : BOMB.nearFire * k) * (b.bombFire ?? 1) * (s.stats.fireStart ?? 1) * wetDeck(s)) {
+      if (d > reach) continue;
+      const k = s === on ? 1 : 1 - d / reach, power = b.power ?? 1;
+      s.hull = Math.max(0, s.hull - (s === on ? blow.direct : blow.near * k) * power * (b.bombHull ?? 1) * (s.hullScale ?? 1));
+      const r = { killed: loseCrew(s, poisson((s === on ? blow.crew : blow.nearCrew * k) * power * crowd(s))), events: [] };
+      if (s === on) r.events.push({ text: blow.text || 'A bomb bursts on deck!', big: true });
+      if (Math.random() < (s === on ? blow.fire : blow.nearFire * k) * (b.bombFire ?? 1) * (s.stats.fireStart ?? 1) * wetDeck(s)) {
         if (s.fire <= 0) r.events.push({ text: 'Fire!', big: true });
         s.fire = Math.min(0.99, Math.max(s.fire, 0) + 0.25);
       }
@@ -1513,7 +1566,7 @@ export class World {
   /** A ball struck a ship: who fired it matters for retaliation, outlawry and the kill. */
   struck(target, b) {
     const from = b.from;
-    if (from) {
+    if (from && from !== target) {      // not her own keg come back on her
       target.aggro = { by: from.id, t: this.t };
       target.lastHit = { by: from.id, t: this.t };
       // captain against captain: both are in a fight now, and neither may slip away while it is on (src/sim/voyage.js)
@@ -1887,6 +1940,7 @@ export class World {
     this.updateJettison(dt);
     this.updatePrizes(dt);
     this.updateCrates(dt);
+    this.updateKegs(dt);
     this.updateSearches(dt);
     this.updateForts(dt);
 
@@ -1895,7 +1949,7 @@ export class World {
       if (p.inside) {
         s.repairCooldown = Math.max(0, (s.repairCooldown || 0) - dt);
         s.mendCooldown = Math.max(0, (s.mendCooldown || 0) - dt);
-        s.boostLeft = 0; s.grogLeft = 0; s.smokeLeft = 0; s.douseLeft = 0;
+        s.boostLeft = 0; s.grogLeft = 0; s.smokeLeft = 0; s.douseLeft = 0; s.tallowLeft = 0;
         const b = this.bases.get(p.profile.base);
         p.atPort = null; p.atBase = b ? b.id : null;
         if (b) b.lastSeen = Date.now();

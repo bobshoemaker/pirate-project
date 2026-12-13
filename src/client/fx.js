@@ -16,6 +16,8 @@ export const foam = [];       // blobs on the water surface
 export const air = [];        // smoke, spray, splinters
 export const balls = new Map();
 export const spray = [];      // water in the air: drops and mist (the renderer's spray shader)
+export const bank = [];       // the billows of a ship's smoke pots (smokeScreen), drawn by the spray shader too
+const BANK_MAX = 900;
 const SPRAY_MAX = 2500;
 
 /** A drop of water thrown from (x, y, z) at (vx, vy, vz); r its size in art px. */
@@ -265,22 +267,40 @@ export function flames(ship, view, dt, wind) {
 }
 
 /**
- * The smoke of a ship's smoke pots (a consumable): thick puffs boiling up all along her and round her, drifting slowly
- * down the wind, so she lies in a bank of it while it lasts.
+ * The smoke of a ship's smoke pots (a consumable). The pots hang over her sides, two a side, and each pours smoke:
+ * it boils off the pot small, dense and dirty, swells as it climbs, is taken by the wind and rolls away down it in a
+ * long bank, paling as it goes (some billows stay grayer than others), and thins to wisps at the far end. So a ship lying still sits in the head of her bank,
+ * and one under sail drags it out astern of her.
  */
+const POTS = [[0.55, 1], [0.55, -1], [-0.5, 1], [-0.5, -1]];     // along her (of her half length), and which side
+const POT_RATE = 5.5;                                              // billows a second from each pot
+const WIND_DRIFT = 16;                                             // art px a second the wind carries the bank
 export function smokeScreen(ship, view, dt, wind) {
-  let n = dt * 11;
-  while (n > 0) {
-    if (n < 1 && Math.random() >= n) break;
-    n -= 1;
-    const fx = Math.cos(view.heading), fy = Math.sin(view.heading), al = rand(-0.9, 0.9) * ship.half, ac = rand(-14, 14);
-    air.push({
-      x: view.x + fx * al - fy * ac, y: view.y + fy * al + fx * ac, z: rand(3, 9),
-      vx: wind.x * 6 + rand(-3, 3), vy: wind.y * 6 + rand(-3, 3), vz: rand(1, 4),
-      r0: rand(3, 5), r1: rand(9, 14), life: rand(2.4, 3.4), age: 0, g: 0, drag: 0.5, smoke: true,
+  const fx = Math.cos(view.heading), fy = Math.sin(view.heading), beam = (ship.info?.beam || 8) + 1.5;
+  const sv = ship.speed || 0;
+  view.potT = (view.potT || 0) + dt * POT_RATE * POTS.length;
+  while (view.potT >= 1) {
+    view.potT -= 1;
+    if (bank.length >= BANK_MAX) continue;
+    const [al, side] = POTS[(view.potN = ((view.potN || 0) + 1) % POTS.length)];
+    const along = al * ship.half + rand(-2, 2), across = side * beam;
+    const x = view.x + fx * along - fy * across, y = view.y + fy * along + fx * across;
+    bank.push({
+      x, y, z: rand(2, 4),
+      // thrown out from her side with a little of her own way, then the wind has it
+      vx: fx * sv * 0.35 - fy * side * rand(3, 8) + rand(-2, 2), vy: fy * sv * 0.35 + fx * side * rand(3, 8) + rand(-2, 2), vz: rand(7, 12),
+      wx: wind.x * WIND_DRIFT * rand(0.8, 1.2), wy: wind.y * WIND_DRIFT * rand(0.8, 1.2),
+      r0: rand(2, 3), r1: rand(13, 21), life: rand(5.5, 8), age: 0, seed: Math.random(),
+      dirt: rand(0.7, 1), gray: Math.random() < 0.4 ? rand(0.2, 0.45) : 0, curl: rand(0, TAU), turn: rand(0.9, 1.7) * (Math.random() < 0.5 ? -1 : 1), amp: rand(2, 5),
     });
+    // the pot itself, burning: a spit of flame now and then
+    if (Math.random() < 0.25) air.push({ x, y, z: 3, vx: 0, vy: 0, vz: rand(3, 7), r0: 1.2, r1: 0.4, life: 0.35, age: 0, g: 0, col: [1, 0.55 + Math.random() * 0.25, 0.15] });
   }
 }
+/** How big a billow of the bank is at its age (0..1 of its life): it swells fast off the pot, then slowly. */
+const billowR = (p, a) => p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-3.2 * a)) / (1 - Math.exp(-3.2));
+/** How thick it is: solid (3) for the first two fifths of its life, then thinning to nothing. */
+const billowThick = (a) => (a < 0.4 ? 3 : 3 * Math.pow(1 - (a - 0.4) / 0.6, 1.3));
 
 export function update(dt) {
   for (const [id, b] of balls) {
@@ -304,6 +324,16 @@ export function update(dt) {
       if (p.water && p.z < 0) foam.push({ x: p.x, y: p.y, vx: 0, vy: 0, r0: 1, r1: 2.6, life: 0.8, age: 0, k: 0.8 });
       air[i] = air[air.length - 1]; air.pop();
     }
+  }
+  for (let i = bank.length - 1; i >= 0; i--) {
+    const p = bank[i];
+    p.age += dt;
+    if (p.age >= p.life) { bank[i] = bank[bank.length - 1]; bank.pop(); continue; }
+    // the wind takes it: it comes up to the wind's pace, rolling as it goes, and stops climbing
+    const k = 1 - Math.exp(-dt * 0.9), c = p.curl + p.age * p.turn;
+    p.vx += (p.wx - p.vx) * k; p.vy += (p.wy - p.vy) * k;
+    p.x += (p.vx + Math.cos(c) * p.amp) * dt; p.y += (p.vy + Math.sin(c) * p.amp) * dt;
+    p.vz *= Math.exp(-dt * 0.8); p.z += p.vz * dt;
   }
   updateDebris(dt);
   for (let i = spray.length - 1; i >= 0; i--) {
@@ -397,6 +427,26 @@ export function draw(renderer, cam, sun, b) {
     if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
     const a = f.age / f.life, r = f.r0 + (f.r1 - f.r0) * Math.sqrt(a);
     b.foam.add(x, y, r, r * SQUASH, 0, f.k * Math.pow(1 - a, 1.3), 0, 1);
+  }
+  // the banks of smoke: the far billows first, so the near ones lie over them, each with its shadow on the water
+  // while it is thick
+  if (b.spray && bank.length) {
+    const seen = [];
+    for (const p of bank) {
+      const a = p.age / p.life, r = billowR(p, a);
+      const [x, y] = renderer.project(cam, p.x, p.y, p.z);
+      if (x < -r - 4 || y < -r - 4 || x > W + r + 4 || y > H + r + 4) continue;
+      seen.push([y + p.z * 0.5, x, y, r, a, p]);
+    }
+    seen.sort((p, q) => p[0] - q[0]);
+    for (const [, x, y, r, a, p] of seen) {
+      const thick = billowThick(a);
+      if (thick > 1.5) {
+        const [sx, sy] = renderer.project(cam, p.x - sun.x * p.z * SHADOW_LEN, p.y - sun.y * p.z * SHADOW_LEN);
+        b.shadows.add(sx, sy, r * 0.8, r * 0.8 * SQUASH, 1, 0, 0, 1);
+      }
+      b.spray.add(x, y, Math.max(p.gray, (1 - a / 0.4) * p.dirt), 0, r, thick, 2, p.seed);
+    }
   }
   // water in the air: each drop with a streak back along its flight, the mist swelling as it thins
   if (b.spray) {

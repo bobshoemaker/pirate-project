@@ -3576,6 +3576,31 @@ def _fl_rope(v: Vol, x0, x1, y, z0, z1):
                 v.set(x, y, z, hexc(ROPE[(x + z) % 2]))
 
 
+def _fl_keg(v: Vol, cx, cy, r, h):
+    """A powder keg on end: tarred staves bellied in the middle, copper hoops (no iron to strike a spark), a pale head
+    with a bung, and a short length of slow match standing out of it (its lit end is drawn by the game)."""
+    for z in range(h):
+        t = z / (h - 1)
+        rr = r * (0.84 + 0.16 * math.sin(math.pi * t))
+        hoop = z in (1, h - 2)
+        for dy in range(-r - 1, r + 2):
+            for dx in range(-r - 1, r + 2):
+                d = math.hypot(dx, dy)
+                if d > rr + 0.35:
+                    continue
+                if z == h - 1:
+                    c = hexc("#9a7a52") if d < rr - 0.8 else hexc("#3a2a1e")
+                elif hoop:
+                    c = hexc("#b0683a" if (dx + dy) % 3 else "#d08850")
+                else:
+                    stave = int((math.atan2(dy, dx) + math.pi) / (2 * math.pi) * 10) % 2
+                    c = hexc(["#4a3424", "#3c2a1d"][stave])
+                v.set(cx + dx, cy + dy, z, c)
+    v.set(cx + 1, cy, h - 1, hexc("#2a1d14"))                          # the bung
+    for z in range(h, h + 3):
+        v.set(cx, cy - (1 if z == h + 2 else 0), z, hexc(ROPE[z % 2]))  # the match, bent over at its end
+
+
 def flotsam_items() -> dict[str, Vol]:
     items = {}
     # a crate, lashed with rope
@@ -3594,6 +3619,10 @@ def flotsam_items() -> dict[str, Vol]:
     _fl_rope(v, 0, 21, 8, 1, 8)
     items["flotsam_crate_cask"] = v.trimmed()
     items["flotsam_coin"] = _fl_coin()
+    # a powder keg dropped astern, its match lit (a consumable: World.dropKeg)
+    v = Vol(10, 10, 12); v.res = FLOTSAM_R
+    _fl_keg(v, 5, 5, 3, 8)
+    items["flotsam_keg"] = v.trimmed()
     return items
 
 

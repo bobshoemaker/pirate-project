@@ -21,6 +21,8 @@ const PLAIN_ITEMS = ({
   spare_spar: { name: 'Spare spar', kind: 'consumable', size: [3,1], weight: 30, price: 120, icon: 'spare_spar', description: 'A long spar with its tackle. Rigs a jury mast where one was shot away, once the wreckage is cut free, with or without a carpenter’s spare spars fitted.' },
   grog: { name: 'Grog ration', kind: 'consumable', weight: 15, price: 50, icon: 'grog', description: 'A small cask of rum and water served out to the hands. For 30 seconds the guns load 20% faster and boarders fight 20% harder.' },
   smoke_pots: { name: 'Smoke pots', kind: 'consumable', weight: 8, price: 90, icon: 'smoke_pots', description: 'Clay pots of damp powder and pitch, lit and slung over the side. For 15 seconds she lies in smoke: shot laid toward her from within range scatters far wider.' },
+  tallow: { name: 'Cask of tallow', kind: 'consumable', weight: 14, price: 60, icon: 'tallow', description: 'Tallow and slush paid down her sides from the chains. For 60 seconds her bottom is greased: she sails 12% faster, gathers way quicker and loses half as much of it in a turn.' },
+  powder_keg: { name: 'Powder keg', kind: 'consumable', weight: 18, price: 75, icon: 'powder_keg', description: 'A keg of powder with a slow match, dropped over the stern for whoever follows. It arms after a few seconds and goes off against the first hull that touches it, yours too. Shot or a burst nearby sets it off; its fuse burns down in 40 seconds.' },
   jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
   fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
@@ -567,6 +569,15 @@ export const CONSUMABLES = {
     blocked: (s, home) => home ? 'Smoke is for a fight at sea' : s.smokeLeft > 0 ? 'She is already in smoke' : null,
     apply: (s) => { s.smokeLeft = STORE_USE.smoke.time; return 'Smoke pots over the side'; },
   },
+  tallow: {
+    blocked: (s, home) => home ? 'Grease her bottom when there is somewhere to run' : s.tallowLeft > 0 ? 'Her bottom is still greased' : null,
+    apply: (s) => { s.tallowLeft = STORE_USE.tallow.time; return 'Tallow paid down her sides: she slips along'; },
+  },
+  powder_keg: {
+    // the world floats it astern (World.dropKeg); a test of the ship alone only starts the wait for the next
+    blocked: (s, home) => home ? 'Kegs go over the side at sea' : s.lashed ? 'Your people are fighting hand to hand' : s.kegCooldown > 0 ? 'The last keg is still going over' : null,
+    apply: (s, world) => { if (world?.dropKeg) world.dropKeg(s); else s.kegCooldown = STORE_USE.keg.every; return 'A powder keg over the stern, its match lit'; },
+  },
 };
 /** Whether any mast is down: the server's ship keeps them by name, a snapshot of her (state()) in a list. */
 const mastDown = (s) => Object.values(s.felled || {}).some(Boolean);
@@ -589,7 +600,7 @@ function performCommand(world, p, msg, say) {
     if (!def || def.kind !== 'consumable' || !inv.cargo[msg.item]) return say('That consumable is not aboard');
     const why = useBlocked(msg.item, ship, p.inside);
     if (why) return say(why);
-    const said = CONSUMABLES[msg.item].apply(ship);
+    const said = CONSUMABLES[msg.item].apply(ship, world);
     add(inv.cargo, msg.item, -1); return say(said || `${def.name} used`);
   }
   if (msg.action === 'overboard') {
@@ -906,12 +917,12 @@ export function supplyLoot(source, roll = Math.random(), pick = Math.random()) {
 }
 /**
  * The ship's stores found aboard her, apart from the loot tables as her supplies are: a little over a third of the time
- * one of what a ship of her kind keeps. A merchantman keeps buckets, canvas and grog; a pirate grog, smoke and a
- * surgeon's chest for the fighting; a wreck what was below when she went down.
+ * one of what a ship of her kind keeps. A merchantman keeps buckets, canvas, grog and tallow for her bottom; a pirate
+ * grog, smoke, kegs and a surgeon's chest for the fighting; a wreck what was below when she went down.
  */
 export const STORE_FINDS = Object.freeze({
-  'Merchant ship': ['fire_buckets', 'canvas_bolt', 'grog'],
-  'Pirate ship': ['grog', 'smoke_pots', 'surgeon_chest', 'fire_buckets'],
+  'Merchant ship': ['fire_buckets', 'canvas_bolt', 'grog', 'tallow'],
+  'Pirate ship': ['grog', 'smoke_pots', 'surgeon_chest', 'fire_buckets', 'powder_keg'],
   Wreck: ['canvas_bolt', 'spare_spar', 'surgeon_chest'],
 });
 export const STORE_CHANCE = 0.35;

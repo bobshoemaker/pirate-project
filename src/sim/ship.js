@@ -29,6 +29,12 @@ export const SWITCH_DRAW = 0.5;   // of a reload: drawing a loaded broadside to 
  *   canvas a bolt of canvas: points patched back into every sail still standing
  *   grog   a grog ration: for how long the guns load and the boarders fight that much better
  *   smoke  smoke pots: for how long she lies in smoke, and how much worse shot laid toward her from within range scatters
+ *   tallow tallow paid down her sides: for how long her bottom is greased, how much faster she sails, how much quicker
+ *          she gathers way, and what share of the way a turn costs her she still loses
+ *   keg    a powder keg dropped astern (World.dropKeg): seconds before it is armed and can be set off by a hull touching
+ *          it, seconds till its fuse burns down and it goes off by itself, seconds between kegs, how near a hull (art
+ *          px) sets it off, and its burst: hull points (through any armor) and mean hands lost for the ship that
+ *          touched it, the same for any within reach of it (art px, falling off with distance), and the chance of a fire
  */
 export const STORE_USE = Object.freeze({
   mend: 8,
@@ -36,6 +42,8 @@ export const STORE_USE = Object.freeze({
   canvas: 35,
   grog: { time: 30, reload: 1.2, board: 1.2 },
   smoke: { time: 15, scatter: 2.5, range: 650, cone: 0.6 },
+  tallow: { time: 60, speed: 1.12, accel: 1.4, turnLoss: 0.5 },
+  keg: { arm: 2.5, life: 40, every: 1.5, touch: 3, hull: 10, crew: 1.5, near: 2.5, nearCrew: 0.4, reach: 28, fire: 0.35, nearFire: 0.08 },
 });
 export const GRAVITY = 70;
 export const ANCHOR_FALL = 0.35;         // seconds for the anchor to drop from its cathead to the water
@@ -142,7 +150,7 @@ export class Ship {
       set: [1, 0], off: Math.PI / 2,
       anchored: false, drop: 0, cableOut: 0, anchorAt: null, bower: null, club: null, taut: 0,
       hull: 100, crew: this.crewMax, water: 0, leak: 0, sinking: false, sunk: 0, gone: false,
-      boostLeft: 0, repairCooldown: 0, mendCooldown: 0, douseLeft: 0, grogLeft: 0, smokeLeft: 0,
+      boostLeft: 0, repairCooldown: 0, mendCooldown: 0, douseLeft: 0, grogLeft: 0, smokeLeft: 0, tallowLeft: 0, kegCooldown: 0,
       reloadPort: 0, reloadStbd: 0, reloadChase: 0, reloadMortar: 0, swivelT: 0, musketT: 0, ammo: 'round', aggro: null, sunkTime: 0,
       jettison: false, dumped: 0, dumpClock: 0,   // heaving cargo over the side (World.updateJettison)
       held: false,                                // moved by the World: boarding or keeping station (src/sim/boarding.js)
@@ -438,7 +446,7 @@ export class Ship {
     // sails, crew and cargo share one capped performance penalty
     this.boostLeft = Math.max(0, (this.boostLeft || 0) - dt);
     this.repairCooldown = Math.max(0, (this.repairCooldown || 0) - dt);
-    for (const k of ['mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft']) this[k] = Math.max(0, (this[k] || 0) - dt);
+    for (const k of ['mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft', 'tallowLeft', 'kegCooldown']) this[k] = Math.max(0, (this[k] || 0) - dt);
     const sailing = [ease(this.set[0]), ease(this.set[1])];
     const drive = (SAIL_SPEED[1] * sailing[0] + (SAIL_SPEED[2] - SAIL_SPEED[1]) * sailing[1])
       * this.performance.speed * (this.sinking ? 0 : 1);
@@ -446,16 +454,17 @@ export class Ship {
     if (this.held) { /* speed and heading are set for her */ }
     else if (moored) this.speed *= Math.exp(-dt * (club ? 1.4 : 1.0));
     else {
-      const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * this.maxSpeed * this.stats.polar(this.off);
+      const greased = this.tallowLeft > 0 ? STORE_USE.tallow : null;     // tallow paid down her sides (a consumable)
+      const target = drive * (this.boostLeft > 0 ? 1.25 : 1) * (greased ? greased.speed : 1) * this.maxSpeed * this.stats.polar(this.off);
       // a light ship gathers way and loses it quicker than a heavy one, and a full hold makes her heavier
-      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden * (this.stats.cargoDrag ?? 1)), -0.35) * this.performance.acceleration;
+      const k = Math.pow(this.stats.inertia * (1 + 0.5 * this.laden * (this.stats.cargoDrag ?? 1)), -0.35) * this.performance.acceleration * (greased ? greased.accel : 1);
       this.speed += (target - this.speed) * (1 - Math.exp(-dt * k * (target > this.speed ? 0.55 * this.stats.accelerationMod : 0.4)));
     }
     this.rudder += (this.helm - this.rudder) * (1 - Math.exp(-dt * 3.5 * this.stats.helmResponse));
     const way = clamp(this.speed / (SAIL_SPEED[2] * this.performance.speed), 0, 1);
     // the rudder steers her while she has way and nothing holds her; once the anchor is down the helm swings her round it instead (below)
     if (!this.held && !(moored && !this.club)) this.heading += this.rudder * (0.16 + 0.5 * way) * this.stats.turn * this.steering * dt;
-    this.speed *= 1 - 0.1 * Math.abs(this.rudder) * this.steering * dt;
+    this.speed *= 1 - 0.1 * Math.abs(this.rudder) * this.steering * (this.tallowLeft > 0 ? STORE_USE.tallow.turnLoss : 1) * dt;
     // the keel resists sliding sideways, the water resists swinging round
     this.slip *= Math.exp(-dt * 1.5);
     this.spin *= Math.exp(-dt * 0.8);
@@ -492,7 +501,7 @@ export class Ship {
       statsVersion: 2, masts: {...this.masts}, juryT:this.juryT, woundT:this.woundT, remount:this.remount,
       lastHit: this.lastHit ? { ...this.lastHit } : null,
       boostLeft: this.boostLeft || 0, repairCooldown: this.repairCooldown || 0,
-      mendCooldown: this.mendCooldown || 0, douseLeft: this.douseLeft || 0, grogLeft: this.grogLeft || 0, smokeLeft: this.smokeLeft || 0,
+      mendCooldown: this.mendCooldown || 0, douseLeft: this.douseLeft || 0, grogLeft: this.grogLeft || 0, smokeLeft: this.smokeLeft || 0, tallowLeft: this.tallowLeft || 0, kegCooldown: this.kegCooldown || 0,
       id: this.id, x: this.x, y: this.y, heading: this.heading, speed: this.speed, slip: this.slip, spin: this.spin,
       rudder: this.rudder, sail: this.sail, set: this.set.slice(), anchored: this.anchored, drop: this.drop,
       cableOut: this.cableOut, anchorAt: this.anchorAt && { ...this.anchorAt }, bower: this.bower,
@@ -512,7 +521,7 @@ export class Ship {
     this.lastHit = s.lastHit ? { ...s.lastHit } : null;
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
-    for (const k of ['boostLeft', 'repairCooldown', 'mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
+    for (const k of ['boostLeft', 'repairCooldown', 'mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft', 'tallowLeft', 'kegCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
       'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'reloadMortar', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     if (!allowedAmmo(this.loadout.battery).includes(this.ammo)) this.ammo = 'round';

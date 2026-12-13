@@ -9,7 +9,7 @@ import { TRADERS } from '../src/sim/traders.js';
 import VIEWS from '../assets/inventory/views.js';
 import { defaultLoadout } from '../src/ships.js';
 
-const STORES = ['fire_buckets', 'canvas_bolt', 'surgeon_chest', 'spare_spar', 'grog', 'smoke_pots'];
+const STORES = ['fire_buckets', 'canvas_bolt', 'surgeon_chest', 'spare_spar', 'grog', 'smoke_pots', 'tallow', 'powder_keg'];
 const env = { wind: { angle: 0, x: 1, y: 0 }, depth: () => 100 };
 const ship = (cls = 'brig') => { const s = new Ship(defaultLoadout(cls), 0, 0, 0); s.sail = 2; s.set = [1, 1]; return s; };
 /** A stream of numbers that walks evenly over 0..1, so a share comes out as that share. */
@@ -33,7 +33,8 @@ test('stores: each is a consumable with a picture of its own, sold by Inez, and 
 test('stores found aboard: a little over a third of the time, one of what that kind of ship keeps', () => {
   assert.deepEqual(storeLoot('Merchant ship', STORE_CHANCE + 0.01, 0), {});
   assert.deepEqual(storeLoot('Merchant ship', 0.1, 0), { fire_buckets: 1 });
-  assert.deepEqual(storeLoot('Pirate ship', 0.1, 0.99), { fire_buckets: 1 });
+  assert.deepEqual(storeLoot('Pirate ship', 0.1, 0.99), { powder_keg: 1 });
+  assert.deepEqual(storeLoot('Merchant ship', 0.1, 0.99), { tallow: 1 });
   assert.deepEqual(storeLoot('Pirate ship', 0.1, 0.3), { smoke_pots: 1 });
   assert.deepEqual(storeLoot('Someone else', 0.1, 0.5), { spare_spar: 1 });
 });

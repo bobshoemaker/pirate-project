@@ -844,7 +844,7 @@ export class Inventory {
       const now = entryId(from?.[picked.index]);
       if (picked.keep && now && plainItem(now) === plainItem(picked.item)) picked.item = now; else this.selected = null;
     }
-    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
+    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');
@@ -896,7 +896,7 @@ export class Inventory {
     stats.innerHTML = `${this.statsOpen ? this.statsSheet(s) : ''}${button(this.statsOpen ? 'Close stats' : 'Ship stats', 'stats', `class="stats-toggle${this.statsOpen ? ' active' : ''}" aria-expanded="${!!this.statsOpen}"`)}`;
     // under the row: what is running out (a boost, the repair cooldown) and, at home, the yard's service
     P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}${[
-      ['grogLeft', 'Grog · guns load faster'], ['smokeLeft', 'In smoke'], ['douseLeft', 'Deck awash'], ['mendCooldown', 'Hands busy'],
+      ['grogLeft', 'Grog · guns load faster'], ['smokeLeft', 'In smoke'], ['tallowLeft', 'Bottom greased'], ['douseLeft', 'Deck awash'], ['mendCooldown', 'Hands busy'],
     ].map(([k, say]) => s[k] > 0 ? `<span class="buff">${say} · ${Math.ceil(s[k])}s</span>` : '').join('')}${s.wounded > 0 ? `<span class="buff">${s.wounded} wounded below</span>` : ''}</p><div class="vessel-acts">${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
     // At sea the right of the page is the loot adrift within reach, to search and take from (ordering prizes, src/client/prizes.js, is out of the ledger).
     // rebuilt only when it changes, so a click on it is not lost to a redraw between press and release

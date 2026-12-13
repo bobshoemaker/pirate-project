@@ -5,7 +5,7 @@ import { partsFor, fitWhy, workOfPart, partId } from '../sim/parts.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
-import { servicePrice } from '../sim/fleet.js';
+import { servicePrice, resaleValue } from '../sim/fleet.js';
 import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
@@ -556,6 +556,8 @@ export class Inventory {
       else if (d.action === 'service') this.command({action:'service'});
       else if (d.action === 'stats') this.statsOpen = !this.statsOpen;
       else if (d.action === 'selectShip') { this.command({action:'selectShip',item:d.item}); this.selected=null; }
+      else if (d.action === 'sellShip') { this.command({action:'sellShip',item:d.item}); this.confirmSale=null; }   // the second click
+      else if (d.action === 'confirmSale') this.confirmSale = d.item;
       else if (d.action === 'ship' || d.action === 'buy') this.command({ action: d.action, item: d.item, trader:d.trader });
       else if (this.selected && ['removePart', 'fitPart', 'fitInto'].includes(d.action)) {
         // the piece stays picked, with its parts as they now are, to go on working on it
@@ -832,7 +834,7 @@ export class Inventory {
   fleetCards(p) {
     const f=p.fleet;
     if (!f) return '<p>Loading fleet…</p>';
-    return `<p>${f.count} / ${f.capacity} owned vessels · Beginner berth is separate.</p><p>Cargo, fittings and damage stay with each vessel. Only the deployed vessel is lost.</p>${f.migrationNotice ? `<p>${esc(f.migrationNotice)}</p>` : ''}${f.vessels.map(v=>`<div class="fleet-card"><img src="assets/inventory/${["sloop","brig","frigate"].includes(CLASSES[v.cls].art) ? CLASSES[v.cls].art : "sloop"}-deck.png" alt=""><div><h4>${esc(CLASSES[v.cls].name)} · ${esc(v.id)} ${f.activeId===v.id?'— Active':''}</h4><p>Hull ${Math.round(v.hull)}% · Cargo ${occupiedSlots(v.cargo)} / ${v.capacity}<br>${['battery_'+v.loadout.battery,...v.loadout.upgrades.map(id=>'upgrade_'+id)].map(id=>esc(ITEMS[id].name)).join(', ')}</p>${button(f.activeId===v.id?'Active loadout shown':'Select & fit','selectShip',`data-item="${esc(v.id)}"`,!p.inside || f.activeId===v.id)}</div></div>`).join('')}<h4>Acquire another vessel</h4>${button('Visit Elias Rook · Fleet broker','trader','data-trader="elias"',!p.inside)}`;
+    return `<p>${f.count} / ${f.capacity} owned vessels · Beginner berth is separate.</p><p>Cargo, fittings and damage stay with each vessel. Only the deployed vessel is lost. A prize you bring out joins the fleet. Elias pays half a ship's price new; her fittings and hold go to the storehouse.</p>${f.migrationNotice ? `<p>${esc(f.migrationNotice)}</p>` : ''}${f.vessels.map(v=>`<div class="fleet-card"><img src="assets/inventory/${["sloop","brig","frigate"].includes(CLASSES[v.cls].art) ? CLASSES[v.cls].art : "sloop"}-deck.png" alt=""><div><h4>${esc(CLASSES[v.cls].name)} · ${esc(v.id)} ${f.activeId===v.id?'— Active':''}</h4><p>Hull ${Math.round(v.hull)}% · Cargo ${occupiedSlots(v.cargo)} / ${v.capacity}<br>${['battery_'+v.loadout.battery,...v.loadout.upgrades.map(id=>'upgrade_'+id)].map(id=>esc(ITEMS[id].name)).join(', ')}</p>${button(f.activeId===v.id?'Active loadout shown':'Select & fit','selectShip',`data-item="${esc(v.id)}"`,!p.inside || f.activeId===v.id)}${v.id==='starter'?'':this.confirmSale===v.id?button(`Really sell her for ${resaleValue(v.cls).toLocaleString('en')}?`,'sellShip',`data-item="${esc(v.id)}"`,!p.inside||f.activeId===v.id):button(`Sell to Elias · ${resaleValue(v.cls).toLocaleString('en')}`,'confirmSale',`data-item="${esc(v.id)}"`,!p.inside||f.activeId===v.id)}</div></div>`).join('')}<h4>Acquire another vessel</h4>${button('Visit Elias Rook · Fleet broker','trader','data-trader="elias"',!p.inside)}`;
   }
   update(p) {
     this.profile = p; if (!p?.inventory || !this.open || this.dragSource || this.pointerItem) return;
@@ -844,7 +846,7 @@ export class Inventory {
       const now = entryId(from?.[picked.index]);
       if (picked.keep && now && plainItem(now) === plainItem(picked.item)) picked.item = now; else this.selected = null;
     }
-    const key = JSON.stringify([inv, p.fleet, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
+    const key = JSON.stringify([inv, p.fleet, this.confirmSale, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
     const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');

@@ -1,5 +1,6 @@
-import { weight, ITEMS, goldEntries } from './inventory.js';
-import { holdOf, holdValue, addToHold } from './plunder.js';
+import { weight, ITEMS, goldEntries, putLot, isGold, entryLeft } from './inventory.js';
+import { holdOf, holdValue, addToHold, lotsIn } from './plunder.js';
+import { joinFleet } from './fleet.js';
 /**
  * Boarding and prizes.
  *
@@ -40,10 +41,10 @@ export const BOARD_SPEED = 30;       // px/s: how much faster or slower than her
 export const GRAPNEL_HULL = 65;      // grapnels (a fitting) board a ship still this sound
 const GRAPNEL_REACH = 40;            // px farther off they can be thrown
 const GRAPNEL_SPEED = 1.6;           // and at this much more difference of speed
-const ROUND = 1;                     // seconds a round of the fight takes
+const ROUND = 2;                     // seconds a round of the fight takes (the men's losses are rolled once a round)
 const APPROACH = 6;                  // seconds at most to run in alongside her; she is lashed on then wherever she lies
 const PLANKS = 0.7;                  // seconds from lashing on to the first blows: the gangplanks run out
-const MIN_ROUNDS = 3;                 // a fight decided sooner still runs this long on deck before it is called, so it can be seen
+export const MIN_ROUNDS = 5;          // a fight decided sooner still runs this long on deck before it is called (ten seconds), so it can be seen
 const MAX_ROUNDS = 12;
 export const BOARD_GAP = 9;          // px of water between the two hulls lashed alongside: the gangplanks span it
 const RATE = 0.08;                   // men a fighting man puts down a round, before quality and the ships' state
@@ -101,6 +102,26 @@ export const plunderOf = (d) => Math.round(holdValue(d) + (d.plundered ? 0 : STO
 /** What a prize fetches sold, with what she carries. */
 // (and a treasure galleon's treasure, src/sim/voyage.js, sold with her)
 export const prizeValue = (s) => Math.round(holdValue(s) + PRIZE_SALE * (CLASSES[s.cls]?.value || 0) + RANSOM * (s.captive?.prisoners || 0));
+
+/**
+ * A prize brought out of a voyage with her captain. She joins the fleet if it has a berth for her, with her guns and
+ * fittings, her prize crew and her hull as patched, and what is left in her hold laid out in it; what her hold has no
+ * room for goes into the storehouse. With the fleet full she is sold where she lies (PRIZE_SALE of her worth) and all
+ * her goods go into the storehouse. Either way her coin, and her prisoners' ransom, come home as gold.
+ * Returns { name, cls, kept (her id in the fleet, or null), gold (what she adds to the haul), stored (lots put in the
+ * storehouse) }.
+ */
+export function homePrize(profile, q) {
+  const lots = lotsIn(holdOf(q));
+  const coin = lots.filter(isGold).reduce((n, e) => n + entryLeft(e), 0), goods = lots.filter((e) => !isGold(e));
+  const ransom = RANSOM * (q.captive?.prisoners || 0);
+  const condition = { ...q.state(), held: false, cargo: 0, lastHit: null, fire: 0, wreck: null, sinking: false, sunk: 0 };
+  const joined = joinFleet(profile, q.cls, q.loadout, condition, goods, { cls: q.cls, holdMax: q.holdMax }, putLot);
+  const sale = joined ? 0 : Math.round(PRIZE_SALE * (CLASSES[q.cls]?.value || 0));
+  const stored = joined ? joined.left : goods;
+  for (const e of stored) putLot(profile.inventory, 'stash', e);
+  return { name: q.name, cls: q.cls, kept: joined?.record.id || null, gold: coin + ransom + sale, stored: stored.length };
+}
 
 /** The hull `a` must batter a ship down to before she can board her: 50%, or 65% with grapnels. */
 export const boardHull = (a) => (a.stats?.grapnels ? Math.min(95, GRAPNEL_HULL + (a.stats.grapnelHull || 0)) : BOARD_HULL);

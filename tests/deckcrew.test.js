@@ -180,3 +180,39 @@ test('deck crew: a ship view carries her company and draws them with her', () =>
     assert.equal(s.tiltHeading, view.heading);
   }
 });
+
+test('deck crew: a war canoe is paddled, a man sitting at each paddle in time with its stroke', () => {
+  const ship = new Ship('piragua', 0, 0, 0, 5);
+  const view = new ShipView(ship, {}, crowd());
+  const locks = manifest.piragua.oars.locks;
+  view.animate(1 / 30, 0, windAt(0));
+  const paddlers = view.crew.hands.filter((h) => h.role === 'paddler');
+  assert.equal(paddlers.length, locks.length, 'one at each paddle');
+  assert.equal(view.crew.hands.filter((h) => h.role === 'hand').length, 0);
+  for (const h of paddlers) {
+    const [al, ac] = locks[h.lock];
+    assert.ok(Math.abs(h.ax) < Math.abs(ac) && Math.sign(h.ax) === Math.sign(ac), 'inboard of his paddle, on its side');
+    assert.ok(Math.abs(h.fw - al) < 1.5);
+  }
+  // under way, they all paddle facing her bow, each on his own side, and their frames go round with her paddles' stroke
+  ship.speed = 30;
+  const frames = new Set();
+  for (let t = 0; t < 3; t += 1 / 30) {
+    view.animate(1 / 30, t, windAt(0));
+    const on = view.crew.stacks.filter((s) => s.pose === 'paddle');
+    assert.equal(on.length, locks.length);
+    for (const s of on) { assert.ok(Math.abs(wrapped(s.heading - view.heading)) < 0.05); frames.add(s.frame); }
+  }
+  assert.deepEqual([...frames].sort(), [0, 1, 2, 3, 4, 5, 6, 7], 'both sides, the whole stroke');
+  // with half her crew gone, half her paddles are drawn
+  const all = []; view.oarPoints(all);
+  ship.crew = ship.crewMax / 2;
+  view.animate(1 / 30, 4, windAt(0));
+  const some = []; view.oarPoints(some);
+  assert.equal(view.oarsManned.size, view.crew.stacks.filter((s) => s.pose === 'paddle').length);
+  assert.ok(some.length < all.length * 0.7 && some.length > 0, `${some.length} of ${all.length} paddle dots`);
+  // a xebec's sweeps are worked below: nobody at them
+  const xebec = new ShipView(new Ship('xebec', 0, 0, 0, 6), {}, crowd());
+  assert.equal(xebec.crew.hands.filter((h) => h.role === 'paddler').length, 0);
+});
+const wrapped = (a) => Math.atan2(Math.sin(a), Math.cos(a));

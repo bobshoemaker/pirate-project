@@ -2147,7 +2147,13 @@ function voyageEnd(ev) {
     abandoned: 'You left the voyage, and the ship and her hold with it. A boat waits for you at your cove.',
   }[ev.result] || '';
   const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
-  const prizes = ev.prizes?.length ? `<p class="hint">Prizes brought out and sold: ${ev.prizes.map((q) => `the ${esc(q.name)} (${CLASSES[q.cls]?.name.toLowerCase() || q.cls}, ${q.value.toLocaleString('en')})`).join(', ')}.</p>` : '';
+  // prizes brought out: each joined the fleet, or was sold with the fleet full; what would not go in a hold is in the storehouse
+  const prize = (q) => `the ${esc(q.name)} (${CLASSES[q.cls]?.name.toLowerCase() || q.cls})`;
+  const kept = (ev.prizes || []).filter((q) => q.kept), sold = (ev.prizes || []).filter((q) => !q.kept);
+  const stored = (ev.prizes || []).reduce((n, q) => n + (q.stored || 0), 0);
+  const prizes = (kept.length ? `<p class="hint">Joined your fleet: ${kept.map(prize).join(', ')}, with what is in ${kept.length === 1 ? 'her hold' : 'their holds'}.</p>` : '')
+    + (sold.length ? `<p class="hint">Sold, your fleet being full: ${sold.map(prize).join(', ')}.</p>` : '')
+    + (stored ? `<p class="hint">${stored} lot${stored === 1 ? '' : 's'} of their cargo went into your storehouse.</p>` : '');
   el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Home to your cove</button></div>';
   el.hidden = false;

@@ -71,7 +71,7 @@ export function shipCard({ id, ship: s, name, player, me, profile, treasure, con
     // our prize: her guard, her prisoners, and orders for her
     if (mine) {
       const near = d <= ALONGSIDE;
-      lines.push(`Guard ${mine.guard} · prisoners ${mine.prisoners}${mine.prisoners ? ` (${(mine.prisoners * RANSOM).toLocaleString('en')} in ransom when sold)` : ''} · worth ${Math.round(mine.value).toLocaleString('en')}`);
+      lines.push(`Guard ${mine.guard} · prisoners ${mine.prisoners}${mine.prisoners ? ` (${(mine.prisoners * RANSOM).toLocaleString('en')} in ransom when you get out)` : ''} · worth ${Math.round(mine.value).toLocaleString('en')}`);
       const cmd = (act, label, cls = '', off = false) => `<button class="${cls}" data-cmd='${JSON.stringify({ c: 'prize', id, act })}'${off ? ' disabled' : ''}>${label}</button>`;
       acts.push(`<div class="row2">${cmd('guard', near ? 'Send 2 men across' : 'Close her to send men', '', !near)}${cmd('recall', near ? 'Call 2 back' : 'Close her to call men back', 'alt', !near || !mine.guard)}</div>`);
       if (mine.prisoners) acts.push(cmd('release', 'Set her prisoners adrift', 'alt'));

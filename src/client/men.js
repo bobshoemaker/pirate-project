@@ -21,7 +21,7 @@ export const W = 17, L = 21, H = 17;        // the block a figure is carved in: 
 const CX = 8, CY = 8;
 
 /** The poses, and how many frames each has. */
-export const POSES = { stand: 1, talk: 2, walk: 4, run: 4, flee: 4, carry: 4, fight: 4, aim: 1, load: 1, fall: 2, dead: 1 };
+export const POSES = { stand: 1, talk: 2, walk: 4, run: 4, flee: 4, carry: 4, fight: 4, aim: 1, load: 1, fall: 2, dead: 1, paddle: 8 };
 
 const SKIN = ['#d9a070', '#c98d5a', '#a8693e', '#7a4a2a', '#e6b88e'];
 const HAIR = ['#2a1e18', '#4a3020', '#1e1a1c', '#7a5230', '#8a8a86'];
@@ -81,7 +81,7 @@ export function dressed(look, changes) {
  * from the body), how far the body leans ahead, how high it is off the ground.
  */
 function stance(pose, frame, arm) {
-  const s = { legL: 0, legR: 0, armL: [0.1, 0.1], armR: [0.1, 0.1], lean: 0, bob: 0, kneel: false, hold: 'low' };
+  const s = { legL: 0, legR: 0, armL: [0.1, 0.1], armR: [0.1, 0.1], lean: 0, bob: 0, kneel: false, sit: false, hold: 'low' };
   const stride = (k, bob) => {
     const a = [1, 0.25, -1, -0.25][frame % 4] * k;
     s.legL = a; s.legR = -a;
@@ -104,6 +104,13 @@ function stance(pose, frame, arm) {
     s.armL = [-0.7, 0.6];
     if (arm === 'cutlass' || arm === 'none') { s.armR = [[1.9, 2.75, 1.5, 0.85][f], 0.15]; s.hold = ['guard', 'raised', 'slash', 'follow'][f]; }
     else { s.armR = [1.3, 0]; s.armL = [1.5, -0.5]; s.hold = ['ready', 'back', 'thrust', 'ready'][f]; if (f === 2) s.lean = 1; }
+  } else if (pose === 'paddle') {
+    // sitting in a canoe facing her bow, paddling: frames 0 to 3 on his right, 4 to 7 on his left, through the stroke:
+    // reaching forward for the catch, the pull, the finish by his hip, and the recovery with the blade out of the water
+    const f = frame % 4, right = frame < 4, reach = [1.35, 0.95, 0.35, 1.05][f];
+    s.sit = true; s.hold = 'drop'; s.lean = [1, 0, -1, 0][f];
+    const low = [reach, 0.55], high = [reach + 0.45, -0.55];         // the lower hand down by the water, the upper across his body
+    s.armR = right ? low : high; s.armL = right ? high : low;
   } else if (pose === 'fall') {
     if (frame % 2 === 0) { s.lean = -2; s.armL = [1.3, 1.2]; s.armR = [1.3, 1.2]; s.legL = 0.3; s.legR = -0.2; s.hold = 'drop'; }
     else { s.kneel = true; s.lean = 2; s.armL = [0.3, 0.4]; s.armR = [0.3, 0.4]; s.hold = 'drop'; }
@@ -141,7 +148,7 @@ export function carve(look, pose = 'stand', frame = 0) {
   if (pose === 'dead') { lying(set, line, look, { skin, hair, shirt, sleeve, legs, hatCol, sash }, LEG, TORSO); return a; }
 
   const st = stance(pose, frame, look.arm);
-  const z0 = st.kneel ? 1 : LEG + st.bob;                           // the foot of his body
+  const z0 = st.kneel || st.sit ? 1 : LEG + st.bob;                // the foot of his body
   const lean = (z) => Math.round(st.lean * (z - z0) / (TORSO + 1));   // how far ahead of his hips he is, that high up
 
   // ---- legs (or a skirt)
@@ -159,6 +166,9 @@ export function carve(look, pose = 'stand', frame = 0) {
     for (let z = 1; z < z0; z++) set(0, (z < 2 ? 2 + sway : 1), z, WHITE);                          // her apron
   } else if (st.kneel) {
     for (const hx of [-1, 1]) { set(hx, 0, 0, legs); set(hx, 1, 0, legs); set(hx, -1, 0, legs); set(hx, -2, 0, BOOT); set(hx, 1, 1, legs); }
+  } else if (st.sit) {
+    // sitting on the bottom boards: his legs out ahead of him, bare feet
+    for (const hx of [-1, 1]) { for (let y = 0; y < LEG; y++) set(hx, y, 0, legs); set(hx, LEG, 0, skin); }
   } else {
     for (const [hx, sw] of [[-1, st.legL], [1, st.legR]]) {
       const top = z0 - 1, len = LEG - 0.4;

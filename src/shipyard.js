@@ -3,7 +3,7 @@
  * her numbers, and fit her out. It works on a loadout (see ships.js) and hands
  * the new one back through apply(); the game decides what fitting out means.
  */
-import { CLASSES, PLAYABLE, BATTERY, UPGRADES, SLOTS, SLOT_NAMES, WATERS, computeStats, moveLoadout } from './ships.js';
+import { CLASSES, OWNABLE, BATTERY, UPGRADES, SLOTS, SLOT_NAMES, WATERS, computeStats, moveLoadout } from './ships.js';
 import { CARGO_PER_HOLD } from './sim/ship.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -79,7 +79,7 @@ export class Shipyard {
       const cls = dir * better > 0 ? 'up' : dir * better < 0 ? 'down' : '';
       return `<span>${label}</span><b class="${cls}">${fmt(v)}${dir ? (dir > 0 ? ' ▲' : ' ▼') : ''}</b>`;
     };
-    const classes = PLAYABLE.filter(k => k === d.cls).map((k) => {
+    const classes = OWNABLE.filter(k => k === d.cls).map((k) => {
       const c = CLASSES[k];
       return `<button data-act="cls" data-id="${k}" class="${k === d.cls ? 'on' : ''}" data-desc="cls:${k}">${c.name}</button>`;
     }).join('');

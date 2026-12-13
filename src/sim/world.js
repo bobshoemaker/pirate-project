@@ -10,7 +10,8 @@ import { initTraders } from './traders.js';
  */
 import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
-import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice } from './fleet.js';
+import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, saleBlocked, resaleValue } from './fleet.js';
+import { putLot as stowLot, isGold as goldLot, entryLeft as lotLeft } from './inventory.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
@@ -854,6 +855,24 @@ export class World {
     if (!p.inside || p.profile.fleet.pendingLoss) return say('Buy ships at your hideout');
     const error = buyVessel(p.profile, cls);
     say(error || 'Ship added to your fleet. Select it to prepare its loadout.');
+  }
+
+  /**
+   * Sell a ship of the fleet to Elias Rook, at home: half what she costs new. Her fittings and what is in her hold go
+   * into the storehouse first, and any coin aboard into the purse. Not her captain's active ship, nor the beginner boat.
+   */
+  sellVessel(p, id, say) {
+    const prof = p.profile, why = !p.inside ? 'Sell ships at your hideout' : saleBlocked(prof, id);
+    if (why) return say(why);
+    const v = vessel(prof, id), held = (v.layout || []).filter(Boolean);
+    const lots = [...fittedLots(v.loadout), ...(held.length ? held : entriesOf(v.cargo))];
+    let coin = 0;
+    for (const e of lots) { if (goldLot(e)) coin += lotLeft(e); else stowLot(prof.inventory, 'stash', e); }
+    const price = resaleValue(v.cls);
+    prof.fleet.owned = prof.fleet.owned.filter((x) => x !== v);
+    prof.gold += price + coin;
+    say(`Sold the ${SHIP_CLASSES[v.cls].name.toLowerCase()} to Elias Rook for ${price.toLocaleString('en')} gold. Her fittings and hold are in your storehouse.`);
+    return true;
   }
 
   selectVessel(p, id, say) {

@@ -572,9 +572,30 @@ function coastField(top) {
   return { bytes, w, h };
 }
 
+/**
+ * The cove's sun: the same one that shines at sea (SUN in src/main.js, towards it on the ground), standing as high,
+ * so a thing casts a shadow 0.62 of its height long (SHADOW_LEN in src/renderer.js), away to the east.
+ */
+export const HAVEN_SUN = (() => { const l = Math.hypot(-0.92, -0.25); return [-0.92 / l * 0.62, -0.25 / l * 0.62]; })();
+/** How much of a color is left in shadow: a little cool, as shade is under a clear sky. */
+export const SHADE = [0.62, 0.66, 0.76];
+/**
+ * Is the voxel at (x, y, z) in the shadow of something that stands between it and the sun? `solid(x, y, z)` says what is
+ * there; `zTop` is the height nothing stands above. The first two steps toward the sun are passed over, so rolling ground
+ * and the face of a wall don't shade themselves: the stacks' own light (their normals) already turns those from the sun.
+ */
+export function inShadow(solid, x, y, z, zTop, sun = HAVEN_SUN) {
+  for (let k = 2; z + k < zTop; k++) if (solid(Math.round(x + sun[0] * k), Math.round(y + sun[1] * k), z + k)) return true;
+  return false;
+}
+
 /** Build the cove for a renderer: its tiles, its coast, and where people may walk. */
 export function buildHaven(renderer) {
   const { V, top, stand, blocked } = sculpt();
+  // how high the cove stands, so a ray toward the sun can stop once it is clear of everything
+  let zTop = 0;
+  for (let z = ZMAX - 1; z >= 0 && !zTop; z--) { const lo = z * HH * HW; for (let i = 0; i < HH * HW; i++) if (V.v[lo + i]) { zTop = z + 1; break; } }
+  const solid = (x, y, z) => V.get(x, y, z);
   const tiles = [];
   const P = 1, T = TILE + 2 * P;
   for (let ty = 0; ty < HH / TILE; ty++) for (let tx = 0; tx < HW / TILE; tx++) {
@@ -595,7 +616,10 @@ export function buildHaven(renderer) {
       }
       const px = (z % cols) * T + x, py = Math.floor(z / cols) * T + y, o = (py * T * cols + px) * 4;
       const [r, g, b] = PAL[c], [nx, ny, nz] = open ? normalOf(V, gx, gy, z) : [0, 0, 1];
-      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+      // the shadows the buildings, trees and posts cast are painted into the ground and walls they fall on: nothing
+      // here moves, and the sun stands still
+      const k = open && !C.glow.includes(c) && inShadow(solid, gx, gy, z, zTop) ? SHADE : null;   // (a lit window or lantern shines all the same)
+      img.data[o] = k ? r * k[0] : r; img.data[o + 1] = k ? g * k[1] : g; img.data[o + 2] = k ? b * k[2] : b; img.data[o + 3] = 255;
       nrm.data[o] = (nx * 0.5 + 0.5) * 255; nrm.data[o + 1] = (ny * 0.5 + 0.5) * 255; nrm.data[o + 2] = (nz * 0.5 + 0.5) * 255; nrm.data[o + 3] = 255;
     }
     const meta = { file: `haven ${tx},${ty}`, w: T, h: T, count, cols, res: 1 };

@@ -37,7 +37,7 @@ export function shipReport(p) {
   const rigWord = rig >= 0.9 ? 'Whole' : rig >= 0.55 ? 'Torn' : 'In rags';
   rows.sails = {
     v: rig * 100, num: pct(rig), lvl: down.length ? 'bad' : level(rig * 100, 70, 40),
-    text: (down.length ? down.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ') + ' mast down · ' : rigWord + ' · ') + pct(p.performance.speed) + ' speed · ' + pct(p.performance.turn) + ' turning',
+    text: (down.length ? down.map((m) => m[0].toUpperCase() + m.slice(1)).join(', ') + ' mast down · ' : rigWord + ' · ') + pct(p.performance.speed) + ' speed · ' + pct(p.performance.turn) + ' turning' + (p.tallowLeft > 0 ? ' · greased' : ''),
   };
 
   const trend = p.fire > 0 ? p.fireTrend() : 0;

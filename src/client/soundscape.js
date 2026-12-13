@@ -103,10 +103,18 @@ export class Soundscape {
         }
         break;
       }
+      case 'keg':                                         // a powder keg going over the stern
+        a.play('splash', { x, y, range: 200, vol: 0.55, rate: 1.3, voices: 8 });
+        break;
       case 'hit':
         if (ev.k === 'hull') { a.play('hit_hull', { x, y, range: own ? 400 : 260, voices: 6 }); if (own) this.say('vo_hit', { chance: 0.5, cool: 9, prio: 2, delay: 0.3 }); }
         else if (ev.k === 'rig') a.play('hit_rig', { x, y, range: 240, vol: 0.9, voices: 4 });
         else if (ev.k === 'land') a.play('hit_land', { x, y, range: 220, vol: 0.9, voices: 4 });
+        else if (ev.k === 'keg') {                        // a powder keg going off at the waterline
+          a.play('explosion', { x, y, range: 520, vol: 0.95, rate: 0.9, voices: 3 });
+          a.play('splash', { x, y, range: 260, vol: 1, delay: 0.08, voices: 8 });
+          if (ev.on) a.play('hit_hull', { x, y, range: 360, voices: 6 });
+        }
         else if (ev.k === 'bomb') {                       // a mortar's bomb bursting
           a.play('explosion', { x, y, range: 420, vol: 0.7, rate: 1.25, voices: 3 });
           if (ev.on) a.play('hit_hull', { x, y, range: 320, voices: 6 }); else a.play('splash', { x, y, range: 200, vol: 0.8, voices: 8 });

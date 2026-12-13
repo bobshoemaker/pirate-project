@@ -175,7 +175,10 @@ export class Host {
       }
       if (se.known.size > 400) for (const id of se.known.keys()) if (!w.ships.has(id)) se.known.delete(id);
       se.send(encodeSnapshot(w.t, ships, crates));
-      se.send(JSON.stringify({ t: 's', me: w.me(p), ev: se.outbox, info }));
+      // powder kegs afloat in sight (World.dropKeg): where, whether armed, and how long their fuses have left
+      const kegs = [];
+      for (const g of w.kegs?.values() || []) if (within(g, range) && sees(w.chart, s.x, s.y, g.x, g.y)) kegs.push([g.id, Math.round(g.x * 10) / 10, Math.round(g.y * 10) / 10, w.t >= g.armAt ? 1 : 0, Math.round((g.endAt - w.t) * 10) / 10]);
+      se.send(JSON.stringify({ t: 's', me: w.me(p), ev: se.outbox, info, ...(kegs.length ? { kegs } : {}) }));
       se.outbox = [];
     }
   }

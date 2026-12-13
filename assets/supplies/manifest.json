@@ -134,5 +134,21 @@
     "h": 34,
     "count": 30,
     "res": 2
+  },
+  "tallow": {
+    "file": "tallow.png",
+    "normals": "tallow_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 31,
+    "res": 2
+  },
+  "powder_keg": {
+    "file": "powder_keg.png",
+    "normals": "powder_keg_n.png",
+    "w": 24,
+    "h": 24,
+    "count": 39,
+    "res": 2
   }
 }

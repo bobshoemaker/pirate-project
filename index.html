@@ -143,16 +143,24 @@
      enamel for a buff and red for a nerf (src/client/gilt.js ringURL, set as --ring-buff and --ring-nerf by
      src/main.js). The colored ring drains clockwise from the top as its time runs out (--p, what is left of it),
      leaving the dull groove under it (--ring-off). The pointer can rest on one to read what it does. Asked for round
-     by the owner: the ring's color is the information */
+     by the owner: the ring's color is the information. A row holds four; more fold into a "+N" at its end, a disc in
+     the plain groove with the count on it, whose card lists them, each in its ring (.status-pop li) */
   .label .fx { display: flex; justify-content: center; gap: 2px; margin-bottom: 2px; }
   .label .fx[hidden], .label .fx b[hidden], .label > [hidden] { display: none; }
-  .label .fx b.status { position: relative; pointer-events: auto; cursor: help; width: 28px; height: 28px; background: var(--ring-off) center / 28px 28px no-repeat; image-rendering: pixelated; }
-  .label .fx b.status::before { content: ""; position: absolute; inset: 0; background: var(--ring-nerf) center / 28px 28px no-repeat; image-rendering: pixelated;
+  .label .fx b.status, .status-pop b.status { position: relative; pointer-events: auto; cursor: help; width: 28px; height: 28px; background: var(--ring-off) center / 28px 28px no-repeat; image-rendering: pixelated; }
+  .label .fx b.status::before, .status-pop b.status::before { content: ""; position: absolute; inset: 0; background: var(--ring-nerf) center / 28px 28px no-repeat; image-rendering: pixelated;
     -webkit-mask: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); mask: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); }
-  .label .fx b.status.buff::before { background-image: var(--ring-buff); }
-  .label .fx b.status i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-  .label .fx b.status svg { display: block; width: 16px; height: 16px; }
+  .label .fx b.status.buff::before, .status-pop b.status.buff::before { background-image: var(--ring-buff); }
+  .label .fx b.status i, .status-pop b.status i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  .label .fx b.status svg, .status-pop b.status svg { display: block; width: 16px; height: 16px; }
+  .label .fx b.status.more::before { content: none; }
+  .label .fx b.status.more i { font-style: normal; font-size: 9px; letter-spacing: -0.5px; color: #e9dab2; }
   .status-pop em { display: block; margin-top: 3px; font-style: normal; color: var(--faded); }
+  .status-pop ul { list-style: none; margin: 5px 0 0; padding: 0; display: grid; gap: 3px; }
+  .status-pop li { display: flex; align-items: center; gap: 7px; font-size: 9px; }
+  .status-pop li b.status { flex: none; pointer-events: none; }
+  .status-pop li span { flex: 1; }
+  .status-pop li em { margin: 0; }
   .label.port { font-size: 11px; color: #e8b84a; }
   .label small { font-size: 8px; opacity: 0.85; }
   #purse { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; white-space: nowrap; }

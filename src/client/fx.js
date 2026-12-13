@@ -430,7 +430,8 @@ export function draw(renderer, cam, sun, b) {
   }
   // the banks of smoke: the far billows first, so the near ones lie over them, each with its shadow on the water
   // while it is thick
-  if (b.spray && bank.length) {
+  const smoke = b.smoke || b.spray;      // the smoke's own batch, see-through where it is thin (the renderer's scene.smoke)
+  if (smoke && bank.length) {
     const seen = [];
     for (const p of bank) {
       const a = p.age / p.life, r = billowR(p, a);
@@ -445,7 +446,7 @@ export function draw(renderer, cam, sun, b) {
         const [sx, sy] = renderer.project(cam, p.x - sun.x * p.z * SHADOW_LEN, p.y - sun.y * p.z * SHADOW_LEN);
         b.shadows.add(sx, sy, r * 0.8, r * 0.8 * SQUASH, 1, 0, 0, 1);
       }
-      b.spray.add(x, y, Math.max(p.gray, (1 - a / 0.4) * p.dirt), 0, r, thick, 2, p.seed);
+      smoke.add(x, y, Math.max(p.gray, (1 - a / 0.4) * p.dirt), 0, r, thick, 2, p.seed);
     }
   }
   // water in the air: each drop with a streak back along its flight, the mist swelling as it thins

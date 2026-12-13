@@ -881,7 +881,7 @@ const seaEnv = {
 // Drawing
 // ---------------------------------------------------------------------------
 const outlineDots = new DiscBatch(256);   // castaways the pointer rests on, for their outline
-const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch(), under: new DiscBatch() };
+const batches = { foam: new DiscBatch(), shadows: new DiscBatch(), air: new DiscBatch(), cable: new DiscBatch(), debris: new BoxBatch(), flotsam: new BoxBatch(), spray: new SprayBatch(), smoke: new SprayBatch(), under: new DiscBatch() };
 const cablePts = [];
 let decor = [], decorAt = -1, decorX = 0, decorY = 0;
 
@@ -1145,7 +1145,7 @@ function draw(renderer, t) {
     sight: sightNow(t), mist: window.__mist || 0,   // the haze at the screen's edges: none in clear weather
     fog: fogNow(),
     foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable, debris: batches.debris, flotsam: batches.flotsam, spray: batches.spray,
-    veil: ownVeil(renderer),
+    smoke: batches.smoke, veil: ownVeil(renderer),
     under: batches.under, critters,
     shake: { x: Math.round(Math.sin(t * 90) * 1.2 * k), y: Math.round(Math.cos(t * 70) * 1.2 * k) },
   });

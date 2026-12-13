@@ -29,7 +29,7 @@ import { think } from './ai.js';
 import { SLACK as SIGHT_SLACK } from './weather.js';
 import { VIEW } from './protocol.js';
 import { collide, blowHarm } from './collide.js';
-import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder } from './boarding.js';
+import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder, CLAIM_TIME } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
 
@@ -55,6 +55,7 @@ const PRIZE_RANGE = 60;                  // art px: alongside a struck merchantm
 const PRIZE_RATE = 70;                   // gold's worth a second her people carry across
 /** Seconds a captain stays engaged after firing on, or being hit by, another captain: no slipping off the chart till it runs out. */
 export const ENGAGE_TIME = 30;
+const LASHED_RELOAD = 2;                 // a ship lashed in a boarding reloads her far side's guns this much slower
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
 const START_GOLD = 200;
 const VAULT_MAX = 400;                   // a captain's vault without a cove (the strongroom sets it; see bases.js)
@@ -1301,7 +1302,13 @@ export class World {
   fireBroadsides(ship, sides = [-1, 1], aim = null) {
     if (ship.sinking || ship.hull <= 0) return null;
     if (!allowedAmmo(ship.loadout.battery).includes(ship.ammo)) ship.ammo = 'round';
-    if (ship.lashed) return aim ? 'Your people are fighting hand to hand' : null;   // lashed in a boarding: the crews are at grips, not at the guns
+    // lashed in a boarding: the side against the other ship is at grips, not at the guns; the far side's guns can be
+    // worked, but slowly, most of her people being across the planks
+    if (ship.lashed) {
+      const against = this.lashedSide(ship);
+      sides = sides.filter((s) => s !== against);
+      if (!sides.length) return aim ? 'That side is lashed to her: your people are fighting hand to hand' : null;
+    }
     const loaded = sides.filter((s) => ship.reloadOf(s) <= 0);
     if (!loaded.length) return aim ? `The ${sides[0] > 0 ? 'port' : 'starboard'} guns are still loading` : null;
     const ready = loaded.filter((s) => ship.gunsReady(s));
@@ -1313,10 +1320,17 @@ export class World {
       const n = this.takeShot(ship, ship.ammo, guns.length);
       if (!n) continue;
       fired += n;
-      ship.setReload(side, ship.reloadTime);
+      ship.setReload(side, ship.reloadTime * (ship.lashed ? LASHED_RELOAD : 1));
       for (const [along, i] of guns.slice(0, n)) this.pending.push({ ship, side, along, aim, ammoKind: ship.ammo, t: i * ship.stats.volleyGap + rand(0, ship.stats.volleyJitter) });
     }
     return fired ? null : this.outOf(ship.ammo);
+  }
+
+  /** The side (+1 port, -1 starboard) of a ship lashed in a boarding that lies against the other ship; 0 if she is not lashed. */
+  lashedSide(ship) {
+    const b = ship.lashed && this.boardings.get(ship.lashed), o = b && (b.a === ship ? b.d : b.a);
+    if (!o) return 0;
+    return -(o.x - ship.x) * Math.sin(ship.heading) + (o.y - ship.y) * Math.cos(ship.heading) > 0 ? 1 : -1;
   }
 
   /**
@@ -1724,7 +1738,10 @@ export class World {
       else lots = loseCoin([...lotsIn(holdOf(ship)), ...goldEntries(ship.cargo)], SUNK_LOSS);
       ship.cargo = 0;
       if (ship.hold) { ship.hold.items = {}; ship.hold.box = { size: 10, layout: [] }; }
-      dropCrates(this, ship.x, ship.y, lots, sourceOf(ship), crateCount(ship), true);
+      const crates = dropCrates(this, ship.x, ship.y, lots, sourceOf(ship), crateCount(ship), true);
+      // sunk under her boarder (src/sim/boarding.js): her crates are the boarder's alone to search for a while
+      const c = ship.claimFor;
+      if (c && (c.until == null || c.until >= this.t)) for (const k of crates) k.claim = { uid: c.uid, name: c.name, until: this.t + CLAIM_TIME };
     }
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     if (!killer || killer === ship) return;
@@ -1768,7 +1785,7 @@ export class World {
       return { c: why ? null : holdOf(s), why };
     }
     const c = this.crates.get(id);
-    return { c, why: lootBlocked(p, c) };
+    return { c, why: lootBlocked(p, c, this.t) };
   }
 
   /**
@@ -2041,7 +2058,7 @@ export class World {
    * and each thing is taken aboard into a cell of her hold by the inventory's 'take'. Nothing comes aboard by itself.
    */
   searchLoot(p, id, say) {
-    const c = this.crates.get(id), why = lootBlocked(p, c);
+    const c = this.crates.get(id), why = lootBlocked(p, c, this.t);
     if (why) return say(why);
     if (searchedBy(c, p)) return say(`The ${c.source.toLowerCase()} is searched: drag what you want into the hold`);
     if (p.search?.id === id) return;
@@ -2053,7 +2070,7 @@ export class World {
   updateSearches(dt) {
     for (const p of this.players.values()) {
       const q = p.search; if (!q) continue;
-      const c = this.crates.get(q.id), why = lootBlocked(p, c);
+      const c = this.crates.get(q.id), why = lootBlocked(p, c, this.t);
       if (why) { p.search = null; this.emit({ t: 'toast', to: p.ship.owner, text: why === 'Slow down to search' ? 'Search given up: she made way' : 'Search given up' }); continue; }
       if ((q.left -= dt) > 0) continue;
       p.search = null; (c.searched ||= []).push(p.profile.uid);

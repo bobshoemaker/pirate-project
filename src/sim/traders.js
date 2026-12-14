@@ -2,6 +2,7 @@
 import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
 import { CLASSES, WORK } from '../ships.js';
 import { setContracts } from './deeds.js';
+import { RARES, RARE_FENCE, RARE_REP_GOLD, isRare, rareNotes } from './rares.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
 /** The parts a trader sells (src/ships.js WORK sold), at the tier each is sold at. */
@@ -33,6 +34,8 @@ export const TIER_BONUS = 10;     // percent
 export const goodsOf = id => Object.keys(GOOD_BUYERS).filter(g => GOOD_BUYERS[g]===id);
 /** Whether a trader will buy a thing: what is theirs, and Old Tom any trade good. */
 export const buys = (id,item) => ownerOf(item)===id || (id==='tom' && ITEMS[item]?.kind==='loot');
+/** Whether a trader will look at a thing to say if they want it: any trader, any rare find (src/sim/rares.js). */
+export const shows = (id,item) => Object.hasOwn(TRADERS,id) && isRare(item);
 /**
  * Reputation with each trader is earned two ways: by selling them the trade goods they want (REP_GOLD gold of their
  * price to a point of it; Old Tom gives none for what he only fences), and by doing their contracts (CONTRACTS). It
@@ -135,10 +138,11 @@ export function earnRep(profile, id, n) {
 }
 export function initTraders(profile) {
  profile.traders=Object.fromEntries(Object.keys(TRADERS).map(id=>[id,progress(profile.traders?.[id],id)]));
+ profile.rares=rareNotes(profile.rares,Object.keys(TRADERS));
  return profile.traders;
 }
 export function ownerOf(id) {
- if(ITEMS[id]?.kind==='loot')return GOOD_BUYERS[id] || 'tom';
+ if(ITEMS[id]?.kind==='loot')return GOOD_BUYERS[id] || RARES[id]?.buyer || 'tom';
  if(ITEMS[id]?.kind==='part'&&!WORK[id.slice(5)]?.sold)return 'tom';     // a part found at sea only: the fence buys it
  id=plainItem(id);      // a modified piece is bought back by whoever sells the plain one
  if(id==='upgrade_strongbox')return 'mara';
@@ -152,7 +156,7 @@ export function offerInfo(id,offer) {
 export function sellPrice(id,state={},to=ownerOf(id)) {
  const d=ITEMS[id];if(!d)return 0;
  if(d.kind!=='loot')return Math.floor(d.price/2);
- if(to!==ownerOf(id))return Math.floor(d.price*FENCE);
+ if(to!==ownerOf(id))return to!=='tom'?0:Math.floor(d.price*(isRare(id)?RARE_FENCE:FENCE));
  return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100);
 }
 export function traderCommand(world,p,msg,say) {
@@ -169,6 +173,14 @@ export function traderCommand(world,p,msg,say) {
   const more=earnRep(profile,msg.trader,c.rep);
   return say(`Contract done: ${c.name}. +${c.rep} reputation with ${t.name}.${more}`);
  }
+ if(msg.action==='show') {
+  if(!shows(msg.trader,msg.item))return say('Only a rare find needs showing');
+  if(!(inv.stash[msg.item]>0))return say('Bring it to the hideout: it must be in your stash');
+  const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS)),name=ITEMS[msg.item].name.toLowerCase();
+  if(ownerOf(msg.item)===msg.trader){notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];return say(`${t.name} looks the ${name} over: "I’ll give you ${sellPrice(msg.item,profile.traders,msg.trader)} gold for that."`);}
+  if(!notes.known[msg.item]){const no=notes.tried[msg.item]||=[];if(!no.includes(msg.trader))no.push(msg.trader);}
+  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll fence it for ${sellPrice(msg.item,profile.traders,'tom')} gold.`:`${t.name} has no use for the ${name}.`);
+ }
  if(msg.action==='sell') {
   if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
@@ -179,7 +191,8 @@ export function traderCommand(world,p,msg,say) {
   if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);
   profile.gold+=value;
   // what a trader wants, sold to them, earns their trust: a point for each REP_GOLD gold of its price
-  const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?Math.floor(ITEMS[msg.item].price*qty/REP_GOLD):0;
+  const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?Math.floor(ITEMS[msg.item].price*qty/(isRare(msg.item)?RARE_REP_GOLD:REP_GOLD)):0;
+  if(isRare(msg.item)&&ownerOf(msg.item)===msg.trader){const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS));notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];}
   const more=rep?earnRep(profile,msg.trader,rep):'';
   return say(`Sold to ${t.name} for ${value} gold${rep?`, and ${rep} reputation`:''}.${more}`);
  }

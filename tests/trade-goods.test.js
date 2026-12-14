@@ -9,7 +9,7 @@ import { Voyage, TREASURE_HOLD, SITE_GOODS } from '../src/sim/voyage.js';
 import { World } from '../src/sim/world.js';
 import polys from '../assets/maps/strait.js';
 
-const GOODS = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'loot');
+const GOODS = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === 'loot' && !ITEMS[id].rare);      // rare finds: tests/rares.test.js
 
 test('every trade good has the one trader who wants it, and a picture of its own', () => {
   assert.deepEqual(GOODS.sort(), Object.keys(GOOD_BUYERS).sort(), 'no good without a buyer, no buyer for a good that is not');
@@ -111,6 +111,6 @@ test('a fort carried by a landing party gives up silver from its strongroom, pai
   w.updateLanding(p);
   assert.equal(p.profile.inventory.cargo.silver, 1);
   const text = w.drain().filter((e) => e.to === p.id && e.text).map((e) => e.text).join(' ');
-  assert.match(text, /carry off silver bars and \d+ gold/);
+  assert.match(text, /carry off silver bars(, [^,]+)? and \d+ gold/);
   assert.ok(q.loot < 1, 'the rest came off as coin');
 });

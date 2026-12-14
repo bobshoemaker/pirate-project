@@ -3,6 +3,7 @@ import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, WORK, MOUNTS, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf, pieceOf, pieceId } from '../ships.js';
 import { STORE_USE } from './ship.js';
+import { RARE_ITEMS } from './rares.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
@@ -45,6 +46,8 @@ const PLAIN_ITEMS = ({
   jewels: { name: 'Emerald necklace', kind: 'loot', size: [1,1], weight: 3, price: 240, icon: 'jewels', description: 'Gold and green stones: small and very valuable. A fence asks no questions.' },
   pearls: { name: 'Pearl necklace', kind: 'loot', size: [1,1], weight: 3, price: 80, icon: 'pearls', description: 'A string of pearls: small and valuable. A fence asks no questions.' },
   silver: { name: 'Silver bars', kind: 'loot', size: [1,1], weight: 30, price: 320, icon: 'silver', description: 'Cast bars from a fort’s strongroom or a treasure galleon: the most value a cell of hold can carry.' },
+  // Rare finds (src/sim/rares.js): curiosities from one kind of place each, wanted by a trader nobody names
+  ...RARE_ITEMS,
   // Supplies for a voyage (sprite stacks and icons: tools/build_supplies.py); count is how many a full lot holds (shown
   // on its cell), unit what they are. Shot comes in lots of one cell each, so a captain chooses how many to carry; planks
   // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
@@ -854,7 +857,7 @@ function performCommand(world, p, msg, say) {
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
-  if (['buy','sell','ship','claim'].includes(msg.action)) return traderCommand(world,p,msg,say);
+  if (['buy','sell','ship','claim','show'].includes(msg.action)) return traderCommand(world,p,msg,say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
   if (msg.action === 'sellShip') return world.sellVessel(p, msg.item, say);
   if (!def) return say('Unknown item');

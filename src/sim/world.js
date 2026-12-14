@@ -2161,7 +2161,7 @@ export class World {
       repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),
-      traders: p.profile.traders,
+      traders: p.profile.traders, rares: p.profile.rares,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
       // loot adrift within reach, nearest first: what is in it only once she has searched it
       nearbyLoot: this.nearbyLoot(p),

@@ -262,5 +262,261 @@
     "h": 36,
     "count": 7,
     "res": 2
+  },
+  "gun_mold": {
+    "file": "gun_mold.png",
+    "normals": "gun_mold_n.png",
+    "w": 68,
+    "h": 39,
+    "count": 10,
+    "res": 2
+  },
+  "fine_gunlock": {
+    "file": "fine_gunlock.png",
+    "normals": "fine_gunlock_n.png",
+    "w": 43,
+    "h": 36,
+    "count": 16,
+    "res": 2
+  },
+  "half_model": {
+    "file": "half_model.png",
+    "normals": "half_model_n.png",
+    "w": 66,
+    "h": 28,
+    "count": 13,
+    "res": 2
+  },
+  "caulking_irons": {
+    "file": "caulking_irons.png",
+    "normals": "caulking_irons_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 9,
+    "res": 2
+  },
+  "oak_knee": {
+    "file": "oak_knee.png",
+    "normals": "oak_knee_n.png",
+    "w": 67,
+    "h": 33,
+    "count": 10,
+    "res": 2
+  },
+  "foundry_drawings": {
+    "file": "foundry_drawings.png",
+    "normals": "foundry_drawings_n.png",
+    "w": 35,
+    "h": 22,
+    "count": 18,
+    "res": 2
+  },
+  "ship_bottle": {
+    "file": "ship_bottle.png",
+    "normals": "ship_bottle_n.png",
+    "w": 67,
+    "h": 24,
+    "count": 24,
+    "res": 2
+  },
+  "fever_bark": {
+    "file": "fever_bark.png",
+    "normals": "fever_bark_n.png",
+    "w": 35,
+    "h": 29,
+    "count": 12,
+    "res": 2
+  },
+  "saffron": {
+    "file": "saffron.png",
+    "normals": "saffron_n.png",
+    "w": 32,
+    "h": 34,
+    "count": 16,
+    "res": 2
+  },
+  "purser_ledger": {
+    "file": "purser_ledger.png",
+    "normals": "purser_ledger_n.png",
+    "w": 32,
+    "h": 29,
+    "count": 13,
+    "res": 2
+  },
+  "bone_saw": {
+    "file": "bone_saw.png",
+    "normals": "bone_saw_n.png",
+    "w": 64,
+    "h": 24,
+    "count": 6,
+    "res": 2
+  },
+  "vanilla": {
+    "file": "vanilla.png",
+    "normals": "vanilla_n.png",
+    "w": 38,
+    "h": 27,
+    "count": 6,
+    "res": 2
+  },
+  "dripstone": {
+    "file": "dripstone.png",
+    "normals": "dripstone_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 33,
+    "res": 2
+  },
+  "ship_register": {
+    "file": "ship_register.png",
+    "normals": "ship_register_n.png",
+    "w": 35,
+    "h": 28,
+    "count": 7,
+    "res": 2
+  },
+  "letter_marque": {
+    "file": "letter_marque.png",
+    "normals": "letter_marque_n.png",
+    "w": 35,
+    "h": 34,
+    "count": 7,
+    "res": 2
+  },
+  "porcelain": {
+    "file": "porcelain.png",
+    "normals": "porcelain_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 42,
+    "res": 2
+  },
+  "rutter": {
+    "file": "rutter.png",
+    "normals": "rutter_n.png",
+    "w": 33,
+    "h": 28,
+    "count": 14,
+    "res": 2
+  },
+  "ambergris": {
+    "file": "ambergris.png",
+    "normals": "ambergris_n.png",
+    "w": 32,
+    "h": 24,
+    "count": 15,
+    "res": 2
+  },
+  "backstaff": {
+    "file": "backstaff.png",
+    "normals": "backstaff_n.png",
+    "w": 67,
+    "h": 32,
+    "count": 7,
+    "res": 2
+  },
+  "jade_chess": {
+    "file": "jade_chess.png",
+    "normals": "jade_chess_n.png",
+    "w": 66,
+    "h": 34,
+    "count": 18,
+    "res": 2
+  },
+  "officer_sword": {
+    "file": "officer_sword.png",
+    "normals": "officer_sword_n.png",
+    "w": 91,
+    "h": 26,
+    "count": 6,
+    "res": 2
+  },
+  "bosun_call": {
+    "file": "bosun_call.png",
+    "normals": "bosun_call_n.png",
+    "w": 39,
+    "h": 34,
+    "count": 10,
+    "res": 2
+  },
+  "ship_articles": {
+    "file": "ship_articles.png",
+    "normals": "ship_articles_n.png",
+    "w": 36,
+    "h": 34,
+    "count": 9,
+    "res": 2
+  },
+  "tattoo_needles": {
+    "file": "tattoo_needles.png",
+    "normals": "tattoo_needles_n.png",
+    "w": 36,
+    "h": 30,
+    "count": 10,
+    "res": 2
+  },
+  "bone_dice": {
+    "file": "bone_dice.png",
+    "normals": "bone_dice_n.png",
+    "w": 28,
+    "h": 30,
+    "count": 21,
+    "res": 2
+  },
+  "recruiting_drum": {
+    "file": "recruiting_drum.png",
+    "normals": "recruiting_drum_n.png",
+    "w": 52,
+    "h": 52,
+    "count": 34,
+    "res": 2
+  },
+  "crucifix": {
+    "file": "crucifix.png",
+    "normals": "crucifix_n.png",
+    "w": 38,
+    "h": 39,
+    "count": 8,
+    "res": 2
+  },
+  "black_pearl": {
+    "file": "black_pearl.png",
+    "normals": "black_pearl_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 16,
+    "res": 2
+  },
+  "narwhal_tusk": {
+    "file": "narwhal_tusk.png",
+    "normals": "narwhal_tusk_n.png",
+    "w": 98,
+    "h": 14,
+    "count": 13,
+    "res": 2
+  },
+  "snuffbox": {
+    "file": "snuffbox.png",
+    "normals": "snuffbox_n.png",
+    "w": 32,
+    "h": 24,
+    "count": 8,
+    "res": 2
+  },
+  "governor_seal": {
+    "file": "governor_seal.png",
+    "normals": "governor_seal_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 24,
+    "res": 2
+  },
+  "signet_ring": {
+    "file": "signet_ring.png",
+    "normals": "signet_ring_n.png",
+    "w": 36,
+    "h": 33,
+    "count": 7,
+    "res": 2
   }
 }

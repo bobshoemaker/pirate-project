@@ -1,5 +1,6 @@
 import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
 import { deed, shipKind, bankDeeds } from './deeds.js';
+import { rareFind } from './rares.js';
 import { TRADERS } from './traders.js';
 import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots, putLot, occupiedSlots } from './inventory.js';
 import { dropCrates, crateCount, sourceOf } from './plunder.js';
@@ -1062,6 +1063,9 @@ export class Voyage extends World {
       if (q.loot < price || !putLot(inv, 'cargo', id, s.holdMax - s.cargo, s)) break;
       q.loot -= price; carried.push(ITEMS[id].name.toLowerCase());
     }
+    // and now and then a curiosity of the place's own (src/sim/rares.js), on top of its plunder
+    const rare = rareFind(q.kind === 'outpost' ? 'fort' : q.kind);
+    if (rare && putLot(inv, 'cargo', rare, s.holdMax - s.cargo, s)) carried.push(ITEMS[rare].name.toLowerCase());
     const take = stowGold(inv, q.loot, s.holdMax - s.cargo, s);
     q.loot -= take;
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));

@@ -186,6 +186,7 @@ uniform float uFade;     // 1 in plain sight; less as she comes out of the mist 
 uniform vec3 uShade;     // what is left of her color in the shadow she stands in (a person in the cove): 1 in the sun
 uniform int uOars;       // 1: her oars (kind 11) are drawn by the game, pulling (src/client/view.js oarPoints)
 uniform float uHoles;    // share of the canvas shot away
+uniform vec2 uWear;      // her hull: x how shot up (0 sound to 1 sinking), y how much of her is burned black
 uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
 uniform ivec2 uSizeI;
 uniform int uCount;
@@ -219,6 +220,39 @@ layout(location=0) out vec4 o;
 layout(location=1) out vec4 oSee;   // how see-through she is here: 0 solid, toward 1 as she fades into the mist
 ${CLOTH_GLSL}
 ${LOOK_GLSL}
+// What a fight leaves on her hull and upperworks (kind 0 the untagged timber, 8 her bottom, 9 her side's planking):
+// black where she has burned, in ragged patches that spread as more of her chars; and shot holes with raw torn wood
+// beside them, more of them as her hull goes, thickest along her sides. Each is fixed to her own voxels, so a mark
+// stays where it is as she turns.
+float wearHash(ivec3 q) {
+  uint h = uint(q.x) * 73856093u ^ uint(q.y) * 19349663u ^ uint(q.z) * 83492791u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return float((h ^ (h >> 16)) & 1023u) / 1023.0;
+}
+float wearNoise(vec3 v) {
+  ivec3 i = ivec3(floor(v));
+  vec3 f = fract(v);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mix(mix(wearHash(i), wearHash(i + ivec3(1, 0, 0)), f.x), mix(wearHash(i + ivec3(0, 1, 0)), wearHash(i + ivec3(1, 1, 0)), f.x), f.y);
+  float b = mix(mix(wearHash(i + ivec3(0, 0, 1)), wearHash(i + ivec3(1, 0, 1)), f.x), mix(wearHash(i + ivec3(0, 1, 1)), wearHash(i + ivec3(1, 1, 1)), f.x), f.y);
+  return mix(a, b, f.z);
+}
+vec3 wear(int kind, ivec2 p, int z, vec3 col) {
+  if (uWear.x > 0.0) {
+    float h = wearHash(ivec3(p / 3, z / 3) + 11);
+    float k = uWear.x * (kind == 0 ? 0.10 : 0.22);
+    if (h < k) col *= kind == 0 ? 0.42 : 0.24;                               // a shot hole
+    else if (h < k * 1.8) col = kind == 0 ? col * 0.76                       // her decks and rails gouged and scuffed
+      : mix(col, vec3(0.92, 0.78, 0.54), 0.72);                              // raw wood where a ball tore along her side
+  }
+  if (uWear.y > 0.0) {
+    float n = wearNoise(vec3(vec2(p) / 10.0, float(z) / 8.0) + 3.7) + (wearHash(ivec3(p, z) + 5) - 0.5) * 0.10;
+    float edge = mix(0.18, 0.80, pow(uWear.y, 1.2));
+    if (n < edge) col = mix(col, vec3(0.085, 0.075, 0.08), 0.84);            // burned black
+    else if (n < edge + 0.05) col *= vec3(0.58, 0.52, 0.50);                 // singed at its edge
+  }
+  return col;
+}
 void main() {
   oSee = vec4(1.0 - uFade);
   vec2 tex = vTex;
@@ -255,6 +289,7 @@ void main() {
     vec3 dressed = c.rgb;
     if (!fitLook(kind, tg.y, p, dressed)) discard;   // what her fittings change on her
     c.rgb = dressed;
+    if ((kind == 0 || kind == 8 || kind == 9) && uWear.x + uWear.y > 0.0) c.rgb = wear(kind, p, vSlice, c.rgb);
     if (kind > 0 && kind <= 2 && uRipple == 0) {
       // the jibs stay on the hull: give them travelling bands of light instead
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);

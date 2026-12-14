@@ -55,16 +55,17 @@ export function splash(x, y, size = 1) {
     const a = (i / n) * TAU + rand(-0.15, 0.15), s = rand(9, 13) * k;
     foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 0.6, r1: rand(1.2, 1.9) * k, life: rand(0.9, 1.4), age: 0, k: 0.85, drag: 1.6 });
   }
-  // the columns: one tall, and a shorter one or two beside it
-  column(x, y, rand(26, 42) * k, 1.8 * k);
+  // the columns: one tall (5 to 10 art px for a cannonball: its head thrown up at v reaches v * v / 2g), and a
+  // shorter one or two beside it
+  column(x, y, Math.sqrt(2 * GRAVITY * rand(5, 10)) * k, 1.8 * k);
   for (let i = 0, n = size > 1.2 ? 2 : 1 + (Math.random() < 0.5 ? 1 : 0); i < n; i++) {
     const a = rand(0, TAU), o = rand(0.8, 1.6) * k;
-    column(x + Math.cos(a) * o, y + Math.sin(a) * o * 0.6, rand(16, 28) * k, rand(0.8, 1.1) * k);
+    column(x + Math.cos(a) * o, y + Math.sin(a) * o * 0.6, Math.sqrt(2 * GRAVITY * rand(2.5, 5)) * k, rand(0.8, 1.1) * k);
   }
   // drops flung up the column with it
-  for (let i = 0; i < Math.round(14 * size); i++) {
-    const a = rand(0, TAU), s = rand(0, 4) * k;
-    drop(x + rand(-1, 1), y + rand(-1, 1), 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(22, 40) * k, rand(0.4, 0.75));
+  for (let i = 0; i < Math.round(5 * size); i++) {          // a few: their dithered trails, many together, read as specks
+    const a = rand(0, TAU), s = rand(1.5, 5) * k;
+    drop(x + rand(-1, 1), y + rand(-1, 1), 0.3, Math.cos(a) * s, Math.sin(a) * s, Math.sqrt(2 * GRAVITY * rand(3, 9)) * k, rand(0.4, 0.75));
   }
   // the crown: thrown out low round its foot
   for (let i = 0; i < Math.round(14 * size); i++) {

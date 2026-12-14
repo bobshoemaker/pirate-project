@@ -502,6 +502,41 @@ export function partSays(w) {
   });
   return said.sort((a, b) => b[0] - a[0]).map((s) => s[1]).join(', ');
 }
+/** What each number a part changes is called on its card's gauges (partStats). */
+const STAT_LABEL = {
+  power: 'Power', reload: 'Reload time', spread: 'Scatter', range: 'Reach', falloff: 'Force lost at range',
+  hull: 'Hull', armor: 'Damage per hit', speed: 'Speed', turn: 'Turning', accelerationMod: 'Acceleration', inertia: 'Inertia',
+  rakeResist: 'Stern damage', fireStart: 'Fires starting', fireRate: 'Fire spread', helmResponse: 'Wheel response',
+  sailTime: 'Sail setting time', rigDamage: 'Sail damage', downwind: 'Downwind speed', yardCrit: 'Yards breaking',
+  mastDamage: 'Mast damage', handling: 'Sail handling', crew: 'Crew room', repair: 'Repair speed', hold: 'Cargo room',
+  chaseReload: 'Chase gun reload', chaseArc: 'Chase gun aim', swivelRange: 'Swivel reach', swivelHits: 'Swivel hits',
+  swivelTime: 'Swivel reload', musketRange: 'Musket reach', musketHits: 'Musket hits', musketTime: 'Musket reload',
+  mortarReload: 'Mortar reload', mortarScatter: 'Bomb scatter', bombHull: 'Bomb damage', bombFire: 'Bomb fires',
+  grapnelReach: 'Grapnel reach', grapnelSpeed: 'Grapnel speed', boardPower: 'Boarding', ramHarm: 'Ram damage',
+  ramSelf: 'Ram damage to you', heatFire: 'Hot shot fires', sailmakerRate: 'Patching speed', juryTime: 'Spare mast time',
+  woundTime: 'Wounded return time', cargoDrag: 'Full hold drag', weight: 'Weight',
+  // counted, not multiplied (ADDITIVE): said in full, with no gauge
+  upwind: 'Upwind', jury: 'Spare masts', surgeon: 'Wounded who live', grapnelHull: 'Board with more hull left', sailmakerCap: 'Patch limit',
+};
+const SAY_ADD_SHORT = {
+  upwind: (v) => `+${Math.round(v * 180 / Math.PI)}°`, jury: (v) => `+${v}`, surgeon: (v) => `+${Math.round(v * 100)}%`,
+  grapnelHull: (v) => `+${v}%`, sailmakerCap: (v) => `+${v}%`,
+};
+/**
+ * A part's changes as rows for gauges, gains first: label, the change as it is said ('+8%', '−6%'), whether it is a gain,
+ * and how good it leaves that number against the piece without it (better: above 1), or null for one that is counted.
+ */
+export function partStats(w) {
+  const W = WORK[w], gun = !!W.stats, fx = { ...(W.stats || W.mods) };
+  if (W.weight) fx.weight = W.weight;
+  return Object.entries(fx).map(([k, v]) => {
+    const g = gainOf(k, v, gun), label = gun && k === 'speed' ? 'Ball speed' : STAT_LABEL[k] || k;
+    if (ADDITIVE.has(k) && !gun) return { key: k, label, change: SAY_ADD_SHORT[k] ? SAY_ADD_SHORT[k](v) : `+${v}`, good: g > 0, gain: g, better: null };
+    const pct = Math.round(Math.abs(v - 1) * 1000) / 10;
+    const up = (gun ? GUN_BETTER : BETTER)[k] ?? 1;
+    return { key: k, label, change: `${v >= 1 ? '+' : '−'}${pct}%`, good: g > 0, gain: g, better: up > 0 ? v : 1 / v };
+  }).sort((a, b) => b.gain - a.gain);
+}
 for (const [w, W] of Object.entries(WORK)) {
   W.desc = `${W.name}: ${partSays(w)}.`;
   W.about = `${W.what} ${partSays(w).replace(/^./, (c) => c.toUpperCase())}.`;

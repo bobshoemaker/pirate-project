@@ -69,7 +69,7 @@ function partItem(w) {
   const fitsInto = [...Object.keys(BATTERY).filter((b) => workFits(w, BATTERY[b], null)).map((b) => 'battery_' + b),
     ...Object.keys(UPGRADES).filter((u) => workFits(w, null, UPGRADES[u])).map((u) => 'upgrade_' + u)];
   const pieces = fitsInto.map((id) => (id.startsWith('battery_') ? BATTERY : UPGRADES)[id.replace(/^[a-z]+_/, '')].name);
-  return { name: W.name, kind: 'part', fits, fitsInto, about: W.about, ...(W.sold ? {} : { found: true }), size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
+  return { name: W.name, kind: 'part', fits, fitsInto, about: W.about, what: W.what, part: w, ...(W.sold ? {} : { found: true }), size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
     description: `${W.about} Fits ${fits}: ${pieces.join(', ')}.` };
 }
 /** What every battery and fitting item has: its condition (grade: how many mods it takes) and the mods on it (work). */

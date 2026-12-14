@@ -6,7 +6,7 @@ import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice, resaleValue } from '../sim/fleet.js';
-import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout, partStats } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
@@ -379,7 +379,12 @@ export class Inventory {
    */
   partFits(d) {
     const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
-    return `<p>${esc(d.about)}</p><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · can be used with</span></span><ul>${pieces}</ul></div>`;
+    // its changes as the stats sheet's gauges: the tick is the piece without it, the bar how good it leaves that number
+    // (a scale from 70% to 130%, so that small changes still show), green for a gain and red for a cost
+    const rows = partStats(d.part).map((r) => r.better === null
+      ? `<div class="st-row note ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><em>${esc(r.change)}</em></div>`
+      : `<div class="st-row ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><b><i style="width:${Math.max(0.02, Math.min(1, (r.better - 0.7) / 0.6)) * 100}%"></i><u style="left:50%"></u></b><em>${esc(r.change)}</em></div>`).join('');
+    return `<p>${esc(d.what)}</p><div class="pop-stats"><small>Tick = without this mod</small>${rows}</div><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · can be used with</span></span><ul>${pieces}</ul></div>`;
   }
   /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
   popTip(el) {

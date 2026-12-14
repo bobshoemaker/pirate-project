@@ -233,6 +233,18 @@
 .inventory-pop em { display: block; font-style: normal; color: var(--val); }
 .inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
 /* a mod's card: a ruby socket over the guns and fittings it goes into (partFits) */
+/* and its changes as the stats sheet's gauges (#inventory .st-row), the tick at the piece without it */
+.inventory-pop .pop-stats { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--rule); }
+.inventory-pop .pop-stats small { margin-bottom: 2px; }
+.inventory-pop .st-row { display: grid; grid-template-columns: 1fr 58px 38px; align-items: center; gap: 5px; min-height: 14px; font-size: 8px; letter-spacing: 0.08em; line-height: 1.2; text-transform: uppercase; }
+.inventory-pop .st-row.note { grid-template-columns: 1fr 38px; }
+.inventory-pop .st-row em { font-style: normal; text-align: right; white-space: nowrap; color: var(--val); }
+.inventory-pop .st-row b { position: relative; display: block; box-sizing: border-box; height: 12px; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; }
+.inventory-pop .st-row b i { display: block; height: 100%; background: var(--gaugeFill); }
+.inventory-pop .st-row b u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
+.inventory-pop .st-row.up b i { background: var(--ok); }   /* a gain against a cost: the color is the information */
+.inventory-pop .st-row.up em { color: var(--okInk); }
+.inventory-pop .st-row.down em { color: var(--red); }
 .inventory-pop .pop-fits { margin: 0 0 6px; }
 .inventory-pop .pop-fits ul { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; margin: 3px 0 2px; padding: 0; list-style: none; font-size: 9px; }
 .inventory-pop .pop-fits li { display: flex; align-items: center; gap: 3px; min-width: 0; }

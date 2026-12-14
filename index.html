@@ -263,8 +263,8 @@
   body.inside #feed { display: none; }
   body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 120px); }
   body.inside #toast { bottom: 96px; }
-  /* the quick bar (src/client/quickbar.js): six brass sockets along the bottom, keys 1 to 6; placed by placeQuick() in main.js */
-  #quickbar { left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; display: flex; gap: 4px; padding: 0; pointer-events: auto; }
+  /* the quick bar (src/client/quickbar.js): six brass sockets along the bottom, with no frame round them, keys 1 to 6; placed by placeQuick() in main.js */
+  #quickbar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; display: flex; gap: 4px; padding: 0; font-size: 11px; pointer-events: auto; filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); }
   #quickbar.over { z-index: 115; bottom: 12px !important; }      /* over the ledger while it is open, to drag things onto */
   body.inside #quickbar:not(.over) { display: none; }
   .quick-slot { position: relative; width: 44px; height: 44px; padding: 0; font: inherit; color: var(--paperHi); background: rgba(56, 38, 22, 0.78); background-clip: padding-box; border: 6px solid transparent; border-image: var(--brass) 4 fill; box-shadow: none !important; image-rendering: pixelated; cursor: var(--saber-hot, pointer); }
@@ -272,7 +272,8 @@
   .quick-slot img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
   .quick-slot .quick-key { position: absolute; left: -2px; top: -3px; font-size: 10px; line-height: 1; font-weight: 400; color: var(--ochre); text-shadow: 1px 1px 0 #1a1008; pointer-events: none; }
   .quick-slot .quick-count { position: absolute; right: -2px; bottom: -3px; font-size: 10px; line-height: 1; color: var(--paperHi); text-shadow: 1px 1px 0 #1a1008; pointer-events: none; }
-  .quick-slot:not(.filled) { cursor: var(--saber, default); }
+  .quick-slot:not(.filled) { cursor: var(--saber, default); opacity: 0.5; }      /* an empty socket: half seen, the sea through it */
+  .quick-slot.compatible { opacity: 1; }
   .quick-slot.blocked img { filter: grayscale(1) brightness(0.7); opacity: 0.6; }
   .quick-slot.blocked .quick-count { color: var(--bad); }
   .quick-slot.compatible { outline: 2px solid var(--ok); outline-offset: -2px; }

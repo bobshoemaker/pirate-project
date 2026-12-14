@@ -256,7 +256,12 @@
 .inventory-pop dd { margin: 0; text-align: right; }
 .inventory-pop .pop-fit { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--rule); }
 .inventory-pop .pop-fit p { margin: 2px 0 4px; }
-.inventory-pop .pop-fit dl { padding-top: 2px; border-top: 0; }
+.inventory-pop .pop-fit .pop-stats { margin: 3px 0 0; padding-bottom: 0; border-bottom: 0; }
+/* a gun's or fitting's changes: a shorter gauge, room for a number before and after (2.8→4.6s), and a line of words
+   (the shot she can fire, her fittings' weight) across the row */
+.inventory-pop .pop-fit .st-row { grid-template-columns: 1fr 48px 56px; }
+.inventory-pop .pop-fit .st-row.note { grid-template-columns: auto 1fr; }
+.inventory-pop .pop-fit .st-row.note em { white-space: normal; }
 .inventory-pop .pop-fit ul { margin: 3px 0 0; padding: 0; list-style: none; font-size: 9px; }
 .inventory-pop .better { color: #3f6b2a; }
 .inventory-pop .worse { color: var(--red); }

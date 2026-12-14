@@ -15,6 +15,16 @@ import { canQuick } from './quickbar.js';
 import { CONDITION_ICONS, SHOT_ICONS } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
+/**
+ * Changes to her numbers as the stats sheet's gauges, on a mod's card and a gun's or fitting's: the tick is where she
+ * stands without it, the bar how good it leaves that number (a scale from 70% to 130%, so that small changes still
+ * show), green for a gain and red for a cost. A change that isn't a ratio (better: null) is a line of words.
+ */
+function statRows(rows) {
+  return rows.map((r) => r.better === null || r.better === undefined
+    ? `<div class="st-row note ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><em>${esc(r.change)}</em></div>`
+    : `<div class="st-row ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><b><i style="width:${Math.max(0.02, Math.min(1, (r.better - 0.7) / 0.6)) * 100}%"></i><u style="left:50%"></u></b><em>${esc(r.change.replace(/ → /g, '→'))}</em></div>`).join('');
+}
 // The parts of her that take fittings, in the order of their rows in the ledger.
 const FITTED = ['battery', ...SLOTS];
 /** A grid's cells as laid out: column and row pitch (a cell and the gap after it), the gap, and its columns. */
@@ -381,9 +391,7 @@ export class Inventory {
     const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
     // its changes as the stats sheet's gauges: the tick is the piece without it, the bar how good it leaves that number
     // (a scale from 70% to 130%, so that small changes still show), green for a gain and red for a cost
-    const rows = partStats(d.part).map((r) => r.better === null
-      ? `<div class="st-row note ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><em>${esc(r.change)}</em></div>`
-      : `<div class="st-row ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><b><i style="width:${Math.max(0.02, Math.min(1, (r.better - 0.7) / 0.6)) * 100}%"></i><u style="left:50%"></u></b><em>${esc(r.change)}</em></div>`).join('');
+    const rows = statRows(partStats(d.part));
     return `<p>${esc(d.what)}</p><div class="pop-stats"><small>Tick = without this mod</small>${rows}</div><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · can be used with</span></span><ul>${pieces}</ul></div>`;
   }
   /**
@@ -416,9 +424,10 @@ export class Inventory {
     if (!s?.loadout || !d || (d.kind !== 'battery' && d.kind !== 'equipment')) return '';
     const f = fitChange(s.loadout, this.guns(s.loadout.cls), id, fitted);
     if (!f) return '';
-    const rows = f.rows.map((r) => `<dt>${esc(r.label)}</dt><dd class="${r.good ? 'better' : 'worse'}">${esc(r.change)}</dd>`).join('');
+    // its changes as a mod's are shown: a gauge for each number, the tick where she is without it (or as she is)
+    const rows = statRows(f.rows), tick = fitted ? 'tick = without it' : 'tick = as she is';
     const list = (xs, sign, cls) => xs.map((x) => `<li class="${cls}">${sign} ${esc(x)}</li>`).join('');
-    return `<div class="pop-fit"><small>${esc(f.title)}</small>${f.note ? `<p>${esc(f.note)}</p>` : ''}${rows ? `<dl>${rows}</dl>` : ''}${f.adds.length || f.loses.length ? `<ul>${list(f.adds, '+', 'better')}${list(f.loses, '−', 'worse')}</ul>` : ''}</div>`;
+    return `<div class="pop-fit"><small>${esc(f.title)}${rows ? ` · ${tick}` : ''}</small>${f.note ? `<p>${esc(f.note)}</p>` : ''}${rows ? `<div class="pop-stats">${rows}</div>` : ''}${f.adds.length || f.loses.length ? `<ul>${list(f.adds, '+', 'better')}${list(f.loses, '−', 'worse')}</ul>` : ''}</div>`;
   }
   /**
    * The card's top left corner below and right of the pointer, clear of the cutlass (32 px from its point down and to

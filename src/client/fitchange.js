@@ -3,7 +3,11 @@
  * or an upgrade (the inventory's hover card, src/client/inventory.js). Shared stats come from computeStats in
  * src/ships.js, so the card says exactly what fitting it does in the game.
  *
- *   fitChange(loadout, guns, id, fitted) -> { title, note, rows: [{ label, change, good }], adds: [], loses: [] }
+ *   fitChange(loadout, guns, id, fitted) -> { title, note, rows: [{ label, change, good, better }], adds: [], loses: [] }
+ *
+ * better is how much better that number leaves her, as a ratio (1.1: a tenth better, 0.9: a tenth worse, whichever way
+ * round the number goes), drawn as a gauge on the card as a mod's are; null where it is not a number that scales (the
+ * shot she can fire, the points closer to the wind, the weight against her tonnage), which the card says in words only.
  *
  * id is an item id (battery_<id> or upgrade_<id>). fitted: it is the one fitted to her (a socket), so the card says what
  * it gives her against going without it (a battery, against medium guns). Otherwise it is one she could fit: what it
@@ -69,21 +73,25 @@ export function fitChange(loadout, guns, id, fitted = false) {
     }
   }
   const a = computeStats(base, guns), b = computeStats(next, guns), rows = [];
-  const absolute = (label, from, to, higher, fmt = String) => { if (fmt(from) !== fmt(to)) rows.push({ label, change: `${fmt(from)} → ${fmt(to)}`, good: (to > from) === higher }); };
+  const ratio = (from, to, higher) => (from > 0 && to > 0 ? (higher ? to / from : from / to) : null);
+  const absolute = (label, from, to, higher, fmt = String, better = ratio(from, to, higher)) => {
+    if (fmt(from) !== fmt(to)) rows.push({ label, change: `${fmt(from)} → ${fmt(to)}`, good: (to > from) === higher, better });
+  };
   absolute('Hull', a.hullMax, b.hullMax, true);
-  absolute('Armor', Math.round((1 - a.armor) * 100), Math.round((1 - b.armor) * 100), true, (n) => n + '%');
+  // armor as the share of harm turned aside; on the gauge, how much less harm gets through
+  absolute('Armor', Math.round((1 - a.armor) * 100), Math.round((1 - b.armor) * 100), true, (n) => n + '%', ratio(a.armor, b.armor, false));
   absolute('Fires every', a.reload, b.reload, false, (n) => n.toFixed(1) + 's');
   for (const [label, get, higher] of RELATIVE) {
     const n = Math.round((get(b) / get(a) - 1) * 100);
-    if (n) rows.push({ label, change: signed(n), good: (n > 0) === higher });
+    if (n) rows.push({ label, change: signed(n), good: (n > 0) === higher, better: ratio(get(a), get(b), higher) });
   }
   const deg = Math.round((b.upwind - a.upwind) * 180 / Math.PI);
-  if (deg) rows.push({ label: 'To windward', change: `${deg > 0 ? deg + '° closer' : -deg + '° further off'}`, good: deg > 0 });
+  if (deg) rows.push({ label: 'To windward', change: `${deg > 0 ? deg + '° closer' : -deg + '° further off'}`, good: deg > 0, better: null });
   absolute('Crew berths', a.crewMax, b.crewMax, true);
   absolute('Hold cells', a.cargoSlots, b.cargoSlots, true);
   const shot = (s) => s.ammoTypes.join(', ');
-  if (shot(a) !== shot(b)) rows.push({ label: 'Shot', change: shot(b), good: b.ammoTypes.length >= a.ammoTypes.length });
-  if (a.weight.toFixed(1) !== b.weight.toFixed(1)) rows.push({ label: 'Fittings', change: `${a.weight.toFixed(1)} → ${b.weight.toFixed(1)} / ${b.tonnage}t`, good: b.weight < a.weight });
+  if (shot(a) !== shot(b)) rows.push({ label: 'Shot', change: shot(b), good: b.ammoTypes.length >= a.ammoTypes.length, better: null });
+  if (a.weight.toFixed(1) !== b.weight.toFixed(1)) rows.push({ label: 'Fittings', change: `${a.weight.toFixed(1)} → ${b.weight.toFixed(1)} / ${b.tonnage}t`, good: b.weight < a.weight, better: null });
   if (!fitted && b.load > 1.0001) note = (note ? note + ' ' : '') + `Too heavy for her: over her ${b.tonnage} tons.`;
   const adds = Object.keys(FEATURES).filter((k) => b[k] > a[k]).map((k) => FEATURES[k]);
   const loses = Object.keys(FEATURES).filter((k) => b[k] < a[k]).map((k) => FEATURES[k]);

@@ -1,7 +1,7 @@
 // The weather on a voyage: mostly clear, now and then a fog in which captains see far less (src/sim/weather.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planWeather, fogAt, sightRange, windward, FOG_VIEW, ROLL } from '../src/sim/weather.js';
+import { planWeather, fogAt, sightRange, windward, rolledFor, FOG_VIEW, ROLL, DEBUG_ROLL } from '../src/sim/weather.js';
 import { VIEW, decodeSnapshot } from '../src/sim/protocol.js';
 import { Host } from '../src/sim/host.js';
 import { Voyage } from '../src/sim/voyage.js';
@@ -73,6 +73,34 @@ test('the news warns a minute before the fog rolls in, and says when it lifts', 
   assert.deepEqual(news(), ['The fog has lifted']);
   assert.equal(w.fog, 0);
   assert.deepEqual(w.voyageInfo().weather, [{ kind: 'fog', start: 90, end: 300 }], 'the browser is told the weather when it joins');
+});
+
+test('the debug fog comes in within a few seconds, and clears as quickly from however thick it lies', () => {
+  for (const y of [0, 0.1, 0.5, 0.9, 1]) {
+    const x = rolledFor(y);
+    assert.ok(Math.abs(fogAt([{ kind: 'fog', start: -10, end: x * 10, roll: 10 }], 0) - y) < 1e-9, `rolledFor(${y})`);
+  }
+  const w = new Voyage('strait', polys, { ...quiet, weather: [] });
+  w.debug = true;
+  const said = [];
+  const say = (text) => said.push(text);
+  w.t = 50; w.debugFog(null, say);
+  assert.equal(said.pop(), 'A fog rolls in');
+  w.t = 50 + DEBUG_ROLL; w.updateWeather();
+  assert.equal(w.fog, 1, 'thick in a few seconds');
+  assert.deepEqual(w.voyageInfo().weather[0].roll, DEBUG_ROLL, 'the browser is told it rolls in quickly');
+  w.t = 90; w.debugFog(null, say);
+  assert.equal(said.pop(), 'The fog is clearing');
+  w.t = 90 + DEBUG_ROLL + 0.01; w.updateWeather();
+  assert.equal(w.fog, 0, 'clear in a few seconds');
+  // a natural fog half rolled in thins from as thick as it is, without a jump
+  const v = new Voyage('strait', polys, { ...quiet, weather: [{ kind: 'fog', start: 100, end: 400 }] });
+  v.debug = true;
+  v.t = 100 + ROLL / 2;
+  const before = fogAt(v.weather, v.t);
+  v.debugFog(null, say);
+  assert.ok(Math.abs(fogAt(v.weather, v.t) - before) < 1e-9, 'no jump');
+  assert.equal(fogAt(v.weather, v.t + DEBUG_ROLL), 0);
 });
 
 test('in fog the server sends a captain only the ships close by', () => {

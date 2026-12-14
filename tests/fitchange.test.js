@@ -35,3 +35,14 @@ test('a full socket is fitted in place of what is in it; a fitted one says what 
   const noHold = Object.keys(CLASSES).find((c) => !CLASSES[c].slots.hold);
   assert.match(fitChange({ cls: noHold, battery: 'light', upgrades: [] }, 8, 'upgrade_hold').note, /no hold socket/);
 });
+
+test('each number changed says how much better it leaves her, for the card\'s gauges; words only where it is no ratio', () => {
+  const f = fitChange(brig, 8, 'battery_heavy');
+  assert.ok(Math.abs(row(f, 'Power').better - 1.5) < 1e-9, 'half as hard again');
+  assert.ok(row(f, 'Fires every').better < 1, 'slower to reload is worse, though the number grows');
+  assert.equal(row(f, 'Shot').better, null);
+  assert.equal(row(f, 'Fittings').better, null);
+  for (const r of f.rows) if (r.better !== null) assert.equal(r.better > 1, r.good, r.label);
+  const c = fitChange(brig, 8, 'upgrade_copper');
+  assert.ok(row(c, 'Speed').better > 1 && row(c, 'Turning').better < 1);
+});

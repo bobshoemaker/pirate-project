@@ -93,7 +93,7 @@ export class QuickBar {
     try { saved = loadQuick(store?.getItem(QUICK_SAVE)); } catch {}
     this.slots = saved || emptyQuick(); this.seeded = !!saved;
     this.profile = null; this.key = '';
-    this.root = document.createElement('div'); this.root.id = 'quickbar'; this.root.className = 'panel';
+    this.root = document.createElement('div'); this.root.id = 'quickbar';
     this.root.setAttribute('aria-label', 'Quick bar: keys 1 to 6');
     this.root.innerHTML = Array.from({ length: QUICK_SLOTS }, (_, i) =>
       `<button type="button" class="quick-slot" data-target="quick" data-index="${i}"><b class="quick-key">${i + 1}</b><span class="quick-pic"></span><span class="quick-count"></span></button>`).join('');

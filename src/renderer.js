@@ -681,6 +681,8 @@ export class Renderer {
     gl.uniform2f(u.uAnchor, ah[0], ah[1]);
     gl.uniform1i(u.uOars, s.oarsLive ? 1 : 0);
     gl.uniform1f(u.uFade, s.fade ?? s.anchor?.fade ?? 1);
+    const sd = s.shade;                              // a person in the cove, standing in a shadow
+    gl.uniform3f(u.uShade, sd ? sd[0] : 1, sd ? sd[1] : 1, sd ? sd[2] : 1);
     const mc = s.mastCut || [0, 0, 0];
     gl.uniform3f(u.uMasts, mc[0], mc[1], mc[2]);
     gl.uniform1f(u.uHoles, s.holes || 0);

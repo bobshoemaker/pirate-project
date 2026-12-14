@@ -183,6 +183,7 @@ uniform int uHasTags;
 uniform vec2 uDeploy;    // how far sail groups A and B are set, 0 furled .. 1 set
 uniform vec2 uAnchor;    // starboard, port: 1 when that anchor is off its cathead (let go or lost)
 uniform float uFade;     // 1 in plain sight; less as she comes out of the mist or goes into it (src/sim/sight.js)
+uniform vec3 uShade;     // what is left of her color in the shadow she stands in (a person in the cove): 1 in the sun
 uniform int uOars;       // 1: her oars (kind 11) are drawn by the game, pulling (src/client/view.js oarPoints)
 uniform float uHoles;    // share of the canvas shot away
 uniform vec3 uMasts;     // fore, main, mizzen: 0 standing, else the slice it was shot away above
@@ -325,7 +326,7 @@ void main() {
   k *= 1.0 + 0.075 * sh;
 
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
-  vec3 col = mix(c.rgb * k * tint, c.rgb * 1.08, glow);
+  vec3 col = mix(c.rgb * k * tint * uShade, c.rgb * 1.08, glow);
   col += vec3(1.0, 0.62, 0.25) * uFlash * 0.35;
   col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.45);   // paled by the mist she is in
   o = vec4(col, uMirror == 1 ? uAlpha * uFade : uAlpha);   // her reflection fades with her (the water weighs it by alpha)

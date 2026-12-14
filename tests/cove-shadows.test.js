@@ -30,3 +30,21 @@ test('rolling ground and the face of a wall do not shade themselves', () => {
 test('shade is a little cool: it keeps more of its blue than its red', () => {
   assert.ok(SHADE[0] < SHADE[1] && SHADE[1] < SHADE[2] && SHADE[2] < 1 && SHADE[0] > 0.5);
 });
+
+test('a person standing in a shadow is darkened by how much of them it covers', async () => {
+  const { shadeMap, shadeTint } = await import('../src/client/haven.js');
+  // flat ground with a wall 40 high across the sunward side, and a low kerb 6 high farther along
+  const solid = (x, y, z) => (z <= 0 || (x >= 10 && x <= 12 && z <= 40) || (x >= 60 && x <= 61 && z <= 6) ? 1 : 0);
+  const W = 100, H = 40, stand = new Int16Array(W * H).fill(1);
+  const map = shadeMap(solid, stand, 60, W, H);
+  const at = (x, y = 20) => map[y * W + x];
+  assert.equal(at(5), 0, 'on the sunward side of the wall: in the sun');
+  assert.equal(at(16), 3, 'close behind it: head to foot in shade');
+  assert.ok(at(26) > 0 && at(26) < 3, 'farther off only the lower part of them is');
+  assert.equal(at(45), 0, 'and past the end of the shadow they are in the sun again');
+  assert.equal(at(63), 1, 'a kerb shades no more than their feet');
+  assert.deepEqual(shadeTint(0), [1, 1, 1]);
+  assert.deepEqual(shadeTint(1), SHADE);
+  const half = shadeTint(0.5);
+  assert.ok(half.every((k, i) => k < 1 && k > SHADE[i]));
+});

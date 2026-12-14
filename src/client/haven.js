@@ -589,6 +589,25 @@ export function inShadow(solid, x, y, z, zTop, sun = HAVEN_SUN) {
   return false;
 }
 
+/** How tall a person stands, art px: the shade on them is taken at their feet, their middle and their head. */
+const PERSON_TALL = 28;
+/**
+ * How much of a person standing on each art px is in shadow: a byte a cell, 0 in the sun to 3 with feet, middle and
+ * head all shaded. `stand` is the height they stand at there (sculpt's), w by h cells.
+ */
+export function shadeMap(solid, stand, zTop, w, h, tall = PERSON_TALL, sun = HAVEN_SUN) {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, z = stand[i];
+    let n = 0;
+    for (const up of [1, tall / 2, tall - 2]) if (inShadow(solid, x, y, Math.round(z + up), zTop, sun)) n++;
+    out[i] = n;
+  }
+  return out;
+}
+/** The color a person is drawn with when `dark` (0 to 1) of them is in shadow: white in the sun, SHADE in full shade. */
+export const shadeTint = (dark) => SHADE.map((k) => 1 + (k - 1) * Math.max(0, Math.min(1, dark)));
+
 /** Build the cove for a renderer: its tiles, its coast, and where people may walk. */
 export function buildHaven(renderer) {
   const { V, top, stand, blocked } = sculpt();
@@ -627,7 +646,9 @@ export function buildHaven(renderer) {
   }
   const f = coastField(top);
   const chart = renderer.makeChart(f.bytes, f.w, f.h, HCELL, { rough: 0.25, origin: [-PAD * HCELL, -PAD * HCELL], terrain: true });
-  return { tiles, chart, stand, blocked };
+  // ...and where a person standing about is in those shadows, so they darken as they walk into one
+  const shade = shadeMap(solid, stand, zTop, HW, HH);
+  return { tiles, chart, stand, blocked, shade };
 }
 
 // ---------------------------------------------------------------------------
@@ -660,12 +681,15 @@ class Person {
   drop() { for (const a of Object.values(this.anims)) for (const f of a.frames) this.renderer.dropTexture(f.tex); }
 }
 
-/** A person's stack to draw: the frame, turned to face `heading`, standing at (x, y) on ground `z` high. */
-function personStack(frame, x, y, z, heading) {
+/**
+ * A person's stack to draw: the frame, turned to face `heading`, standing at (x, y) on ground `z` high, `dark` (0 to 1)
+ * of them in the shadow of something.
+ */
+function personStack(frame, x, y, z, heading, dark = 0) {
   // the frame was cropped to what it fills: put the figure's own middle, not the crop's, on the spot
   const turn = heading - Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn);
   const dx = -frame.ox, dy = -frame.oy;
-  return { tex: frame.tex, x: x + dx * c - dy * s, y: y + dx * s + dy * c, heading, lift: z, ao: 1, shallows: false, foamRing: 0 };
+  return { tex: frame.tex, x: x + dx * c - dy * s, y: y + dx * s + dy * c, heading, lift: z, ao: 1, shallows: false, foamRing: 0, shade: shadeTint(dark) };
 }
 
 export class Haven {
@@ -698,7 +722,7 @@ export class Haven {
     this.seaChart = this.renderer.chart;
     this.renderer.chart = this.scene.chart;
     this.active = true;
-    Object.assign(this.me, { x: START.x, y: START.y, heading: START.face, moving: 0, goal: null });
+    Object.assign(this.me, { x: START.x, y: START.y, heading: START.face, moving: 0, goal: null, dark: null });
     cam.x = this.me.x; cam.y = this.me.y - 20; cam.spin = 0; cam.angle = 0;
     this.keys.clear();
   }
@@ -912,6 +936,8 @@ export class Haven {
   stacks(base, ship, t, dt, wind) {
     const out = [...this.scene.tiles];
     const standAt = (x, y) => { const i = Math.round(y) * HW + Math.round(x); return i >= 0 && i < this.scene.stand.length ? this.scene.stand[i] : 0; };
+    // how much of someone standing there is in the shadow of a building or a tree
+    const darkAt = (x, y) => { const i = Math.round(y) * HW + Math.round(x); return i >= 0 && i < this.scene.shade.length ? this.scene.shade[i] / 3 : 0; };
     // the traders at their places, idling, and the captain
     for (const p of PLACES) {
       if (p.kind !== 'trader') continue;
@@ -922,14 +948,17 @@ export class Haven {
       const near = Math.hypot(this.me.x - p.tx, this.me.y - p.ty) < 70;
       const face = near ? Math.atan2(this.me.y - p.ty, this.me.x - p.tx) : p.face;
       p.look = p.look == null ? face : p.look + Math.atan2(Math.sin(face - p.look), Math.cos(face - p.look)) * Math.min(1, dt * 4);
-      out.push(personStack(a.frames[f], p.tx, p.ty, standAt(p.tx, p.ty), p.look));
+      out.push(personStack(a.frames[f], p.tx, p.ty, standAt(p.tx, p.ty), p.look, darkAt(p.tx, p.ty)));
     }
     const cap = this.people.captain, me = this.me;
     const walking = me.moving > 0 && cap.ready('walk');
     if (walking || cap.ready('idle')) {
       const a = walking ? cap.anims.walk : cap.anims.idle;
       const f = walking ? Math.floor(me.t / WALK_T * a.n) % a.n : Math.floor(me.idleT * IDLE_FPS) % a.n;
-      out.push(personStack(a.frames[f], me.x, me.y, standAt(me.x, me.y), me.heading));
+      // the shade comes over her in a few steps as she walks into it, not all at once
+      const dark = darkAt(me.x, me.y);
+      me.dark = me.dark == null ? dark : me.dark + (dark - me.dark) * Math.min(1, dt * 9);
+      out.push(personStack(a.frames[f], me.x, me.y, standAt(me.x, me.y), me.heading, me.dark));
     }
     // her own ship at anchor in the bay, as she is fitted and as battered as she is
     const mk = JSON.stringify(ship.loadout || ship.cls);

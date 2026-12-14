@@ -87,7 +87,7 @@ npm install
 npm start
 ```
 
-Then visit `http://localhost:8080`. Set `PORT` to change the port. Captains' profiles, their coves and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
+Then visit `http://localhost:8080`. Set `PORT` to change the port, and `RESEND_API_KEY` and `MAIL_FROM` to email account codes (see Accounts). Captains' profiles, their coves and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
 
 The server also has a home page at `http://localhost:8080/home/`, where people leave an email address for early access; the addresses are kept in `server/data/signups.json` (see `home/README.md`).
 
@@ -311,7 +311,17 @@ One server runs one world for everyone, at 30 steps a second, and decides everyt
 - **Everyone else is drawn smoothly**, 150 ms in the past, between two snapshots already received (interpolation).
 - **The world is cheap to run.** About 150 ships take some 0.6 ms a step on one core, so one server process has room for many hundreds of ships. A crowd in one place is the limit, not the size of the sea; see the plan below.
 
-A player is identified by a random token kept in the browser's local storage. There are no passwords yet.
+## Accounts
+
+Anyone can play straight away as a **guest**: the captain is kept under a random token in the browser's local storage, so it lives only in that browser. The **Account** panel at the top of the menu's right-hand side saves the captain to an account, to play from any device. There are no passwords: you give your email, we send a 6-digit code, and you type it in. The same steps sign up a new address or log in to an existing one.
+
+- **Signing up from a guest's browser** makes that guest's captain the account's, ships, gold, cove and all. From then on the guest token no longer opens that captain; only a logged-in browser does. **Logging in** to an account made elsewhere leaves this browser's guest captain alone (logging out plays it again), and the menu's name field takes the account captain's name.
+- **The account page** shows the address, the captain's name, when the account was made and how many devices are logged in. **Log out** signs this browser out; **Log out everywhere** signs every browser out and puts any of them that is playing ashore with a message. **Delete account** asks for a second code, sent for that alone, and then deletes the account and its captain for good; a window still playing is put ashore.
+- **Codes** are good for 10 minutes and for 5 wrong tries, at least 30 seconds apart and at most 5 an hour for one address (and 10 every 10 minutes from one connection). They are kept only in memory, and only as hashes. A logged-in browser holds a session secret; the server keeps only its SHA-256, and lets a session go after six months unused, or the oldest of more than 20 on one account.
+- **Sending the codes.** With `RESEND_API_KEY` and `MAIL_FROM` set (for example `MAIL_FROM="Pirate Project <captains@yourdomain.com>"`, on a domain verified with [Resend](https://resend.com)), the codes are emailed through Resend. Without them nothing is sent, and each code is printed in the server's console instead, which is enough to try accounts out locally.
+- Sailing offline, or with the page served as plain files, there is no server and so no accounts: the panel says so.
+
+The rules are in `server/accounts.js`, the email in `server/mail.js`, the routes (`/account`, `/account/code`, `/account/verify`, `/account/logout`, `/account/logout-all`, `/account/delete-code`, `/account/delete`) in `server/server.js`, and the panel in `src/client/account.js`. Accounts are saved in `server/data/accounts.json`.
 
 ## Sight
 

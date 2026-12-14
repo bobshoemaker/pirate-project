@@ -190,7 +190,7 @@ function kickAll(token, why = 'kicked') {
  * The account's routes, all JSON. A signed-in browser sends its session as "Authorization: Bearer <secret>".
  *   POST /account/code        { email }                 a code to sign up or in, emailed
  *   POST /account/verify      { email, code, guest }    signs in: { session, email, created, linked, captain }
- *   GET  /account                                       { email, created, captain, devices }
+ *   GET  /account                                       { email, created, captain, devices } ({ signedIn: false } for a guest)
  *   POST /account/logout                                this browser
  *   POST /account/logout-all                            every browser, and every window at sea is put ashore
  *   POST /account/delete-code                           a code to delete the account, emailed
@@ -203,6 +203,7 @@ function accountRoute(req, res, route) {
   const secret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const me = () => accounts.bySession(secret);
   if (req.method === 'GET' && route === '') {
+    if (!secret) return reply(200, { ok: false, signedIn: false });      // a guest's menu asking: nothing to refuse
     const a = me();
     if (!a) return reply(401, { ok: false, error: 'signedOut' });
     const devices = Object.values(accounts.sessions).filter((x) => x.id === a.id).length;

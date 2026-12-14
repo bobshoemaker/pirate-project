@@ -184,6 +184,8 @@ test('server: a guest signs up by code and keeps their captain, signs in on anot
   const me = await call('', undefined, signed.session);
   assert.equal(me.email, 'anne@example.com'); assert.equal(me.captain.name, 'Anne'); assert.equal(me.devices, 1);
   assert.equal((await call('', undefined, 'f'.repeat(64))).status, 401);
+  const nobody = await call('');
+  assert.equal(nobody.status, 200); assert.equal(nobody.signedIn, false, 'a guest asking is not refused');
 
   // a second browser signs in to the same account
   assert.equal((await call('/code', { email: 'anne@example.com' })).ok, true);

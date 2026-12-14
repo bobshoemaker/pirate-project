@@ -1462,6 +1462,8 @@ function drawDamage(t) {
     if (k === 'fire') el.hidden = p.fire <= 0;
     el.className = 'row ' + row.lvl;
     bar(el.querySelector('.gauge i'), row.v);
+    const hurt = el.querySelector('.gauge i.hurt');
+    if (hurt) bar(hurt, row.hurt || 0);
     if (el._t !== row.text) { el._t = row.text; el.querySelector('small').textContent = row.text; }
     if (el._n !== row.num) { el._n = row.num; el.querySelector('.num').textContent = row.num; }
   }

@@ -6,7 +6,7 @@ import { World } from '../src/sim/world.js';
 import { Ship } from '../src/sim/ship.js';
 import { ITEMS, iconFor, footprint } from '../src/sim/inventory.js';
 import { TRADERS, sellPrice, progress } from '../src/sim/traders.js';
-import { RARES, RARE_PLACES, RARE_FENCE, RARE_REP_GOLD, isRare, raresAt, rareFind, rareNotes } from '../src/sim/rares.js';
+import { RARES, RARE_PLACES, RARE_FENCE, RARITIES, isRare, raresAt, rareFind, rarePick, rareRep, rareNotes } from '../src/sim/rares.js';
 import { holdOf, lotsIn } from '../src/sim/plunder.js';
 import { exploreFind } from '../src/sim/settlements.js';
 import { traderMenu } from '../src/client/traders.js';
@@ -17,8 +17,8 @@ const cmd = (w, p, msg) => w.command(p.id, { c: 'inventory', ...msg });
 const said = (w, p, msg) => { w.drain?.(); cmd(w, p, msg); return (w.drain?.() || []).filter((e) => e.t === 'toast').map((e) => e.text).join(' '); };
 const IDS = Object.keys(RARES);
 
-test('rare finds: thirty and more, each wanted by one trader and found in one kind of place, each with its picture', () => {
-  assert.ok(IDS.length >= 30, `${IDS.length} rare finds`);
+test('rare finds: fifty and more, each wanted by one trader and found in one kind of place, each with its picture', () => {
+  assert.ok(IDS.length >= 50, `${IDS.length} rare finds`);
   assert.equal(new Set(IDS.map((id) => RARES[id].name)).size, IDS.length, 'no two share a name');
   for (const id of IDS) {
     const r = RARES[id], d = ITEMS[id];
@@ -28,6 +28,7 @@ test('rare finds: thirty and more, each wanted by one trader and found in one ki
     assert.ok(!new RegExp(Object.values(TRADERS).map((t) => t.name.split(' ')[0]).join('|')).test(d.description), `${id} names its trader`);
     assert.ok(existsSync(new URL(`../assets/inventory/${iconFor(id)}.png`, import.meta.url)), `${id}: no picture`);
     assert.ok(isRare(id));
+    assert.ok(RARITIES[r.rarity], id); assert.equal(d.rarity, r.rarity);
   }
   assert.equal(new Set(IDS.map(iconFor)).size, IDS.length, 'each picture its own');
   for (const t of Object.keys(TRADERS)) assert.ok(IDS.filter((id) => RARES[id].buyer === t).length >= 5, t);
@@ -35,10 +36,32 @@ test('rare finds: thirty and more, each wanted by one trader and found in one ki
   assert.ok(!isRare('silver') && !isRare('__proto__') && !isRare(undefined));
 });
 
+test('rare finds: four rarities, every place has one of each, and a legend apiece', () => {
+  assert.deepEqual(Object.keys(RARITIES), ['common', 'rare', 'epic', 'legendary']);
+  const tiers = Object.keys(RARITIES);
+  for (let i = 1; i < tiers.length; i++) {
+    assert.ok(RARITIES[tiers[i]].weight < RARITIES[tiers[i - 1]].weight, 'rarer is less likely');
+    assert.ok(RARITIES[tiers[i]].rep > RARITIES[tiers[i - 1]].rep, 'rarer earns more trust');
+  }
+  // prices rise with rarity: the dearest of each is cheaper than the cheapest of the next
+  const price = (k) => IDS.filter((id) => RARES[id].rarity === k).map((id) => RARES[id].price);
+  for (let i = 1; i < tiers.length; i++) assert.ok(Math.max(...price(tiers[i - 1])) <= Math.min(...price(tiers[i])), tiers[i]);
+  for (const place of Object.keys(RARE_PLACES)) for (const k of tiers) assert.ok(raresAt(place).some((id) => RARES[id].rarity === k), `${place}: no ${k}`);
+  const legends = IDS.filter((id) => RARES[id].rarity === 'legendary');
+  assert.ok(legends.length >= 10);
+  for (const t of Object.keys(TRADERS)) assert.ok(legends.some((id) => RARES[id].buyer === t), `${t} wants no legend`);
+  assert.ok(legends.includes('holy_grail'));
+  // drawn by weight: commons most of the time, a legend now and then
+  const n = {}; for (let i = 0; i < 20000; i++) { const k = RARES[rarePick('castle')].rarity; n[k] = (n[k] || 0) + 1; }
+  for (const k of tiers) assert.ok(Math.abs(n[k] / 20000 - RARITIES[k].weight / 100) < 0.015, `${k}: ${n[k]}`);
+  assert.equal(RARES[rarePick('castle', () => 0.999)].rarity, 'legendary');
+  assert.equal(RARES[rarePick('castle', () => 0)].rarity, 'common');
+});
+
 test('rare finds: one turns up at a place by its chance, and only what is found there', () => {
   for (const place of Object.keys(RARE_PLACES)) {
     const seen = new Set();
-    for (let i = 0; i < 400; i++) { const id = rareFind(place); if (id) { assert.equal(RARES[id].from, place); seen.add(id); } }
+    for (let i = 0; i < 6000; i++) { const id = rareFind(place); if (id) { assert.equal(RARES[id].from, place); seen.add(id); } }
     assert.equal(seen.size, raresAt(place).length, `${place}: every one of its finds turns up`);
   }
   assert.equal(rareFind('fort', () => 0.99), null, 'unlucky');
@@ -94,20 +117,20 @@ test('rare finds: shown to a trader, they say whether they want it, and the capt
     { known: { saffron: 'inez' }, tried: { bone_saw: ['mara'] } });
 });
 
-test('rare finds: the trader who wants one pays full price and twice the reputation; Old Tom fences the rest for little', () => {
+test('rare finds: the trader who wants one pays full price and the reputation of its rarity; Old Tom fences the rest for little', () => {
   const { w, p } = setup({ gold: 0 }), stash = p.profile.inventory.stash;
   stash.letter_marque = 2; stash.crucifix = 1; stash.saffron = 1;
   for (const t of ['mara', 'inez', 'nessa']) cmd(w, p, { action: 'sell', trader: t, item: 'letter_marque' });
   assert.equal(stash.letter_marque, 2, 'no one else will buy it'); assert.equal(p.profile.gold, 0);
   cmd(w, p, { action: 'sell', trader: 'elias', item: 'letter_marque', qty: 2 });
-  assert.equal(p.profile.gold, 480); assert.equal(p.profile.traders.elias.rep, 2 * 240 / RARE_REP_GOLD);
+  assert.equal(p.profile.gold, 480); assert.equal(p.profile.traders.elias.rep, 2 * RARITIES.rare.rep); assert.equal(rareRep('letter_marque'), RARITIES.rare.rep);
   assert.equal(p.profile.rares.known.letter_marque, 'elias', 'selling it to them is finding out too');
   cmd(w, p, { action: 'sell', trader: 'tom', item: 'saffron' });
   assert.equal(p.profile.gold, 480 + Math.floor(200 * RARE_FENCE)); assert.equal(p.profile.traders.tom.rep, 0);
   cmd(w, p, { action: 'sell', trader: 'tom', item: 'crucifix' });
-  assert.equal(p.profile.gold, 480 + 80 + 340, 'his own he pays in full'); assert.equal(p.profile.traders.tom.rep, 340 / RARE_REP_GOLD);
+  assert.equal(p.profile.gold, 480 + 80 + 420, 'his own he pays in full'); assert.equal(p.profile.traders.tom.rep, RARITIES.epic.rep);
   // the tier bonus as for trade goods
-  assert.equal(sellPrice('rutter', { elias: progress({ v: 2, rep: 300 }, 'elias') }, 'elias'), Math.floor(320 * 1.2));
+  assert.equal(sellPrice('rutter', { elias: progress({ v: 2, rep: 300 }, 'elias') }, 'elias'), Math.floor(420 * 1.2));
   assert.equal(sellPrice('rutter', {}, 'mara'), 0);
 });
 
@@ -120,14 +143,18 @@ test('rare finds on the trader screen: a Show button until the buyer is known, a
     assert.match(html, /data-action="showRare" data-item="ambergris"/, t);
     assert.doesNotMatch(html, /WANTED HERE/, t);
   }
-  assert.match(traderMenu(view, 'tom', 'sell'), /Sell one/, 'Old Tom fences any of them');
+  // Old Tom names his fence price but sells nothing unseen: a find he wants himself pays him in full
+  assert.match(traderMenu(view, 'tom', 'sell'), /fenced for 152 gold each, or more if he wants it/);
+  assert.doesNotMatch(traderMenu(view, 'tom', 'sell'), /data-action="tradeSell" data-item="ambergris"/);
   assert.doesNotMatch(traderMenu(view, 'elias', 'sell'), /data-action="tradeSell" data-item="ambergris"/);
   cmd(w, p, { action: 'show', trader: 'mara', item: 'ambergris' });
   view = w.me(p);
   assert.match(traderMenu(view, 'mara', 'sell'), /Mara Vane has no use for it/);
   cmd(w, p, { action: 'show', trader: 'elias', item: 'ambergris' });
   view = w.me(p);
-  assert.match(traderMenu(view, 'elias', 'sell'), /WANTED HERE[\s\S]*Ambergris[\s\S]*280 gold each · 56 reputation each/);
+  assert.match(traderMenu(view, 'elias', 'sell'), /EPIC FIND<\/b> · WANTED HERE[\s\S]*Ambergris[\s\S]*380 gold each · 50 reputation each/);
   assert.doesNotMatch(traderMenu(view, 'inez', 'sell'), /Ambergris/, 'no one else is asked any more');
-  assert.match(traderMenu(view, 'tom', 'sell'), /FENCED · Elias Rook pays more/);
+  assert.match(traderMenu(view, 'tom', 'sell'), /FENCED · Elias Rook pays more[\s\S]*data-action="tradeSell" data-item="ambergris"/);
+  cmd(w, p, { action: 'show', trader: 'tom', item: 'narwhal_tusk' });
+  assert.match(traderMenu(w.me(p), 'tom', 'sell'), /WANTED HERE[\s\S]*Narwhal tusk[\s\S]*420 gold each[\s\S]*data-action="tradeSell" data-item="narwhal_tusk"/, 'a find Tom wants himself pays in full once shown');
 });

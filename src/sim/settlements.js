@@ -17,7 +17,7 @@
  * The rules are here; the Voyage (src/sim/voyage.js) runs them and the parties.
  */
 import { ITEMS, add, syncLayout, weight, canPack, takeLots, entryLeft } from './inventory.js';
-import { RARE_PLACES, raresAt } from './rares.js';
+import { RARE_PLACES, rarePick } from './rares.js';
 
 export const MARKETS = {
   //          sell: share of an item's price paid; hire: gold a man; patch: gold a point of hull, up to patchTo%;
@@ -106,7 +106,7 @@ export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.flo
   const town = q.kind === 'town';
   // now and then the party comes back with a curiosity it was offered (src/sim/rares.js)
   if (roll < RARE_PLACES.market.chance) {
-    const id = pick(raresAt('market'));
+    const id = rarePick('market');
     if (id) return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with something odd: ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought from a sailor down on his luck' : 'traded for a knife and some news'}` };
   }
   if (roll < 0.32 && ITEMS.pearls) {

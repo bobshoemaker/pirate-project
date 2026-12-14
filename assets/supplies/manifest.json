@@ -518,5 +518,197 @@
     "h": 33,
     "count": 7,
     "res": 2
+  },
+  "ships_bell": {
+    "file": "ships_bell.png",
+    "normals": "ships_bell_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 34,
+    "res": 2
+  },
+  "figurehead": {
+    "file": "figurehead.png",
+    "normals": "figurehead_n.png",
+    "w": 68,
+    "h": 47,
+    "count": 17,
+    "res": 2
+  },
+  "lignum_blocks": {
+    "file": "lignum_blocks.png",
+    "normals": "lignum_blocks_n.png",
+    "w": 37,
+    "h": 29,
+    "count": 7,
+    "res": 2
+  },
+  "cheese": {
+    "file": "cheese.png",
+    "normals": "cheese_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 11,
+    "res": 2
+  },
+  "olive_jar": {
+    "file": "olive_jar.png",
+    "normals": "olive_jar_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 34,
+    "res": 2
+  },
+  "apothecary_jars": {
+    "file": "apothecary_jars.png",
+    "normals": "apothecary_jars_n.png",
+    "w": 59,
+    "h": 20,
+    "count": 31,
+    "res": 2
+  },
+  "silk_carpet": {
+    "file": "silk_carpet.png",
+    "normals": "silk_carpet_n.png",
+    "w": 94,
+    "h": 28,
+    "count": 18,
+    "res": 2
+  },
+  "musical_clock": {
+    "file": "musical_clock.png",
+    "normals": "musical_clock_n.png",
+    "w": 28,
+    "h": 20,
+    "count": 39,
+    "res": 2
+  },
+  "red_coat": {
+    "file": "red_coat.png",
+    "normals": "red_coat_n.png",
+    "w": 66,
+    "h": 33,
+    "count": 5,
+    "res": 2
+  },
+  "garrison_colors": {
+    "file": "garrison_colors.png",
+    "normals": "garrison_colors_n.png",
+    "w": 68,
+    "h": 28,
+    "count": 5,
+    "res": 2
+  },
+  "breastplate": {
+    "file": "breastplate.png",
+    "normals": "breastplate_n.png",
+    "w": 34,
+    "h": 35,
+    "count": 11,
+    "res": 2
+  },
+  "signal_book": {
+    "file": "signal_book.png",
+    "normals": "signal_book_n.png",
+    "w": 36,
+    "h": 28,
+    "count": 4,
+    "res": 2
+  },
+  "castle_keys": {
+    "file": "castle_keys.png",
+    "normals": "castle_keys_n.png",
+    "w": 35,
+    "h": 35,
+    "count": 4,
+    "res": 2
+  },
+  "feather_cloak": {
+    "file": "feather_cloak.png",
+    "normals": "feather_cloak_n.png",
+    "w": 68,
+    "h": 32,
+    "count": 4,
+    "res": 2
+  },
+  "holy_grail": {
+    "file": "holy_grail.png",
+    "normals": "holy_grail_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 26,
+    "res": 2
+  },
+  "golden_fleece": {
+    "file": "golden_fleece.png",
+    "normals": "golden_fleece_n.png",
+    "w": 67,
+    "h": 67,
+    "count": 9,
+    "res": 2
+  },
+  "trident": {
+    "file": "trident.png",
+    "normals": "trident_n.png",
+    "w": 99,
+    "h": 28,
+    "count": 7,
+    "res": 2
+  },
+  "philosophers_stone": {
+    "file": "philosophers_stone.png",
+    "normals": "philosophers_stone_n.png",
+    "w": 30,
+    "h": 34,
+    "count": 12,
+    "res": 2
+  },
+  "eldorado_crown": {
+    "file": "eldorado_crown.png",
+    "normals": "eldorado_crown_n.png",
+    "w": 34,
+    "h": 34,
+    "count": 18,
+    "res": 2
+  },
+  "youth_water": {
+    "file": "youth_water.png",
+    "normals": "youth_water_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 34,
+    "res": 2
+  },
+  "kraken_beak": {
+    "file": "kraken_beak.png",
+    "normals": "kraken_beak_n.png",
+    "w": 56,
+    "h": 56,
+    "count": 12,
+    "res": 2
+  },
+  "dutchman_log": {
+    "file": "dutchman_log.png",
+    "normals": "dutchman_log_n.png",
+    "w": 32,
+    "h": 30,
+    "count": 16,
+    "res": 2
+  },
+  "prester_john": {
+    "file": "prester_john.png",
+    "normals": "prester_john_n.png",
+    "w": 34,
+    "h": 36,
+    "count": 4,
+    "res": 2
+  },
+  "atlantis_tablet": {
+    "file": "atlantis_tablet.png",
+    "normals": "atlantis_tablet_n.png",
+    "w": 30,
+    "h": 30,
+    "count": 6,
+    "res": 2
   }
 }

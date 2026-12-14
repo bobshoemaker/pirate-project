@@ -768,6 +768,490 @@ RARES = {
 }
 BS.ITEMS.update(RARES)
 
+
+# --------------------------------------------------------------------------
+# More of them: a second batch across the five traders
+# --------------------------------------------------------------------------
+BRONZE = ["#a8763a", "#966830", "#b8843f"]
+VERDIGRIS = ["#4f9a86", "#3f8a76", "#5aa892"]
+LIGNUM = ["#5a5230", "#4e4628", "#665c36"]
+CHEESE_WAX = ["#b42a22", "#a2241e", "#c4342a"]
+CHEESE = ["#e8c868", "#dcba58"]
+VELVET_RED = ["#9a1e24", "#8a1a20", "#a8262c"]
+FEATHER = [["#b42a22", "#c43a2a"], ["#2f8a4a", "#3a9a56"], ["#e0b030", "#d0a028"], ["#2a5a9a", "#2a4e88"]]
+ORICHALCUM = ["#c8783a", "#d48a44", "#b86a30", "#dc9a52"]
+
+
+def ships_bell() -> BS.BA.Vol:
+    # a ship's bell of bright bronze standing on its mouth: a flared lip, a round crown, a band of cast letters round its
+    # waist, and the loop it hangs by
+    M = Model(20, 20, 18)
+    t = np.clip(M.CZ / 11, 0, 1)
+    r = 3.8 + 3.6 * (1 - t) ** 2.4 + 0.5 * (M.CZ < 1.0)
+    d = np.hypot(M.CX - 10, M.CY - 10)
+    body = (d <= r) & (M.CZ >= 0) & (M.CZ < 11)
+    crown = (np.hypot(d, (M.CZ - 11) * 1.4) <= 3.9) & (M.CZ >= 11)
+    _shade(M, body | crown, 10, 10, 6, 7, ["#c8943e", "#b8843a", "#d8a448"], 0, 0.45)
+    lip = body & (M.CZ < 1.6)
+    darken(M, lip, 0.82)
+    band = body & (np.abs(M.CZ - 5.0) < 1.0) & (d > r - 0.9)
+    M.paint(band, ["#9a6a2a"])
+    M.paint(band & (np.abs(M.CZ - 5.0) < 0.45) & ((np.floor(np.arctan2(M.CY - 10, M.CX - 10) * 7) % 2) == 0), ["#e8bc62"])
+    M.paint((body | crown) & (h3(M.IX // 2, M.IY // 2, M.IZ // 2, 8) < 0.025), VERDIGRIS)
+    loop = (np.abs(np.hypot(M.CX - 10, M.CZ - 14.2) - 1.8) < 0.7) & (np.abs(M.CY - 10) < 0.8) & (M.CZ > 13)
+    _shade(M, loop, 10, 10, 14.5, 2, ["#b8843a"], 1, 0.4)
+    return M.done()
+
+
+def figurehead() -> BS.BA.Vol:
+    # a ship's figurehead lying on its back: a lion's head carved and gilded, its mane in locks, on the curled timber
+    # that was bolted under a bowsprit
+    M = Model(36, 36, 12)
+    # the timber: a scroll of oak curving away to the right, gilded leaves carved along it
+    for k in range(40):
+        t = k / 39
+        x, y = 18 + 14 * t, 18 + 5 * math.sin(t * 3.0)
+        rr = 4.0 - 2.2 * t
+        m = (np.hypot(M.CX - x, M.CY - y) < rr) & (M.CZ < rr * 0.9)
+        flat(M, m & (M.a[..., 3] == 0), OAK, 0, 0.25)
+    leaf = (M.a[..., 3] > 0) & (M.CX > 20) & (np.sin(M.CX * 1.3) > 0.7) & (M.CZ > 1.5)
+    M.paint(leaf, GILT)
+    # the mane, a ring of locks round the face
+    d = np.hypot(M.CX - 12, M.CY - 17)
+    ang = np.arctan2(M.CY - 17, M.CX - 12)
+    mane = (d < 10.5 + 0.9 * np.sin(ang * 9)) & (M.CZ < 5.5 - d * 0.25)
+    _shade(M, mane, 12, 17, 3, 10, ["#d0902a", "#c4842a", "#dc9c34"], 1, 0.35)
+    darken(M, mane & (np.sin(ang * 18) > 0.6), 0.7)
+    face = ((M.CX - 12) / 5.6) ** 2 + ((M.CY - 18) / 6.4) ** 2 + ((M.CZ - 4.0) / 4.2) ** 2 <= 1
+    _shade(M, face, 12, 18, 4, 6, ["#f7d466", "#f0c550", "#fae07a"], 2, 0.4)
+    for ex in (9.6, 14.4):
+        M.paint((np.hypot(M.CX - ex, M.CY - 15.6) < 1.1) & face & (M.CZ > 5.5), ["#2a1a10"])
+    nose = (np.abs(M.CX - 12) < 1.4) & (M.CY > 17) & (M.CY < 20) & (M.CZ > 6.6) & (M.CZ < 8.2)
+    _shade(M, nose, 12, 18.5, 7.4, 1.5, ["#c8902c"], 3, 0.4)
+    M.paint((np.abs(M.CY - 21.6) < 0.5) & (np.abs(M.CX - 12) < 2.4) & face & (M.CZ > 5), ["#7a4a1c"])
+    return M.done()
+
+
+def lignum_blocks() -> BS.BA.Vol:
+    # two rigging blocks lying on their cheeks: oval shells of lignum vitae, a brass pin through the sheave in each,
+    # the rope strop laid round them and spliced into an eye at one end
+    M = Model(20, 20, 6)
+    for k, (x, y, a) in enumerate(((6.8, 7.6, 0.35), (13.4, 12.6, -0.5))):
+        u, v = uv(M, x, y, a)
+        e = (u / 4.6) ** 2 + (v / 3.2) ** 2
+        cheek = (e <= 1) & (M.CZ < 2.6 - 0.8 * e)
+        _shade(M, cheek, x, y, 1.6, 4, ["#7a6a3e", "#6c5e36", "#86764a"], k, 0.35)
+        M.paint(cheek & (np.abs(v) < 0.5) & (np.abs(u) < 3.4) & (M.CZ > 1.4), ["#3a321e"])
+        M.paint((np.hypot(u, v) < 0.9) & (M.CZ < 2.8) & (M.CZ > 1.4), BRASS)
+        strop = (np.abs(np.sqrt(e) - 1.08) < 0.12) & (M.CZ < 2.0)
+        eye = (np.abs(np.hypot(u - 6.4, v) - 1.4) < 0.5) & (M.CZ < 1.4)
+        M.paint(strop | eye | ((u > 4.6) & (u < 5.2) & (np.abs(v) < 0.8) & (M.CZ < 1.6)), ROPE)
+    return M.done()
+
+
+def cheese() -> BS.BA.Vol:
+    # a wheel of cheese in red wax, a wedge cut from it to show the pale cheese inside
+    M = Model(20, 20, 8)
+    d = np.hypot(M.CX - 10, M.CY - 10)
+    ang = np.arctan2(M.CY - 10, M.CX - 10)
+    wheel = (d <= 7.6 - np.clip(np.abs(M.CZ - 2.6) - 1.8, 0, 9) * 0.9) & (M.CZ >= 0) & (M.CZ < 5.2)
+    cut = (ang > 0.1) & (ang < 1.0)
+    _shade(M, wheel & ~cut, 10, 10, 2.6, 7.6, CHEESE_WAX, 0, 0.35)
+    inside = wheel & ~cut & ((d < 7.0) & ((M.CZ > 4.6) | (np.abs(ang - 0.1) < 0.14) | (np.abs(ang - 1.0) < 0.14)))
+    M.paint(inside & ~((M.CZ > 4.6) & (d > 6.4)), CHEESE)
+    M.paint(wheel & ~cut & (M.CZ > 4.6) & (d < 6.6), CHEESE_WAX)
+    M.paint(wheel & ~cut & (M.CZ > 4.6) & (d < 6.6) & (d > 0), ["#b42a22"])
+    return M.done()
+
+
+def olive_jar() -> BS.BA.Vol:
+    # a Spanish olive jar: round-bellied red clay, a small thick mouth sealed with black pitch, standing in a coil of rope
+    M = Model(20, 20, 18)
+    body = ((M.CX - 10) / 6.2) ** 2 + ((M.CY - 10) / 6.2) ** 2 + ((M.CZ - 7.5) / 7.2) ** 2 <= 1
+    body &= M.CZ >= 0.5
+    _shade(M, body, 10, 10, 7.5, 7, CLAY, 0, 0.35)
+    darken(M, body & (np.abs(M.CZ - 7) < 0.4), 0.85)
+    upright(M, 10, 10, 13.6, 16.0, 2.2, 2.4, CLAY, seed=1)
+    M.paint((np.hypot(M.CX - 10, M.CY - 10) < 2.0) & (M.CZ >= 15.6) & (M.CZ < 16.4), BS.PITCH)
+    ring = (np.abs(np.hypot(M.CX - 10, M.CY - 10) - 5.0) < 1.0) & (M.CZ < 1.4)
+    M.paint(ring & (M.a[..., 3] == 0), ROPE)
+    return M.done()
+
+
+def apothecary_jars() -> BS.BA.Vol:
+    # three apothecary's jars, waisted and painted in blue and ochre bands, their mouths tied over with paper
+    M = Model(36, 18, 16)
+    for k, (x, h, r) in enumerate(((7, 12, 4.0), (17.5, 14, 4.6), (28, 10, 3.6))):
+        t = np.clip(M.CZ / h, 0, 1)
+        rr = r * (1 - 0.18 * np.sin(t * np.pi))
+        d = np.hypot(M.CX - x, M.CY - 9)
+        jar = (d <= rr) & (M.CZ >= 0) & (M.CZ < h)
+        _shade(M, jar, x, 9, h / 2, r, WHITE, k, 0.35)
+        paint = jar & (d > rr - 0.9)
+        M.paint(paint & ((np.abs(M.CZ - h * 0.2) < 0.7) | (np.abs(M.CZ - h * 0.8) < 0.7)), ["#2c4a9a"])
+        M.paint(paint & (np.abs(M.CZ - h * 0.5) < h * 0.16) & (np.sin(np.arctan2(M.CY - 9, M.CX - x) * 4 + M.CZ) > 0), ["#c8902c", "#b8802a"])
+        top = (d <= r * 0.9) & (M.CZ >= h) & (M.CZ < h + 1.2)
+        flat(M, top, PARCH, k, 0.2)
+        M.paint((d <= r * 0.92) & (d > r * 0.75) & (M.CZ >= h - 0.6) & (M.CZ < h + 0.4), CORD_)
+    return M.done()
+
+
+CORD_ = ["#7a5a36", "#6a4c2c"]
+
+
+def silk_carpet() -> BS.BA.Vol:
+    # a carpet of knotted silk half unrolled: the roll at the left, its patterned end lying flat, fringed
+    M = Model(52, 18, 10)
+    def pattern(u, v):
+        border = (np.abs(v) > 5.2) | (u < 1.4)
+        med = ((u - 8) / 5) ** 2 + (v / 4) ** 2 < 1
+        return np.where(border, 2, np.where(med, 1, np.where(((np.floor(u) + np.floor(v)) % 3) == 0, 3, 0)))
+    pal = np.array([hexc("#8a1e24"), hexc("#2a3a7a"), hexc("#d8b060"), hexc("#6a1418")], np.float32)
+    lay = rect(M, 20, 48, 2.5, 15.5, 0, 0.6)
+    u, v = M.CX - 20, M.CY - 9
+    M.paint(lay, pal[pattern(u, v)[lay]])
+    M.paint(rect(M, 48, 50, 3, 15, 0, 0.4) & ((M.IY % 2) == 0), ["#e8dcbc"])
+    roll = lying(M, 4, 21, 9, 4.2, 4.2, ["#8a1e24", "#7a1a20"], seed=1, ends=["#8a1e24", "#d8b060", "#2a3a7a"])
+    ang = np.arctan2(M.CZ - 4.2, M.CY - 9)
+    M.paint(roll & (np.hypot(M.CY - 9, M.CZ - 4.2) > 3.4) & (np.sin(ang * 6 + M.CX * 0.8) > 0.6) & (M.CX > 4.8) & (M.CX < 20.2), ["#d8b060"])
+    return M.done()
+
+
+def musical_clock() -> BS.BA.Vol:
+    # a bracket clock in ebony and gilt: a domed case, a white dial with black hands toward us, gilt feet and handle
+    M = Model(20, 20, 20)
+    case = rect(M, 4, 16, 6, 14, 1.2, 13.4)
+    flat(M, case, ["#2a2220", "#221c1a", "#30282a"], 0, 0.25)
+    dome = (((M.CX - 10) / 6.0) ** 2 + ((M.CY - 10) / 4.0) ** 2 + ((M.CZ - 13.4) / 3.0) ** 2 <= 1) & (M.CZ >= 13.4)
+    _shade(M, dome, 10, 10, 14, 6, GILT, 1, 0.4)
+    for x, y in ((4.6, 6.6), (15.4, 6.6), (4.6, 13.4), (15.4, 13.4)):
+        ball(M, x, y, 0.8, 0.9, GILT)
+    handle = (np.abs(np.hypot(M.CX - 10, M.CZ - 16.4) - 2.4) < 0.45) & (np.abs(M.CY - 10) < 0.5) & (M.CZ > 16)
+    M.paint(handle, GILT)
+    dial = (np.hypot(M.CX - 10, M.CZ - 8.2) < 4.2) & (M.CY >= 13.6) & (M.CY < 14.4)
+    M.paint(dial, ["#f0ead8"])
+    M.paint(dial & (np.abs(np.hypot(M.CX - 10, M.CZ - 8.2) - 3.7) < 0.4), GILT)
+    M.paint(dial & (np.abs(M.CX - 10) < 0.3) & (M.CZ > 8.2) & (M.CZ < 11.2), ["#1a1a1a"])
+    M.paint(dial & (np.abs(M.CZ - 8.2) < 0.3) & (M.CX > 10) & (M.CX < 12.4), ["#1a1a1a"])
+    for k in range(12):
+        a = k / 12 * 2 * math.pi
+        M.paint(dial & (np.hypot(M.CX - 10 - 3.0 * math.cos(a), M.CZ - 8.2 - 3.0 * math.sin(a)) < 0.35), ["#3a3a3a"])
+    return M.done()
+
+
+def red_coat() -> BS.BA.Vol:
+    # a captain's coat laid out flat: red velvet, its skirts wide, sleeves out, gold lace at every edge, gilt buttons
+    M = Model(36, 18, 4)
+    y = M.CY
+    body = (np.abs(M.CX - 18) < 4.8 + (y - 2) * 0.55) & (y > 2) & (y < 17)
+    sleeves = (np.abs(y - 4.6 - np.abs(M.CX - 18) * 0.18) < 2.2) & (np.abs(M.CX - 18) < 16)
+    coat = (body | sleeves) & (M.CZ < 1.4)
+    flat(M, coat, VELVET_RED, 0, 0.18)
+    darken(M, coat & (np.abs(M.CX - 18) < 0.5) & (y > 4), 0.7)
+    edge = coat & ~np.roll(np.roll(coat, 2, 1), 0, 2) | coat & ~np.roll(coat, -2, 1) | coat & ~np.roll(coat, 2, 2) | coat & ~np.roll(coat, -2, 2)
+    M.paint(edge & (M.CZ < 1.4), GILT)
+    cuffs = sleeves & (np.abs(M.CX - 18) > 13) & (M.CZ < 1.4)
+    M.paint(cuffs, GILT)
+    for k in range(5):
+        for dx in (-1.6, 1.6):
+            ball(M, 18 + dx, 5 + k * 2.2, 1.4, 0.6, GILT)
+    collar = (np.abs(M.CX - 18) < 3.2) & (y > 1.6) & (y < 3.6) & (M.CZ < 2.0)
+    M.paint(collar, ["#6a1418"])
+    return M.done()
+
+
+def garrison_colors() -> BS.BA.Vol:
+    # a garrison's flag on its staff, half rolled: white silk with the red ragged cross, a gilt finial and fringe
+    M = Model(36, 18, 6)
+    rod(M, 2, 14.5, 34, 14.5, 1.0, 0.7, DARKWOOD)
+    ball(M, 34.6, 14.5, 1.0, 1.2, GILT)
+    cloth_m = rect(M, 4, 30, 2.5, 13.8, 0, 0.6 + 0.4 * np.sin(M.CX * 0.7))
+    flat(M, cloth_m, ["#ece6d6", "#e0d8c4"], 0, 0.12)
+    u, v = M.CX - 17, M.CY - 8.2
+    cross = cloth_m & ((np.abs(u * 0.45 - v) < 1.0 + 0.4 * h3(M.IX // 2, 0, 0, 2)) | (np.abs(-u * 0.45 - v) < 1.0 + 0.4 * h3(M.IX // 2, 1, 0, 3)))
+    M.paint(cross, ["#b42a22", "#a2241e"])
+    M.paint(cloth_m & (M.CY < 3.3) & ((M.IX % 2) == 0), GILT)
+    darken(M, cloth_m & (np.sin(M.CX * 0.7) < -0.6), 0.86)
+    return M.done()
+
+
+def breastplate() -> BS.BA.Vol:
+    # a guard's breastplate lying face up: polished steel, broad at the shoulders with the neck and arm holes cut out,
+    # narrowing to the waist, a ridge down the middle, two lames at the bottom and leather straps at the shoulders
+    M = Model(20, 20, 8)
+    y = M.CY
+    half = np.where(y < 12, 8.0 - (y - 3) * 0.25, 5.8 + (y - 12) * 0.35)
+    shape = (np.abs(M.CX - 10) < half) & (y > 2) & (y < 18.5)
+    shape &= ~(np.hypot(M.CX - 10, y - 1.2) < 3.6) & ~(np.hypot(M.CX - 1.0, y - 6.5) < 3.4) & ~(np.hypot(M.CX - 19.0, y - 6.5) < 3.4)
+    dome = 4.2 * np.clip(1 - ((M.CX - 10) / 8.5) ** 2, 0, 1) * np.clip(1 - ((y - 9) / 11) ** 2, 0.2, 1)
+    plate = shape & (M.CZ < dome + 0.8)
+    _shade(M, plate, 10, 10, 2.5, 8, ["#b4bac2", "#a6acb4", "#c0c6ce"], 0, 0.5)
+    M.paint(plate & (np.abs(M.CX - 10) < 0.5) & (M.CZ > dome - 0.4) & (y < 15), ["#e0e4ea"])
+    for yl in (15.4, 17.2):
+        darken(M, plate & (np.abs(y - yl) < 0.35), 0.62)
+    edge = plate & ~np.roll(shape, 2, 1) | plate & ~np.roll(shape, 2, 2) | plate & ~np.roll(shape, -2, 2)
+    darken(M, edge, 0.72)
+    for x in (5.4, 14.6):
+        M.paint(rect(M, x - 1.0, x + 1.0, 2.2, 6.0, 0, 6) & plate, LEATHER)
+        M.paint((np.hypot(M.CX - x, y - 6.6) < 0.55) & plate, BRASS)
+    return M.done()
+
+
+def signal_book() -> BS.BA.Vol:
+    # the navy's signal book lying open: dull lead covers, and on its pages rows of painted flags
+    M = Model(20, 20, 5)
+    cov = rect(M, 1.5, 18.5, 3.5, 16.5, 0, 0.8)
+    flat(M, cov, ["#6c7078", "#5f636b", "#777b83"], 0, 0.2)
+    for x0 in (2.4, 10.4):
+        pg = rect(M, x0, x0 + 7.2, 4.2, 15.8, 0.8, 1.6 - 0.25 * np.abs(M.CX - 10) / 8)
+        flat(M, pg, ["#ece2c4", "#e2d8b8"], 1, 0.1)
+        cols = [["#b42a22"], ["#e0b030"], ["#2a4e88"], ["#ece6d6"], ["#1a1a1a"]]
+        for r in range(4):
+            for c in range(2):
+                k = int(h3(r, c, int(x0), 3) * 5)
+                fx, fy = x0 + 1.0 + c * 3.4, 5.2 + r * 2.6
+                f = pg & (M.CX > fx) & (M.CX < fx + 2.4) & (M.CY > fy) & (M.CY < fy + 1.6)
+                M.paint(f, cols[k])
+                M.paint(f & (np.abs(M.CY - fy - 0.8) < 0.3), cols[(k + 2) % 5])
+    darken(M, rect(M, 9.6, 10.4, 4, 16, 0.8, 2), 0.7)
+    return M.done()
+
+
+def castle_keys() -> BS.BA.Vol:
+    # a ring of the castle's great iron keys, splayed out from the ring
+    M = Model(20, 20, 4)
+    KEY = ["#7a7e88", "#6c7079", "#868a94"]
+    ring = (np.abs(np.hypot(M.CX - 6, M.CY - 6) - 3.0) < 0.6) & (np.abs(M.CZ - 0.8) < 0.6)
+    _shade(M, ring, 6, 6, 0.8, 3, KEY, 0, 0.4)
+    for k, a in enumerate((0.05, 0.55, 1.05, 1.55)):
+        x0, y0 = 6 + 3.0 * math.cos(a), 6 + 3.0 * math.sin(a)
+        bx, by = 6 + 5.0 * math.cos(a), 6 + 5.0 * math.sin(a)
+        bow = (np.abs(np.hypot(M.CX - bx, M.CY - by) - 1.5) < 0.5) & (np.abs(M.CZ - 0.8) < 0.6)
+        ex, ey = 6 + 15.0 * math.cos(a), 6 + 15.0 * math.sin(a)
+        stem = rod(M, bx + 1.5 * math.cos(a), by + 1.5 * math.sin(a), ex, ey, 0.8, 0.5, KEY, seed=k, amt=0.4)
+        _shade(M, bow, bx, by, 0.8, 1.5, KEY, k, 0.4)
+        u, v = uv(M, ex, ey, a)
+        bit = (u > -2.6) & (u < 0) & (v > 0) & (v < 2.2) & (np.abs(M.CZ - 0.8) < 0.6) & ~((u > -1.6) & (u < -1.0) & (v > 0.8))
+        _shade(M, bit, ex, ey, 0.8, 2, KEY, k + 1, 0.4)
+        M.paint((stem | bow | bit) & (h3(M.IX, M.IY, 0, k) < 0.1), RUST)
+    return M.done()
+
+
+def feather_cloak() -> BS.BA.Vol:
+    # a chief's feather cloak spread out: a half round of red, green, yellow and blue feathers laid in scalloped rows
+    M = Model(36, 18, 4)
+    d = np.hypot((M.CX - 18) / 16.5, (M.CY - 2) / 15.0)
+    cloak = (d < 1) & (M.CY >= 2) & (M.CZ < 1.2 + 0.5 * h3(M.IX, M.IY // 2, 0, 1))
+    row = np.floor(d * 7 + 0.3 * np.sin(M.CX * 1.6)).astype(int)
+    rgb = np.zeros((int(cloak.sum()), 3), np.float32)
+    rows = row[cloak]
+    for k in range(8):
+        pal = FEATHER[[0, 2, 1, 0, 3, 1, 2, 0][k]]
+        sel = rows == k
+        idx = (h3(M.IX[cloak][sel], M.IY[cloak][sel], 0, k) * len(pal)).astype(int) % len(pal)
+        rgb[sel] = np.array([hexc(c) for c in pal], np.float32)[idx]
+    lit = 0.9 + 0.15 * h3(M.IX[cloak], M.IY[cloak] // 2, 0, 5)
+    M.paint(cloak, rgb * lit[:, None])
+    M.paint(cloak & (M.CY < 3.2), ROPE)
+    return M.done()
+
+
+# --------------------------------------------------------------------------
+# The legends
+# --------------------------------------------------------------------------
+def holy_grail() -> BS.BA.Vol:
+    # the Grail: a plain cup of olive wood, wide-bowled on a short stem, dark with old wine inside, standing on a small
+    # cushion of purple velvet with gold tassels
+    M = Model(20, 20, 18)
+    cush = (((M.CX - 10) / 7.4) ** 4 + ((M.CY - 10) / 7.4) ** 4 <= 1) & (M.CZ < 2.2 - ((M.CX - 10) ** 2 + (M.CY - 10) ** 2) * 0.02)
+    _shade(M, cush, 10, 10, 1.2, 7, ["#4a2a6a", "#3f2460", "#55327a"], 0, 0.35)
+    for x, y in ((3.4, 3.4), (16.6, 3.4), (3.4, 16.6), (16.6, 16.6)):
+        ball(M, x, y, 1.0, 0.9, GILT)
+    olive = ["#c4a46c", "#b8975e", "#ceb078"]
+    upright(M, 10, 10, 1.6, 2.8, 3.6, 3.0, olive, seed=1)
+    upright(M, 10, 10, 2.8, 6.0, 1.0, 1.0, olive, seed=2)
+    d = np.hypot(M.CX - 10, M.CY - 10)
+    bowl = (np.hypot(d / 5.6, (M.CZ - 12.4) / 6.4) <= 1) & (M.CZ >= 6.0) & (M.CZ < 12.4)
+    inside = (np.hypot(d / 4.8, (M.CZ - 12.4) / 5.6) <= 1) & (M.CZ >= 7.0)
+    _shade(M, bowl & ~inside, 10, 10, 9, 5.6, olive, 3, 0.4)
+    M.paint(inside & (M.CZ < 11.4) & (np.hypot(d / 4.8, (M.CZ - 12.4) / 5.6) > 0.8), ["#5a1a22", "#4e161c"])
+    M.paint(bowl & ~inside & (M.CZ > 11.4), ["#d8bc86"])
+    darken(M, bowl & ~inside & (np.sin(np.arctan2(M.CY - 10, M.CX - 10) * 16 + M.CZ * 0.5) > 0.88), 0.85)
+    return M.done()
+
+
+def golden_fleece() -> BS.BA.Vol:
+    # the Golden Fleece spread out as it hung on its tree: a ram's skin, four legs and the head's place, curled wool of gold
+    M = Model(36, 36, 6)
+    d = ((M.CX - 18) / 12) ** 2 + ((M.CY - 18) / 10) ** 2
+    skin = d < 1
+    for lx, ly, a in ((7, 8, 2.4), (29, 8, 0.7), (7, 28, -2.4), (29, 28, -0.7)):
+        u, v = uv(M, lx, ly, a)
+        skin |= (np.abs(v) < 2.2 - 0.12 * np.abs(u)) & (np.abs(u) < 6)
+    skin |= ((M.CX - 18) / 4.2) ** 2 + ((M.CY - 5) / 4.6) ** 2 < 1
+    curls = h3(M.IX // 3, M.IY // 3, 0, 2)
+    wool = skin & (M.CZ < 1.6 + 2.4 * curls * (d < 1.1))
+    _shade(M, wool, 18, 18, 1.5, 14, GILT, 0, 0.3)
+    darken(M, wool & (np.hypot((M.IX % 6) - 3, (M.IY % 6) - 3) < 1.0), 0.8)
+    M.paint(wool & (h3(M.IX, M.IY, M.IZ, 7) < 0.06), ["#fff0a0"])
+    return M.done()
+
+
+def trident() -> BS.BA.Vol:
+    # Poseidon's trident lying along its length: a shaft and three barbed prongs of green bronze, crusted from the sea
+    M = Model(52, 18, 6)
+    shaft = rod(M, 2, 9, 34, 9, 1.4, 0.9, BRONZE)
+    collar = (np.abs(M.CX - 34.5) < 1.2) & (np.hypot(M.CY - 9, M.CZ - 1.4) < 1.6)
+    _shade(M, collar, 34.5, 9, 1.4, 1.6, BRONZE, 1, 0.4)
+    cross = rect(M, 34.5, 36.5, 3.2, 14.8, 0.4, 2.4)
+    _shade(M, cross, 35.5, 9, 1.4, 4, BRONZE, 2, 0.4)
+    for k, y in enumerate((4.0, 9.0, 14.0)):
+        L = 12 if y == 9.0 else 9.5
+        p = rod(M, 36, y, 36 + L, y, 1.4, 0.7, BRONZE, seed=k)
+        tip = (M.CX > 36 + L) & (M.CX < 36 + L + 3) & (np.abs(M.CY - y) < (36 + L + 3 - M.CX) * 0.45) & (np.abs(M.CZ - 1.4) < 0.6)
+        barb = (M.CX > 36 + L - 2.4) & (M.CX < 36 + L) & (np.abs(M.CY - y) < 1.6 - (M.CX - 36 - L + 2.4) * 0.4) & (np.abs(M.CZ - 1.4) < 0.5)
+        _shade(M, tip | barb, 36 + L, y, 1.4, 2, BRONZE, k + 3, 0.4)
+    M.paint((M.a[..., 3] > 0) & (h3(M.IX // 2, M.IY // 2, M.IZ, 5) < 0.3), VERDIGRIS)
+    return M.done()
+
+
+def philosophers_stone() -> BS.BA.Vol:
+    # an alchemist's little box of dark wood lying open, lined with black velvet, the red stone in it, signs on the lid
+    M = Model(20, 20, 10)
+    box = rect(M, 3, 17, 7, 17, 0, 4.0) & ~rect(M, 4, 16, 8, 16, 1.0, 5)
+    flat(M, box, DARKWOOD, 0, 0.25)
+    M.paint(rect(M, 4, 16, 8, 16, 1.0, 1.6), ["#1a1418", "#221a20"])
+    lid = rect(M, 3, 17, 1.0, 7, 0, 1.0)
+    flat(M, lid, DARKWOOD, 1, 0.2)
+    sign = lid & (M.CZ > 0.5) & ((np.abs(np.hypot(M.CX - 10, M.CY - 4) - 2.2) < 0.35) | ((np.abs(M.CX - 10) < 0.3) & (np.abs(M.CY - 4) < 2.6)) | ((np.abs(M.CY - 4) < 0.3) & (np.abs(M.CX - 10) < 2.6)))
+    M.paint(sign, GILT)
+    gem = (np.abs(M.CX - 10) + np.abs(M.CY - 12) * 1.1 + np.abs(M.CZ - 3.2) * 1.3) < 3.2
+    _shade(M, gem, 10, 12, 3.2, 3, ["#c41a1a", "#a81414", "#e02a2a"], 0, 0.6)
+    M.paint(gem & (np.abs((M.CX - 10) + (M.CY - 12)) < 0.4) & (M.CZ > 3.4), ["#ff8a7a"])
+    return M.done()
+
+
+def eldorado_crown() -> BS.BA.Vol:
+    # the Gilded Man's crown: a broad band of beaten gold set with emeralds, eight rays standing round it like the sun's,
+    # a cap of red cloth inside
+    M = Model(20, 20, 12)
+    d = np.hypot(M.CX - 10, M.CY - 10)
+    ang = np.arctan2(M.CY - 10, M.CX - 10)
+    band = (d <= 7.6) & (d > 6.4) & (M.CZ < 3.6)
+    _shade(M, band, 10, 10, 2, 7.6, GILT, 0, 0.45)
+    ray = 1 - np.abs(((ang * 8 / (2 * np.pi)) % 1) - 0.5) * 2
+    rays = (d <= 7.6) & (d > 6.6) & (M.CZ >= 3.6) & (M.CZ < 3.6 + 5.0 * ray ** 1.5)
+    _shade(M, rays, 10, 10, 6, 7.6, ["#f7d466", "#f0c550"], 1, 0.45)
+    cap = (np.hypot(d / 6.4, M.CZ / 4.6) <= 1) & (d <= 6.4)
+    _shade(M, cap, 10, 10, 2, 6, ["#9a1e24", "#8a1a20"], 2, 0.4)
+    for k in range(8):
+        a = (k + 0.5) / 8 * 2 * math.pi
+        ball(M, 10 + 7.6 * math.cos(a), 10 + 7.6 * math.sin(a), 1.8, 0.9, ["#2a8a4e", "#34a05c", "#48c070"], k, 0.5)
+    M.paint(band & ((np.abs(M.CZ - 0.5) < 0.4) | (np.abs(M.CZ - 3.2) < 0.4)), ["#b8862a"])
+    return M.done()
+
+
+def youth_water() -> BS.BA.Vol:
+    # a round glass flask of the Fountain's water, clear and blue, corked and sealed, a label tied round its neck
+    M = Model(20, 20, 18)
+    body = ((M.CX - 10) ** 2 + (M.CY - 10) ** 2 + (M.CZ - 6.0) ** 2) <= 5.8 ** 2
+    body &= M.CZ >= 0.6
+    neck = (np.hypot(M.CX - 10, M.CY - 10) < 1.5) & (M.CZ >= 10) & (M.CZ < 14.4)
+    water = body & (M.CZ < 8.4)
+    _shade(M, water, 10, 10, 5, 6, ["#5ab0d8", "#6ac0e4", "#4aa0cc"], 0, 0.5)
+    glass = (body & ~water & (((M.CX - 10) ** 2 + (M.CY - 10) ** 2 + (M.CZ - 6.0) ** 2) > 4.9 ** 2)) | (neck & (np.hypot(M.CX - 10, M.CY - 10) > 0.9))
+    M.paint(glass & ((M.CY < 9.5) | (M.CZ > 8.4)), ["#cfe6ee", "#bcdce6"])
+    M.paint(water & (np.hypot(M.CX - 8, M.CY - 8.5) < 1.0) & (M.CZ > 6.5), ["#e8fbff"])
+    M.paint((np.hypot(M.CX - 10, M.CY - 10) < 1.7) & (M.CZ >= 14.4) & (M.CZ < 16), CORK)
+    M.paint((np.hypot(M.CX - 10, M.CY - 10) < 1.9) & (M.CZ >= 15.6) & (M.CZ < 16.4), WAX)
+    tag = rect(M, 11.6, 15.6, 10.6, 13.6, 10.4, 10.9)
+    flat(M, tag, PARCH, 1, 0.1)
+    M.paint((np.abs(np.hypot(M.CX - 10, M.CY - 10) - 1.7) < 0.35) & (np.abs(M.CZ - 12.6) < 0.4), ROPE)
+    return M.done()
+
+
+def kraken_beak() -> BS.BA.Vol:
+    # the Kraken's beak lying on its side: the great hooked upper jaw and the smaller lower one closing under it, horn
+    # black and glossy, going brown toward the edges
+    M = Model(36, 36, 10)
+    X, Y = M.CX, M.CY
+    upper = (np.hypot(X - 15, Y - 19) < 14) & ~(np.hypot(X - 21, Y - 25) < 11) & (Y < 25) & (X > 3)
+    lower = (np.hypot(X - 20, Y - 22) < 10) & ~(np.hypot(X - 14, Y - 17) < 9) & (Y > 20) & (X > 12) & (X < 31)
+    for k, (m, cx, cy) in enumerate(((upper, 13, 12), (lower, 23, 27))):
+        th = 5.5 - np.hypot(X - cx, Y - cy) * 0.22
+        jaw = m & (M.CZ < np.clip(th, 1.0, 6))
+        _shade(M, jaw, cx, cy, 2.5, 12, ["#1e1a1c", "#2a2426", "#151214"], k, 0.55)
+        rim = jaw & ~np.roll(m, 3, 1) | jaw & ~np.roll(m, -3, 1) | jaw & ~np.roll(m, 3, 2) | jaw & ~np.roll(m, -3, 2)
+        M.paint(rim, ["#6a4a2a", "#5a3e22"])
+        M.paint(jaw & (M.CZ > np.clip(th, 1.0, 6) - 1.0) & (np.abs(np.hypot(X - cx, Y - cy) - 6) < 0.6), ["#5a5458"])
+    return M.done()
+
+
+def dutchman_log() -> BS.BA.Vol:
+    # the Flying Dutchman's log: a sea-stained book, its green cover rotting at the edges, a broken chain and lock on it
+    M = Model(20, 20, 8)
+    pages = rect(M, 3.4, 16.6, 3.6, 16.2, 0.8, 4.6)
+    M.paint(pages, ["#b8ac88", "#a89c78", "#c4b894"])
+    darken(M, pages & ((M.IZ % 2) == 0), 0.88)
+    for z0 in (0, 4.6):
+        cov = rect(M, 3, 17, 3, 16.8, z0, z0 + 0.8) & (h3(M.IX // 2, M.IY // 2, 0, 3) > 0.08 * ((M.CX < 4) | (M.CX > 16) | (M.CY < 4) | (M.CY > 15.8)) * 8)
+        flat(M, cov, ["#2e4038", "#273830", "#34483e"], 0, 0.22)
+    M.paint(rect(M, 3, 17, 3, 16.8, 5.3, 5.5) & (h3(M.IX // 3, M.IY // 3, 0, 5) < 0.25), ["#5a6a50"])
+    for k in range(7):
+        x = 5 + k * 1.6
+        link = (np.abs(np.hypot((M.CX - x) / 1.0, (M.CY - 10) / 0.6) - 0.8) < 0.3) & (np.abs(M.CZ - 5.8) < 0.4)
+        M.paint(link, IRON)
+    lock = rect(M, 15.0, 18.2, 8.4, 11.6, 3.4, 6.6)
+    flat(M, lock, RUST, 1, 0.3)
+    M.paint((np.hypot(M.CX - 16.6, M.CY - 10) < 0.5) & (M.CZ > 6.2), ["#1a1410"])
+    return M.done()
+
+
+def prester_john() -> BS.BA.Vol:
+    # the letter of Prester John: a sheet of parchment ruled in gold, written close, a great gold seal on purple cords
+    M = Model(20, 20, 5)
+    sheet = rect(M, 2, 18, 2, 15, 0, 0.5)
+    flat(M, sheet, ["#efe2b8", "#e6d8a8"], 0, 0.08)
+    M.paint(sheet & ((np.abs(M.CX - 2.9) < 0.4) | (np.abs(M.CX - 17.1) < 0.4) | (np.abs(M.CY - 2.9) < 0.4) | (np.abs(M.CY - 14.1) < 0.4)), GILT)
+    M.paint(sheet & (np.hypot(M.CX - 5, M.CY - 5.4) < 1.4), ["#4a2a6a"])
+    ln = sheet & ((M.CY % 1.4) < 0.35) & (M.CY > 4.2) & (M.CY < 13) & (M.CX > 7.0 - 3.0 * (M.CY > 7)) & (M.CX < 16 - 1.6 * h3(np.floor(M.CY / 1.4).astype(int), 0, 0, 4))
+    M.paint(ln, INKLINE)
+    for dx in (-0.8, 0.8):
+        M.paint((np.abs(M.CX - 10 - dx) < 0.4) & (M.CY > 14) & (M.CY < 17) & (M.CZ < 1.0), ["#4a2a6a"])
+    g = (np.hypot(M.CX - 10, M.CY - 17.2) < 2.4) & (M.CZ < 1.6)
+    _shade(M, g, 10, 17.2, 0.8, 2.4, GILT, 0, 0.45)
+    darken(M, g & (np.abs(np.hypot(M.CX - 10, M.CY - 17.2) - 1.4) < 0.3), 0.75)
+    return M.done()
+
+
+def atlantis_tablet() -> BS.BA.Vol:
+    # a thick tablet of orichalcum, red-gold, cast with the plan of Atlantis: rings of land and water round an island
+    M = Model(20, 20, 6)
+    slab = rect(M, 3, 17, 3, 17, 0, 2.4)
+    _shade(M, slab, 10, 10, 1.2, 8, ORICHALCUM, 0, 0.4)
+    top = slab & (M.CZ >= 1.9)
+    d = np.hypot(M.CX - 10, M.CY - 10)
+    for rr in (1.6, 3.4, 5.2):
+        darken(M, top & (np.abs(d - rr) < 0.45), 0.62)
+    darken(M, top & (np.abs(M.CY - 10) < 0.3) & (M.CX > 10) & (d < 5.6), 0.62)
+    M.paint(top & (d < 0.9), ["#f0c060"])
+    M.paint(top & ((np.abs(M.CX - 3.6) < 0.4) | (np.abs(M.CX - 16.4) < 0.4) | (np.abs(M.CY - 3.6) < 0.4) | (np.abs(M.CY - 16.4) < 0.4)), ["#e8a858"])
+    darken(M, slab & (M.CZ < 1.9) & (h3(M.IX, M.IY, M.IZ, 2) < 0.15), 0.85)
+    return M.done()
+
+
+RARES.update({
+    "ships_bell": ships_bell, "figurehead": figurehead, "lignum_blocks": lignum_blocks,
+    "cheese": cheese, "olive_jar": olive_jar, "apothecary_jars": apothecary_jars,
+    "silk_carpet": silk_carpet, "musical_clock": musical_clock,
+    "red_coat": red_coat, "garrison_colors": garrison_colors, "breastplate": breastplate,
+    "signal_book": signal_book, "castle_keys": castle_keys, "feather_cloak": feather_cloak,
+    "holy_grail": holy_grail, "golden_fleece": golden_fleece, "trident": trident, "philosophers_stone": philosophers_stone,
+    "eldorado_crown": eldorado_crown, "youth_water": youth_water, "kraken_beak": kraken_beak, "dutchman_log": dutchman_log,
+    "prester_john": prester_john, "atlantis_tablet": atlantis_tablet,
+})
+BS.ITEMS.update(RARES)
+
 if __name__ == "__main__":
     import sys
     # with no --only, build just the rare finds: the supplies have tools/build_supplies.py

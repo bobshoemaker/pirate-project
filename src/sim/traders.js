@@ -2,7 +2,7 @@
 import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
 import { CLASSES, WORK } from '../ships.js';
 import { setContracts } from './deeds.js';
-import { RARES, RARE_FENCE, RARE_REP_GOLD, isRare, rareNotes } from './rares.js';
+import { RARES, RARE_FENCE, isRare, rareRep, rareNotes } from './rares.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
 /** The parts a trader sells (src/ships.js WORK sold), at the tier each is sold at. */
@@ -191,7 +191,7 @@ export function traderCommand(world,p,msg,say) {
   if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);
   profile.gold+=value;
   // what a trader wants, sold to them, earns their trust: a point for each REP_GOLD gold of its price
-  const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?Math.floor(ITEMS[msg.item].price*qty/(isRare(msg.item)?RARE_REP_GOLD:REP_GOLD)):0;
+  const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?(isRare(msg.item)?rareRep(msg.item)*qty:Math.floor(ITEMS[msg.item].price*qty/REP_GOLD)):0;
   if(isRare(msg.item)&&ownerOf(msg.item)===msg.trader){const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS));notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];}
   const more=rep?earnRep(profile,msg.trader,rep):'';
   return say(`Sold to ${t.name} for ${value} gold${rep?`, and ${rep} reputation`:''}.${more}`);

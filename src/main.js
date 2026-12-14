@@ -148,7 +148,8 @@ const actions = {
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
   debugWreck: () => net?.send({ t: 'cmd', c: 'debugWreck' }),     // debug: a sunk ship's cargo adrift alongside
   debugAssort: () => net?.send({ t: 'cmd', c: 'debugAssortment' }),   // debug: a random mix of items into the hold
-  debugFog: () => net?.send({ t: 'cmd', c: 'debugFog' }),         // debug: fog in for two minutes, or clear it
+  debugFog: () => net?.send({ t: 'cmd', c: 'debugFog' }),
+  debugContracts: () => net?.send({ t: 'cmd', c: 'debugContracts' }),   // debug: every open contract done, to claim         // debug: fog in for two minutes, or clear it
   goHome: () => { goingHome = performance.now(); net?.send({ t: 'cmd', c: 'debugHome' }); },   // debug: the voyage over, straight home to the cove
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {
@@ -2113,6 +2114,7 @@ function toggleDebugPanel() {
     + [['trader', 'Merchantman'], ['navy', 'Warship'], ['raider', 'Pirate']].map(([r, n]) => `<button data-dbg-board="${r}">${n}</button>`).join('')
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>'
       + '<h3>Weather · fog rolls in for two minutes; again to clear it</h3><div class="row"><button data-dbg-fog>Fog</button></div>')
+    + '<h3>Contracts · every one open with the traders done, to claim at home</h3><div class="row"><button data-dbg-contracts>Finish contracts</button></div>'
     + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
     + `</div><h3>Assortment · a random mix of plunder, shot, planks, stores, guns, fittings, parts${ashore ? '' : ' and coin'}, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row"><button data-dbg-assort>Assorted items</button>`
     + `</div><h3>Equipment, parts and goods · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
@@ -2135,6 +2137,9 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     el.hidden = true;
   } else if (t.dataset.dbgFog !== undefined) {
     net?.send({ t: 'cmd', c: 'debugFog' });
+    el.hidden = true;
+  } else if (t.dataset.dbgContracts !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugContracts' });
     el.hidden = true;
   } else if (t.dataset.dbgLoot !== undefined) {
     net?.send({ t: 'cmd', c: 'debugLoot' });
@@ -2196,7 +2201,9 @@ function voyageEnd(ev) {
   const prizes = (kept.length ? `<p class="hint">Joined your fleet: ${kept.map(prize).join(', ')}, with what is in ${kept.length === 1 ? 'her hold' : 'their holds'}.</p>` : '')
     + (sold.length ? `<p class="hint">Sold, your fleet being full: ${sold.map(prize).join(', ')}.</p>` : '')
     + (stored ? `<p class="hint">${stored} lot${stored === 1 ? '' : 's'} of their cargo went into your storehouse.</p>` : '');
-  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
+  // contracts this voyage finished: their reputation waits for her captain at the traders
+  const done = ev.contracts?.length ? `<p class="hint">Contracts done: ${ev.contracts.map((c) => `${esc(c.name)} (${esc(c.trader)})`).join(', ')}. Claim them from the traders at home.</p>` : '';
+  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}${done}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Home to your cove</button></div>';
   el.hidden = false;
   el.querySelector('[data-home]').onclick = () => sailTo(null);

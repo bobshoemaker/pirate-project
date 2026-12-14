@@ -1,4 +1,5 @@
 import { weight, ITEMS, goldEntries, putLot, isGold, entryLeft } from './inventory.js';
+import { deed, shipKind } from './deeds.js';
 import { holdOf, holdValue, addToHold, lotsIn } from './plunder.js';
 import { joinFleet } from './fleet.js';
 /**
@@ -333,6 +334,8 @@ function win(world, b, struck) {
     d.founder(world.env);
   }
   if (p.voyage) p.voyage.boarded = (p.voyage.boarded || 0) + 1;
+  deed(p, 'board');
+  if (shipKind(d) === 'treasure' && !d.treasureTaken) { d.treasureTaken = true; deed(p, 'treasure'); }
 }
 
 function repel(world, b) {

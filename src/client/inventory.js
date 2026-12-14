@@ -590,7 +590,7 @@ export class Inventory {
       if (d.action === 'tab') { this.tab = d.tab; this.selected = null; }
       else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.traderSection='stock'; this.selected=null; }
       else if (d.action === 'traderSection') this.traderSection=d.section;
-      else if (d.action === 'deliver') this.command({action:'deliver',trader:d.trader,contract:d.contract});
+      else if (d.action === 'claim') this.command({action:'claim',trader:d.trader,contract:d.contract});
       else if (d.action === 'tradeSell') this.command({action:'sell',trader:d.trader,item:d.item,qty:Number(d.qty||1)});
       else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=ownerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
       else if (d.action === 'page') this.page = Math.max(0, this.page + Number(d.step));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {World} from '../src/sim/world.js';
 import {Host} from '../src/sim/host.js';
 import {ITEMS,footprint} from '../src/sim/inventory.js';
-import {TRADERS,ownerOf,progress,sellPrice,offerInfo} from '../src/sim/traders.js';
+import {TRADERS,ownerOf,progress,sellPrice,offerInfo,contractById,TIERS,REP_GOLD} from '../src/sim/traders.js';
 import {WORK} from '../src/ships.js';
 // the parts each trader sells at each tier, as the catalog has them (src/ships.js WORK sold)
 const partsAt=(t,tier)=>Object.keys(WORK).filter(w=>WORK[w].sold?.[0]===t&&WORK[w].sold[1]===tier).map(w=>'part_'+w);
@@ -12,7 +12,9 @@ const setup=(profile={},saved)=>{const w=new World({...options,chart,saved}),p=w
 const cmd=(w,p,msg)=>w.command(p.id,{c:'inventory',...msg});
 const clone=v=>JSON.parse(JSON.stringify(v));
 const snapshot=(w,p)=>{w.me(p);return clone(p.profile);};
-const unlock=(w,p,id)=>{for(let i=0;i<2;i++){for(const [key,n]of Object.entries(TRADERS[id].deliveries[i]))p.profile.inventory.stash[key]=(p.profile.inventory.stash[key]||0)+n;cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});}};
+const unlock=(w,p,id)=>{p.profile.traders[id]=progress({v:2,rep:TIERS[2]},id);};
+// a trader's first open contract, done and ready to claim
+const ready=(p,id)=>{const a=p.profile.traders[id].active[0];a.have=contractById(a.id).n;return a.id;};
 const expected={
  mara:[['battery_light','battery_medium','battery_falconet','upgrade_stern','upgrade_canvas','upgrade_swivels','upgrade_grapnels'],['battery_heavy','battery_carronade','battery_culverin','upgrade_oak','upgrade_bulkheads','upgrade_pumps','upgrade_magazine','upgrade_slings','upgrade_locks','upgrade_maneuvering','upgrade_sprinter','upgrade_ribs','upgrade_hoist','upgrade_furnace','upgrade_ram'],['battery_long','upgrade_copper','upgrade_chasers','upgrade_racing','upgrade_ironbands','upgrade_mortar']],
  inez:[['repair','fire_buckets','canvas_bolt','round_shot_1','chain_shot_1','grapeshot_1','swivel_shot_1','mortar_shell_1','planks_1'],['boost','grog','tallow','surgeon_chest','planks_2'],['repair_large','spare_spar','smoke_pots','powder_keg','planks_3']],elias:[['sloop'],['brig'],['frigate']],
@@ -20,7 +22,7 @@ const expected={
  tom:[['upgrade_hold'],['upgrade_spars','upgrade_studding'],['upgrade_tight']]
 };
 
-test('QA traders: exactly five complete unique real-catalog stock mappings and no bought contract inputs',()=>{
+test('QA traders: exactly five complete unique real-catalog stock mappings and no stock without an owner',()=>{
  assert.deepEqual(Object.keys(TRADERS).sort(),Object.keys(expected).sort());const owners=new Map();
  for(const [id,tiers]of Object.entries(expected))for(let tier=1;tier<=3;tier++){
   const want=[...tiers[tier-1],...partsAt(id,tier)];
@@ -31,7 +33,6 @@ test('QA traders: exactly five complete unique real-catalog stock mappings and n
  for(const [id,d]of Object.entries(ITEMS))if(d.kind!=='loot'&&d.kind!=='gold'&&id!=='upgrade_strongbox'&&!d.found)assert.ok(owners.has(id),id);
  for(const [id,d]of Object.entries(ITEMS))if(d.found)assert.equal(ownerOf(id),'tom');
  assert.ok(!owners.has('starter'));assert.ok(!owners.has('upgrade_strongbox'));
- for(const t of Object.values(TRADERS))for(const need of t.deliveries)for(const id of Object.keys(need))assert.ok(!owners.has(id));
 });
 
 test('QA traders: every offer gates all three tiers; spoofed fields and generic/wrong-category paths reject',()=>{
@@ -55,21 +56,19 @@ test('QA traders: every offer gates all three tiers; spoofed fields and generic/
  ]){const before=snapshot(w,p);cmd(w,p,msg);assert.deepEqual(snapshot(w,p),before);}
 });
 
-test('QA traders: all ten deliveries consume once, preserve other traders, survive fresh-world replay',()=>{
+test('QA traders: contracts claim once each, preserve other traders, survive fresh-world replay',()=>{
  for(const id of Object.keys(TRADERS)){
   let {w,p}=setup();const before=snapshot(w,p);
-  cmd(w,p,{action:'deliver',trader:id,contract:id+'_2'});assert.deepEqual(snapshot(w,p),before);
+  cmd(w,p,{action:'claim',trader:id,contract:id+'_bad'});assert.deepEqual(snapshot(w,p),before);
   for(let i=0;i<2;i++){
-   const needs=TRADERS[id].deliveries[i];p.profile.inventory.stash={repair:1,...needs};
-   const missing=Object.keys(needs)[0];p.profile.inventory.stash[missing]--;const insufficient=snapshot(w,p);
-   cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});assert.deepEqual(snapshot(w,p),insufficient);
-   p.profile.inventory.stash[missing]++;const gold=p.profile.gold,others=clone(p.profile.traders);delete others[id];
-   cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`,reward:99999,rep:99999});
-   assert.deepEqual(p.profile.inventory.stash,{repair:1});assert.equal(p.profile.gold,gold);
-   assert.equal(p.profile.traders[id].rep,i===0?100:300);assert.equal(p.profile.traders[id].tier,i+2);
+   const a=p.profile.traders[id].active[0],c=contractById(a.id);a.have=c.n-1;const short=snapshot(w,p);
+   cmd(w,p,{action:'claim',trader:id,contract:c.id});assert.deepEqual(snapshot(w,p),short);
+   p.profile.traders[id].active[0].have=c.n;const gold=p.profile.gold,rep=p.profile.traders[id].rep,others=clone(p.profile.traders);delete others[id];
+   cmd(w,p,{action:'claim',trader:id,contract:c.id,reward:99999,rep:99999});
+   assert.equal(p.profile.gold,gold);assert.equal(p.profile.traders[id].rep,rep+c.rep);assert.equal(p.profile.traders[id].done[c.id],1);
    const afterOthers=clone(p.profile.traders);delete afterOthers[id];assert.deepEqual(afterOthers,others);
    w.checkpoint(p);({w,p}=setup(clone(p.profile),clone(w.save())));const replay=snapshot(w,p);
-   cmd(w,p,{action:'deliver',trader:id,contract:`${id}_${i+1}`});assert.deepEqual(snapshot(w,p),replay);
+   cmd(w,p,{action:'claim',trader:id,contract:c.id});assert.deepEqual(snapshot(w,p),replay);
   }
  }
 });
@@ -95,24 +94,24 @@ test('QA traders: broker cap and poor/at-sea/pending-loss operations roll back',
  assert.equal(new Set(p.profile.fleet.owned.map(v=>v.id)).size,5);assert.equal(p.profile.fleet.activeId,'starter');
  let before=snapshot(w,p);cmd(w,p,{action:'ship',trader:'elias',item:'frigate'});assert.deepEqual(snapshot(w,p),before);
  p.profile.gold=34;before=snapshot(w,p);cmd(w,p,{action:'buy',trader:'inez',item:'repair'});assert.deepEqual(snapshot(w,p),before);
- p.profile.inventory.stash.fruit=3;p.profile.gold=1000;w.command(p.id,{c:'exit'});
- const actions=[{action:'buy',trader:'inez',item:'repair'},{action:'sell',trader:'inez',item:'repair'},{action:'deliver',trader:'inez',contract:'inez_1'},{action:'ship',trader:'elias',item:'sloop'}];
+ p.profile.inventory.stash.fruit=3;p.profile.gold=1000;p.profile.traders.inez=progress({v:2,active:[{id:'inez_search',have:4}]},'inez');w.command(p.id,{c:'exit'});
+ const actions=[{action:'buy',trader:'inez',item:'repair'},{action:'sell',trader:'inez',item:'repair'},{action:'claim',trader:'inez',contract:'inez_search'},{action:'ship',trader:'elias',item:'sloop'}];
  for(const msg of actions){before=snapshot(w,p);cmd(w,p,msg);assert.deepEqual(snapshot(w,p),before);}
  p.ship.sinking=true;w.onSinking(p.ship);
  for(const msg of actions){before=snapshot(w,p);cmd(w,p,msg);assert.deepEqual(snapshot(w,p),before);}
 });
 
-test('QA traders: completion normalization and legacy ownership remain safe; Host immediately saves delivery',()=>{
+test('QA traders: completion normalization and legacy ownership remain safe; Host immediately saves a claim',()=>{
  const {w,p}=setup({loadout:{cls:'frigate',battery:'long',upgrades:['marines']},gold:500,
  traders:{tom:{completed:['tom_2'],rep:9999,tier:3},inez:{completed:['inez_1','inez_1','bad','inez_2'],rep:-1},mara:{completed:['mara_1','tom_2'],rep:9999}}});
  assert.equal(p.profile.traders.tom.tier,1);assert.equal(p.profile.traders.inez.rep,300);assert.equal(p.profile.traders.mara.rep,100);
  assert.equal(p.ship.loadout.battery,'long');assert.deepEqual(p.ship.loadout.upgrades,['marines']);assert.equal(p.profile.gold,500);
  let saved,token='c'.repeat(32);const host=new Host(w,{load:()=>saved&&clone(saved),save:(_,profile)=>{saved=clone(profile);},token:()=>token});
- const se=host.open(()=>{});se.receive(JSON.stringify({t:'hello'}));se.player.profile.inventory.stash.fruit=3;
- se.receive(JSON.stringify({t:'cmd',c:'inventory',action:'deliver',trader:'inez',contract:'inez_1'}));
- assert.deepEqual(saved.traders.inez.completed,['inez_1']);assert.equal(saved.inventory.stash.fruit,undefined);
+ const se=host.open(()=>{});se.receive(JSON.stringify({t:'hello'}));const id=ready(se.player,'inez'),c=contractById(id);
+ se.receive(JSON.stringify({t:'cmd',c:'inventory',action:'claim',trader:'inez',contract:id}));
+ assert.equal(saved.traders.inez.rep,c.rep);assert.equal(saved.traders.inez.done[id],1);
  se.close();const next=host.open(()=>{});next.receive(JSON.stringify({t:'hello',token}));
- next.receive(JSON.stringify({t:'cmd',c:'inventory',action:'deliver',trader:'inez',contract:'inez_1'}));assert.equal(next.player.profile.traders.inez.rep,100);next.close();
+ next.receive(JSON.stringify({t:'cmd',c:'inventory',action:'claim',trader:'inez',contract:id}));assert.equal(next.player.profile.traders.inez.rep,c.rep);next.close();
 });
 
 test('QA large repair kit:55 hull cap, removed flooding is inert, shared cooldown BOTH orders, no rejected consumption',()=>{
@@ -127,10 +126,10 @@ test('QA large repair kit:55 hull cap, removed flooding is inert, shared cooldow
  }
 });
 
-test('QA traders: cargo cannot fulfill deliveries, progress survives repeated beginner loss, free guns cannot earn gold/rep',()=>{
+test('QA traders: goods in the hold cannot be sold for reputation, progress survives repeated beginner loss, free guns cannot earn gold/rep',()=>{
  let {w,p}=setup();p.profile.inventory.stash={};p.profile.inventory.cargo={fruit:3};
- let before=snapshot(w,p);cmd(w,p,{action:'deliver',trader:'inez',contract:'inez_1'});assert.deepEqual(snapshot(w,p),before);
- cmd(w,p,{action:'unload',item:'fruit',qty:3});cmd(w,p,{action:'deliver',trader:'inez',contract:'inez_1'});assert.equal(p.profile.traders.inez.rep,100);
+ let before=snapshot(w,p);cmd(w,p,{action:'sell',trader:'inez',item:'fruit',qty:3});assert.deepEqual(snapshot(w,p),before);
+ cmd(w,p,{action:'unload',item:'fruit',qty:3});cmd(w,p,{action:'sell',trader:'inez',item:'fruit',qty:3});assert.equal(p.profile.traders.inez.rep,Math.floor(ITEMS.fruit.price*3/REP_GOLD));
  const rep=clone(p.profile.traders),gold=p.profile.gold;
  for(let i=0;i<2;i++){
   cmd(w,p,{action:'buy',trader:'mara',item:'battery_light'});cmd(w,p,{action:'sell',trader:'mara',item:'battery_light'});

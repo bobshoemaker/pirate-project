@@ -1,5 +1,7 @@
 import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
-import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots, putLot } from './inventory.js';
+import { deed, shipKind, bankDeeds } from './deeds.js';
+import { TRADERS } from './traders.js';
+import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots, putLot, occupiedSlots } from './inventory.js';
 import { dropCrates, crateCount, sourceOf } from './plunder.js';
 /**
  * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
@@ -742,14 +744,22 @@ export class Voyage extends World {
     const prizes = result === 'escaped' ? prizesOf(this, p).filter((q) => Math.hypot(q.x - s.x, q.y - s.y) < PRIZE_ESCAPE) : [];
     const prizeList = prizes.map((q) => homePrize(p.profile, q));
     dismissFleet(this, p, ['escaped', 'abandoned', 'fled'].includes(result) ? 'remove' : 'scuttle');
+    const full = occupiedSlots(p.profile.inventory.cargo) >= s.holdMax / 2;
     // got out: the coin in her hold comes home as gold to her captain's name, with her prizes' coin, ransoms and sales
     const coin = result === 'escaped' ? takeGold(p.profile.inventory) : 0;
     const haul = result === 'escaped' ? coin + Math.round(s.cargo) + prizeList.reduce((a, q) => a + q.gold, 0) : 0;
     const prof = p.profile;
     const rec = prof.voyages ||= { made: 0, escaped: 0, lost: 0, plunder: 0, best: 0 };
     rec.made++;
+    let contracts = [];
     if (result === 'escaped') {
-      rec.escaped++; rec.plunder += haul; rec.best = Math.max(rec.best, haul);
+      // what she did on the voyage counts on her captain's contracts now she is home with it (src/sim/deeds.js)
+      deed(p, 'escape');
+      if (s.hull > 50) deed(p, 'escape_sound');
+      if (full) deed(p, 'escape_full');
+      if (haul >= 400) deed(p, 'escape_rich');
+      deed(p, 'prize_home', prizeList.length);
+      contracts = bankDeeds(prof, v.deeds || {});
       prof.gold += haul;
       s.cargo = 0;
       snapshotVessel(p);
@@ -760,7 +770,8 @@ export class Voyage extends World {
       bindVessel(prof, prof.fleet.starter);
     }
     prof.inventory.raid = null;
-    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList };
+    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList,
+      contracts: contracts.map(([t, c]) => ({ trader: TRADERS[t]?.name || t, name: c.name })) };
     // over while she was away: her captain hears how it ended next time they come ashore (World.join)
     if (p.away) prof.whileAway = { result, haul, map: this.map.name };
     this.endLanding(p, 'back'); this.endTask(p); v.exit = null;
@@ -783,7 +794,7 @@ export class Voyage extends World {
     if (msg.c === 'salvage') return this.salvage(p, msg, say);
     if (msg.c === 'debugHome') return this.debugHome(p, say);
     if (msg.c === 'debugFog') return this.debugFog(p, say);
-    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'debugAmmo' || msg.c === 'debugAssortment' || msg.c === 'debugItem' || msg.c === 'board') return super.command(id, msg);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'debugAmmo' || msg.c === 'debugAssortment' || msg.c === 'debugItem' || msg.c === 'debugContracts' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
 
@@ -865,9 +876,10 @@ export class Voyage extends World {
     if (T.kind === 'salvage') { this.emit({ t: 'toast', to: p.id, text: salvaged(this, p, at) }); return; }
     // home from exploring: what they found
     at.explored.add(p.profile.uid);
+    deed(p, 'explore');
     const f = exploreFind(at, s);
     if (f.items) { const got = stow(p, f.items); if (!got) f.text += ', but there was no room for it in the hold'; }
-    if (f.men) s.crew = Math.min(s.crewMax, s.crew + f.men);
+    if (f.men) { const was = s.crew; s.crew = Math.min(s.crewMax, s.crew + f.men); deed(p, 'recruit', s.crew - was); }
     if (f.heal) { s.crew = Math.min(s.crewMax, s.crew + s.wounded); s.wounded = 0; }
     if (f.gold) p.profile.gold += f.gold;
     this.emit({ t: 'toast', to: p.id, text: f.text });
@@ -1055,6 +1067,8 @@ export class Voyage extends World {
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
     s.crew += join; q.people -= join;
     v.taken.push(q.id);
+    deed(p, q.kind === 'castle' ? 'raid_castle' : q.kind === 'town' ? 'raid_town' : q.kind === 'village' ? 'raid_village' : 'raid_fort');
+    deed(p, 'recruit', join);
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
@@ -1114,7 +1128,12 @@ export class Voyage extends World {
     // a ship her captain quit: World leaves what was in her hold (ship.adrift.lots) in her crates
     const killer = ship.lastHit && this.t - ship.lastHit.t < 60 ? this.ships.get(ship.lastHit.by) : null;
     const kp = killer?.owner && this.players.get(killer.owner);
-    if (kp?.voyage && kp.ship !== ship) kp.voyage.sunk++;
+    if (kp?.voyage && kp.ship !== ship) {
+      kp.voyage.sunk++;
+      const kind = shipKind(ship);
+      if (kind === 'treasure') { if (!ship.treasureTaken) { ship.treasureTaken = true; deed(kp, 'treasure'); } }
+      else if (kind) deed(kp, 'sink_' + kind);
+    }
     super.onSinking(ship);
     if (ship.adrift) ship.adrift.lots = [];
     const T = this.treasure;

@@ -1,4 +1,4 @@
-import { initTraders } from './traders.js';
+import { initTraders, contractById } from './traders.js';
 /**
  * The shared world: every ship, cannonball, port and floating cargo in the
  * Caribbean, advanced one fixed step at a time.
@@ -8,6 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
+import { deed } from './deeds.js';
 import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, saleBlocked, resaleValue } from './fleet.js';
@@ -783,6 +784,7 @@ export class World {
     if (msg.c === 'debugAmmo') return this.debugAmmo(p, say);
     if (msg.c === 'debugAssortment') return this.debugAssortment(p, say);
     if (msg.c === 'debugItem') return this.debugItem(p, msg.item, msg.grade, say);
+    if (msg.c === 'debugContracts') return this.debugContracts(p, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
@@ -1011,6 +1013,14 @@ export class World {
     syncLayout(inv, s);
     if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
     say(given ? `Debug: ${given} lots of shot ${home ? 'in the storehouse' : 'in the hold'}${left ? `; no room for ${left} more` : ''}` : 'No room in the hold for any shot');
+  }
+
+  /** Debug: every contract open with the traders done, ready to claim at home. */
+  debugContracts(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    let n = 0;
+    for (const st of Object.values(p.profile.traders || {})) for (const a of st.active || []) { const c = contractById(a.id); if (c && a.have < c.n) { a.have = c.n; n++; } }
+    say(n ? `Debug: ${n} contract${n > 1 ? 's' : ''} done. Claim them from the traders at home.` : 'Debug: no contracts left to finish');
   }
 
   /**
@@ -2106,6 +2116,7 @@ export class World {
       if (why) { p.search = null; this.emit({ t: 'toast', to: p.ship.owner, text: why === 'Slow down to search' ? 'Search given up: she made way' : 'Search given up' }); continue; }
       if ((q.left -= dt) > 0) continue;
       p.search = null; (c.searched ||= []).push(p.profile.uid);
+      deed(p, 'search');
       const n = Object.values(c.items).reduce((a, b) => a + b, 0), worth = lootValue(c);
       this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${n ? `${n} ${n === 1 ? 'thing' : 'things'} in it, worth about ${worth} gold. Drag what you want into the hold` : 'nothing left in it'}` });
     }

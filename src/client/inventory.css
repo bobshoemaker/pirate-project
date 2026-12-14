@@ -391,10 +391,9 @@
 #inventory .trader-standing b, #inventory .trader-standing span { display: block; margin-bottom: 4px; }
 #inventory .trader-standing b { color: var(--red); letter-spacing: 0.1em; }
 #inventory .trader-standing span { font-size: 9px; color: var(--val); }
-#inventory .trader-standing progress { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: block; width: 100%; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
-#inventory .trader-standing progress::-webkit-progress-bar { background: transparent; }
-#inventory .trader-standing progress::-webkit-progress-value { background: var(--gaugeFill); }
-#inventory .trader-standing progress::-moz-progress-bar { background: var(--gaugeFill); }
+#inventory .trader-standing .bar { margin: 6px 0; }
+#inventory .trader-contract .bar { margin: 8px 0 4px; }
+#inventory .trader-contract.ready { border-color: var(--red); }
 #inventory .trader-sections { display: flex; gap: 3px; padding-bottom: 3px; margin-bottom: 10px; border-bottom: 2px solid var(--rule); }
 #inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 #inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }

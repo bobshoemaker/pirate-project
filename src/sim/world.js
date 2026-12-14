@@ -11,7 +11,7 @@ import { initTraders } from './traders.js';
 import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, saleBlocked, resaleValue } from './fleet.js';
-import { putLot as stowLot, isGold as goldLot, entryLeft as lotLeft } from './inventory.js';
+import { putLot as stowLot, isGold as goldLot, entryLeft as lotLeft, stowGold, debugItem as debugPiece } from './inventory.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
 import { Chart, project, unproject } from './chart.js';
@@ -781,6 +781,7 @@ export class World {
     if (msg.c === 'debugBoardable') return this.debugBoardable(p, msg.role, say);
     if (msg.c === 'debugLoot') return this.debugLoot(p, say);
     if (msg.c === 'debugAmmo') return this.debugAmmo(p, say);
+    if (msg.c === 'debugAssortment') return this.debugAssortment(p, say);
     if (msg.c === 'debugItem') return this.debugItem(p, msg.item, msg.grade, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
@@ -1028,6 +1029,35 @@ export class World {
     if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
     const name = ITEMS[it].name, cond = ITEMS[it].kind === 'consumable' ? '' : ` (${gradeName(it).toLowerCase()})`;
     say(put ? `Debug: ${name}${cond} ${home ? 'in the storehouse' : 'in the hold'}` : `No room ${home ? 'in the storehouse' : 'in the hold'} for the ${name.toLowerCase()}`);
+  }
+
+  /**
+   * Debug: an assortment of everything a hold can carry, for trying the inventory out: a few lots of plunder, shot and
+   * planks, stores, guns, fittings and parts (each at a random grade: worn, sound or pristine), and some coin. A
+   * different mix each time; at sea into her hold, till it is full, at home into the storehouse (no coin there, as
+   * coin brought home is banked).
+   */
+  debugAssortment(p, say) {
+    const s = p.ship, inv = p.profile.inventory, home = p.inside;
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    if (!home && (!s || s.sinking || s.gone)) return say('You need a ship at sea, or to be at home');
+    const of = (kind) => Object.keys(ITEMS).filter((id) => ITEMS[id].kind === kind && !id.includes('+') && !id.includes('#'));
+    const some = (kind, n) => of(kind).sort(() => Math.random() - 0.5).slice(0, n);
+    const graded = (id) => debugPiece(id, 1 + Math.floor(Math.random() * 3)) || id;
+    const wanted = [...some('loot', 3), ...some('supply', 3), ...some('consumable', 3),
+      ...some('battery', 1).map(graded), ...some('equipment', 2).map(graded), ...some('part', 2)];
+    syncLayout(inv, s);
+    const room = () => (home ? Infinity : s.holdMax - s.cargo);
+    let given = 0, left = 0;
+    for (const id of wanted) {
+      if (home ? stowLot(inv, 'stash', id) : stowLot(inv, 'cargo', id, room(), s)) given++;
+      else left++;
+    }
+    const coin = home ? 0 : stowGold(inv, Math.round(rand(40, 120)), room(), s);
+    syncLayout(inv, s);
+    if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
+    const where = home ? 'the storehouse' : 'the hold';
+    say(given || coin ? `Debug: ${given} assorted lots${coin ? ` and ${coin} gold` : ''} in ${where}${left ? `; no room for ${left} more` : ''}` : `No room in ${where} for any of it`);
   }
 
   /** Debug: a scatter of floating cargo just ahead of her, to sail over and haul aboard. */

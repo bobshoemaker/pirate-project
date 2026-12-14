@@ -62,6 +62,9 @@ test('each sits in a ring, green for a buff and red for a nerf, that drains as i
   assert.ok(Math.abs(by.fire.ring - 0.3) < 1e-9, 'a fire has no time to run: its ring is how far it has spread');
   assert.equal(statusCard('fire', s, true, null).left, '30% spread');
   for (const d of STATUSES) assert.ok(d.kind === 'buff' || d.kind === 'nerf', d.key);
+  // a hull repair kit has just patched her: its ring is green, though what it counts down is the wait for the next
+  const k = ship(); k.hull = 40; CONSUMABLES.repair.apply(k);
+  assert.equal(statusesOf(k.state(), true).find((q) => q.key === 'repair').kind, 'buff');
 });
 
 test('another ship\'s rings drain too, from the seconds the server sends with what is in sight', () => {

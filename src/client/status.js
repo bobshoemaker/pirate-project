@@ -53,7 +53,8 @@ export function ringAt(x, y, L = LIGHT) {
 }
 /**
  * Each status: its picture, its name, and what it does, said for her own ship (own) or another (theirs). kind: a buff
- * (green ring) or a nerf (red ring), for the ship it is on. left: the field holding the seconds it has to run, of
+ * (green ring) or a nerf (red ring), for the ship it is on. The repair kit's ring is green: it is up because her hull
+ * has just been patched, and the wait for the next kit is the smaller part of that. left: the field holding the seconds it has to run, of
  * total; the ring round it drains as they run out. A fire has no time to run: its ring is how far it has spread.
  * In the order the row shows them: what hurts first, then her stores at work, then the hands' cooldowns.
  */
@@ -213,7 +214,7 @@ export const STATUSES = [
     own: 'The hands are at a job: fire buckets, canvas, the surgeon’s chest and a spare spar wait till it is done.',
   },
   {
-    key: 'repair', title: 'Repair kit cooling', kind: 'nerf', total: REPAIR_TIME, left: 'repairCooldown', mine: true, icon: pixelIcon([   // a carpenter's hammer
+    key: 'repair', title: 'Repair kit cooling', kind: 'buff', total: REPAIR_TIME, left: 'repairCooldown', mine: true, icon: pixelIcon([   // a carpenter's hammer
       '................',
       '................',
       '................',

@@ -55,7 +55,7 @@ import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
 import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
-import { Haven } from './client/haven.js';
+import { Yard } from './client/yard.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
@@ -103,6 +103,7 @@ const held = new Set();
 // The zoom glides: the wheel moves zoomTo, and zoom follows it smoothly. Both are powers of two
 // against the scale that suits the screen, so a notch zooms by the same share wherever you are.
 let zoom = 0, zoomTo = 0;
+let seaZoom = null;            // the zoom she left the sea at, while she is at home (the yard has its own)
 let pixScale = 4;                       // the renderer's scale this frame
 // debug: a free camera, off the ship, to look over the land and sea. WASD / arrows
 // (Shift for faster) or a drag pan it, Q / E turn it, the wheel zooms further out than usual
@@ -127,7 +128,7 @@ function loadAmmo(kind) {
 const orders = [];
 let map = null;
 let shipyard = null;                    // the refit screen (Y), in port or at your cove
-let inside = null;                      // ashore at your own cove, walking about (src/client/haven.js)
+let inside = null;                      // at home, in her shipyard (src/client/yard.js)
 let seaCoves = null;                    // the coves seen from the sea (src/client/coves.js)
 const sound = new Soundscape();         // what it all sounds like (src/client/soundscape.js)
 
@@ -301,12 +302,12 @@ function zoomRange(want) {
   return [Math.log2((freeCam ? 1 : Math.max(2, want * 0.5)) / want), Math.log2(ZOOM_MAX / want)];
 }
 
-// drag anywhere on the sea to swing the camera; ashore, dragging pans and a click builds
+// drag anywhere to swing the camera; at home in the yard a click opens the place it is on
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   // at sea only the left button drags the camera round; a right (or middle) click does nothing
   if (!inside?.active && e.pointerType === 'mouse' && e.button !== 0) return;
-  // ashore, with a building in hand, a press pins it and the drag turns it rather than panning
+  // (a home scene may take the press for its own, as when something is in hand: the yard never does)
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, button: e.button, turn: !!(inside?.active && e.button === 0 && inside.pressDown(e.clientX, e.clientY, cam)) };
   canvas.setPointerCapture(e.pointerId);
 });
@@ -347,7 +348,7 @@ function endDrag(e) {
   drag = null;
 }
 canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointerleave', () => { mouseOnSea = false; });
+canvas.addEventListener('pointerleave', () => { mouseOnSea = false; if (inside) inside.hover = null; });
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('lostpointercapture', endDrag);
 
@@ -570,7 +571,7 @@ function onMe(m) {
   if (done) inventory?.showLoot(done.id, m);
   if (inside && !!m.inside !== inside.active) {
     sound.ui('oars', 0.8);
-    if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); } else { inside.leave(cam); wantSail = 0; }
+    if (m.inside) { setFreeCam(false); inside.enter(cam, { ...bases.get(m.base?.id), ...m.base }); seaZoom = zoomTo; zoomTo = inside.zoom ?? zoomTo; } else { inside.leave(cam); wantSail = 0; if (seaZoom !== null) zoomTo = seaZoom; seaZoom = null; }
     document.body.classList.toggle('inside', !!m.inside);
     pending = []; held.clear(); harbourState = '';
   }
@@ -830,11 +831,11 @@ function update(dt, t) {
   frameDt = dt;
   seaCoves?.tick();
   if (inside?.active) {
-    // ashore: nothing to steer; the camera is the captain's to move
+    // at home: nothing to steer; the view is the captain's to move
     inside.update(dt, cam);
     windAt(serverNow(), wind, windShift);
     fx.update(dt);
-    sealife.clear();          // the cove is its own picture: nothing of the open sea comes in with us
+    sealife.clear();          // the yard is its own picture: nothing of the open sea comes in with us
     return;
   }
   stepInputs(dt);
@@ -1079,9 +1080,11 @@ function draw(renderer, t) {
   for (const b of Object.values(batches)) b.clear();
   cam.cos = Math.cos(cam.angle); cam.sin = Math.sin(cam.angle);
   if (inside?.active && profile && me) {
+    // the yard is drawn as a voyage is: its own shore from the land shader, and what stands on it as stacks
     const stacks = inside.stacks(profile.base, me, t, frameDt, wind, batches);
     renderer.render({
-      cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, trueDepth: true,
+      outline: inside.outline(),
+      cam, time: t, sun: SUN, wind, stacks, waterDetail, waterRes: window.__waterRes || waterRes, waterField: window.__waterField ?? waterField, landDouble, ...inside.land(),
       foam: batches.foam, shadows: batches.shadows, air: batches.air, cable: batches.cable,
     });
     return;
@@ -2386,6 +2389,8 @@ hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-voyages]')) { toggleVoyages(); return; }
+  const place = e.target.closest('button[data-place]');
+  if (place) { inside?.use(place.dataset.place); return; }
   const b = e.target.closest('button[data-cmd]');
   if (b && net) { net.send({ t: 'cmd', ...JSON.parse(b.dataset.cmd) }); sound.ui('click'); }
 });
@@ -2588,7 +2593,7 @@ async function boot() {
   }
   addEventListener('resize', placeQuick);
   seaCoves = new SeaCoves(chart, tex);
-  // ashore at home: the traders are people at their places, and talking to one opens their wares
+  // at home: each trader has a place in the yard, and a click on it opens their wares
   const openInventory = (tab, trader) => {
     if (!inventory) return;
     if (!inventory.open) inventory.toggle();
@@ -2596,11 +2601,14 @@ async function boot() {
     if (trader) { inventory.trader = trader; inventory.traderSection = 'stock'; }
     sound.ui('paper', 0.7);
   };
-  inside = new Haven({ renderer, canvas, held, makeView: (l) => makeView(l, -1), actions: {
-    trader: (id) => openInventory('merchant', id),
-    store: () => openInventory('stash'),
-    voyages: () => toggleVoyages(),
-  } });
+  inside = new Yard({ renderer, canvas, held, tex, makeView: (l) => makeView(l, -1),
+    busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden),
+    actions: {
+      trader: (id) => openInventory('merchant', id),
+      store: () => openInventory('stash'),
+      ship: () => openInventory('stash'),
+      voyages: () => toggleVoyages(),
+    } });
   // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
   const start = VOYAGE ? voyage.edges[0] : ports.find((p) => p.id === 'port-royal');
   cam.x = start.x; cam.y = start.y;

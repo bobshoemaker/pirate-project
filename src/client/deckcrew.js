@@ -83,7 +83,7 @@ export class DeckCrew {
     this.hands.forEach((h) => { h.rank = h.role === 'lookout' ? this.hands.length - 1 : order.includes(h) ? 1 + order.indexOf(h) : 0; });
     this.company = null;
     this.fightSide = 0; this.fightUntil = -1;
-    this.captainAshore = false;          // at anchor in her cove, with her captain walking the beach (haven.js)
+    this.captainAshore = false;          // hauled out at home, with her captain ashore in the yard (yard.js)
   }
 
   /** They are boarded, or boarding: until a moment after `t`, her hands fight toward `side` (1 port, -1 starboard, as the sim counts). */

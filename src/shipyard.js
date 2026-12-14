@@ -139,7 +139,8 @@ export class Shipyard {
     if (kind === 'cls') {
       const c = CLASSES[id];
       title = `${c.name} · ${c.value.toLocaleString('en')} gold`;
-      text = `${c.blurb} ${c.origin}; sails ${c.waters.map((w) => WATERS[w].replace(/^The /, 'the ').replace(/:.*$/, '')).join(', ')}.`;
+      // (the boat every captain begins with comes from nowhere in particular and is at home nowhere)
+      text = c.waters?.length ? `${c.blurb} ${c.origin}; sails ${c.waters.map((w) => WATERS[w].replace(/^The /, 'the ').replace(/:.*$/, '')).join(', ')}.` : c.blurb;
     }
     else if (kind === 'bat') {
       const b = BATTERY[id];

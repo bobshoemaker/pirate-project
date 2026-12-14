@@ -369,9 +369,17 @@ export class Inventory {
     // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small>${esc(d.kind === 'part' ? 'mod' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
+  }
+  /**
+   * A mod's card: what it does, then a ruby socket (the filled one, as a mod looks fitted) over the guns and fittings it
+   * goes into, each with its picture.
+   */
+  partFits(d) {
+    const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
+    return `<p>${esc(d.about)}</p><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · goes into a free socket of</span></span><ul>${pieces}</ul><small>Comes out again undamaged</small></div>`;
   }
   /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
   popTip(el) {

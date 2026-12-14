@@ -375,11 +375,11 @@ export class Inventory {
   }
   /**
    * A mod's card: what it does, then a ruby socket (the filled one, as a mod looks fitted) over the guns and fittings it
-   * goes into, each with its picture.
+   * can be used with, each with its picture.
    */
   partFits(d) {
     const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
-    return `<p>${esc(d.about)}</p><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · goes into a free socket of</span></span><ul>${pieces}</ul><small>Comes out again undamaged</small></div>`;
+    return `<p>${esc(d.about)}</p><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · can be used with</span></span><ul>${pieces}</ul></div>`;
   }
   /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
   popTip(el) {

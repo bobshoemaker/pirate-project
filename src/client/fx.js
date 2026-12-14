@@ -55,16 +55,17 @@ export function splash(x, y, size = 1) {
     const a = (i / n) * TAU + rand(-0.15, 0.15), s = rand(9, 13) * k;
     foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 0.6, r1: rand(1.2, 1.9) * k, life: rand(0.9, 1.4), age: 0, k: 0.85, drag: 1.6 });
   }
-  // the columns: one tall, and a shorter one or two beside it
-  column(x, y, rand(40, 47) * k, 1.9 * k);
+  // the columns: one tall (5 to 10 art px for a cannonball: its head thrown up at v reaches v * v / 2g), and a
+  // shorter one or two beside it
+  column(x, y, Math.sqrt(2 * GRAVITY * rand(5, 10)) * k, 1.8 * k);
   for (let i = 0, n = size > 1.2 ? 2 : 1 + (Math.random() < 0.5 ? 1 : 0); i < n; i++) {
     const a = rand(0, TAU), o = rand(0.8, 1.6) * k;
-    column(x + Math.cos(a) * o, y + Math.sin(a) * o * 0.6, rand(26, 36) * k, rand(0.8, 1.1) * k);
+    column(x + Math.cos(a) * o, y + Math.sin(a) * o * 0.6, Math.sqrt(2 * GRAVITY * rand(2.5, 5)) * k, rand(0.8, 1.1) * k);
   }
   // drops flung up the column with it
-  for (let i = 0; i < Math.round(14 * size); i++) {
-    const a = rand(0, TAU), s = rand(0, 4) * k;
-    drop(x + rand(-1, 1), y + rand(-1, 1), 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(30, 52) * k, rand(0.4, 0.75));
+  for (let i = 0; i < Math.round(5 * size); i++) {          // a few: their dithered trails, many together, read as specks
+    const a = rand(0, TAU), s = rand(1.5, 5) * k;
+    drop(x + rand(-1, 1), y + rand(-1, 1), 0.3, Math.cos(a) * s, Math.sin(a) * s, Math.sqrt(2 * GRAVITY * rand(3, 9)) * k, rand(0.4, 0.75));
   }
   // the crown: thrown out low round its foot
   for (let i = 0; i < Math.round(14 * size); i++) {
@@ -489,7 +490,7 @@ export function draw(renderer, cam, sun, b) {
       if (p.column) {
         // from its foot on the sea up to its head; it thins as it falls back, and widens a little as it comes apart
         const [fx0, fy0] = renderer.project(cam, p.x, p.y, 0), up = p.v0 / GRAVITY, fall = Math.max(0, (p.age - up) / up);
-        b.spray.add(x, y, x - fx0, y - fy0, p.r * (1 + 0.5 * fall), Math.min(1, 1.15 - fall), 3, p.seed);
+        b.spray.add(x, y, x - fx0, y - fy0, p.r, Math.min(1, 1.15 - fall), 3, p.seed);
       } else if (p.mist) {
         // it swells, then shrinks away
         const a = p.age / p.life, r = p.r * (a < 0.3 ? 0.6 + a / 0.3 * 0.4 : 1 - (a - 0.3) / 0.7 * 0.9);

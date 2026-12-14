@@ -603,20 +603,18 @@ void main() {
   vec3 col;
   if (vB.z > 2.5) {
     // a column of water thrown up by a shot: a pillar from its foot on the sea (back from the head) up to its head,
-    // widest at the foot, its sides ragged a row at a time, lit down its sunward side and in the sea's blue down
-    // the other, thinning by the ordered dither as it falls back and comes apart
+    // widest at the foot, its sides ragged a row at a time, lit down its sunward side and pale blue down the other.
+    // Solid, with no dither (its holes showed the dark sea through as black specks): as it falls back it narrows
     vec2 head = vA.xy, back = vA.zw;
     float L2 = dot(back, back);
     float t = L2 > 1e-4 ? clamp(dot(head - c, back) / L2, 0.0, 1.0) : 1.0;   // 0 at the head, 1 at the foot
     vec2 near = head - back * t;
     float row = floor(t * sqrt(L2) / uCell);
-    float rr = r * (0.45 + 0.55 * t) * (0.78 + 0.34 * hash(vec2(row, vB.w * 97.0)));
+    float rr = r * (0.45 + 0.55 * t) * (0.78 + 0.34 * hash(vec2(row, vB.w * 97.0))) * mix(0.35, 1.0, op);
     vec2 d = (c - near) / max(rr, 0.01);
     if (dot(d, d) > 1.0) discard;
-    float dens = op * (0.72 + 0.4 * t) + (hash(vec2(row * 3.1, vB.w * 41.0)) - 0.5) * 0.25;
-    if (bayer(cell) > dens) discard;
     float lit = dot(d, uSunScr) + (hash(vec2(row, vB.w * 13.0)) - 0.5) * 0.5;
-    col = lit > 0.3 ? vec3(1.0, 1.0, 0.98) : lit > -0.25 ? vec3(0.86, 0.95, 0.97) : vec3(0.60, 0.80, 0.87);
+    col = lit > 0.3 ? vec3(1.0, 1.0, 0.98) : lit > -0.25 ? vec3(0.88, 0.96, 0.98) : vec3(0.74, 0.89, 0.94);
   } else if (vB.z > 1.5) {
     // smoke: a billow. Its lumps are fixed in the puff, so they swell with it as it grows
     vec2 d = (c - vA.xy) / max(r, 0.01);

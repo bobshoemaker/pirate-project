@@ -33,6 +33,14 @@ const UP = [0, 0, 1];
 // Painting solid bodies
 // ---------------------------------------------------------------------------
 export const SHEET_W = 1024, SHEET_H = 1024;
+
+/**
+ * How big each animal is drawn, against the size it was modeled at, so that they stand in proportion to the people on
+ * the ships' decks (a man is about five art px, 1.75 m): each is scaled about its own middle (at the waterline, for
+ * those in the water), the water it throws about with it. Not all the way to life: a gull or a flying fish at its
+ * true size would be a speck, so the small ones stay a little big. Gulls fly higher (gullLift) to make up for it.
+ */
+export const SIZE = { gull: 2 / 3, dolphin: 0.55, whale: 0.75, turtle: 0.4, fish: 0.6, ray: 1, gullLift: 1.35 };
 let LX = -0.5, LY = -0.35, LZ = 0.8;     // where the light comes from, as the camera sees it (set each frame from the sun)
 
 function mkPal(back, flank, belly, o = {}) {
@@ -73,13 +81,16 @@ export class Painter {
     this.v = view; this.sun = sun; this.under = under; this.shadows = shadows;
     const l = nrm([sun.x * 0.6, sun.y * 0.6, 0.8]);
     LX = l[0] * view.cos + l[1] * view.sin; LY = -l[0] * view.sin + l[1] * view.cos; LZ = l[2];
-    this.on = false; this.air = false;
+    this.on = false; this.air = false; this.xf = null;
   }
+  /** Where a point of the animal being painted is drawn: scaled about its middle by its size (xf: { c, k }), if it has one. */
+  _at(p) { const f = this.xf; return f ? [f.c[0] + (p[0] - f.c[0]) * f.k, f.c[1] + (p[1] - f.c[1]) * f.k, f.c[2] + (p[2] - f.c[2]) * f.k] : p; }
 
   /** Begin an animal: a box on the sheet that holds these points and `pad` round them. False if none of it is in sight. */
   open(pts, pad, air = false) {
     this.air = air; this.on = false; this.lu = false; this.ls = false;
     const V = this.v;
+    if (this.xf) { pts = pts.map((p) => this._at(p)); pad *= this.xf.k; }
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const p of pts) {
       const dx = p[0] - V.cx, dy = p[1] - V.cy, sx = V.m0 + dx * V.cos + dy * V.sin, sy = V.m1 + (-dx * V.sin + dy * V.cos) * KY - p[2];
@@ -122,6 +133,8 @@ export class Painter {
 
   /** A ball at a world point; d the way out of the animal's back there; pal how it is colored; fr its place along the spine. */
   ball(x, y, z, r, d, pal, fr) {
+    const f = this.xf;
+    if (f) { x = f.c[0] + (x - f.c[0]) * f.k; y = f.c[1] + (y - f.c[1]) * f.k; z = f.c[2] + (z - f.c[2]) * f.k; r *= f.k; }
     const V = this.v, dx = x - V.cx, dy = y - V.cy, vy = -dx * V.sin + dy * V.cos;
     const cx = V.m0 + dx * V.cos + dy * V.sin, cy = V.m1 + vy * KY - z;
     if (!this.air && z < 0.6 * r && this.ua > 0.02) this._dark(x, y, z, cx, cy, r, Math.min(0, z + 0.6 * r));
@@ -163,6 +176,7 @@ export class Painter {
 
   /** A flat fin: one color seen from the side `hint` points to (its top), another from beneath. */
   tri(A, B, C, cTop, cBot, hint) {
+    if (this.xf) { A = this._at(A); B = this._at(B); C = this._at(C); }
     const V = this.v, cs = V.cos, sn = V.sin;
     const ax0 = A[0] - V.cx, ay0 = A[1] - V.cy, bx0 = B[0] - V.cx, by0 = B[1] - V.cy, cx0 = C[0] - V.cx, cy0 = C[1] - V.cy;
     const avx = ax0 * cs + ay0 * sn, avy = -ax0 * sn + ay0 * cs, bvx = bx0 * cs + by0 * sn, bvy = -bx0 * sn + by0 * cs, cvx = cx0 * cs + cy0 * sn, cvy = -cx0 * sn + cy0 * cs;
@@ -272,6 +286,23 @@ class Wet {
 // heading) and then looks after itself: update(dt, env) is false when it has gone.
 // ---------------------------------------------------------------------------
 
+/**
+ * The water effects (wet) as an animal of a size (xf: { c, k }) throws them about: where they are scaled about its
+ * middle as its body is, their sizes with it, and the drops thrown up only as high.
+ */
+function scaledWet(wet, xf) {
+  const X = (v, i) => xf.c[i] + (v - xf.c[i]) * xf.k, sq = () => Math.sqrt(xf.k);
+  return {
+    say: wet.say,
+    ring: (x, y, o = {}) => wet.ring(X(x, 0), X(y, 1), { ...o, r0: (o.r0 || 2) * xf.k, v: (o.v || 14) * xf.k }),
+    churn: (x, y, r, n, l0, l1) => wet.churn(X(x, 0), X(y, 1), r * xf.k, Math.max(1, Math.round(n * xf.k)), l0, l1),
+    spout: (x, y, h, T, w, delay) => wet.spout(X(x, 0), X(y, 1), h * xf.k, T, w * xf.k, delay),
+    drop: (x, y, z, vx, vy, vz, big) => wet.drop(X(x, 0), X(y, 1), X(z, 2), vx * sq(), vy * sq(), vz * sq(), big),
+    fleck: (x, y, life) => wet.fleck(X(x, 0), X(y, 1), life),
+    mist: (x, y, z, vx, vy, vz, life) => wet.mist(X(x, 0), X(y, 1), X(z, 2), vx * sq(), vy * sq(), vz * sq(), life),
+  };
+}
+
 // ---- dolphins ----
 const DOLPHIN = mkPal([56, 72, 92], [116, 136, 154], [216, 224, 228]), DOLFIN = pk(48, 62, 80), DOLEDGE = flat([48, 62, 80]);
 const dolR = profile([[0, 1.0], [0.09, 1.25], [0.2, 3.5], [0.38, 4.2], [0.6, 3.4], [0.82, 1.8], [0.93, 1.1], [1, 0.95]]);
@@ -289,8 +320,8 @@ export function leapCurve(hs) {
   const T = t + w1;
   return { T, z(tt) { if (tt <= -w0) return D0; if (tt >= T) return D1; for (const s of segs) if (tt < s.t0 + s.w) return s.f((tt - s.t0) / s.w); return D1; } };
 }
-function Dolphin(x0, y0, h, v, hs, delay, wet) {
-  const { ring, churn, spout, drop, fleck } = wet;
+function Dolphin(x0, y0, h, v, hs, delay, wet0w) {
+  const xf = { c: [x0, y0, 0], k: SIZE.dolphin }, wet = scaledWet(wet0w, xf), { ring, churn, spout, drop, fleck } = wet;
   const cur = leapCurve(hs), ch = Math.cos(h), sh = Math.sin(h), L = 30, n = 30;
   const tb = table((t) => [x0 + ch * v * t, y0 + sh * v * t, cur.z(t)], -1.9 - delay, cur.T + 1.5, 1 / 120);
   const rad = Array.from({ length: n + 1 }, (_, i) => dolR(i / n));
@@ -305,6 +336,7 @@ function Dolphin(x0, y0, h, v, hs, delay, wet) {
       fr = frames(pts, UP);
       for (let i = 0; i <= n; i++) { const u = i / n; pts[i] = off(pts[i], fr[i].d, 1.5 * u * u * Math.sin(tau * 13 - u * 3.2)); }     // the beat of her tail
       fr = frames(pts, UP);
+      xf.c = [pts[n >> 1][0], pts[n >> 1][1], 0];
       if (tau < -0.5 || tau > cur.T + 0.3) return true;
       const air = pts[0][2] > 0, tailAir = pts[n][2] > 0, hx = pts[0][0], hy = pts[0][1];
       if (air && !was) {             // her beak breaks the water
@@ -333,6 +365,7 @@ function Dolphin(x0, y0, h, v, hs, delay, wet) {
       if (!pts) return;
       G.ua = 0.6 * smooth(-1.1, -0.5, tau) * (1 - smooth(cur.T + 0.2, cur.T + 1.0, tau));
       let top = -1e9; for (let i = 0; i <= n; i += 3) top = Math.max(top, pts[i][2]);
+      G.xf = xf;
       if (top < -6) G.sunk(); else G.open(pts, 9);
       G.tube(pts, rad, fr, DOLPHIN);
       const f1 = 13, f2 = 17, a = off(pts[f1], fr[f1].d, rad[f1] * 0.7), b = off(pts[f2], fr[f2].d, rad[f2] * 0.7), tip = off(off(pts[f2], fr[f2].d, rad[f2] + 4.8), fr[f2].t, -2.2);
@@ -400,8 +433,8 @@ function waterline(wet, pts, rad, fr, n, dt, rate) {        // foam along the ed
   }
 }
 /** She comes up to breathe and rolls her back through the surface; the second time she arches high, lifts her flukes and goes down. */
-function WhaleBlow(tr, wet) {
-  const { ring, churn, spout, drop, mist } = wet;
+function WhaleBlow(tr, wet0w) {
+  const xf = { c: [tr.x, tr.y, 0], k: SIZE.whale }, wet = scaledWet(wet0w, xf), { ring, churn, spout, drop, mist } = wet;
   const L = 112, n = 75, v = 36, A1 = 62, A2 = 236, ch = Math.cos(tr.h), sh = Math.sin(tr.h);
   const Zb = (u) => {
     let z = -17; const q1 = (u - A1) / 62;
@@ -422,6 +455,7 @@ function WhaleBlow(tr, wet) {
       }
       pts = [raw[0]]; for (let i = 1; i <= n; i++) pts.push(off(pts[i - 1], nrm(sub(raw[i], pts[i - 1])), L / n));
       fr = frames(pts, UP);
+      xf.c = [pts[n >> 1][0], pts[n >> 1][1], 0];
       const ib = Math.round(0.16 * n), bh = pts[ib], top = bh[2] + rad[ib];
       if ((stage === 0 || stage === 2) && top > 1.6) {
         stage++; blow = 0.42; ring(bh[0], bh[1], { r0: 6, v: 10, life: 3.2, a: 0.42 }); ring(bh[0], bh[1], { r0: 4, v: 8, life: 3.4, a: 0.36, delay: 0.9 });
@@ -446,6 +480,7 @@ function WhaleBlow(tr, wet) {
       if (!pts) return;
       G.ua = 0.62 * smooth(0, 1.6, t) * (endT ? 1 - smooth(endT + 0.3, endT + 1.3, t) : 1);
       let top = -1e9; for (let i = 0; i <= n; i += 4) top = Math.max(top, pts[i][2] + rad[i]);
+      G.xf = xf;
       if (top < -4) G.sunk(); else G.open(pts, 28);
       whaleParts(G, pts, rad, fr, n, 0.1 + 0.05 * Math.sin(t * 1.3));
     },
@@ -453,8 +488,8 @@ function WhaleBlow(tr, wet) {
   };
 }
 /** She comes out nose first, most of her length, turns onto her back in the air with her flippers flung wide, and falls. */
-function WhaleBreach(tr, wet, viewAngle = 0) {
-  const { ring, churn, spout, drop, mist } = wet;
+function WhaleBreach(tr, wet0w, viewAngle = 0) {
+  const xf = { c: [tr.x, tr.y, 0], k: SIZE.whale }, wet = scaledWet(wet0w, xf), { ring, churn, spout, drop, mist } = wet;
   const L = 108, n = 72, G0 = 85, ch = Math.cos(tr.h), sh = Math.sin(tr.h), rad = Array.from({ length: n + 1 }, (_, i) => whaleR(i / n));
   let t = 0, z = -62, vz = 121, u = 0, vu = 24, landed = 0, out = false, jet = 0, pts = null, fr = null;
   const sgn = Math.sign(Math.cos(tr.h - viewAngle)) || pick([1, -1]);           // roll so that her pale belly turns to the eye
@@ -468,6 +503,7 @@ function WhaleBreach(tr, wet, viewAngle = 0) {
       const cm = [tr.x + ch * u, tr.y + sh * u, z];
       pts = []; for (let i = 0; i <= n; i++) { const s = (i * L) / n, k = (s - L / 2) / (L / 2); pts.push(off(off(cm, ax, 0.42 * L - s), dd, -arch * (1 - k * k))); }
       fr = frames(pts, dd);
+      xf.c = [pts[n >> 1][0], pts[n >> 1][1], 0];
       let cr = -1; for (let i = 0; i < n && cr < 0; i++) if (pts[i][2] > 0 !== pts[i + 1][2] > 0) cr = i;
       if (!out && pts[0][2] > 0) {                    // her nose breaks the water
         out = true; const p = pts[0]; ring(p[0], p[1], { r0: 6, v: 24, life: 2.2, a: 0.55 }); churn(p[0], p[1], 12, 40, 0.5, 1.6);
@@ -503,6 +539,7 @@ function WhaleBreach(tr, wet, viewAngle = 0) {
       if (!pts) return;
       G.ua = 0.62 * (landed ? 1 - smooth(landed + 0.9, landed + 2.8, t) : 1);
       let top = -1e9; for (let i = 0; i <= n; i += 4) top = Math.max(top, pts[i][2] + rad[i]);
+      G.xf = xf;
       if (top < -4) G.sunk(); else G.open(pts, 28);
       whaleParts(G, pts, rad, fr, n, 0.5 * smooth(0.3, 1.2, t) * (1 - 0.6 * smooth(2.2, 3.4, t)));
     },
@@ -513,8 +550,8 @@ function WhaleBreach(tr, wet, viewAngle = 0) {
 // ---- flying fish: a school bursts out together, each one a long flat glide on stiff wings ----
 const FISH = mkPal([52, 86, 140], [178, 200, 222], [242, 246, 250], { t1: 0.3, t2: -0.2 }), FWING = pk(168, 208, 238), FWING2 = pk(208, 230, 246), FRIB = flat([150, 192, 228]);
 const FISH_R = [0.8, 1.2, 1.45, 1.45, 1.35, 1.2, 1.0, 0.9, 0.75, 0.65];
-function FlyingFish(tr, wet) {
-  const { ring, churn, drop, fleck } = wet;
+function FlyingFish(tr, wet0w) {
+  const xf = { c: [tr.x, tr.y, 0], k: SIZE.fish }, { ring, churn, drop, fleck } = scaledWet(wet0w, xf);
   const n = 5 + ((Math.random() * 4) | 0);
   const fish = Array.from({ length: n }, () => ({ x: tr.x + rand(-24, 24), y: tr.y + rand(-24, 24), h: tr.h + rand(-0.2, 0.2), d: rand(0, 0.7), v0: rand(118, 150), T: rand(1.3, 2.3), zm: rand(4, 8), turn: rand(-0.22, 0.22), st: 0, z: 0, dz: 0 }));
   let t = 0;
@@ -525,6 +562,7 @@ function FlyingFish(tr, wet) {
       t += dt; let alive = false;
       for (const f of fish) {
         const p = (t - f.d) / f.T; if (p < 0) { alive = true; continue; } if (f.st === 2) continue;
+        xf.c = [f.x, f.y, f.z];
         const ch = Math.cos(f.h), sh = Math.sin(f.h), v = f.v0 * (1 - 0.5 * p);
         const burst = (k) => { ring(f.x, f.y, { r0: 1.5, v: 9, life: 0.8, a: 0.42 }); churn(f.x, f.y, 2.5, 3, 0.3, 0.7); for (let i = 0; i < k; i++) drop(f.x, f.y, 1, ch * rand(10, 40) + rand(-10, 10), sh * rand(10, 40) + rand(-10, 10), rand(18, 42)); };
         if (f.st === 0) { f.st = 1; burst(4); }
@@ -539,6 +577,7 @@ function FlyingFish(tr, wet) {
       for (const f of fish) {
         if (f.st !== 1) continue;
         const t3 = nrm([Math.cos(f.h), Math.sin(f.h), clamp(f.dz, -0.4, 0.5) + 0.1]), l = [-Math.sin(f.h), Math.cos(f.h), 0], d = nrm(cross(t3, l)), c = [f.x, f.y, f.z + 1.2];
+        xf.c = c; G.xf = xf;
         G.open([c], 13);
         for (let i = 0; i < 10; i++) { const p = off(c, t3, 4.5 - i); G.ball(p[0], p[1], p[2], FISH_R[i], d, FISH); }
         const sh0 = off(c, t3, 1.6), hp = off(c, t3, -1.6), tl = off(c, t3, -4.6);
@@ -562,8 +601,8 @@ const SHELL = { fn(a, ny, nz, sh, c, fr) {
   if (u - row < 0.16 || v - Math.floor(v) < 0.18) return SHELL_SEAM;
   return nz > 0.93 && a * LX + ny * LY < 0.05 ? SHELL_LIT : SHELL_C;
 } };
-function Turtle(tr, wet) {
-  const { ring, fleck } = wet;
+function Turtle(tr, wet0w) {
+  const xf = { c: [tr.x, tr.y, 0], k: SIZE.turtle }, { ring, fleck } = scaledWet(wet0w, xf);
   const ch = Math.cos(tr.h), sh = Math.sin(tr.h), l = [-sh, ch, 0];
   let t = 0, said = 0;
   const breath = (x) => Math.max(smooth(2.0, 2.4, x) * (1 - smooth(3.0, 3.4, x)), smooth(4.6, 5.0, x) * (1 - smooth(5.6, 6.0, x)));
@@ -575,6 +614,7 @@ function Turtle(tr, wet) {
     pos: () => state().c,
     update(dt) {
       t += dt; const { c } = state();
+      xf.c = [c[0], c[1], 0];
       const mark = (k, at, o) => { if (said < k && t > at) { said = k; ring(c[0] + ch * (o ? 12 : 0), c[1] + sh * (o ? 12 : 0), o ? { r0: 1.5, v: 6, life: 1.2, a: 0.36 } : { r0: 6, v: 8, life: 2.4, a: 0.42 }); } };
       mark(1, 1.2); mark(2, 2.1, true); mark(3, 4.7, true); mark(4, 7.3);
       if (t > 1.3 && t < 7.2 && Math.random() < dt * 5) fleck(c[0] + rand(-10, 10), c[1] + rand(-8, 8), rand(0.4, 0.9));
@@ -583,6 +623,7 @@ function Turtle(tr, wet) {
     draw(G) {
       const { c, pit } = state(), fade = smooth(0, 1.2, t) * (1 - smooth(7.6, 9, t)); if (fade < 0.02) return;
       const t3 = [ch * Math.cos(pit), sh * Math.cos(pit), Math.sin(pit)], d = nrm(cross(t3, l));
+      xf.c = [c[0], c[1], 0]; G.xf = xf;
       G.open([c], 26);
       G.ua = 0.58 * fade;
       for (const k of [-5, 0, 5]) { const p = off(c, t3, k); G.ball(p[0], p[1], p[2] - 8.2, 7, d, SKIN); }         // her body, under the water
@@ -662,6 +703,7 @@ function drawGull(G, b) {
   const ch = Math.cos(b.h), sh = Math.sin(b.h), t = nrm([ch, sh, clamp(b.vz / b.v, -0.45, 0.45)]), s0 = [-sh, ch, 0], u0 = nrm(cross(t, s0));
   const bk = clamp(b.w * 0.55, -0.8, 0.8), s = sub(mul(s0, Math.cos(bk)), mul(u0, Math.sin(bk))), up = add(mul(u0, Math.cos(bk)), mul(s0, Math.sin(bk)));
   const c = [b.x, b.y, b.z], at = (k) => off(c, t, k);
+  G.xf = { c, k: SIZE.gull };
   if (!G.open([c], 18, true)) { G.ball(c[0], c[1], c[2], 2, up, GULL_BODY); return; }       // out of sight: only her shadow may show
   G.cone(at(-4.2), at(-2), 1.2, 1.9, up, GULL_BODY); G.cone(at(-2), at(0.6), 1.9, 2.1, up, GULL_BODY); G.cone(at(0.6), at(2.8), 2.1, 1.7, up, GULL_BODY); G.cone(at(2.8), at(4.6), 1.7, 1.45, up, GULL_HEAD);
   G.cone(at(5.6), at(7.6), 0.8, 0.5, up, BEAK);
@@ -687,7 +729,7 @@ function Gulls(c, wet, env, o = {}) {
     const a = ea + rand(-0.35, 0.35); let d = 60;
     while (d < 4000 && env.seen(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 60)) d += 20;
     d += 20 + i * rand(28, 46);
-    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, z: rand(46, 78), z0: rand(46, 78), h: a + Math.PI + rand(-0.3, 0.3), v: rand(58, 74), w: 0, vz: 0, R0: rand(50, 115), sgn: i === n - 1 && Math.random() < 0.3 ? -sgn : sgn,
+    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, z: rand(46, 78) * SIZE.gullLift, z0: rand(46, 78) * SIZE.gullLift, h: a + Math.PI + rand(-0.3, 0.3), v: rand(58, 74), w: 0, vz: 0, R0: rand(50, 115), sgn: i === n - 1 && Math.random() < 0.3 ? -sgn : sgn,
       ph: rand(0, 6), th: rand(0, 6), f: 1, flap: true, ft: rand(0.6, 1.6), bias: 0, dip: null, fish: false };
   });
   return {
@@ -898,7 +940,8 @@ export class SeaLife {
       const depth = (th) => { const p = th.pos(); return -(p[0] * H - cam.x) * sn + (p[1] * H - cam.y) * cs; };
       this.things.sort((a, b) => depth(a) - depth(b));           // the farther ones first
     }
-    for (const th of this.things) th.draw(G);
+    for (const th of this.things) { G.xf = null; th.draw(G); }
+    G.xf = null;
     this.wet.draw(renderer, cam, batches.foam);
     this.sheet.rows = G.rows; this.sheet.sprites = G.sprites;
     return this.sheet;

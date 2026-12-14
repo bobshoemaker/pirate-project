@@ -1587,7 +1587,8 @@ function drawHud() {
   hud.sails.textContent = ['Furled', 'Battle sails', 'Full sail'][wantSail];
   hud.pips.forEach((el, i) => el.classList.toggle('on', i < wantSail));
   hud.speed.textContent = knots + ' kn';
-  hud.anchor.textContent = anchor;
+  hud.anchor.innerHTML = anchor ? `${ANCHOR_ICON}${anchor}` : '';
+  hud.anchor.className = 'chip ' + (anchor === 'At anchor' ? 'ok' : 'warn');
   hud.latlon.textContent = ll;
   hud.latlon.hidden = !freeCam;   // the free camera's spot on the chart
   const exitText = exit ? ` · way out: ${out.name}, ${exit.here ? 'hold her here' : `${pointName(bearing(exit.dx, exit.dy))} ${miles(Math.hypot(exit.dx, exit.dy))}`}` : '';

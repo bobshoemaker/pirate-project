@@ -14,7 +14,6 @@ const FIELD_MARGIN = 6;      // art px the wave field reaches past each edge of 
 export const SQUASH = 0.75;   // camera pitch: ground y is squashed by this
 export const SPACING = 1.0;   // art pixels of lift per slice
 const SHADOW_LEN = 0.62;      // art pixels of shadow per slice of height
-const WHITECAP_RUN = 14;      // art px a second the wind's whitecaps run before it
 // a cay's shallows: its footprint drawn again and again, each a little smaller and a little shallower, from 2.35
 // times its size in to 1.085, for the water to read as a depth. Fine enough steps that they melt into one gradient
 // (a dozen showed as bands round a big cay).
@@ -1264,13 +1263,6 @@ export class Renderer {
     gl.uniform1f(u.uSquash, SQUASH);
     gl.uniform1f(u.uTime, scene.time * WATER_PACE);
     gl.uniform2f(u.uSwell, SWELL.x, SWELL.y);
-    // the whitecaps run before the wind as it blows now: how far they have come is kept here, so that a shift of
-    // wind turns them where they are and does not throw them across the sea
-    const wind = scene.wind || SWELL, run = (this._whitecaps ||= { x: 0, y: 0, at: scene.time });
-    const gone = Math.min(0.25, Math.max(0, scene.time - run.at));
-    run.x = (run.x + wind.x * gone * WHITECAP_RUN) % 65536; run.y = (run.y + wind.y * gone * WHITECAP_RUN) % 65536; run.at = scene.time;
-    gl.uniform2f(u.uWind, wind.x, wind.y);
-    gl.uniform2f(u.uWindOff, run.x, run.y);
     gl.uniform2f(u.uSun, sun.x, sun.y);
     gl.uniform1i(u.uDetail, scene.waterDetail || 14);
     gl.uniform3fv(u.uSeaTint, this.chart?.sea || [1, 1, 1]);

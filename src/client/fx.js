@@ -35,28 +35,42 @@ export function mist(x, y, z, vx, vy, vz, r, life, jet = false) {
 }
 
 /**
- * Water thrown up at (x, y): a column that leaps and falls back, a ring of
- * spray round its foot, a breath of mist, and foam where it all comes down.
+ * A column of water from (x, y): its head thrown up at vz, falling back under gravity, its foot on the sea; r is
+ * its half-width at the foot, art px. It stands while its head rises, then falls back, thinning and shedding drops.
+ */
+export function column(x, y, vz, r) {
+  if (spray.length >= SPRAY_MAX) return;
+  spray.push({ x, y, z: 0, vx: 0, vy: 0, vz, v0: vz, r, column: true, age: 0, life: 2 * vz / GRAVITY, seed: Math.random() });
+}
+
+/**
+ * Water thrown up at (x, y) by a shot: a tall narrow column of it that leaps up, hangs and falls back in drops, a
+ * shorter one or two beside it, a crown of spray thrown out low round its foot, and foam where it all comes down.
  * size: 1 for a cannonball, more for something bigger.
  */
 export function splash(x, y, size = 1) {
-  for (let i = 0; i < 7; i++) {
-    const a = rand(0, TAU), s = rand(3, 9) * size;
-    foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 1.5, r1: 4.5 * Math.sqrt(size), life: rand(1, 1.8), age: 0, k: 1, drag: 1.2 });
+  const k = Math.sqrt(size);
+  // a ring of broken water spreading from its foot
+  for (let i = 0, n = Math.round(14 * k); i < n; i++) {
+    const a = (i / n) * TAU + rand(-0.15, 0.15), s = rand(9, 13) * k;
+    foam.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r0: 0.6, r1: rand(1.2, 1.9) * k, life: rand(0.9, 1.4), age: 0, k: 0.85, drag: 1.6 });
   }
-  // the column: a jet of white water that leaps and collapses, and drops flung up with it
-  for (let i = 0; i < 5; i++) mist(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), 0.5, rand(-1, 1), rand(-1, 1), (18 + i * 7) * Math.sqrt(size), (2.4 - i * 0.3) * Math.sqrt(size), 0.5 + i * 0.12, true);
-  for (let i = 0; i < Math.round(24 * size); i++) {
-    const a = rand(0, TAU), s = rand(0, 6) * Math.sqrt(size);
-    drop(x + rand(-1.5, 1.5), y + rand(-1.5, 1.5), 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(24, 50) * Math.sqrt(size), rand(0.5, 0.9));
+  // the columns: one tall, and a shorter one or two beside it
+  column(x, y, rand(40, 47) * k, 1.9 * k);
+  for (let i = 0, n = size > 1.2 ? 2 : 1 + (Math.random() < 0.5 ? 1 : 0); i < n; i++) {
+    const a = rand(0, TAU), o = rand(0.8, 1.6) * k;
+    column(x + Math.cos(a) * o, y + Math.sin(a) * o * 0.6, rand(26, 36) * k, rand(0.8, 1.1) * k);
+  }
+  // drops flung up the column with it
+  for (let i = 0; i < Math.round(14 * size); i++) {
+    const a = rand(0, TAU), s = rand(0, 4) * k;
+    drop(x + rand(-1, 1), y + rand(-1, 1), 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(30, 52) * k, rand(0.4, 0.75));
   }
   // the crown: thrown out low round its foot
-  for (let i = 0; i < Math.round(12 * size); i++) {
-    const a = (i / Math.round(12 * size)) * TAU + rand(-0.2, 0.2), s = rand(8, 15) * Math.sqrt(size);
-    drop(x, y, 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(12, 22), rand(0.3, 0.5));
+  for (let i = 0; i < Math.round(14 * size); i++) {
+    const a = (i / Math.round(14 * size)) * TAU + rand(-0.2, 0.2), s = rand(8, 16) * k;
+    drop(x, y, 0.3, Math.cos(a) * s, Math.sin(a) * s, rand(12, 24), rand(0.3, 0.5));
   }
-  // and a breath of mist hanging over it
-  for (let i = 0; i < Math.round(2 + size); i++) mist(x + rand(-2, 2), y + rand(-2, 2), rand(4, 10), rand(-2, 2), rand(-2, 2), rand(2, 5), rand(3, 5) * Math.sqrt(size), rand(0.9, 1.5));
 }
 
 export function burst(x, y, z, cols, n, up, wind) {
@@ -343,6 +357,20 @@ export function update(dt) {
   for (let i = spray.length - 1; i >= 0; i--) {
     const p = spray[i];
     p.age += dt;
+    if (p.column) {
+      // its head rises and falls back; falling, the water comes away from it in drops
+      p.z = Math.max(0, p.v0 * p.age - 0.5 * GRAVITY * p.age * p.age);
+      const fall = p.age - p.v0 / GRAVITY;
+      if (fall > 0 && p.z > 1 && Math.random() < dt * 30 * p.r) {
+        const a = rand(0, TAU), s = rand(2, 7);
+        drop(p.x + rand(-0.5, 0.5) * p.r, p.y, p.z * rand(0.6, 1), Math.cos(a) * s, Math.sin(a) * s, rand(-14, 4), rand(0.35, 0.6));
+      }
+      if (p.age >= p.life) {
+        foam.push({ x: p.x, y: p.y, vx: 0, vy: 0, r0: p.r * 0.6, r1: p.r * 1.8, life: 1.1, age: 0, k: 0.8, drag: 1 });
+        spray[i] = spray[spray.length - 1]; spray.pop();
+      }
+      continue;
+    }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.jet) p.vz -= GRAVITY * dt;                 // white water: thrown up, and falls back
     else if (p.mist) { const k = Math.exp(-dt * 1.5); p.vx *= k; p.vy *= k; p.vz *= k; }
@@ -458,7 +486,11 @@ export function draw(renderer, cam, sun, b) {
     for (const p of spray) {
       const [x, y] = renderer.project(cam, p.x, p.y, p.z);
       if (x < -12 || y < -40 || x > W + 12 || y > H + 12) continue;
-      if (p.mist) {
+      if (p.column) {
+        // from its foot on the sea up to its head; it thins as it falls back, and widens a little as it comes apart
+        const [fx0, fy0] = renderer.project(cam, p.x, p.y, 0), up = p.v0 / GRAVITY, fall = Math.max(0, (p.age - up) / up);
+        b.spray.add(x, y, x - fx0, y - fy0, p.r * (1 + 0.5 * fall), Math.min(1, 1.15 - fall), 3, p.seed);
+      } else if (p.mist) {
         // it swells, then shrinks away
         const a = p.age / p.life, r = p.r * (a < 0.3 ? 0.6 + a / 0.3 * 0.4 : 1 - (a - 0.3) / 0.7 * 0.9);
         b.spray.add(x, y, 0, 0, r, 1, 1, p.seed);

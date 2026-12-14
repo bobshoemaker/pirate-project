@@ -682,7 +682,11 @@ function playEvent(ev) {
       fx.hullHit(x, y, ev.z, wind);
       if (v) { v.flash = 0.5; v.kick += (Math.random() < 0.5 ? -1 : 1) * 0.05; }
     } else if (ev.k === 'rig') fx.burst(x, y, ev.z, fx.RIG_BITS, 7, 18, wind);
-    else if (ev.k === 'land') fx.burst(x, y, ev.z, fx.LAND_BITS, 7, 34, wind);
+    else if (ev.k === 'land') {
+      // on a fort's walls it knocks out stone; anywhere else on the land, earth and sand
+      const wall = ev.site && voyage?.byId.get(ev.site)?.hpMax > 0;
+      fx.burst(x, y, ev.z, wall ? fx.WALL_BITS : fx.LAND_BITS, wall ? 10 : 7, 34, wind);
+    }
     else if (ev.k === 'keg') {
       // a powder keg goes off at the waterline: a great column of water, fire and smoke, and the staves flung about
       const on = views.get(ev.on);

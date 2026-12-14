@@ -1682,7 +1682,9 @@ export class World {
         if (hit) break;
       }
       if (!hit && this.hitSite) hit = this.hitSite(b);     // a voyage's forts take the shot on their walls
-      if (!hit && b.z < 9) {
+      // the rough country and its trees stop a low ball over the land; the ground before a fort's walls or a village's
+      // houses is clear, and there it flies on until it comes down
+      if (!hit && (b.z <= 0 || (b.z < 9 && !this.clearedGround?.(b)))) {
         if (this.chart.dist(b.x, b.y) < 0) hit = { k: 'land' };
         else if (this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95)) hit = { k: 'land' };
       }

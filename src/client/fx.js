@@ -78,6 +78,7 @@ export function burst(x, y, z, cols, n, up, wind) {
 export const HULL_BITS = [[0.44, 0.28, 0.17], [0.78, 0.63, 0.42], [0.3, 0.2, 0.13]];
 export const RIG_BITS = [[0.96, 0.93, 0.84], [0.86, 0.8, 0.66], [0.45, 0.3, 0.2]];
 export const LAND_BITS = [[0.92, 0.85, 0.62], [0.55, 0.57, 0.62], [0.3, 0.56, 0.32]];
+export const WALL_BITS = [[0.62, 0.6, 0.56], [0.74, 0.71, 0.64], [0.5, 0.49, 0.47], [0.83, 0.79, 0.7]];   // chips of stone and mortar off a fort's walls
 
 // ---------------------------------------------------------------------------
 // Wreckage: planks, broken timbers, spars and splinters, each a real box

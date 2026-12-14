@@ -232,6 +232,12 @@
 .inventory-pop .pop-grade .work-slots { display: inline-flex; gap: 1px; }
 .inventory-pop em { display: block; font-style: normal; color: var(--val); }
 .inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
+/* a mod's card: a ruby socket over the guns and fittings it goes into (partFits) */
+.inventory-pop .pop-fits { margin: 0 0 6px; }
+.inventory-pop .pop-fits ul { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; margin: 3px 0 2px; padding: 0; list-style: none; font-size: 9px; }
+.inventory-pop .pop-fits li { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.inventory-pop .pop-fits img { width: 16px; height: 16px; flex: none; object-fit: contain; image-rendering: pixelated; }
+.inventory-pop .pop-fits small { letter-spacing: 0.06em; }
 .inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 1px solid var(--rule); }
 .inventory-pop dt { color: var(--faded); }
 .inventory-pop dd { margin: 0; text-align: right; }

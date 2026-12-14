@@ -1,6 +1,6 @@
 /**
  * Status icons: a row of little pictures over a ship's name at sea, one for each thing in effect on her (her stores
- * working, a fire, her wounded, the hands' cooldowns), and the card that says what one means while the pointer is on
+ * working, a fire, the hands' cooldowns), and the card that says what one means while the pointer is on
  * it. Her own ship's row stands over her alone; she has no name over her.
  *
  * Each sits in a thin ring, green for a buff and red for a nerf, that drains as its time runs out.
@@ -10,7 +10,7 @@
  *
  * Of her own ship she knows everything. Of another ship she sees only what shows from outside, carried in the
  * snapshot's flags (src/sim/protocol.js): fire, smoke, grog, tallow, a wet deck, a stimulant, with the seconds each has
- * left sent alongside (src/sim/host.js), not her wounded nor her hands' cooldowns.
+ * left sent alongside (src/sim/host.js), not her hands' cooldowns.
  */
 import { pixelIcon } from './pixicons.js';
 import { STORE_USE } from '../sim/ship.js';
@@ -80,29 +80,6 @@ export const STATUSES = [
     on: (s) => s.fire > 0 && !s.sinking,
     own: 'She is burning, and the hands are fighting it. If it reaches the magazine she blows up. Fire buckets knock it well down.',
     theirs: 'She is burning. If it reaches her magazine she blows up.',
-  },
-  {
-    key: 'wounded', title: 'Wounded below', kind: 'nerf', mine: true, icon: pixelIcon([   // a drop of blood
-      '................',
-      '.......r........',
-      '.......rr.......',
-      '......rrr.......',
-      '......rprr......',
-      '.....rrprrr.....',
-      '.....rpprrr.....',
-      '....rrpprrrr....',
-      '....rpprrrrR....',
-      '...rrpprrrrRR...',
-      '...rrprrrrrRR...',
-      '...rrrrrrrrRR...',
-      '...rrrrrrrRRR...',
-      '....rrrrrRRR....',
-      '.....RRRRRR.....',
-      '................',
-    ], ART),
-    on: (s) => s.wounded > 0,
-    count: (s) => s.wounded,
-    own: (s) => `${s.wounded} of her hands lie below, out of the fight, until a surgeon, a surgeon’s chest, fresh provisions or home sees to them.`,
   },
   {
     key: 'smoke', title: 'In smoke', kind: 'buff', total: STORE_USE.smoke.time, left: 'smokeLeft', flag: 'smoke', icon: pixelIcon([   // a billow of smoke
@@ -289,7 +266,7 @@ export const STATUS_ROW = 4, STATUS_SOON = 5;
  * { shown, more }, both in the order they came. Up to one past the row's count all show, since a "+1" would take the
  * room of the picture it hides. Past that the first four show: what hurts, then her stores at work, so the hands'
  * cooldowns fold first. A folded one with under STATUS_SOON seconds left changes places with the last in the row whose
- * time is not as short, so it is seen running out; one with no time to run (a fire, her wounded) keeps its place.
+ * time is not as short, so it is seen running out; one with no time to run (a fire) keeps its place.
  */
 export function foldStatuses(list, row = STATUS_ROW) {
   if (list.length <= row + 1) return { shown: list, more: [] };

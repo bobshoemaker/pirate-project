@@ -34,7 +34,6 @@ export const RARITIES = Object.freeze({
   common: Object.freeze({ name: 'Common', weight: 62, rep: 10, color: '#5a4a3a' }),
   rare: Object.freeze({ name: 'Rare', weight: 26, rep: 25, color: '#2f5d9a' }),
   epic: Object.freeze({ name: 'Epic', weight: 9, rep: 50, color: '#6a3a8a' }),
-  legendary: Object.freeze({ name: 'Legendary', weight: 3, rep: 150, color: '#b8741a' }),
 });
 
 const rare = (name, buyer, from, rarity, price, size, weight, description) => Object.freeze({ name, buyer, from, rarity, price, size, weight, description });
@@ -91,17 +90,28 @@ export const RARES = Object.freeze({
   signal_book: rare('Navy signal book', 'tom', 'warship', 'epic', 360, [1, 1], 4, 'The navy’s secret book of flag signals, bound in lead to be thrown overboard before capture. Sold quietly, it is worth a fortune to the wrong people.'),
   castle_keys: rare('Castle keys', 'tom', 'castle', 'common', 90, [1, 1], 6, 'A ring of the castle’s iron keys: to the strongroom, the armory and the cells. Only a thief has a use for them.'),
   feather_cloak: rare('Feather cloak', 'tom', 'village', 'epic', 360, [2, 1], 4, 'A chief’s cloak of red and green feathers, years in the making. No open market would take it; it can only be sold quietly.'),
-  // Legendary: the treasures of old stories, each turning up, once in a long while, in one kind of place
-  holy_grail: rare('The Holy Grail', 'tom', 'castle', 'legendary', 2500, [1, 1], 3, 'A plain cup of olive wood, worn smooth, kept in a castle chapel’s locked chest: the cup of the Last Supper, so the chaplain’s note says. No church would buy it from a pirate; a fence has buyers who ask no questions.'),
-  golden_fleece: rare('The Golden Fleece', 'elias', 'galleon', 'legendary', 2400, [2, 2], 12, 'The fleece of the golden ram, its wool shining like beaten gold, sought by the first ship’s crew in the oldest story of the sea. Only a dealer with the richest buyers in the world could find a price for it.'),
-  trident: rare('Poseidon’s trident', 'mara', 'wreck', 'legendary', 2000, [3, 1], 25, 'A three-pronged spear of green bronze brought up from the deep, said to be the sea god’s own: storms fall quiet before it. Whoever forges metal and builds ships would give anything to learn how it was made.'),
-  philosophers_stone: rare('The Philosopher’s Stone', 'inez', 'town', 'legendary', 2200, [1, 1], 5, 'A dull red stone in an alchemist’s box, said to turn lead into gold and to brew the elixir of life. Whoever keeps a crew’s medicine chests would try the elixir first.'),
-  eldorado_crown: rare('Crown of El Dorado', 'tom', 'village', 'legendary', 2400, [1, 1], 8, 'The crown of the Gilded Man, the king who bathed in gold dust in a lake in the mountains: El Dorado was real. Too famous to sell in the open; only a fence could move it.'),
-  youth_water: rare('Water of the Fountain of Youth', 'inez', 'market', 'legendary', 1800, [1, 1], 3, 'A stoppered flask from the spring the old explorers looked for: a drop heals any wound, they say. Whoever doctors a crew and stocks its stores would know what to do with it.'),
-  kraken_beak: rare('The Kraken’s beak', 'nessa', 'pirate', 'legendary', 1500, [2, 2], 30, 'The beak of the Kraken itself, as big as a rowboat’s bow, cut from the monster that took whole ships. Sailors would sign on with any captain who owned it.'),
-  dutchman_log: rare('The Flying Dutchman’s log', 'nessa', 'warship', 'legendary', 1600, [1, 1], 3, 'The log of the ghost ship doomed to sail forever, its last page written in a hand that shakes. Every sailor knows the story; a crew would follow whoever had read it.'),
-  prester_john: rare('Letter of Prester John', 'elias', 'merchant', 'legendary', 1500, [1, 1], 1, 'A letter from the priest-king of a fabled kingdom in the East, offering trade in gold, gems and spices without end. A broker who dealt with him would be the richest in the world.'),
-  atlantis_tablet: rare('Orichalcum tablet', 'mara', 'fort', 'legendary', 1900, [1, 1], 20, 'A tablet of orichalcum, the red-gold metal of drowned Atlantis, harder than any steel and never tarnished. A smith would give anything for its secret.'),
+});
+
+/**
+ * Set aside for now, and not in the game: the legendary finds, treasures of old stories, one for each kind of place
+ * and two for each trader. They are to be one of a kind for each captain, which needs more thought (what happens to
+ * one lost with a captain's ship, and to one in a hold every captain on a voyage shares). To bring them back, add
+ * LEGENDARY to RARITIES and the finds to RARES; their models and icons are built already (tools/build_rares.py).
+ */
+export const LEGENDARY = Object.freeze({
+  rarity: Object.freeze({ name: 'Legendary', weight: 3, rep: 150, color: '#b8741a' }),
+  finds: Object.freeze({
+    holy_grail: rare('The Holy Grail', 'tom', 'castle', 'legendary', 2500, [1, 1], 3, 'A plain cup of olive wood, worn smooth, kept in a castle chapel’s locked chest: the cup of the Last Supper, so the chaplain’s note says. No church would buy it from a pirate; a fence has buyers who ask no questions.'),
+    golden_fleece: rare('The Golden Fleece', 'elias', 'galleon', 'legendary', 2400, [2, 2], 12, 'The fleece of the golden ram, its wool shining like beaten gold, sought by the first ship’s crew in the oldest story of the sea. Only a dealer with the richest buyers in the world could find a price for it.'),
+    trident: rare('Poseidon’s trident', 'mara', 'wreck', 'legendary', 2000, [3, 1], 25, 'A three-pronged spear of green bronze brought up from the deep, said to be the sea god’s own: storms fall quiet before it. Whoever forges metal and builds ships would give anything to learn how it was made.'),
+    philosophers_stone: rare('The Philosopher’s Stone', 'inez', 'town', 'legendary', 2200, [1, 1], 5, 'A dull red stone in an alchemist’s box, said to turn lead into gold and to brew the elixir of life. Whoever keeps a crew’s medicine chests would try the elixir first.'),
+    eldorado_crown: rare('Crown of El Dorado', 'tom', 'village', 'legendary', 2400, [1, 1], 8, 'The crown of the Gilded Man, the king who bathed in gold dust in a lake in the mountains: El Dorado was real. Too famous to sell in the open; only a fence could move it.'),
+    youth_water: rare('Water of the Fountain of Youth', 'inez', 'market', 'legendary', 1800, [1, 1], 3, 'A stoppered flask from the spring the old explorers looked for: a drop heals any wound, they say. Whoever doctors a crew and stocks its stores would know what to do with it.'),
+    kraken_beak: rare('The Kraken’s beak', 'nessa', 'pirate', 'legendary', 1500, [2, 2], 30, 'The beak of the Kraken itself, as big as a rowboat’s bow, cut from the monster that took whole ships. Sailors would sign on with any captain who owned it.'),
+    dutchman_log: rare('The Flying Dutchman’s log', 'nessa', 'warship', 'legendary', 1600, [1, 1], 3, 'The log of the ghost ship doomed to sail forever, its last page written in a hand that shakes. Every sailor knows the story; a crew would follow whoever had read it.'),
+    prester_john: rare('Letter of Prester John', 'elias', 'merchant', 'legendary', 1500, [1, 1], 1, 'A letter from the priest-king of a fabled kingdom in the East, offering trade in gold, gems and spices without end. A broker who dealt with him would be the richest in the world.'),
+    atlantis_tablet: rare('Orichalcum tablet', 'mara', 'fort', 'legendary', 1900, [1, 1], 20, 'A tablet of orichalcum, the red-gold metal of drowned Atlantis, harder than any steel and never tarnished. A smith would give anything for its secret.'),
+  }),
 });
 
 /** The rare finds as items (src/sim/inventory.js): trade goods of a kind, kind 'loot', marked rare. */

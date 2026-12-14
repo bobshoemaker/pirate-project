@@ -549,9 +549,7 @@
 #inventory .item-slots i.on, #inventory .work-slots i.on, .inventory-pop .work-slots i.on { background-image: var(--inv-slot-on); }
 #inventory .work-slots { display: inline-flex; gap: 1px; vertical-align: middle; margin: -3px 0 -3px 3px; }
 #inventory .item-cell.modded { box-shadow: inset 0 0 0 2px var(--ochre); }
-/* rare finds (src/sim/rares.js RARITIES): the name tag in the rarity's color, a legendary one ringed in gold */
+/* rare finds (src/sim/rares.js RARITIES): the name tag in the rarity's color */
 #inventory .item-cell.rarity-rare .item-name { background: #2f5d9a; }
 #inventory .item-cell.rarity-epic .item-name { background: #6a3a8a; }
-#inventory .item-cell.rarity-legendary .item-name { background: #b8741a; color: var(--ink); }
-#inventory .item-cell.rarity-legendary { box-shadow: inset 0 0 0 2px #d8a03a; }
 #inventory .rarity, .inventory-pop .rarity { font-weight: normal; }

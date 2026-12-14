@@ -3,7 +3,7 @@ import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, WORK, MOUNTS, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf, pieceOf, pieceId } from '../ships.js';
 import { STORE_USE } from './ship.js';
-import { RARE_ITEMS } from './rares.js';
+import { RARE_ITEMS, LEGENDARY } from './rares.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
@@ -452,6 +452,20 @@ function oldPlunder(profile) {
   }
   if (n) profile.gold = (profile.gold || 0) + Math.min(n, 1e9);
 }
+/** A legendary find, set aside for now (src/sim/rares.js LEGENDARY), that a captain still holds is paid for at its worth. */
+function setAsideLegends(profile) {
+  const inv = profile.inventory, finds = LEGENDARY.finds;
+  let n = 0;
+  for (const bag of ['stash', 'cargo']) {
+    for (const id of Object.keys(finds)) {
+      const k = inv[bag]?.[id];
+      if (Number.isSafeInteger(k) && k > 0) n += Math.min(k, 1000) * finds[id].price;
+      if (inv[bag]) delete inv[bag][id];
+    }
+    if (inv.layout?.[bag]) inv.layout[bag] = inv.layout[bag].map((e) => (e && Object.hasOwn(finds, entryId(e)) ? null : e));
+  }
+  if (n) profile.gold = (profile.gold || 0) + n;
+}
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }
@@ -529,6 +543,7 @@ export function initInventory(profile) {
   unpackOldShot(inv);
   mendParts(profile);
   oldPlunder(profile);
+  setAsideLegends(profile);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);

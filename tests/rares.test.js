@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { World } from '../src/sim/world.js';
 import { Ship } from '../src/sim/ship.js';
-import { ITEMS, iconFor, footprint } from '../src/sim/inventory.js';
+import { ITEMS, iconFor, footprint, initInventory } from '../src/sim/inventory.js';
 import { TRADERS, sellPrice, progress } from '../src/sim/traders.js';
-import { RARES, RARE_PLACES, RARE_FENCE, RARITIES, isRare, raresAt, rareFind, rarePick, rareRep, rareNotes } from '../src/sim/rares.js';
+import { RARES, RARE_PLACES, RARE_FENCE, RARITIES, LEGENDARY, isRare, raresAt, rareFind, rarePick, rareRep, rareNotes } from '../src/sim/rares.js';
 import { holdOf, lotsIn } from '../src/sim/plunder.js';
 import { exploreFind } from '../src/sim/settlements.js';
 import { traderMenu } from '../src/client/traders.js';
@@ -18,7 +18,7 @@ const said = (w, p, msg) => { w.drain?.(); cmd(w, p, msg); return (w.drain?.() |
 const IDS = Object.keys(RARES);
 
 test('rare finds: fifty and more, each wanted by one trader and found in one kind of place, each with its picture', () => {
-  assert.ok(IDS.length >= 50, `${IDS.length} rare finds`);
+  assert.ok(IDS.length >= 45, `${IDS.length} rare finds`);
   assert.equal(new Set(IDS.map((id) => RARES[id].name)).size, IDS.length, 'no two share a name');
   for (const id of IDS) {
     const r = RARES[id], d = ITEMS[id];
@@ -36,8 +36,8 @@ test('rare finds: fifty and more, each wanted by one trader and found in one kin
   assert.ok(!isRare('silver') && !isRare('__proto__') && !isRare(undefined));
 });
 
-test('rare finds: four rarities, every place has one of each, and a legend apiece', () => {
-  assert.deepEqual(Object.keys(RARITIES), ['common', 'rare', 'epic', 'legendary']);
+test('rare finds: three rarities, every place has one of each; the legends are set aside', () => {
+  assert.deepEqual(Object.keys(RARITIES), ['common', 'rare', 'epic']);
   const tiers = Object.keys(RARITIES);
   for (let i = 1; i < tiers.length; i++) {
     assert.ok(RARITIES[tiers[i]].weight < RARITIES[tiers[i - 1]].weight, 'rarer is less likely');
@@ -47,14 +47,19 @@ test('rare finds: four rarities, every place has one of each, and a legend apiec
   const price = (k) => IDS.filter((id) => RARES[id].rarity === k).map((id) => RARES[id].price);
   for (let i = 1; i < tiers.length; i++) assert.ok(Math.max(...price(tiers[i - 1])) <= Math.min(...price(tiers[i])), tiers[i]);
   for (const place of Object.keys(RARE_PLACES)) for (const k of tiers) assert.ok(raresAt(place).some((id) => RARES[id].rarity === k), `${place}: no ${k}`);
-  const legends = IDS.filter((id) => RARES[id].rarity === 'legendary');
-  assert.ok(legends.length >= 10);
-  for (const t of Object.keys(TRADERS)) assert.ok(legends.some((id) => RARES[id].buyer === t), `${t} wants no legend`);
-  assert.ok(legends.includes('holy_grail'));
-  // drawn by weight: commons most of the time, a legend now and then
+  // the legends are kept for later, out of the game: none is an item, and none turns up
+  assert.equal(Object.keys(LEGENDARY.finds).length, 10);
+  for (const id of Object.keys(LEGENDARY.finds)) { assert.ok(!isRare(id) && !ITEMS[id], id); assert.equal(LEGENDARY.finds[id].rarity, 'legendary'); }
+  // a captain who found one before they were set aside is paid its worth
+  const profile = { gold: 10, loadout: { cls: 'sloop', battery: 'light', upgrades: [] }, inventory: { version: 2, stash: { holy_grail: 1, cheese: 1 }, cargo: { trident: 1 }, ships: ['sloop'], shotGiven: true, swivelShotGiven: true, layout: { stash: [], cargo: [] } } };
+  initInventory(profile);
+  assert.equal(profile.gold, 10 + LEGENDARY.finds.holy_grail.price + LEGENDARY.finds.trident.price);
+  assert.deepEqual(profile.inventory.stash, { cheese: 1 }); assert.deepEqual(profile.inventory.cargo, {});
+  // drawn by weight: commons most of the time, an epic now and then
   const n = {}; for (let i = 0; i < 20000; i++) { const k = RARES[rarePick('castle')].rarity; n[k] = (n[k] || 0) + 1; }
-  for (const k of tiers) assert.ok(Math.abs(n[k] / 20000 - RARITIES[k].weight / 100) < 0.015, `${k}: ${n[k]}`);
-  assert.equal(RARES[rarePick('castle', () => 0.999)].rarity, 'legendary');
+  const all = tiers.reduce((w, k) => w + RARITIES[k].weight, 0);
+  for (const k of tiers) assert.ok(Math.abs(n[k] / 20000 - RARITIES[k].weight / all) < 0.015, `${k}: ${n[k]}`);
+  assert.equal(RARES[rarePick('castle', () => 0.999)].rarity, 'epic');
   assert.equal(RARES[rarePick('castle', () => 0)].rarity, 'common');
 });
 

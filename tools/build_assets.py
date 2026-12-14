@@ -4157,17 +4157,40 @@ def ruin(vol: Vol, seed: int, foot: int = FOOT) -> Vol:
     return v.trimmed()
 
 
+SKIN_DEEP = 2      # how many voxels in from its skin a layer keeps the skin's color
+
+
 def hollow(v: Vol) -> Vol:
-    """What is buried in the middle of a wall can never be seen: make it all one color, so the image packs small."""
+    """
+    What is buried in the middle of a wall can never be seen: make it all one color, so the image packs small.
+
+    What lies just behind the skin can be seen, though. Each slice is drawn a little higher up the screen than the one
+    under it, so a strip of the lower slice shows along the near edge of the upper one, and that strip is deeper than
+    one voxel: with a wall or a roof square on to the camera it takes in a third of the voxel behind the skin. That
+    strip stands for the side of the skin above it, so the voxels behind the skin take the skin's color, a layer at a
+    time, SKIN_DEEP voxels in. (Painted the buried color, or left as whatever the building was filled with, they show
+    as dark or pale lines across walls and roofs at some angles.) The skin is whatever has nothing on top of it or an
+    empty place beside it in its own layer.
+    """
     occ = v.a[..., 3] > 0
-    p = np.pad(occ, 1)
     Hh, Ll, Ww = occ.shape
-    inner = np.ones_like(occ)
-    for dz in (0, 1):
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                inner &= p[1 + dz:1 + dz + Hh, 1 + dy:1 + dy + Ll, 1 + dx:1 + dx + Ww]
-    v.a[inner, :3] = INSIDE
+    p = np.pad(occ, 1)
+    side = np.ones_like(occ)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            side &= p[1:1 + Hh, 1 + dy:1 + dy + Ll, 1 + dx:1 + dx + Ww]
+    done = occ & ~(side & p[2:2 + Hh, 1:1 + Ll, 1:1 + Ww])
+    col = v.a[..., :3].copy()
+    for _ in range(SKIN_DEEP):
+        dp, cp = np.pad(done, ((0, 0), (1, 1), (1, 1))), np.pad(col, ((0, 0), (1, 1), (1, 1), (0, 0)))
+        new = np.zeros_like(done)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):      # a face neighbor's before a corner's
+            take = occ & ~done & ~new & dp[:, 1 + dy:1 + dy + Ll, 1 + dx:1 + dx + Ww]
+            col[take] = cp[:, 1 + dy:1 + dy + Ll, 1 + dx:1 + dx + Ww][take]
+            new |= take
+        done |= new
+    col[occ & ~done] = INSIDE
+    v.a[..., :3] = col
     return v
 
 
@@ -4802,8 +4825,20 @@ def main():
                     help="build the ships' fine models (assets/hd) and nothing else: all of them, or those named, comma separated")
     ap.add_argument("--flotsam", action="store_true",
                     help="build only the cargo adrift (flotsam_*) and update their entries in the existing manifest")
+    ap.add_argument("--poi", action="store_true",
+                    help="build only what stands at a voyage's places (poi_*) and update their entries in the existing manifest")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
+    if args.poi:
+        text = (OUT / "manifest.js").read_text()
+        manifest = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))
+        built, meta = poi_items()
+        for name, vol in built.items():
+            write_entry(manifest, name, vol, **meta[name], voyage=True)
+        write_manifest(manifest)
+        if args.preview:
+            check_sheet(built, args.preview)
+        return
     if args.flotsam:
         text = (OUT / "manifest.js").read_text()
         manifest = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))

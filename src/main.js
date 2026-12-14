@@ -146,6 +146,8 @@ const actions = {
   spawnEnemy: () => net?.send({ t: 'cmd', c: 'spawnEnemy' }),   // debug
   windAstern: () => net?.send({ t: 'cmd', c: 'debugWind' }),   // debug: the wind round to where she's heading
   debugWreck: () => net?.send({ t: 'cmd', c: 'debugWreck' }),     // debug: a sunk ship's cargo adrift alongside
+  debugAssort: () => net?.send({ t: 'cmd', c: 'debugAssortment' }),   // debug: a random mix of items into the hold
+  debugFog: () => net?.send({ t: 'cmd', c: 'debugFog' }),         // debug: fog in for two minutes, or clear it
   goHome: () => { goingHome = performance.now(); net?.send({ t: 'cmd', c: 'debugHome' }); },   // debug: the voyage over, straight home to the cove
   freeCam: () => setFreeCam(!freeCam),                            // debug
   ashore: () => {

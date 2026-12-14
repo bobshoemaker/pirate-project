@@ -42,8 +42,14 @@ function fbm(x, y) {
 export function drawnCoast(chart, sites = [], rough = 1) {
   const drawn = (x, y) => {
     let d = chart.dist(x, y) + ((fbm(x * 0.018, y * 0.018) - 0.5) * 26 + (vnoise(x * 0.11, y * 0.11) - 0.5) * 5) * rough;
+    // the ground a site stands on: just past its walls all round, running out farther in lobes, and faired into the
+    // shore on either side (the land shader's coast(), in src/shaders.js)
+    let lobe = null, edge = 0;
     for (const [sx, sy, r] of sites) {
-      d = Math.min(d, Math.hypot(x - sx, y - sy) - r * 1.15 - 8 + (fbm(x * 0.05 + 17, y * 0.05 + 17) - 0.5) * 10);
+      const far = Math.hypot(x - sx, y - sy) - r * 1.12 - 6;
+      if (far > 120 + r) continue;
+      if (lobe === null) { lobe = smooth(0.32, 0.72, fbm(x * 0.019 + 41, y * 0.019 + 41)); edge = (fbm(x * 0.05 + 17, y * 0.05 + 17) - 0.5) * 10; }
+      d = fair(d, far - lobe * (r * 0.5 + 8) + edge, 36);
     }
     return d;
   };
@@ -56,6 +62,8 @@ export function drawnCoast(chart, sites = [], rough = 1) {
   return drawn;
 }
 
+/** Two shores run into one: the corner where they meet is filled in over about k px (the shader's fair()). */
+const fair = (a, b, k) => { const h = Math.min(1, Math.max(0, 0.5 + 0.5 * (b - a) / k)); return b + (a - b) * h - k * h * (1 - h); };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 

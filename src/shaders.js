@@ -1400,14 +1400,31 @@ vec2 siteGround(vec2 w) {
   }
   return g;
 }
-float coast(vec2 w) {
+// The shore as the chart has it, roughened, before anything is built on it.
+float wildCoast(vec2 w) {
   float r = uRough * smoothstep(10.0, 110.0, coveDist(w));
-  float d = rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
-  // a fort or a village on a narrow point stands on ground of its own, a little way round its walls
-  for (int i = 0; i < 48; i++) {
-    if (i >= uSiteCount) break;
-    vec4 q = uSites[i];
-    d = min(d, length(w - q.xy) - q.z * 1.15 - 8.0 + (fbm(w * 0.05 + 17.0) - 0.5) * 10.0);
+  return rawDist(w) + ((fbm(w * 0.018) - 0.5) * 26.0 + (vnoise(w * 0.11) - 0.5) * 5.0) * r;
+}
+// Two shores run into one: where they meet, the corner between them is filled in over about k px, not left as a crease.
+float fair(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+float coast(vec2 w) {
+  float d = wildCoast(w);
+  // A fort or a village on a narrow point stands on ground of its own. Not a round pad set down on the shore: it
+  // reaches just past the walls all round and runs out farther in lobes, with bays between (the same lobes for every
+  // site, so they lie where the country puts them), and it is faired into the shore on either side, so it reads as a
+  // point of the land. (src/client/coast.js drawnCoast is the same shape for the game.)
+  if (uSiteCount > 0) {
+    float lobe = smoothstep(0.32, 0.72, fbm(w * 0.019 + 41.0)), edge = (fbm(w * 0.05 + 17.0) - 0.5) * 10.0;
+    for (int i = 0; i < 48; i++) {
+      if (i >= uSiteCount) break;
+      vec4 q = uSites[i];
+      float far = length(w - q.xy) - q.z * 1.12 - 6.0;
+      if (far > 120.0 + q.z) continue;
+      d = fair(d, far - lobe * (q.z * 0.5 + 8.0) + edge, 36.0);
+    }
   }
   for (int i = 0; i < 8; i++) {
     if (i >= uFlatCount) break;
@@ -1498,13 +1515,23 @@ void main() {
   // the edges between kinds of country are ragged and interleaved, never a clean line
   float m = moisture(w) + (vnoise(w * 0.07) - 0.5) * 0.06 + (dth - 0.5) * 0.035;
   float hr = h + (vnoise(w * 0.09 + 3.0) - 0.5) * 5.0 + (dth - 0.5) * 3.0;
+  // a fort that stands out past the shore the chart gives it is on a ledge of rock there, not a ring of clean sand
+  float ledge = 0.0;
+  if (sc > 0.01 && !water && e < bw) {
+    for (int i = 0; i < 48; i++) {
+      if (i >= uSiteCount) break;
+      vec4 st = uSites[i];
+      if (floor(st.w) == 1.0) ledge = max(ledge, 1.0 - smoothstep(st.z * 1.3, st.z * 2.1, length(w - st.xy)));
+    }
+    if (ledge > 0.0) ledge *= smoothstep(-14.0, 4.0, wildCoast(w)) * 1.5;
+  }
   float orc = fbm(w * 0.021 + 5.0);
   int mat;
   if (water) { h = 0.0; mat = 9; }
   else if (e < bw) {
     // the beach: wet at the water, and stonier under the cliffs, with shingle and fallen rock
     mat = e < 3.5 + (vnoise(w * 0.2) - 0.5) * 2.0 ? 1 : (dth > 0.85 ? 3 : 2);
-    float stony = smoothstep(0.35, 1.0, tall);
+    float stony = max(smoothstep(0.35, 1.0, tall), ledge);
     if (vnoise(w * 0.22 + 9.0) + (dth - 0.5) * 0.25 > 1.0 - stony * 0.55) mat = 8;   // shingle in drifts
   }
   else if (bank) mat = 10;

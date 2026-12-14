@@ -11,7 +11,7 @@ html, body { margin: 0; background: #000; overflow: hidden; }
 #c { position: absolute; inset: 0; width: 1080px; height: 1920px; image-rendering: pixelated; }
 .abs { position: absolute; left: 0; right: 0; text-align: center; }
 .ink { text-shadow: 6px 0 0 #0b1620, -6px 0 0 #0b1620, 0 6px 0 #0b1620, 0 -6px 0 #0b1620, 6px 6px 0 #0b1620, -6px 6px 0 #0b1620, 6px -6px 0 #0b1620, -6px -6px 0 #0b1620, 0 12px 0 rgba(0,0,0,.35); }
-#title { top: 505px; font-weight: 700; font-size: 118px; line-height: 124px; }
+#title { top: 230px; font-weight: 700; font-size: 170px; line-height: 170px; }
 #title b { color: #ffd34d; }
 #cap { top: 1400px; font-weight: 700; font-size: 74px; line-height: 84px; padding: 0 70px; }
 #cap b { color: #ffd34d; font-weight: 700; }
@@ -25,10 +25,9 @@ html, body { margin: 0; background: #000; overflow: hidden; }
 #inset { position: absolute; left: 50px; top: 560px; width: 250px; padding: 18px 0 14px; background: rgba(15, 34, 48, 0.985); border: 6px solid #d9a441; box-shadow: 0 0 0 6px #0b1620; text-align: center; font-size: 30px; color: #d9a441; }
 #inset canvas { image-rendering: pixelated; display: block; margin: 0 auto 8px; }
 #big { top: 560px; font-weight: 700; font-size: 150px; line-height: 150px; color: #ffd34d; }
-#fleet { top: 250px; font-weight: 700; font-size: 80px; line-height: 88px; }
-#fleet small { display: block; font-size: 46px; color: #ffd34d; }
 #end { top: 96px; }
 #end .plate { display: inline-block; padding: 26px 44px; background: rgba(168, 40, 30, 0.985); border: 6px solid #d9a441; box-shadow: 0 0 0 6px #0b1620, 0 14px 0 6px rgba(0,0,0,.35); font-weight: 700; font-size: 54px; line-height: 64px; white-space: nowrap; }
+#end b { color: #ffd34d; }
 </style>
 <div id="stage">
   <canvas id="c"></canvas>
@@ -41,7 +40,6 @@ html, body { margin: 0; background: #000; overflow: hidden; }
   <div id="sun"></div>
   <div id="inset"><canvas id="insetc"></canvas><span></span></div>
   <div id="big" class="abs ink"></div>
-  <div id="fleet" class="abs ink"></div>
   <div id="cap" class="abs ink"></div>
   <div id="end" class="abs"><div class="plate"></div></div>
 </div>

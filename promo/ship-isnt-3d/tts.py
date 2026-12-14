@@ -7,8 +7,8 @@ The API key is supplied by the environment's proxy; set ELEVENLABS_API_KEY to ru
 import base64, json, os, re, subprocess, sys
 voice = sys.argv[1] if len(sys.argv) > 1 else 'dXMWgAcdNr2pIYsy0SDv'
 model = os.environ.get('MODEL', 'eleven_v3')            # the one whose intonation sounds least read out
-tempo = float(os.environ.get('TEMPO', '1.05'))          # a touch quicker afterward; more than about 1.1 starts to sound processed
-seed = int(os.environ.get('SEED', '77'))
+tempo = float(os.environ.get('TEMPO', '1.08'))          # a touch quicker afterward; more than about 1.1 starts to sound processed
+seed = int(os.environ.get('SEED', '101'))
 stability = float(os.environ.get('STABILITY', '0'))     # 0, 0.5 or 1: at 0 the voice moves most, and follows the directions
 plain = open('script.txt').read().split()
 text = open('perform.txt').read().strip()

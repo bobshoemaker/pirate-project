@@ -381,7 +381,7 @@ export class FilmGL {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0); gl.clearDepth(1);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!st.keep) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);     // keep: she is drawn in with what is there already
     if (st.hide) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); return; }
     gl.useProgram(p);
     gl.uniform2f(u.uView, w, h); gl.uniform3f(u.uCam, ...st.cam); gl.uniform2f(u.uRot, cs, sn);
@@ -422,9 +422,23 @@ export class FilmGL {
   }
 
   draw(st) {
-    const gl = this.gl;
     if (!this.parts.length || !this.size[0]) return;
     this.drawShip(st);
+    this.drawSea(st);
+  }
+
+  /**
+   * Several models in one picture: [{ art, ...state }], each drawn as its own state says, then the water (or the
+   * plain backdrop) by the last one's, so the last is the one that lies on the sea.
+   */
+  drawAll(list) {
+    if (!list.length || !this.size[0]) return;
+    list.forEach((q, i) => { this.use(q.art); this.drawShip(i ? { ...q, keep: true } : q); });
+    this.drawSea(list[list.length - 1]);
+  }
+
+  drawSea(st) {
+    const gl = this.gl;
     const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
     gl.viewport(0, 0, w, h);
     gl.useProgram(p);

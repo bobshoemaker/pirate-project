@@ -20,6 +20,10 @@
  *
  * It also serves the home page at /home/ (home/), whose form posts an email address to /signup; the addresses are
  * kept in server/data/signups.json (server/signups.js).
+ *
+ * Accounts (server/accounts.js) are signed in with a code emailed to the captain, at /account/... (see accountRoute
+ * below); they are kept in server/data/accounts.json. RESEND_API_KEY and MAIL_FROM send the codes through Resend
+ * (server/mail.js); without them each code is printed in this console.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -33,6 +37,8 @@ import { Voyage } from '../src/sim/voyage.js';
 import { MAPS, MAP_BY_ID, mapFrame } from '../src/sim/maps.js';
 import { Chart } from '../src/sim/chart.js';
 import { Signups, Throttle, parseBody } from './signups.js';
+import { Accounts } from './accounts.js';
+import { mailer, codeMail } from './mail.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
@@ -64,6 +70,8 @@ const store = {
 // ---------------------------------------------------------------------------
 const signups = new Signups(readJson('signups.json', []));
 const signupTries = new Throttle();
+/** Who is asking: the address the request came from (or the proxy's word for it, with TRUST_PROXY=1). */
+const fromOf = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
 
 function signUp(req, res) {
   const type = req.headers['content-type'] || '';
@@ -82,7 +90,7 @@ function signUp(req, res) {
     res.end(JSON.stringify(body));
   };
   if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end('POST only'); return; }
-  const from = (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
+  const from = fromOf(req);
   if (!signupTries.allow(from)) { req.resume(); reply(429, { ok: false, error: 'busy' }); return; }
   let text = '', over = false;
   req.setEncoding('utf8');
@@ -152,7 +160,110 @@ function save() {
   for (const host of instances.values()) host.saveAll();
   for (const v of voyages.values()) v.host.saveAll();
   writeJson('profiles.json', profiles);
+  writeJson('accounts.json', accounts.save());
   writeJson('world.json', world.save());
+}
+
+// ---------------------------------------------------------------------------
+// Accounts: signed in with a code sent by email (server/accounts.js)
+// ---------------------------------------------------------------------------
+// CODE_GAP_MS: how long between codes for one address (tests shorten it; 30 s otherwise)
+const accounts = new Accounts(readJson('accounts.json', {}), process.env.CODE_GAP_MS ? { codeGap: Number(process.env.CODE_GAP_MS) } : {});
+const mail = mailer();
+const codeTries = new Throttle(10, 10 * 60 * 1000);      // codes asked for, from one address
+const accountTries = new Throttle(60, 10 * 60 * 1000);   // everything else, from one address
+const saveAccounts = () => writeJson('accounts.json', accounts.save());
+const TOKEN = /^[0-9a-f]{32}$/;
+/** What the menu shows of an account's captain, and whether there is one yet (a new account has none till it sails). */
+const captainOf = (token) => {
+  const p = profiles[token] || {};
+  return { name: p.name || null, origin: p.origin || null, voice: p.voice || null, fresh: !p.name };
+};
+/** Every live connection playing as this captain, at home or out on a voyage. */
+const liveFor = (token) => [...instances.values(), ...[...voyages.values()].map((v) => v.host)].flatMap((h) => [...h.sessions].filter((se) => se.token === token));
+/** Put every window playing this captain ashore, saving them as they go. */
+function kickAll(token, why = 'kicked') {
+  for (const se of liveFor(token)) { se.send(JSON.stringify({ t: why })); se.close(); }
+}
+
+/**
+ * The account's routes, all JSON. A signed-in browser sends its session as "Authorization: Bearer <secret>".
+ *   POST /account/code        { email }                 a code to sign up or in, emailed
+ *   POST /account/verify      { email, code, guest }    signs in: { session, email, created, linked, captain }
+ *   GET  /account                                       { email, created, captain, devices } ({ signedIn: false } for a guest)
+ *   POST /account/logout                                this browser
+ *   POST /account/logout-all                            every browser, and every window at sea is put ashore
+ *   POST /account/delete-code                           a code to delete the account, emailed
+ *   POST /account/delete      { code }                  the account and its captain, gone for good
+ */
+function accountRoute(req, res, route) {
+  const reply = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+  const from = fromOf(req);
+  if (!accountTries.allow(from)) { req.resume(); return reply(429, { ok: false, error: 'busy' }); }
+  const secret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const me = () => accounts.bySession(secret);
+  if (req.method === 'GET' && route === '') {
+    if (!secret) return reply(200, { ok: false, signedIn: false });      // a guest's menu asking: nothing to refuse
+    const a = me();
+    if (!a) return reply(401, { ok: false, error: 'signedOut' });
+    const devices = Object.values(accounts.sessions).filter((x) => x.id === a.id).length;
+    return reply(200, { ok: true, email: a.email, created: a.created, captain: captainOf(a.profile), devices });
+  }
+  if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end('POST only'); return; }
+  let text = '', over = false;
+  req.setEncoding('utf8');
+  req.on('data', (d) => { if (text.length + d.length > 2048) over = true; else text += d; });
+  req.on('end', async () => {
+    if (over) return reply(413, { ok: false, error: 'invalid' });
+    const body = parseBody(text, 'application/json');
+    const sendCode = async (email, purpose) => {
+      const got = accounts.requestCode(email, purpose);
+      if (!got.ok) return reply(got.error === 'invalid' ? 400 : 429, got);
+      const sent = await mail.send({ to: got.email, ...codeMail(got.code, purpose, got.known) });
+      return sent ? reply(200, { ok: true }) : reply(502, { ok: false, error: 'mail' });
+    };
+    if (route === '/code') {
+      if (!codeTries.allow(from)) return reply(429, { ok: false, error: 'busy' });
+      return sendCode(body.email, 'signin');
+    }
+    if (route === '/verify') {
+      const guest = typeof body.guest === 'string' && TOKEN.test(body.guest) ? body.guest : null;
+      const r = accounts.signIn(body.email, body.code, {
+        guest,
+        // a guest's captain who is not out on a voyage, held for them, can be taken in; one held is taken too, as it is theirs
+        guestOk: (t) => !!profiles[t],
+        newToken: () => store.token(),
+      });
+      if (!r.ok) return reply(r.error === 'invalid' ? 400 : 401, r);
+      if (!profiles[r.account.profile]) profiles[r.account.profile] = {};
+      saveAccounts();
+      writeJson('profiles.json', profiles);
+      console.log(`Account ${r.created ? 'created' : 'signed in'}: ${r.account.id}${r.linked ? ' (took in a guest captain)' : ''}`);
+      return reply(200, { ok: true, session: r.session, email: r.account.email, created: r.created, linked: r.linked, captain: captainOf(r.account.profile) });
+    }
+    const a = me();
+    if (!a) return reply(401, { ok: false, error: 'signedOut' });
+    if (route === '/logout') { accounts.signOut(secret); saveAccounts(); return reply(200, { ok: true }); }
+    if (route === '/logout-all') { const n = accounts.signOutAll(a.id); saveAccounts(); kickAll(a.profile, 'signedOut'); return reply(200, { ok: true, devices: n }); }
+    if (route === '/delete-code') {
+      if (!codeTries.allow(from)) return reply(429, { ok: false, error: 'busy' });
+      return sendCode(a.email, 'delete');
+    }
+    if (route === '/delete') {
+      const r = accounts.remove(a.id, body.code);
+      if (!r.ok) return reply(r.error === 'invalid' ? 400 : 401, r);
+      // ashore first (which saves them), then a ship still held for them on a voyage goes down, then the captain is gone
+      kickAll(r.profile, 'signedOut');
+      heldFor(r.profile)?.host.abandon(r.profile);
+      instances.delete(r.profile);
+      delete profiles[r.profile];
+      saveAccounts();
+      writeJson('profiles.json', profiles);
+      console.log(`Account deleted: ${a.id}`);
+      return reply(200, { ok: true });
+    }
+    reply(404, { ok: false, error: 'invalid' });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +278,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/home') { res.writeHead(302, { location: '/home/' }); res.end(); return; }      // so the page's relative addresses hold
   if (rel === 'home/') rel = 'home/index.html';
   if (url.pathname === '/signup') { signUp(req, res); return; }
+  if (url.pathname === '/account' || url.pathname.startsWith('/account/')) { accountRoute(req, res, url.pathname.slice('/account'.length)); return; }
   if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/opening') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.openingInfo())); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values(), ...[...voyages.values()].map(v => v.host)].reduce((n, h) => n + h.sessions.size, 0), instances: instances.size, voyages: voyages.size })); return; }
@@ -220,7 +332,13 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (msg?.t !== 'hello' || waiting) return;
-    instanceToken = typeof msg.token === 'string' && /^[0-9a-f]{32}$/.test(msg.token) && profiles[msg.token] ? msg.token : store.token();
+    // signed in: the account's captain. A session that has run out or been signed out is told so, and goes no further.
+    // Otherwise a guest: the token their browser keeps, unless an account owns that captain now (or it is new)
+    if (msg.session != null) {
+      const account = accounts.bySession(msg.session);
+      if (!account) { send(JSON.stringify({ t: 'signedOut' })); ws.close(); return; }
+      instanceToken = account.profile;
+    } else instanceToken = typeof msg.token === 'string' && TOKEN.test(msg.token) && profiles[msg.token] && !accounts.owns(msg.token) ? msg.token : store.token();
     if (!profiles[instanceToken]) profiles[instanceToken] = {};
     // A profile can have only one live captain, including across map transitions.
     for (const host of [...instances.values(), ...[...voyages.values()].map(v => v.host)]) {

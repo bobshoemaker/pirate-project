@@ -416,6 +416,24 @@
   #menu label.check { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; cursor: var(--saber-hot, pointer); }
   #menu button.go { display: block; width: 100%; margin-top: 8px; padding: 7px; background: var(--red); color: var(--paperHi); border-color: var(--red); font-weight: 700; }
   #menu button.go:hover { background: var(--val); }
+  /* the account panel (src/client/account.js), at the top of the menu's right-hand side */
+  #menu .acct { margin: 0 0 10px; padding: 2px 8px 8px; border: 2px dashed var(--faded); }
+  #menu .acct h3 { margin-top: 6px; }
+  #menu .acct p { margin: 4px 0; }
+  #menu .acct b { color: var(--val); }
+  #menu .acct input { font: inherit; width: 100%; box-sizing: border-box; padding: 4px 6px; margin: 4px 0 2px; background: var(--paperHi); color: var(--ink); border: 0; }
+  #menu .acct input#acctCode { font-size: 16px; letter-spacing: 0.3em; }
+  #menu .acct .acct-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  #menu .acct button { margin-top: 6px; }
+  #menu .acct .acct-row button { margin-top: 0; }
+  #menu .acct button:disabled { opacity: 0.5; cursor: default; }
+  #menu .acct .acct-facts { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; margin: 4px 0; }
+  #menu .acct .acct-facts dt { opacity: 0.72; }
+  #menu .acct .acct-facts dd { margin: 0; color: var(--val); }
+  #menu .acct .acct-error { color: var(--red); }
+  #menu .acct .acct-note { color: var(--okInk); }
+  #menu .acct .acct-danger { color: var(--red); border-color: var(--red); }
+  #menu .acct .acct-warn { margin-top: 6px; padding: 4px 8px 8px; border: 2px solid var(--red); }
   @media (max-width: 820px) { #menu .menu-body { grid-template-columns: 1fr; } #menu .maps { grid-template-columns: 1fr; } }
   /* the debug panel in a session launched with &debug */
   #debugBtn { font: inherit; color: var(--paperHi); background: var(--okInk); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }

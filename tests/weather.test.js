@@ -169,3 +169,17 @@ test('a fort fires only at what its gunners can see: not into the fog', () => {
     assert.equal(w.balls.length + w.pending.length > before, fires, weather.length ? 'fog' : 'clear');
   }
 });
+
+test('a warship done running from a foe hidden in the fog goes back to her beat (no crash when the grudge is let go)', async () => {
+  const { think } = await import('../src/sim/ai.js');
+  const { w, me } = seaWith(thick);
+  w.updateWeather();
+  w.t = 1000;
+  const n = new Ship('brig', me.x + 800, me.y, 0);
+  n.faction = 'crown'; n.ai = { role: 'navy', patrol: { x: n.x, y: n.y }, broke: { t: w.t - 121, from: me.id } };
+  n.aggro = { by: me.id, t: w.t - 10 };          // she was fired on a little while ago, by a ship now lost in the fog
+  w.ships.set(n.id, n); w.index();
+  assert.doesNotThrow(() => think(n, w, w.env));
+  assert.equal(n.ai.broke, null, 'done running');
+  assert.equal(n.aggro, null, 'and the grudge let go');
+});

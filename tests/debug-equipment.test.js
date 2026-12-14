@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
-import { debugItems, debugItem, ITEMS } from '../src/sim/inventory.js';
+import { debugItems, debugItem, ITEMS, occupiedSlots } from '../src/sim/inventory.js';
 import { BATTERY, UPGRADES } from '../src/ships.js';
 import { emptyHold } from './loot-helper.js';
 
@@ -51,4 +51,35 @@ test('debugItem: into the storehouse at home, the hold at sea, refused where deb
   const r = off.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } }), before = JSON.stringify(r.profile.inventory.stash);
   off.command(r.id, { c: 'debugItem', item: 'upgrade_mortar' });
   assert.equal(JSON.stringify(r.profile.inventory.stash), before);
+});
+
+test('the debug assortment: a mix of every kind of thing into the hold at sea, coin too, the storehouse at home', () => {
+  const kinds = (bag) => new Set(Object.keys(bag).filter((id) => bag[id] > 0).map((id) => ITEMS[id]?.kind));
+  // a big hold at sea: room for the lot
+  const p = emptyHold(w.join({ loadout: { cls: 'galleon', battery: 'light', upgrades: [] } }));
+  w.command(p.id, { c: 'exit' });
+  w.drain();
+  w.command(p.id, { c: 'debugAssortment' });
+  const inv = p.profile.inventory, k = kinds(inv.cargo);
+  assert.ok(k.size >= 5, `several kinds in the hold: ${[...k].join(', ')}`);
+  assert.ok(k.has('gold'), 'and some coin');
+  assert.ok(toasts(p).some((t) => /Debug: \d+ assorted lots and \d+ gold in the hold/.test(t)));
+  assert.ok(occupiedSlots(inv.cargo) <= p.ship.holdMax, 'no more than her hold has room for');
+  // a sloop's small hold takes what it can and says what didn't fit
+  const s = emptyHold(w.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } }));
+  w.command(s.id, { c: 'exit' });
+  w.drain();
+  for (let i = 0; i < 4; i++) w.command(s.id, { c: 'debugAssortment' });
+  assert.ok(toasts(s).some((t) => /no room for \d+ more|No room in the hold/.test(t)), 'a full hold says so');
+  // at home: into the storehouse, and no coin (coin brought home is banked)
+  const h = join(), before = { ...h.profile.inventory.stash };
+  w.command(h.id, { c: 'debugAssortment' });
+  const added = Object.keys(h.profile.inventory.stash).filter((id) => (h.profile.inventory.stash[id] || 0) > (before[id] || 0));
+  assert.ok(added.length >= 5, 'a mix in the storehouse');
+  assert.ok(!added.some((id) => ITEMS[id]?.kind === 'gold'), 'no coin at home');
+  // refused where debug orders are off
+  const off = new World({ freeRoam: true, debug: false, npcs: { trader: 0, navy: 0, raider: 0 } });
+  const r = off.join({ loadout: { cls: 'sloop', battery: 'light', upgrades: [] } }), was = JSON.stringify(r.profile.inventory);
+  off.command(r.id, { c: 'debugAssortment' });
+  assert.equal(JSON.stringify(r.profile.inventory), was);
 });

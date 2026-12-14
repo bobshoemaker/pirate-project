@@ -34,7 +34,7 @@ export function partsFor(id) {
   return pc ? Object.keys(WORK).filter((w) => workFits(w, pc.b, pc.u)) : [];
 }
 
-/** What a part goes on, in words: 'truck carriages', 'sails or running rigging'. */
+/** What a part goes on, in words: 'wheeled carriages', 'sails or running rigging'. */
 export const mountsOf = (w) => WORK[w].on.map((m) => MOUNTS[m]).join(' or ');
 
 /** Why a part (an item id) can't go into a piece (an item id) as it is now, or null if it can. */

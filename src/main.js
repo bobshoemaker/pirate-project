@@ -2105,6 +2105,7 @@ function toggleDebugPanel() {
     + '</div><h3>Loot · floating cargo just ahead, to sail over</h3><div class="row"><button data-dbg-loot>Floating loot</button><button data-dbg-wreck>Wreck to search</button></div>'
       + '<h3>Weather · fog rolls in for two minutes; again to clear it</h3><div class="row"><button data-dbg-fog>Fog</button></div>')
     + '<h3>Shot · 3 round, 1 chain, 1 grape, 2 swivel, 1 of mortar shells: into the hold at sea, the storehouse at home</h3><div class="row"><button data-dbg-ammo>Default ammo</button>'
+    + `</div><h3>Assortment · a random mix of plunder, shot, planks, stores, guns, fittings, parts${ashore ? '' : ' and coin'}, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row"><button data-dbg-assort>Assorted items</button>`
     + `</div><h3>Equipment and parts · one at a time, into the ${ashore ? 'storehouse' : 'hold'}</h3><div class="row">`
     + [[1, 'Worn'], [2, 'Sound'], [3, 'Pristine']].map(([g, n]) => `<button data-dbg-grade="${g}" class="${g === dbgGrade ? 'on' : ''}">${n}</button>`).join('')
     + '</div>' + DEBUG_GROUPS.map(([h, test]) => {
@@ -2128,6 +2129,10 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
     el.hidden = true;
   } else if (t.dataset.dbgLoot !== undefined) {
     net?.send({ t: 'cmd', c: 'debugLoot' });
+    el.hidden = true;
+  } else if (t.dataset.dbgAssort !== undefined) {
+    net?.send({ t: 'cmd', c: 'debugAssortment' });
+    sound.ui('hammer', 0.8);
     el.hidden = true;
   } else if (t.dataset.dbgAmmo !== undefined) {
     net?.send({ t: 'cmd', c: 'debugAmmo' });

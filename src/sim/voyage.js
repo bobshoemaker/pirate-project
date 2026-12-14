@@ -770,7 +770,7 @@ export class Voyage extends World {
     if (msg.c === 'salvage') return this.salvage(p, msg, say);
     if (msg.c === 'debugHome') return this.debugHome(p, say);
     if (msg.c === 'debugFog') return this.debugFog(p, say);
-    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'debugAmmo' || msg.c === 'debugItem' || msg.c === 'board') return super.command(id, msg);
+    if (msg.c === 'name' || msg.c === 'spawnEnemy' || msg.c === 'debugShip' || msg.c === 'debugWind' || msg.c === 'debugBoardable' || msg.c === 'debugLoot' || msg.c === 'debugWreck' || msg.c === 'debugAmmo' || msg.c === 'debugAssortment' || msg.c === 'debugItem' || msg.c === 'board') return super.command(id, msg);
     say('That can wait till you are home');
   }
 

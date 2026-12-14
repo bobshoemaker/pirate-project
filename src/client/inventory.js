@@ -6,7 +6,7 @@ import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice, resaleValue } from '../sim/fleet.js';
-import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout, partStats } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
@@ -369,9 +369,22 @@ export class Inventory {
     // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}<p>${esc(d.description)}</p><dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small>${esc(d.kind === 'part' ? 'mod' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
+  }
+  /**
+   * A mod's card: what it does, then a ruby socket (the filled one, as a mod looks fitted) over the guns and fittings it
+   * can be used with, each with its picture.
+   */
+  partFits(d) {
+    const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
+    // its changes as the stats sheet's gauges: the tick is the piece without it, the bar how good it leaves that number
+    // (a scale from 70% to 130%, so that small changes still show), green for a gain and red for a cost
+    const rows = partStats(d.part).map((r) => r.better === null
+      ? `<div class="st-row note ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><em>${esc(r.change)}</em></div>`
+      : `<div class="st-row ${r.good ? 'up' : 'down'}"><span>${esc(r.label)}</span><b><i style="width:${Math.max(0.02, Math.min(1, (r.better - 0.7) / 0.6)) * 100}%"></i><u style="left:50%"></u></b><em>${esc(r.change)}</em></div>`).join('');
+    return `<p>${esc(d.what)}</p><div class="pop-stats"><small>Tick = without this mod</small>${rows}</div><div class="pop-fits"><span class="pop-grade"><span class="work-slots"><i class="on"></i></span><span>Mod · can be used with</span></span><ul>${pieces}</ul></div>`;
   }
   /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
   popTip(el) {

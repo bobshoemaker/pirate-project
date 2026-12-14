@@ -286,7 +286,7 @@ export function think(ship, world, env) {
   if (brokeOff(ship, world, env, ai, foe)) return;
   // fired on from out of the fog: she can't make out who, but she makes for where the shot came from
   const seenFoe = foe && (!world.inSight || world.inSight(ship, foe, true)) ? foe : null;
-  if (foe && !seenFoe && ship.aggro.t !== ai.heardAt) {
+  if (foe && !seenFoe && ship.aggro && ship.aggro.t !== ai.heardAt) {   // (brokeOff may just have let the grudge go)
     ai.heardAt = ship.aggro.t;
     ai.search = { x: foe.x, y: foe.y, until: world.t + SEARCH_TIME };
   }

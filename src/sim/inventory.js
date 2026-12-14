@@ -10,41 +10,41 @@ const MODELED = new Set(['battery_light', 'battery_falconet', 'battery_medium', 
   ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks', 'furnace', 'grapnels', 'mortar', 'hoist', 'ram'].map((id) => 'upgrade_' + id)]);
 const modeled = (id) => MODELED.has(id) ? { icon: id } : {};
 const PLAIN_ITEMS = ({
-  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restore 30% hull. 15-second cooldown.' },
-  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restore 55% hull. Shares the 15-second repair cooldown. No crew or mast repair.' },
-  boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: '25% more sailing speed for 20 seconds. Does not stack.' },
+  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restores 30% of your hull. After using one, wait 15 seconds before the next repair kit.' },
+  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restores 55% of your hull. Uses the same 15-second wait as the small kit. Mends the hull only: not the crew, sails or masts.' },
+  boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: 'Your ship sails 25% faster for 20 seconds. Using a second one while it lasts does nothing.' },
   // stores for what a fight does to her besides holing the hull (CONSUMABLES below; their numbers are STORE_USE in
   // src/sim/ship.js). Buckets, canvas, the chest and the spar keep the hands busy a while: one of them at a time
-  fire_buckets: { name: 'Fire buckets', kind: 'consumable', weight: 12, price: 40, icon: 'fire_buckets', description: 'A nest of leather buckets and a tub to fill them from. Knocks a fire well down at once, and the wet deck puts the rest out faster and takes new fires half as often for 20 seconds.' },
-  canvas_bolt: { name: 'Bolt of canvas', kind: 'consumable', size: [2,1], weight: 15, price: 55, icon: 'canvas_bolt', description: 'Heavy sailcloth on a roll, with needles and twine. Patches 35 points back into every sail still standing, sailmaker or not.' },
-  surgeon_chest: { name: 'Surgeon’s chest', kind: 'consumable', size: [2,1], weight: 12, price: 140, icon: 'surgeon_chest', description: 'Saws, probes, lint and laudanum. Sends every wounded hand below back to the guns at once.' },
-  spare_spar: { name: 'Spare spar', kind: 'consumable', size: [3,1], weight: 30, price: 120, icon: 'spare_spar', description: 'A long spar with its tackle. Rigs a jury mast where one was shot away, once the wreckage is cut free, with or without a carpenter’s spare spars fitted.' },
-  grog: { name: 'Grog ration', kind: 'consumable', weight: 15, price: 50, icon: 'grog', description: 'A small cask of rum and water served out to the hands. For 30 seconds the guns load 20% faster and boarders fight 20% harder.' },
-  smoke_pots: { name: 'Smoke pots', kind: 'consumable', weight: 8, price: 90, icon: 'smoke_pots', description: 'Clay pots of damp powder and pitch, lit and slung over the side. For 15 seconds she lies in smoke: shot laid toward her from within range scatters far wider.' },
-  tallow: { name: 'Cask of tallow', kind: 'consumable', weight: 14, price: 60, icon: 'tallow', description: 'Tallow and slush paid down her sides from the chains. For 60 seconds her bottom is greased: she sails 12% faster, gathers way quicker and loses half as much of it in a turn.' },
-  powder_keg: { name: 'Powder keg', kind: 'consumable', weight: 18, price: 75, icon: 'powder_keg', description: 'A keg of powder with a slow match, dropped over the stern for whoever follows. It arms after a few seconds and goes off against the first hull that touches it, yours too. Shot or a burst nearby sets it off; its fuse burns down in 40 seconds.' },
-  jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Gold filigree and a sea-green stone. A valuable find for the hideout merchant.' },
-  fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'A crate of oranges and bananas. Trade goods to sell at home.' },
-  pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'A string of lustrous pearls recovered from a merchant chest.' },
-  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Sealed pepper and cinnamon. Compact merchant cargo worth selling to Old Tom.' },
-  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light, valuable cloth. Its long bundle can be rotated to fit a crowded hold.' },
-  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy scrap from a wreck. Modest resale value; leave it behind when better cargo appears.' },
+  fire_buckets: { name: 'Fire buckets', kind: 'consumable', weight: 12, price: 40, icon: 'fire_buckets', description: 'Puts out a small fire at once and cuts a big one nearly in half. For the next 20 seconds the wet deck makes the rest burn out faster, and new fires start half as often. Keeps the crew busy for 8 seconds.' },
+  canvas_bolt: { name: 'Bolt of canvas', kind: 'consumable', size: [2,1], weight: 15, price: 55, icon: 'canvas_bolt', description: 'Repairs every sail that is still standing by 35% of its strength. Works even without a sailmaker. Keeps the crew busy for 8 seconds.' },
+  surgeon_chest: { name: 'Surgeon’s chest', kind: 'consumable', size: [2,1], weight: 12, price: 140, icon: 'surgeon_chest', description: 'Sends all your wounded crew straight back to work, as many as there are empty places. Keeps the crew busy for 8 seconds.' },
+  spare_spar: { name: 'Spare spar', kind: 'consumable', size: [3,1], weight: 30, price: 120, icon: 'spare_spar', description: 'Puts up a temporary mast where one was shot down. The fallen mast must be cut away first. Works even without the Spare spars fitting. The new mast is weak and its sails start at 30%. Keeps the crew busy for 8 seconds.' },
+  grog: { name: 'Grog ration', kind: 'consumable', weight: 15, price: 50, icon: 'grog', description: 'For 30 seconds your guns reload 20% faster and your boarders fight 20% harder. Only at sea.' },
+  smoke_pots: { name: 'Smoke pots', kind: 'consumable', weight: 8, price: 90, icon: 'smoke_pots', description: 'Hides your ship in thick smoke for 15 seconds. Enemy shots aimed at you scatter far more widely, and their swivels and muskets hit less.' },
+  tallow: { name: 'Cask of tallow', kind: 'consumable', weight: 14, price: 60, icon: 'tallow', description: 'For 60 seconds your ship sails 12% faster, speeds up quicker and loses only half as much speed in turns.' },
+  powder_keg: { name: 'Powder keg', kind: 'consumable', weight: 18, price: 75, icon: 'powder_keg', description: 'A floating bomb you drop behind your ship. After a few seconds it is ready, and it explodes when any ship touches it, yours too. A cannonball or an explosion close by also sets it off, and it blows up on its own after 40 seconds.' },
+  jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Valuable loot: sell it at the hideout.' },
+  fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'Cheap trade goods: sell them at home.' },
+  pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'Valuable loot: sell it at the hideout.' },
+  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Valuable cargo that takes little room: sell it to Old Tom.' },
+  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light and valuable cargo. Press R while carrying it to turn it and fit it into a crowded hold.' },
+  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy and worth little: leave it behind when you find better cargo.' },
   // Supplies for a voyage (sprite stacks and icons: tools/build_supplies.py); count is how many a full lot holds (shown
   // on its cell), unit what they are. Shot comes in lots of one cell each, so a captain chooses how many to carry; planks
   // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
-  round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Two dozen loose iron balls for holing hulls: one for each gun each time it fires.' },
-  chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Eight pairs of balls on slack chains, for cutting rigging and bringing down canvas.' },
-  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'Stands of grape: small balls round a spindle, sewn up in canvas, for sweeping a deck.' },
-  swivel_shot_1: { count: 12, unit: 'charges', name: 'Swivel shot', kind: 'supply', size: [1,1], weight: 5, price: 10, icon: 'swivel_shot_1', description: 'A box of small lead balls, a dozen charges for the swivel guns on the rail. Swivels fire nothing else.' },
-  mortar_shell_1: { count: 4, unit: 'shells', name: 'Mortar shells', kind: 'supply', size: [1,1], weight: 16, price: 40, icon: 'mortar_shell_1', description: 'Four hollow iron shells packed with powder, each with a fuse in its brass plug, bedded in straw. The mortar fires nothing else: a shell a bomb.' },
-  planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards for the carpenter to patch shot holes.' },
-  planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'Eight boards, end grain fresh-cut and pale, for patching shot holes.' },
-  planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'Fifteen boards lashed in a bundle on bearers, enough timber for heavy repairs.' },
+  round_shot_1: { count: 24, unit: 'balls', name: 'Round shot', kind: 'supply', size: [1,1], weight: 10, price: 12, icon: 'round_shot_1', description: 'Plain iron cannonballs, best for making holes in a hull. Each gun uses one ball every time it fires.' },
+  chain_shot_1: { count: 8, unit: 'shot', name: 'Chain shot', kind: 'supply', size: [1,1], weight: 8, price: 20, icon: 'chain_shot_1', description: 'Two balls joined by a chain. They spin through the air and tear sails and ropes, slowing the enemy down.' },
+  grapeshot_1: { count: 6, unit: 'stands', name: 'Grapeshot', kind: 'supply', size: [1,1], weight: 6, price: 16, icon: 'grapeshot_1', description: 'A bag of small iron balls that spread out like a giant shotgun blast. Best against the enemy’s crew at close range.' },
+  swivel_shot_1: { count: 12, unit: 'charges', name: 'Swivel shot', kind: 'supply', size: [1,1], weight: 5, price: 10, icon: 'swivel_shot_1', description: 'Ammunition for swivel guns, and the only thing they can fire. Each charge is a handful of small lead balls.' },
+  mortar_shell_1: { count: 4, unit: 'shells', name: 'Mortar shells', kind: 'supply', size: [1,1], weight: 16, price: 40, icon: 'mortar_shell_1', description: 'Ammunition for the mortar, and the only thing it can fire. Each shell is a hollow iron ball full of powder, with a fuse that sets it off where it lands.' },
+  planks_1: { count: 3, unit: 'boards', name: 'Planks', kind: 'supply', size: [2,1], weight: 10, price: 20, icon: 'planks_1', description: 'A few sawn boards. Not used for repairs yet: for now they are cargo to sell.' },
+  planks_2: { count: 8, unit: 'boards', name: 'Stack of planks', kind: 'supply', size: [3,1], weight: 25, price: 55, icon: 'planks_2', description: 'A stack of eight boards. Not used for repairs yet: for now they are cargo to sell.' },
+  planks_3: { count: 15, unit: 'boards', name: 'Bundle of planks', kind: 'supply', size: [3,2], weight: 50, price: 110, icon: 'planks_3', description: 'A bundle of fifteen boards. Not used for repairs yet: for now they are cargo to sell.' },
   // Plunder in gold: coins in piles, each a lot of one cell whose count is how much gold is left in it, COIN_PILE at most, as shot is in lots. It looks a handful, a heap or a mound as it fills (coinArt).
   // Coin comes home as gold to the captain's name (takeGold). A chest to carry more in less room is meant to come later,
   // as something a captain brings
-  coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Gold coins and a few silver ones, counted out in stacks on the boards: a hundred gold to a pile at most. Yours once you get it home.' },
-  treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell safely at the hideout for one gold per unit.' },
+  coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Gold coins, up to 100 to a pile. They are yours once you get them home.' },
+  treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell it at the hideout for 1 gold each.' },
   ...Object.fromEntries(Object.keys(BATTERY).map((id) => ['battery_' + id, batteryItem(id)])),
   ...Object.fromEntries(Object.keys(UPGRADES).map((id) => ['upgrade_' + id, upgradeItem(id)])),
   ...Object.fromEntries(Object.keys(WORK).map((w) => ['part_' + w, partItem(w)])),
@@ -65,10 +65,12 @@ function upgradeItem(id) {
 function partItem(w) {
   const W = WORK[w];
   const fits = W.on.map((m) => MOUNTS[m]).join(' or ');
-  const pieces = [...Object.keys(BATTERY).filter((b) => workFits(w, BATTERY[b], null)).map((b) => BATTERY[b].name),
-    ...Object.keys(UPGRADES).filter((u) => workFits(w, null, UPGRADES[u])).map((u) => UPGRADES[u].name)];
-  return { name: W.name, kind: 'part', fits, ...(W.sold ? {} : { found: true }), size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
-    description: `${W.about} It needs ${fits}: ${pieces.join(', ')}. It goes into a free socket and comes out again whole.` };
+  // the guns and fittings it goes into, as their item ids: the card under the pointer lists them under a ruby socket
+  const fitsInto = [...Object.keys(BATTERY).filter((b) => workFits(w, BATTERY[b], null)).map((b) => 'battery_' + b),
+    ...Object.keys(UPGRADES).filter((u) => workFits(w, null, UPGRADES[u])).map((u) => 'upgrade_' + u)];
+  const pieces = fitsInto.map((id) => (id.startsWith('battery_') ? BATTERY : UPGRADES)[id.replace(/^[a-z]+_/, '')].name);
+  return { name: W.name, kind: 'part', fits, fitsInto, about: W.about, what: W.what, part: w, ...(W.sold ? {} : { found: true }), size: [1, 1], weight: 4, price: W.price, icon: 'part_' + w,
+    description: `${W.about} Fits ${fits}: ${pieces.join(', ')}.` };
 }
 /** What every battery and fitting item has: its condition (grade: how many mods it takes) and the mods on it (work). */
 function pieceFields(id, plain) { return { grade: gradeOf(id), work: workOf(id), ...(/[+#]/.test(id) ? { base: plain } : {}) }; }

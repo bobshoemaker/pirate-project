@@ -6,7 +6,7 @@ Captains now start in their hideout with a weak beginner boat (12 cargo cells), 
 
 There is no free roaming on the Caribbean any more: your cove is home, and you only put to sea on a voyage. At the cove, **Choose a voyage** (the cove panel or the inventory's footer, or **V** or **H**) opens the voyage picker; pick a map and the active ship sails there with what is fitted and stowed in her hold. Slow near floating ship cargo or wrecks and use **Search nearby** in Inventory. Get out by a way off the map's edge before time runs out and you come home to the cove with her hold (the plunder in it as gold); sink, run out of time or leave and she is lost with everything aboard, and your beginner boat waits at the cove. Store and sell extracted plunder at home. Stash transfers are unavailable at sea, but she can be refitted at sea from her own hold: drag a fitting or a battery from the hold onto its socket (or click it, then the socket), and what comes off goes into the hold, which needs room for it. Fitting at sea is refused while she is sinking, on fire or in a fight (hit in the last 30 seconds), and the storehouse cannot be reached from sea. **Every fitting shows on her**, each its own way, at sea and in the ledger's portrait (`src/client/fitlook.js`). The battery's guns change metal (bronze for falconets and culverins, black for heavy guns and carronades, pale steel for long guns) and short guns stand less far out of their ports; gunlocks put brass at every gun's breech. Copper sheathing colors her bottom at the waterline, iron hull bands are dark bands down her side and doubled oak planking darkens it. Racing canvas is whiter, heavy canvas duller, and quick-setting sails have a red band across them. Swivel guns stand on her rails, chase guns run out at her bow and stern, and spare spars lie on crutches in her waist. What is below decks shows by what it puts above: reinforced ribs as two tarred wales and riders down her side, a reinforced stern as riveted iron over her stern and quarters, internal bracing as a hogging truss either side of her deck, bulkheads as her hatches battened down under black tarpaulins, a lined magazine as a ring of fire buckets round her mainmast. Handy lateen sails add a lateen jigger right aft; studding sails go out beyond her yardarms (on a ship without square yards, a spritsail under her bow); chain slings hang her yards in iron; tight rigging is black tarred stays from her mastheads. The specialists bring their own things on deck: hammocks in the rail nettings for extra quarters, shot in garlands and a pyramid of it for a master gunner, planks, a bench and a tool chest for the carpenter's crew, bolts of canvas for a sailmaker, an awninged sick berth for a surgeon, red waistcloths along her rails for marines, the ship's boat between her masts for a bosun; an extra hold puts casks and crates on her forecastle, a strongbox stands gilt and ironbound on her quarterdeck. Each is a stack of its own, `<ship>_fit_<fitting>` from `tools/build_assets.py` (those that go with a rig, `<ship>_<rig>_fit_<fitting>`, turn with its yards and set and furl with its sails), with a place of its own on her deck so that any of them can be fitted together. The debug order that changes her ship can take `fit: { battery, upgrades }`, to see how they look. Other captains' ships are drawn plain, because their loadouts are not sent to other players. In the simulation this is the World's `freeRoam` option, off in the game; the tests switch it on to try ships at sea on the Caribbean. A captain saved at sea on the old open Caribbean comes home to the cove with her cargo.
 
-Hull repair kits restore 30% hull, with a 15-second cooldown. Sail stimulants grant 25% speed for 20 seconds and cannot stack. Repair kits and speed boosts occupy one cell; larger loot and equipment span multiple cells. Shot is carried in the hold and used up as the guns fire, in lots of one cell each (24 round shot, 8 chain shot or 6 stands of grape to a lot, 12 charges of swivel shot, which the swivel guns fire and nothing else does, and 4 mortar shells, which only the mortar fires), so a captain chooses how many lots of each to bring; planks for repairs come in three sizes. Trays and crates of shot in an older save become lots of one cell holding as much. Crew specialists currently use the existing ship-stat upgrade system. Sinking loses the deployed ship, equipment, and cargo (the cargo is left in her wreck, for others to search); the always-available beginner boat allows another attempt. At home, **Recrew & provision · 35 gold** fills missing crew and fitted spare spars without repairing damage. New quarters and spars may need this service; fitting, switching and reconnecting never replenish them. Existing damage-gated home patching can still replenish resources for free. Basic light batteries have no resale value. Existing loadouts are migrated without charging for their fitted equipment.
+Hull repair kits restore 30% hull, with a 15-second cooldown. Sail stimulants grant 25% speed for 20 seconds and cannot stack. Repair kits and speed boosts occupy one cell; larger loot and equipment span multiple cells. Shot is carried in the hold and used up as the guns fire, in lots of one cell each (24 round shot, 8 chain shot or 6 stands of grape to a lot, 12 charges of swivel shot, which the swivel guns fire and nothing else does, and 4 mortar shells, which only the mortar fires), so a captain chooses how many lots of each to bring; planks come in three sizes (they are cargo to sell for now: nothing in the game uses them for repairs yet). Trays and crates of shot in an older save become lots of one cell holding as much. Crew specialists currently use the existing ship-stat upgrade system. Sinking loses the deployed ship, equipment, and cargo (the cargo is left in her wreck, for others to search); the always-available beginner boat allows another attempt. At home, **Recrew & provision · 35 gold** fills missing crew and fitted spare spars without repairing damage. New quarters and spars may need this service; fitting, switching and reconnecting never replenish them. Existing damage-gated home patching can still replenish resources for free. Basic light batteries have no resale value. Existing loadouts are migrated without charging for their fitted equipment.
 
 **Stores for a fight.** Besides the hull repair kits, eight consumables answer what a fight does to her, or help her win or slip out of one. Use them from the hold in the ledger (the Use button says why one can't be used yet), or put them on the [quick bar](#the-quick-bar) and use them with the keys 1 to 6:
 
@@ -130,7 +130,7 @@ python3 -m http.server 8000
 | V | Voyages: pick a far sea to sail out to, from your cove |
 | Mouse wheel | Zoom, smoothly: the view glides in or out about a fifth per notch, a trackpad zooms as finely as your fingers move, and a pinch works too. It starts at a crisp scale that suits your screen and goes from 2 to 12 screen pixels per art pixel (further out with the free camera) |
 | / | Fold the list of controls (bottom left) down to its heading, or open it again. Clicking the heading does the same; the choice is remembered |
-| B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked). The panel also brings a crippled ship alongside to board, and **Floating loot** sets six crates of cargo (40 to 140 gold's worth each) floating just ahead of the bow, to sail over and haul aboard, and **Wreck to search** sets a sunk pirate's cargo adrift alongside, to search and drag into the hold. On a voyage, **Home to the cove** (in the panel, or **Debug: home to the cove** with the debug buttons) ends the voyage at once as if she had got out by a way off the chart, her hold and her coin with her, and the page goes straight to the cove. **Equipment** hands over any gun battery, fitting, part or consumable (repair kits, sail stimulant) one at a click, worn, sound or pristine as picked above them, into the hold at sea or the storehouse at the cove; the panel stays open to take several. B opens the panel at the cove too |
+| B | Debug: change ship or map (in a session launched from the menu with the debug panel ticked). The panel also brings a crippled ship alongside to board, and **Floating loot** sets six crates of cargo (40 to 140 gold's worth each) floating just ahead of the bow, to sail over and haul aboard, and **Wreck to search** sets a sunk pirate's cargo adrift alongside, to search and drag into the hold. On a voyage, **Home to the cove** (in the panel, or **Debug: home to the cove** with the debug buttons) ends the voyage at once as if she had got out by a way off the chart, her hold and her coin with her, and the page goes straight to the cove. **Equipment** hands over any gun battery, fitting, part or consumable (repair kits, sail stimulant) one at a click, worn, sound or pristine as picked above them, into the hold at sea or the storehouse at the cove; the panel stays open to take several. **Assorted items** fills the hold at sea with a random mix for trying the inventory out: three lots of plunder, three of shot and planks, three stores, a battery and two fittings (each worn, sound or pristine at random), two parts and some coin, as many as fit; at the cove the same mix goes into the storehouse, without the coin. **Fog** rolls fog in for two minutes, or clears it. B opens the panel at the cove too |
 | K | Debug: spawn an enemy ship nearby, already coming for you (also a button in the debug panel under the ship's panel, top left). A pirate captain gets a navy frigate, anyone else a pirate brig, schooner or brigantine; at most six at a time. `NO_DEBUG=1 npm start` turns it off on a server |
 | (button) | Debug: wind astern (a button in the debug panel under the ship's panel). The wind comes round to blow the way your ship is heading, for everyone on that sea, and goes on veering and backing a little from there as usual. Refused under `NO_DEBUG=1` |
 | G | Debug: free camera (also a button in the debug panel under the ship's panel, top left). The camera leaves the ship so you can look over the land and sea: WASD, the arrow keys or a drag pan it (hold Shift for faster), Q / E turn it, and the wheel zooms out further than usual. The ship sails on as you left her, and the panel gives the camera's latitude and longitude. G, Esc or the button again goes back to the ship |
@@ -418,121 +418,121 @@ Every hull has a sheer (the rail sweeps up to the bow and the stern), a rounded 
 
 A hold unit is 24 gold's worth of cargo: a war canoe carries 96, a sloop 240, a xebec 288, a schooner 336, a brigantine 432, a brig 600, a frigate 720, a dhow 1,080, a junk 1,200, a galleon 1,680, a fluyt 1,920.
 
-**Parts.** Guns and fittings are modded with parts, and you fit them yourself. Each part is made for one thing: it goes on a **mount**, and every gun and fitting has a few mounts, some its own and some it shares with others of its kind. Quick tackle goes on truck carriages, so it fits light, medium, heavy and long guns and culverins, but not carronades, which stand on slides and take slide rollers and elevating screws instead. Iron knees go on oak timbers (ribs, doubled oak, the stern, bulkheads, bracing), and a gunner's quadrant only on a master gunner. A rum ration goes on any hands aboard. So every piece takes four to eight parts, and each part is for the pieces it suits. A part is an item like any other. The traders sell most of them, each the parts of their own trade, and more as they trust you more (their tier, from their deliveries): Mara Vane the guns', hulls' and most rigs' parts, Inez Salcedo the deck guns', gunlocks', furnace's, hoist's and mortar's, Nessa Bell the specialists' and boarders', and Old Tom the hold's and some rigging. A few are only ever found at sea, and Old Tom buys those back. All of them turn up at sea: a merchant carries the parts of hulls, rigs, hands and holds, a pirate those of guns, deck guns and fighting men, and a wreck anything. How many parts a piece takes depends on its condition: a worn piece has one socket, a sound one two, a pristine one three. To fit one, drag the part onto the gun or fitting, or pick the piece and choose **Fit** under **Parts** on its card (or pick the part and choose the piece it goes **Into**). A part that doesn't suit says what it needs ("That part needs truck carriages"). Each filled socket on the card has a **Take out** button, and the part comes out whole, into the same chest or hold, or into the other at home if there's no room. At home it's done in the storehouse and the hold alike, and between the two; at sea only in the hold. A piece fitted to the ship has to be taken off before its parts can be changed. No part goes on twice. Most are a gain with a cost, as the fittings are, and the few that are only gains are small.
+**Parts.** Guns and fittings are modded with parts, and you fit them yourself. Each part is made for one thing: it goes on a **mount**, and every gun and fitting has a few mounts, some its own and some it shares with others of its kind. Quick tackle goes on wheeled carriages, so it fits light, medium, heavy and long guns and culverins, but not carronades, which stand on slides and take slide rollers and elevating screws instead. Iron knees go on oak timbers (ribs, doubled oak, the stern, bulkheads, bracing), and a gunner's quadrant only on a master gunner. A rum ration goes on any hands aboard. So every piece takes four to eight parts, and each part is for the pieces it suits. A part is an item like any other. The traders sell most of them, each the parts of their own trade, and more as they trust you more (their tier, from their deliveries): Mara Vane the guns', hulls' and most rigs' parts, Inez Salcedo the deck guns', gunlocks', furnace's, hoist's and mortar's, Nessa Bell the specialists' and boarders', and Old Tom the hold's and some rigging. A few are only ever found at sea, and Old Tom buys those back. All of them turn up at sea: a merchant carries the parts of hulls, rigs, hands and holds, a pirate those of guns, deck guns and fighting men, and a wreck anything. How many parts a piece takes depends on its condition: a worn piece has one socket, a sound one two, a pristine one three. To fit one, drag the part onto the gun or fitting, or pick the piece and choose **Fit** under **Parts** on its card (or pick the part and choose the piece it goes **Into**). A part that doesn't suit says what it needs ("That part needs wheeled carriages"). Hovering over a part shows what it changes as gauges like the ship stats sheet's (the tick is the piece without it, green a gain and red a cost, on a scale from 70% to 130% so small changes show), then a red-stone socket, "Mod · can be used with", and every gun and fitting it goes into, each with its picture. Each filled socket on the card has a **Take out** button, and the part comes out whole, into the same chest or hold, or into the other at home if there's no room. At home it's done in the storehouse and the hold alike, and between the two; at sea only in the hold. A piece fitted to the ship has to be taken off before its parts can be changed. No part goes on twice. Most are a gain with a cost, as the fittings are, and the few that are only gains are small.
 
 Parts that work on a fitting work with what the fitting does: iron knees in reinforced ribs add to the hull the ribs give. Some reach things no fitting changes, such as how wide the chase guns train, how far swivels and muskets reach, how close the mortar's bombs fall, how sound a ship grapnels can board, how hard the ram hits and how hard her bow takes it, how hot the furnace's shot is, how far the sailmaker patches canvas, and how much a full hold slows her.
 
 | Mount | Goes on | Part | What it does | Price | Sold by |
 | --- | --- | --- | --- | --- | --- |
-| Truck carriages | light guns, medium guns, heavy guns, long guns, culverins | Quick tackle | reloads 8% faster, groups 6% looser | 280 gold | Mara I |
-|  |  | Light carriages | weighs 20% less, groups 6% looser | 220 gold | Mara I |
+| Wheeled carriages | light guns, medium guns, heavy guns, long guns, culverins | Quick tackle | reloads 8% faster, scatters 6% more | 280 gold | Mara I |
+|  |  | Light carriages | weighs 20% less, scatters 6% more | 220 gold | Mara I |
 |  |  | Iron-shod trucks | reloads 4% faster, weighs 8% more | 200 gold | Mara I |
 | Slide carriages | carronades | Elevating screws | reaches 12% farther, reloads 5% slower | 280 gold | Mara II |
-|  |  | Slide rollers | reloads 8% faster, groups 8% looser | 240 gold | Mara II |
-| Swivel yokes | falconets | Long tillers | groups 12% tighter, reloads 5% slower | 180 gold | Mara I |
-|  |  | Bushed pivots | reloads 7% faster, groups 5% looser | 160 gold | Mara I |
-|  |  | Forged yokes | weighs 20% less, loses its punch 8% sooner | 140 gold | Mara I |
+|  |  | Slide rollers | reloads 8% faster, scatters 8% more | 240 gold | Mara II |
+| Swivel mounts | falconets | Long tillers | scatters 12% less, reloads 5% slower | 180 gold | Mara I |
+|  |  | Brass pivots | reloads 7% faster, scatters 5% more | 160 gold | Mara I |
+|  |  | Forged yokes | weighs 20% less, loses its force 8% sooner at range | 140 gold | Mara I |
 | Cast-iron guns | light guns, medium guns, heavy guns, long guns, carronades | Full-charge ladles | hits 10% harder, reloads 9% slower | 300 gold | Mara II |
-|  |  | Shot gauges | groups 10% tighter, reloads 4% slower | 240 gold | Mara II |
-| Bronze guns | culverins, falconets | Polished bores | keeps its punch 10% longer, the ball flies 8% faster, reloads 4% slower | 320 gold | Mara II |
-|  |  | Chambered breeches | hits 8% harder, groups 6% looser | 340 gold | found at sea |
-| Long barrels | long guns, culverins | Sights and quoins | groups 15% tighter, reaches 5% farther | 260 gold | Mara I |
+|  |  | Shot gauges | scatters 10% less, reloads 4% slower | 240 gold | Mara II |
+| Bronze guns | culverins, falconets | Polished bores | keeps its force 10% longer at range, the ball flies 8% faster, reloads 4% slower | 320 gold | Mara II |
+|  |  | Chambered breeches | hits 8% harder, scatters 6% more | 340 gold | found at sea |
+| Long barrels | long guns, culverins | Sights and wedges | scatters 15% less, reaches 5% farther | 260 gold | Mara I |
 |  |  | Jointed rammers | reloads 7% faster, weighs 6% more | 260 gold | Mara II |
-| A great bore | heavy guns, carronades | Double breeching | hits 6% harder, weighs 10% more | 300 gold | Mara III |
-|  |  | Felt wads | keeps its punch 12% longer, reloads 5% slower | 260 gold | found at sea |
-| Oak timbers | reinforced ribs, reinforced bulkheads, internal bracing, doubled oak planking, reinforced stern | Locust treenails | +4% hull, 1% slower | 260 gold | Mara I |
-|  |  | Iron knees | +6% hull, weighs 15% more | 340 gold | Mara II |
-|  |  | Seasoned timber | weighs 20% less, -2% hull | 240 gold | Mara I |
-| Inside framing | reinforced ribs, reinforced bulkheads, internal bracing | Riders and standards | +6% hull, turns 2% slower | 320 gold | Mara II |
-|  |  | Breast shores | 5% less hull damage, 1% slower | 280 gold | Mara II |
+| A wide bore | heavy guns, carronades | Double breeching | hits 6% harder, weighs 10% more | 300 gold | Mara III |
+|  |  | Felt wads | keeps its force 12% longer at range, reloads 5% slower | 260 gold | found at sea |
+| Oak timbers | reinforced ribs, reinforced bulkheads, internal bracing, doubled oak planking, reinforced stern | Locust pegs | +4% hull strength, 1% slower | 260 gold | Mara I |
+|  |  | Iron knees | +6% hull strength, weighs 15% more | 340 gold | Mara II |
+|  |  | Seasoned timber | weighs 20% less, -2% hull strength | 240 gold | Mara I |
+| Inside framing | reinforced ribs, reinforced bulkheads, internal bracing | Inner timbers | +6% hull strength, turns 2% slower | 320 gold | Mara II |
+|  |  | Cross beams | each hit does 5% less damage, 1% slower | 280 gold | Mara II |
 | Outer planking | doubled oak planking, iron hull bands, copper sheathing | Pitch and oakum | 1.5% faster, weighs 10% more | 220 gold | Mara I |
-|  |  | White stuff | 1% faster, turns 1% quicker, fires start 5% more often | 200 gold | Old I |
-| Armored sides | doubled oak planking, reinforced stern, iron hull bands | Bolted backing | 7% less hull damage, weighs 15% more | 360 gold | Mara II |
-|  |  | Sloped strakes | 15% less raking harm, 3% less hull damage, turns 1% slower | 340 gold | Mara III |
-|  |  | Rolled plates | weighs 25% less, 5% more hull damage | 300 gold | Mara II |
+|  |  | Bottom paint | 1% faster, turns 1% faster, fires start 5% more often | 200 gold | Old I |
+| Armored sides | doubled oak planking, reinforced stern, iron hull bands | Bolted backing | each hit does 7% less damage, weighs 15% more | 360 gold | Mara II |
+|  |  | Sloped strakes | 15% less damage from shots through the stern, each hit does 3% less damage, turns 1% slower | 340 gold | Mara III |
+|  |  | Rolled plates | weighs 25% less, each hit does 5% more damage | 300 gold | Mara II |
 | Copper sheathing | copper sheathing | Felt underlay | 2% faster, weighs 10% more | 300 gold | Mara II |
 |  |  | Thin sheets | weighs 40% less, 1% slower | 220 gold | Mara I |
-|  |  | Burnished sheets | 2% faster, turns 1% slower | 420 gold | found at sea |
-| A ram bow | iron ram | Bronze beak | the ram does 25% more harm, weighs 10% more | 420 gold | found at sea |
-|  |  | Barbed spur | the ram does 15% more harm, 1% slower | 300 gold | Mara II |
-|  |  | Bow knees | her bow takes 30% less, weighs 15% more | 280 gold | Mara II |
-|  |  | Fine cutwater | 1.5% faster, the ram does 10% less harm | 260 gold | Mara I |
+|  |  | Polished sheets | 2% faster, turns 1% slower | 420 gold | found at sea |
+| A ram bow | iron ram | Bronze beak | the ram does 25% more damage, weighs 10% more | 420 gold | found at sea |
+|  |  | Barbed spur | the ram does 15% more damage, 1% slower | 300 gold | Mara II |
+|  |  | Bow knees | your bow takes 30% less damage when ramming, weighs 15% more | 280 gold | Mara II |
+|  |  | Fine cutwater | 1.5% faster, the ram does 10% less damage | 260 gold | Mara I |
 | A powder room | lined magazine | Copper-lined boxes | fires start 10% less often, weighs 20% more | 300 gold | Mara II |
-|  |  | Fearnought screens | fires spread 15% slower, weighs 20% more | 260 gold | Mara I |
+|  |  | Wet wool screens | fires spread 15% slower, weighs 20% more | 260 gold | Mara I |
 |  |  | Wetted blankets | fires start 10% less often, reloads 2% slower | 200 gold | Mara I |
-|  |  | Passing scuttles | reloads 3% faster, fires start 8% more often | 280 gold | Inez II |
-| Sails | handy lateen sails, quick-setting sails, racing canvas, heavy canvas, studding sails | Bolt-ropes | sails take 10% less damage, sails set 5% slower | 240 gold | Mara I |
+|  |  | Powder hatches | reloads 3% faster, fires start 8% more often | 280 gold | Inez II |
+| Sails | handy lateen sails, quick-setting sails, racing canvas, heavy canvas, studding sails | Bolt-ropes | sails take 10% less damage, sets and takes in sail 5% slower | 240 gold | Mara I |
 |  |  | Fine flax | 1.5% faster, sails take 8% more damage | 320 gold | Mara II |
-|  |  | Reef points | sails set 10% faster, 1% slower | 200 gold | Mara I |
-|  |  | Doubled leeches | sails take 8% less damage, 0.5% slower | 220 gold | Old I |
-| Running rigging | handy lateen sails, quick-setting sails, racing canvas, heavy canvas, studding sails, chain slings, tight rigging | Brass sheaves | sails and capstan 6% quicker, sails set 4% faster | 360 gold | Mara III |
-|  |  | Tarred hemp | sails take 7% less damage, sails and capstan 3% slower | 200 gold | Old I |
-| Standing rigging | spare spars, chain slings, tight rigging | Preventer stays | masts take 15% less damage, sails set 4% slower | 260 gold | Old II |
-|  |  | Rigging screws | points 2° closer to the wind, sails and capstan 2% slower | 340 gold | found at sea |
+|  |  | Reef points | sets and takes in sail 10% faster, 1% slower | 200 gold | Mara I |
+|  |  | Doubled sail edges | sails take 8% less damage, 0.5% slower | 220 gold | Old I |
+| Running rigging | handy lateen sails, quick-setting sails, racing canvas, heavy canvas, studding sails, chain slings, tight rigging | Brass sheaves | sails and capstan work 6% faster, sets and takes in sail 4% faster | 360 gold | Mara III |
+|  |  | Tarred hemp | sails take 7% less damage, sails and capstan work 3% slower | 200 gold | Old I |
+| Standing rigging | spare spars, chain slings, tight rigging | Preventer stays | masts take 15% less damage, sets and takes in sail 4% slower | 260 gold | Old II |
+|  |  | Rigging screws | sails 2° closer into the wind, sails and capstan work 2% slower | 340 gold | found at sea |
 |  |  | Iron fish-plates | yards break 15% less often, turns 1% slower | 240 gold | Mara I |
 | Spars | handy lateen sails, studding sails, spare spars | Pine spars | weighs 30% less, masts take 8% more damage | 220 gold | Old I |
-| Spare spars | spare spars | Spare topmast | 1 more spare, weighs 30% more | 400 gold | Old III |
-|  |  | Fishes and woolding | steps a spare 30% faster, weighs 10% more | 260 gold | Old II |
-| Chase guns | chase guns | Traversing beds | chase guns train 40% wider, chase guns reload 5% slower | 340 gold | Inez II |
+| Spare spars | spare spars | Spare topmast | carries 1 more spare mast, weighs 30% more | 400 gold | Old III |
+|  |  | Mast splints | puts up a spare mast 30% faster, weighs 10% more | 260 gold | Old II |
+| Chase guns | chase guns | Turning beds | chase guns aim 40% wider, chase guns reload 5% slower | 340 gold | Inez II |
 |  |  | Chase tackle | chase guns reload 20% faster, weighs 10% more | 280 gold | Inez I |
-|  |  | Wide chase ports | chase guns train 25% wider, -1% hull | 240 gold | found at sea |
-|  |  | Shot lockers forward | chase guns reload 10% faster, 2% less hold | 220 gold | Inez I |
-| Swivel guns | swivel guns | Wide mouths | swivels hit 25% harder, swivels reach 15% shorter | 220 gold | Inez I |
-|  |  | Long swivel barrels | swivels reach 30% farther, swivels hit 10% softer | 260 gold | Inez II |
+|  |  | Wide chase ports | chase guns aim 25% wider, -1% hull strength | 240 gold | found at sea |
+|  |  | Shot lockers forward | chase guns reload 10% faster, 2% less cargo room | 220 gold | Inez I |
+| Swivel guns | swivel guns | Wide mouths | swivels hit 25% more men, swivels reach 15% shorter | 220 gold | Inez I |
+|  |  | Long swivel barrels | swivels reach 30% farther, swivels hit 10% fewer men | 260 gold | Inez II |
 |  |  | Pivot stocks | swivels fire 20% faster, weighs 20% more | 200 gold | Inez I |
 | The gun deck | gunlocks, shot furnace, powder hoist | Flannel cartridges | reloads 4% faster, fires start 6% more often | 260 gold | Inez II |
 |  |  | Match tubs | fires start 8% less often, reloads 2% slower | 180 gold | Inez I |
 | Gunlocks | gunlocks | Brass pans | reloads 3% faster, weighs 20% more | 280 gold | Inez II |
-|  |  | Spare flints | groups 5% tighter, reloads 1% slower | 200 gold | Inez I |
+|  |  | Spare flints | scatters 5% less, reloads 1% slower | 200 gold | Inez I |
 |  |  | Goose-quill tubes | reloads 4% faster, fires start 5% more often | 260 gold | found at sea |
 | A shot furnace | shot furnace | Larger grate | hot shot starts 25% more fires, fires start 8% more often | 300 gold | Inez II |
 |  |  | Firebrick lining | fires start 15% less often, weighs 20% more | 280 gold | Inez I |
-|  |  | Bellows | reloads 4% faster, sails and capstan 2% slower | 240 gold | Inez II |
-| A powder hoist | powder hoist | Double whip | reloads 3% faster, fires start 3% more often | 220 gold | Inez I |
+|  |  | Bellows | reloads 4% faster, sails and capstan work 2% slower | 240 gold | Inez II |
+| A powder hoist | powder hoist | Double pulley | reloads 3% faster, fires start 3% more often | 220 gold | Inez I |
 |  |  | Leather hoses | fires start 10% less often, weighs 20% more | 240 gold | Inez II |
 | Boarders | swivel guns, grapnels, marines | Boarding axes | boarders fight 12% harder, weighs 20% more | 260 gold | Nessa I |
 |  |  | Grenadoes | boarders fight 10% harder, fires start 5% more often | 280 gold | Inez II |
 |  |  | Boarding nettings | boarders fight 8% harder, 0.5% slower | 220 gold | Nessa II |
-| Grapnels | grapnels | Chain lines | grapnels board at 5% more hull, weighs 30% more | 300 gold | Inez II |
-|  |  | Long throw-lines | grapnels reach 40% farther, grapnels hold at 10% less speed | 240 gold | Inez I |
-|  |  | Barbed flukes | grapnels hold at 25% more speed, grapnels reach 10% shorter | 260 gold | found at sea |
-| A mortar | mortar | Iron bed | bombs fall 20% closer, weighs 10% more | 340 gold | Inez II |
-|  |  | Mortar arc | bombs fall 12% closer, the mortar loads 5% slower | 260 gold | Inez I |
-|  |  | Carcass fuses | bombs start 40% more fires, bombs do 10% less harm | 300 gold | Inez III |
-|  |  | Heavy charge | bombs do 20% more harm, the mortar loads 10% slower | 320 gold | found at sea |
+| Grapnels | grapnels | Chain lines | grapnels can board her with 5% more hull left, weighs 30% more | 300 gold | Inez II |
+|  |  | Long throw-lines | grapnels reach 40% farther, grapnels catch only at 10% smaller speed differences | 240 gold | Inez I |
+|  |  | Barbed flukes | grapnels catch at 25% bigger speed differences, grapnels reach 10% shorter | 260 gold | found at sea |
+| A mortar | mortar | Iron bed | bombs land 20% closer to the aim, weighs 10% more | 340 gold | Inez II |
+|  |  | Aiming arc | bombs land 12% closer to the aim, the mortar loads 5% slower | 260 gold | Inez I |
+|  |  | Fire shells | bombs start 40% more fires, bombs do 10% less damage | 300 gold | Inez III |
+|  |  | Heavy charge | bombs do 20% more damage, the mortar loads 10% slower | 320 gold | found at sea |
 |  |  | Shell crane | the mortar loads 15% faster, weighs 10% more | 280 gold | Inez II |
-| Hands aboard | extra quarters, master gunner, carpenter’s crew, sailmaker, surgeon, marines, bosun | Double rum ration | sails and capstan 3% quicker, reloads 2% faster | 260 gold | Nessa II |
-|  |  | Fair articles | room for 4% more crew, sails and capstan 2% slower | 300 gold | Nessa III |
-| A master gunner | master gunner | Gunner’s quadrant | groups 6% tighter, reloads 2% slower | 280 gold | Nessa I |
+| Hands aboard | extra quarters, master gunner, carpenter’s crew, sailmaker, surgeon, marines, bosun | Double rum ration | sails and capstan work 3% faster, reloads 2% faster | 260 gold | Nessa II |
+|  |  | Fair articles | room for 4% more crew, sails and capstan work 2% slower | 300 gold | Nessa III |
+| A master gunner | master gunner | Gunner’s quadrant | scatters 6% less, reloads 2% slower | 280 gold | Nessa I |
 |  |  | Powder measures | reloads 5% faster, hits 2% softer | 240 gold | Nessa I |
-|  |  | Gun-drill book | reloads 4% faster, sails and capstan 2% slower | 220 gold | Nessa II |
+|  |  | Gun-drill book | reloads 4% faster, sails and capstan work 2% slower | 220 gold | Nessa II |
 |  |  | Spare linstocks | reloads 3% faster, fires start 5% more often | 180 gold | found at sea |
 | A carpenter | carpenter’s crew | Carpenter’s chest | repairs 15% faster | 300 gold | Nessa I |
-|  |  | Shot plugs | +3% hull | 240 gold | Nessa I |
+|  |  | Shot plugs | +3% hull strength | 240 gold | Nessa I |
 |  |  | Spare timber | repairs 20% faster, 1% slower | 260 gold | Nessa II |
-| A sailmaker | sailmaker | Palm and needles | patches canvas 30% faster | 220 gold | Nessa I |
-|  |  | Spare canvas | canvas patched up to 15% more, 0.5% slower | 280 gold | Nessa II |
-|  |  | Waxed twine | patches canvas 15% faster, sails take 3% less damage | 260 gold | found at sea |
-| A surgeon | surgeon | Medicine chest | 10% more of the hurt are only wounded | 340 gold | Nessa II |
+| A sailmaker | sailmaker | Palm and needles | the sailmaker patches 30% faster | 220 gold | Nessa I |
+|  |  | Spare canvas | the sailmaker patches sails 15% higher, 0.5% slower | 280 gold | Nessa II |
+|  |  | Waxed twine | the sailmaker patches 15% faster, sails take 3% less damage | 260 gold | found at sea |
+| A surgeon | surgeon | Medicine chest | 10% more of the hurt survive as wounded | 340 gold | Nessa II |
 |  |  | Amputation kit | the wounded return 25% sooner | 300 gold | Nessa II |
 |  |  | Surgeon’s mate | the wounded return 15% sooner, room for 2% fewer crew | 200 gold | Nessa I |
 | Marines | marines | Rifled muskets | muskets reach 30% farther, muskets fire 20% slower | 360 gold | found at sea |
-|  |  | Cartridge pouches | muskets fire 20% faster, muskets hit 10% less | 240 gold | Nessa II |
-|  |  | Fighting tops | muskets hit 25% more, sails take 5% more damage | 300 gold | Nessa III |
+|  |  | Cartridge pouches | muskets fire 20% faster, muskets hit 10% fewer men | 240 gold | Nessa II |
+|  |  | Fighting tops | muskets hit 25% more men, sails take 5% more damage | 300 gold | Nessa III |
 | Quarters | extra quarters | Hammock rows | room for 6% more crew, weighs 10% more | 240 gold | Nessa I |
 |  |  | Arms chest | boarders fight 8% harder, weighs 10% more | 260 gold | Nessa II |
-| A bosun | bosun | Bosun’s call | sails and capstan 8% quicker, reloads 2% slower | 240 gold | Nessa I |
-|  |  | Watch bill | sails set 8% faster, reloads 2% slower | 220 gold | Nessa II |
-| The hold | extra hold, strongbox | Dunnage and shoring | a full hold slows her 20% less, 4% less hold | 220 gold | Old I |
-|  |  | Stowage plan | 6% more hold, a full hold slows her 5% more | 260 gold | Old II |
-|  |  | Trimmed ballast | 1% faster, 3% less hold | 240 gold | Old II |
-|  |  | Cargo nets | 4% more hold, a full hold slows her 3% more | 200 gold | Old I |
+| A bosun | bosun | Bosun’s call | sails and capstan work 8% faster, reloads 2% slower | 240 gold | Nessa I |
+|  |  | Watch bill | sets and takes in sail 8% faster, reloads 2% slower | 220 gold | Nessa II |
+| The hold | extra hold, strongbox | Cargo wedges | a full hold slows her 20% less, 4% less cargo room | 220 gold | Old I |
+|  |  | Stowage plan | 6% more cargo room, a full hold slows her 5% more | 260 gold | Old II |
+|  |  | Trimmed ballast | 1% faster, 3% less cargo room | 240 gold | Old II |
+|  |  | Cargo nets | 4% more cargo room, a full hold slows her 3% more | 200 gold | Old I |
 
 Captains from before parts had mounts keep their pieces. The parts that no longer go on them are taken out, once, when they next come aboard: the parts there still are go into the storehouse, and the generic ones that are gone (fine ironwork, easing gear, light frames) are paid for at what they cost.
 
 A part is one cell and weighs 4. **Condition.** Every gun and fitting is worn, sound or pristine. Condition sets how many sockets it has and what it is worth (a worn piece sells for seven tenths of a sound one, a pristine one for 1.4 times), and nothing else: a pristine piece shoots no better than a worn one until parts are fitted. The traders sell sound pieces; what you find at sea, in crates and wrecks, can be in any condition (about 45% worn, 40% sound, 15% pristine). A piece keeps its plain name, "Long guns", whatever its condition and parts. Its cell shows a little gold socket for each one in its lower corner, set with a red stone where a part is fitted and empty where it is still free, and a piece with parts in it has a gilt edge; pick it to read its condition and parts. Its parts' prices are added to what it sells for and to what the ship is worth.
 
-**A part shows on what it's fitted to.** In the ledger (in the hold, the storehouse, a socket and on the card), four of a battery's parts are modeled on its guns: sights and quoins put a brass bead on each muzzle and a notched brass leaf on each breech; full-charge ladles lay a copper-scooped ladle by the guns; quick tackle hooks a block to each carriage with its fall led aft; light carriages are pale pine whatever paint the guns had. The rest are worked over the model of whatever they are fitted to, by what it is made of: seasoned timber and pine spars turn its wood pale, rolled plates its iron bright, a bronze beak its iron bronze, fine flax its canvas white, tarred hemp its rope black; treenails peg its timber, riders and fish-plates band it, pitch and oakum seam it, bolt-ropes edge its canvas, brass pans and bushed pivots stud its iron. A part with no such look stands on the piece itself, small, each in a place of its own along the near side, so three parts never stand in each other's way. A crew or hold fitting, drawn flat, wears little pictures of its parts in its lower corner instead. On the ship, at sea and in the portrait, each part is marked by the mark it has: on the guns, brass at each muzzle, a copper band round each barrel, rope at the back of each carriage, or pale carriages; on a fitting drawn on her deck, brass studs on its iron, flecks of tallow or pitch, or pale timber; and a few fittings that only recolor her show theirs too (brass iron bands, narrower pale ones, paler doubled oak, brighter copper). Her guns are a couple of voxels across, so these are touches of color rather than models; the ledger's pictures are where a part is seen whole.
+**A part shows on what it's fitted to.** In the ledger (in the hold, the storehouse, a socket and on the card), four of a battery's parts are modeled on its guns: sights and wedges put a brass bead on each muzzle and a notched brass leaf on each breech; full-charge ladles lay a copper-scooped ladle by the guns; quick tackle hooks a block to each carriage with its fall led aft; light carriages are pale pine whatever paint the guns had. The rest are worked over the model of whatever they are fitted to, by what it is made of: seasoned timber and pine spars turn its wood pale, rolled plates its iron bright, a bronze beak its iron bronze, fine flax its canvas white, tarred hemp its rope black; treenails peg its timber, riders and fish-plates band it, pitch and oakum seam it, bolt-ropes edge its canvas, brass pans and bushed pivots stud its iron. A part with no such look stands on the piece itself, small, each in a place of its own along the near side, so three parts never stand in each other's way. A crew or hold fitting, drawn flat, wears little pictures of its parts in its lower corner instead. On the ship, at sea and in the portrait, each part is marked by the mark it has: on the guns, brass at each muzzle, a copper band round each barrel, rope at the back of each carriage, or pale carriages; on a fitting drawn on her deck, brass studs on its iron, flecks of tallow or pitch, or pale timber; and a few fittings that only recolor her show theirs too (brass iron bands, narrower pale ones, paler doubled oak, brighter copper). Her guns are a couple of voxels across, so these are touches of color rather than models; the ledger's pictures are where a part is seen whole.
 
 In the code: the mounts are `MOUNTS` and `PIECE_MOUNTS` in `src/ships.js`, and the parts `WORK` there (what each goes on, its numbers, price, seller and mark); `workFits` says whether a part goes on a piece. `tools/build_equipment.py` models each part (`PART_ICONS`) and says how it looks on a piece (`PART_LOOKS`, or the part itself set down on it); `--icons` builds each gun and fitting again with each part it can take (the parts each takes come from `partsFor` in `src/sim/parts.js`) and writes `assets/inventory/<item>+<part>.png` (and `-turned`), the size of the piece's own picture and lined up with it, clear wherever the part changes nothing; `views.js` lists them under the piece's `parts`, and the ledger lays them over the piece's picture (`image` in `src/client/inventory.js`). On the ship, `fitLook` (`src/client/fitlook.js`) gives the parts' marks to the stack shaders (`uLookParts` for her battery, `uLookFit` for the stack of a fitting, in `LOOK_GLSL`, `src/shaders.js`), and her art tags each gun's carriage (kind 12) as well as its barrel.
 

@@ -45,8 +45,9 @@ const LAND_RANGE = 330;        // art px from a site's anchorage within which a 
 const LAND_SPEED = 14;         // px/s: she must be hove to or at anchor to put a boat over
 const BREAK_RANGE = 420;       // ...and if she drifts this far off, the party comes back aboard
 const ALARM_RANGE = 3200;      // patrols this near a site come when it is attacked
-const WALL_TOP = 16;           // a ball lower than this over a fort strikes its walls
-const OUTWORKS = 46;           // art px beyond its walls a fort's outworks run, taking shot too
+const WALL_TOP = 16;           // a ball lower than this over a fort strikes its walls (or, over a village, its houses)
+const WALL_AT = 0.9;           // of a site's radius: where its walls (or its outer houses) stand, and a ball strikes them
+const GLACIS = 46;             // art px beyond its walls the ground is kept clear: a low ball there flies on till it strikes them or the ground
 const EDGE_IN = 300;           // art px inside the chart's edge a way out is centred
 const ENTRY_CLEAR = 1500;      // art px: a captain comes in at least this far from every way out, so she has to sail to get out
 const ENTRY_SEA = 260;         // ...in open water at least this far from any shore
@@ -884,13 +885,16 @@ export class Voyage extends World {
   // -------------------------------------------------------------------------
   // The forts' walls and guns
   // -------------------------------------------------------------------------
-  /** A ball over a fort's walls, low enough to strike them. (World.updateBalls asks.) */
+  /**
+   * A ball that has reached a fort's walls, low enough to strike them: the fort takes it. One that reaches a village's
+   * or a town's houses stops among them and does them no harm. Only a ball that gets there counts: one that falls
+   * short of the walls is spent on the ground or the water. (World.updateBalls asks.)
+   */
   hitSite(b) {
     if (b.z >= WALL_TOP) return null;
     for (const q of this.places) {
-      if (q.hpMax <= 0 || b.fort === q) continue;
-      // its walls, and the outworks and batteries running down to the shore in front of them
-      const R = q.radius + OUTWORKS;
+      if (b.fort === q) continue;
+      const R = q.radius * WALL_AT;
       if (Math.abs(b.x - q.fort.x) > R || Math.abs(b.y - q.fort.y) > R || Math.hypot(b.x - q.fort.x, b.y - q.fort.y) > R) continue;
       if (q.hp > 0 && b.from) {
         q.hp = Math.max(0, q.hp - b.ammo.hull * 2 * (b.power ?? 1));
@@ -905,6 +909,18 @@ export class Voyage extends World {
       return { k: 'land', site: q.id };
     }
     return null;
+  }
+
+  /**
+   * Is the ball over the cleared ground before a site's walls or houses? There the rough country that stops a low
+   * ball anywhere else on the land is cut back, so it flies on until it strikes them or comes down. (World.updateBalls asks.)
+   */
+  clearedGround(b) {
+    for (const q of this.places) {
+      const R = q.radius + GLACIS;
+      if (Math.abs(b.x - q.fort.x) <= R && Math.abs(b.y - q.fort.y) <= R && Math.hypot(b.x - q.fort.x, b.y - q.fort.y) <= R) return true;
+    }
+    return false;
   }
 
   updateForts(dt) {

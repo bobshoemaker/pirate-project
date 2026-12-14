@@ -2584,7 +2584,8 @@ async function boot() {
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   inventory.onLaunch = () => toggleVoyages();
   inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
-  quick = new QuickBar({ use: (item) => net?.send({ t: 'cmd', c: 'inventory', action: 'use', item }), say: toast, sound: (what, id) => sound.loot[what]?.(id) });
+  quick = new QuickBar({ use: (item) => net?.send({ t: 'cmd', c: 'inventory', action: 'use', item }), say: toast, sound: (what, id) => sound.loot[what]?.(id),
+    pop: (el, x, y, again) => inventory?.hoverItem(el, x, y, again) });
   inventory.onQuick = (i, id) => quick.assign(i, id);           // a consumable dragged from the ledger onto a socket
   placeQuick();
   if (typeof ResizeObserver === 'function') {

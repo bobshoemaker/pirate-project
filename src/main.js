@@ -16,6 +16,7 @@
  */
 import { weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
 import { Inventory } from './client/inventory.js';
+import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
 import manifest from '../assets/manifest.js';
 import polys from '../assets/chart.js';
 import { Renderer, DiscBatch, BoxBatch, SprayBatch, SQUASH } from './renderer.js';
@@ -60,7 +61,7 @@ import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
 import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
-import { gaugeURL, ringURL, sheetURL } from './client/gilt.js';
+import { gaugeURL, ringURL, sheetURL, brassURL } from './client/gilt.js';
 import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
 import { statusesOf, showStatuses, StatusTip } from './client/status.js';
 import { Soundscape } from './client/soundscape.js';
@@ -137,9 +138,6 @@ const actions = {
   anchor: () => orders.push({ act: 'anchor' }),
   anchorTurn: () => orders.push({ act: 'turn', dir: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) || 1 }),
   ammo: () => { const types = allowedAmmo(me?.loadout.battery); loadAmmo(types[(types.indexOf(wantAmmo) + 1) % types.length]); },
-  ammo1: () => selectAmmo('round'),
-  ammo2: () => selectAmmo('chain'),
-  ammo3: () => selectAmmo('grape'),
   map: () => { if (map) { map.toggle(); sound.ui('paper', 0.8); } },
   chase: () => orders.push({ act: 'chase', ...(pointerEnd() ? { end: pointerEnd() } : {}) }),
   jettison: () => orders.push({ act: 'jettison' }),
@@ -159,11 +157,13 @@ const actions = {
   keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
   debugBox: () => setDebugOpen(document.getElementById('debugBox').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
+  // the quick bar's sockets, keys 1 to 6 (src/client/quickbar.js)
+  ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['quick' + (i + 1), () => quick?.use(i)])),
 };
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['Digit' + (i + 1), 'quick' + (i + 1)])), KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
 
 /** Folds the list of controls down to its heading, or opens it again; remembered between visits. */
 function setKeysMin(min) {
@@ -383,6 +383,7 @@ const bases = new Map();        // every captain's cove, as everyone may know it
 let shipId = 0;                         // our ship's id on the server
 let me = null, meView = null;           // our ship, as predicted here, and how she looks
 let inventory = null;
+let quick = null;                       // the quick bar along the bottom: consumables on the keys 1 to 6 (src/client/quickbar.js)
 let profile = null;                     // the server's word on our captain: gold, side, port...
 const views = new Map();                // every ship in sight, by id, ours included
 const names = new Map();                // id -> { name, player }
@@ -1391,6 +1392,22 @@ function renderNews() {
   hud.news.replaceChildren(...news.map((n) => { const d = document.createElement('div'); d.textContent = n.text; return d; }));
 }
 
+/**
+ * The quick bar sits at the bottom of the screen in the middle, above whatever else is down there where it is (the list of
+ * controls when it is open, the touch buttons); the toast and the boarding card sit above it (--quickTop).
+ */
+function placeQuick() {
+  if (!quick) return;
+  const bar = quick.root.getBoundingClientRect(), mid = innerWidth / 2, half = bar.width / 2 + 8;
+  let bottom = 12;
+  for (const el of [document.getElementById('keys'), ...document.querySelectorAll('#touch .group')]) {
+    const r = el?.getBoundingClientRect();
+    if (r?.height && r.right > mid - half && r.left < mid + half) bottom = Math.max(bottom, innerHeight - r.top + 6);
+  }
+  quick.root.style.bottom = bottom + 'px';
+  document.documentElement.style.setProperty('--quickTop', Math.round(bottom + bar.height) + 'px');
+}
+
 let toastTimer = 0;
 function toast(text) {
   hud.toast.textContent = text;
@@ -1520,11 +1537,12 @@ let hudState = '';
 document.documentElement.style.setProperty('--parch', `url(${parchmentURL()})`);
 // the ship's panel: the gilt round her gauges and her plan, the little pictures by each gauge, and her plan from above
 document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
+document.documentElement.style.setProperty('--brass', `url(${brassURL()})`);   // the quick bar's sockets (src/client/quickbar.js)
 document.documentElement.style.setProperty('--sheet', `url(${sheetURL()})`);   // the cards under the pointer are loose sheets of parchment (.inventory-pop)
 for (const kind of ['buff', 'nerf', 'off']) document.documentElement.style.setProperty('--ring-' + kind, `url(${ringURL(kind)})`);   // the status icons' rings
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
 // a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
-hud.ammo.innerHTML = AMMO_ORDER.map((id, k) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (${k + 1})">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
+hud.ammo.innerHTML = AMMO_ORDER.map((id) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (C changes the shot)">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
 for (const b of hud.ammo.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); selectAmmo(b.dataset.shot); damageState = ''; });
 const shipPlan = new ShipPlan(hud.shipPlan, [80, 184]);
 const compass = new Compass(hud.compass);
@@ -2556,6 +2574,14 @@ async function boot() {
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   inventory.onLaunch = () => toggleVoyages();
   inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
+  quick = new QuickBar({ use: (item) => net?.send({ t: 'cmd', c: 'inventory', action: 'use', item }), say: toast, sound: (what, id) => sound.loot[what]?.(id) });
+  inventory.onQuick = (i, id) => quick.assign(i, id);           // a consumable dragged from the ledger onto a socket
+  placeQuick();
+  if (typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(() => placeQuick());
+    for (const el of [quick.root, document.getElementById('keys'), ...document.querySelectorAll('#touch .group')]) if (el) watch.observe(el);
+  }
+  addEventListener('resize', placeQuick);
   seaCoves = new SeaCoves(chart, tex);
   // ashore at home: the traders are people at their places, and talking to one opens their wares
   const openInventory = (tab, trader) => {
@@ -2626,6 +2652,8 @@ async function boot() {
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);
+    quick?.update(profile);
+    quick?.root.classList.toggle('over', !!inventory?.open);      // over the ledger while it is open, to drag things onto
     if (inventory?.open) { held.clear(); inside?.keys.clear(); }
     if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.draw(ports, meView, bases.values(), profile?.base?.id); }

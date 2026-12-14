@@ -11,6 +11,7 @@ const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
 import { fitChange } from './fitchange.js';
+import { canQuick } from './quickbar.js';
 import { CONDITION_ICONS, SHOT_ICONS } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGE = 30;
@@ -255,6 +256,7 @@ export class Inventory {
   /** What a dragged item would be dropped on at a point: a cell or a socket. On the rule between two cells of a grid it is the nearest of them. */
   targetAt(x, y) {
     const under = document.elementFromPoint(x, y), hit = under?.closest('[data-target]');
+    if (hit?.dataset.target === 'quick') return hit;      // a socket of the quick bar, along the bottom of the screen (quickbar.js)
     // anywhere in a row of equipment slots, off its sockets: the socket it would go in (rowSocket)
     const row = !hit?.classList.contains('fitting') && under?.closest('.slot-row[data-part]');
     if (row) return this.rowSocket(row, x, y);
@@ -407,7 +409,7 @@ export class Inventory {
     this.ghost?.remove(); this.ghost = null; this.ghostGrid = null; this.lastPointer = null;
     this.mark(null);
     this.dragSource = null; this.root.classList.remove('dragging');
-    for (const el of this.root.querySelectorAll('.compatible, .drop-socket, .too-heavy')) { el.classList.remove('compatible', 'drop-socket', 'too-heavy'); if (el.dataset.title !== undefined) el.title = el.dataset.title; }
+    for (const el of [...this.root.querySelectorAll('.compatible, .drop-socket, .too-heavy'), ...document.querySelectorAll('.quick-slot.compatible')]) { el.classList.remove('compatible', 'drop-socket', 'too-heavy'); if (el.dataset.title !== undefined) el.title = el.dataset.title; }
     this.key = '';
   }
   source(d) { return { item: d.item, source: d.source, index: Number(d.index), turned: d.turned === '1' }; }
@@ -417,6 +419,7 @@ export class Inventory {
   accepts(source, target) {
     const home = this.profile?.inside, def = ITEMS[source.item];
     if (!def) return false;
+    if (target.target === 'quick') return canQuick(source.item);     // the quick bar takes a consumable's kind; the thing stays put
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
     if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
     if (target.target === 'loot') return !home && source.source === 'cargo' && !!this.openLoot();
@@ -434,7 +437,7 @@ export class Inventory {
    * is otherwise against the shipyard's rules) red, with the reason on its tip.
    */
   markTargets(src) {
-    for (const el of this.root.querySelectorAll('[data-target]')) {
+    for (const el of this.targets()) {
       const ok = this.accepts(src, el.dataset), why = ok && this.fitProblem(src, el.dataset);
       el.classList.toggle('compatible', ok && !why); el.classList.toggle('too-heavy', !!why);
       if (el.dataset.title !== undefined) el.title = why || el.dataset.title;
@@ -485,7 +488,13 @@ export class Inventory {
     if (i < 0 || !['battery', 'equipment'].includes(ITEMS[entryId(slots[i])]?.kind)) return target;
     return { ...target, item: entryId(slots[i]), index: String(i) };
   }
+  /** Every place in the ledger a thing could be dropped, and the quick bar's sockets outside it. */
+  targets() { return [...this.root.querySelectorAll('[data-target]'), ...document.querySelectorAll('.quick-slot[data-target="quick"]')]; }
   drop(source, target) {
+    if (target?.target === 'quick') {     // onto the quick bar: its key uses one of these; nothing moves
+      if (!this.onQuick?.(Number(target.index), source.item)) { this.onSound?.('deny'); this.notice = 'Only things to use go on the quick bar.'; this.key = ''; }
+      return;
+    }
     target = this.pieceUnder(source, target);
     if (this.partDrop(source, target)) {
       const why = !this.profile?.inside && (source.source !== 'cargo' || target.target !== 'cargo') ? 'At sea, parts are fitted in the hold' : fitWhy(target.item, source.item);

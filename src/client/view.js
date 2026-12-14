@@ -208,6 +208,8 @@ export class ShipView {
     // a shot-away mast leaves a stump a few feet above the deck
     MASTS.forEach((m, i) => { this.mastCut[i] = s.felled[m] ? s.mastBase[m] + 10 : 0; });
     this.holes = (1 - s.rigging) * 0.45;                  // the jibs suffer too
+    // her hull shows what she has taken: shot holes and torn planking as it goes, and black where she has burned
+    this.scars = hullScars(s.hull); this.char = s.charred || 0;
 
     if (s.fire > 0 && !s.sinking) flames(s, this, dt, wind);
     if ((s.smoke || s.smokeLeft > 0) && !s.sinking) smokeScreen(s, this, dt, wind);   // smoke pots (a consumable)
@@ -331,13 +333,16 @@ export class ShipView {
 const lerp = (a, b, f) => a + (b - a) * f;
 const lerpAngle = (a, b, f) => a + wrap(b - a) * f;
 
+/** How shot up a hull of `hull` points (100 sound, 0 sinking) looks: 0 none to 1. The first few balls leave no mark to speak of. */
+export const hullScars = (hull) => Math.max(0, Math.min(1, (96 - hull) / 96));
+
 /** Fill in a remote ship from the two snapshots either side of the moment being drawn. */
 export function applyRemote(ship, a, b, f) {
   ship.x = lerp(a.x, b.x, f); ship.y = lerp(a.y, b.y, f);
   ship.heading = lerpAngle(a.heading, b.heading, f);
   for (const k of ['speed', 'slip', 'spin', 'rudder', 'sunk', 'drop', 'cableOut', 'taut']) ship[k] = lerp(a[k], b[k], f);
   ship.set[0] = lerp(a.set[0], b.set[0], f); ship.set[1] = lerp(a.set[1], b.set[1], f);
-  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player', 'struck', 'smoke', 'grog', 'tallow', 'douse', 'boost']) ship[k] = b[k];
+  for (const k of ['sail', 'hull', 'water', 'crew', 'crewMax', 'fire', 'charred', 'anchored', 'bower', 'sinking', 'faction', 'cargo', 'reloadPort', 'reloadStbd', 'exploded', 'outlaw', 'prize', 'player', 'struck', 'smoke', 'grog', 'tallow', 'douse', 'boost']) ship[k] = b[k];
   ship.anchorAt = b.anchorAt;
   ship.club = b.club ? {} : null;
   ship.wreck = b.wreck;

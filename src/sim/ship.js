@@ -108,6 +108,11 @@ export function windAt(t, out = {}, shift = 0) {
 
 let nextId = 1;
 
+/** How fast a fire chars her: of the whole of her a second, with the fire at its height. A small fire out in a dozen seconds leaves a fifth of her scorched. */
+export const CHAR_RATE = 0.15;
+/** Hull points of damage to all of her showing burned: a ship repaired to sound has no scorch left on her. */
+export const CHAR_HULL = 20;
+
 export class Ship {
   /** loadout: { cls, battery, upgrades } (see ships.js), or just a class name for her standard fit. */
   constructor(loadout, x, y, heading, id = nextId++) {
@@ -164,6 +169,7 @@ export class Ship {
     this.rudderHp = 100;              // legacy save field: no rudder damage
     this.pumpsHp = 100;               // legacy save field: no pump system
     this.fire = 0;                    // 0 none .. 1 the fire reaches the magazine
+    this.charred = 0;                 // 0 sound .. 1 burned black all over: what a fire leaves on her, until it is repaired
     this.gunsUp = { [-1]: this.guns.map(() => true), [1]: this.guns.map(() => true) };
     this.remount = 0;                 // the gunner's progress getting a dismounted gun back on its carriage
     this.masts = Object.fromEntries(this.mastNames.map((m) => [m, 100]));
@@ -349,7 +355,10 @@ export class Ship {
    * of her people, keeps growing. If it reaches the magazine she blows up.
    */
   burn(dt, env) {
+    // her burned timber shows until it is repaired: no more of it than the damage she still carries
+    this.charred = Math.max(0, Math.min(this.charred || 0, (100 - this.hull) / CHAR_HULL));
     if (this.fire <= 0) return;
+    this.charred = Math.min(1, this.charred + this.fire * CHAR_RATE * dt);
     this.fire += this.fireTrend() * dt;
     this.hull = Math.max(0, this.hull - 1.0 * this.fire * this.hullScale * dt);
     if (Math.random() < this.fire * 0.08 * dt) this.crew = Math.max(0, this.crew - 1);
@@ -508,7 +517,7 @@ export class Ship {
       club: this.club && { ...this.club }, taut: this.taut,
       lost: [this.anchors.starboard.lost, this.anchors.port.lost],
       sailHealth: this.rigging, itemCargoWeight: this.itemCargoWeight, hull: this.hull, crew: this.crew, crewMax: this.crewMax, water: 0, leak: 0, sinking: this.sinking, sunk: this.sunk,
-      fire: this.fire, rudderHp: 100, pumpsHp: 100, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
+      fire: this.fire, charred: this.charred, rudderHp: 100, pumpsHp: 100, reloadPort: this.reloadPort, reloadStbd: this.reloadStbd, ammo: this.ammo,
       gunsUp: [this.gunsUp[-1].slice(), this.gunsUp[1].slice()], rigHp: this.rigs.map((r) => r.hp),
       felled: MASTS.map((m) => !!this.felled[m]), rigDown: this.rigs.map((r) => !!r.felled), wreck: this.wreck && { ...this.wreck },
       cargo: this.cargo, holdMax: this.holdMax, jettison: this.jettison, faction: this.faction, cls: this.cls, loadout: this.loadout,
@@ -522,7 +531,7 @@ export class Ship {
     if (s.masts) this.masts = {...s.masts};
     for (const k of ['juryT','woundT','remount']) if (s[k] !== undefined) this[k]=s[k];
     for (const k of ['boostLeft', 'repairCooldown', 'mendCooldown', 'douseLeft', 'grogLeft', 'smokeLeft', 'tallowLeft', 'kegCooldown', 'x', 'y', 'heading', 'speed', 'slip', 'spin', 'rudder', 'sail', 'anchored', 'drop', 'cableOut', 'bower', 'taut',
-      'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
+      'itemCargoWeight', 'hull', 'crew', 'crewMax', 'sinking', 'sunk', 'fire', 'charred', 'reloadPort', 'reloadStbd', 'ammo', 'cargo', 'jettison', 'faction',
       'reloadChase', 'reloadMortar', 'wounded', 'spares', 'held']) if (s[k] !== undefined) this[k] = s[k];
     if (!allowedAmmo(this.loadout.battery).includes(this.ammo)) this.ammo = 'round';
     this.set = s.set.slice();

@@ -686,6 +686,7 @@ export class Renderer {
     const mc = s.mastCut || [0, 0, 0];
     gl.uniform3f(u.uMasts, mc[0], mc[1], mc[2]);
     gl.uniform1f(u.uHoles, s.holes || 0);
+    gl.uniform2f(u.uWear, s.scars || 0, s.char || 0);   // her hull shot up, and burned
     lookUniforms(gl, u, s.look, s.fitting);          // what her fittings change on her: guns, canvas, bottom, planking; a fitting's parts on its stack
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t.tex);

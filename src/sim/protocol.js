@@ -92,7 +92,8 @@ export function encodeSnapshot(t, ships, crates) {
     v.setUint8(o, u8(s.reloadPort * 20)); o += 1;
     v.setUint16(o, Math.min(65535, Math.round(s.cargo))); o += 2;
     v.setUint8(o, u8(s.reloadStbd * 20)); o += 1;
-    o += 2;                               // spare
+    v.setUint8(o, u8((s.charred || 0) * 255)); o += 1;   // how much of her is burned black
+    o += 1;                               // spare
     if (s.anchorAt) {
       v.setFloat32(o, s.anchorAt.x); o += 4;
       v.setFloat32(o, s.anchorAt.y); o += 4;
@@ -143,7 +144,8 @@ export function decodeSnapshot(buf) {
     s.reloadPort = v.getUint8(o) / 20; o += 1;
     s.cargo = v.getUint16(o); o += 2;
     s.reloadStbd = v.getUint8(o) / 20; o += 1;
-    o += 2;
+    s.charred = v.getUint8(o) / 255; o += 1;
+    o += 1;
     s.sinking = !!(flags & F_SINKING);
     s.felled = MASTS.map((m, i) => !!(flags & (2 << i)));
     s.lost = [!!(flags & F_LOST_S), !!(flags & F_LOST_P)];

@@ -85,10 +85,11 @@ export function quickState(id, profile) {
 export class QuickBar {
   /**
    * `use(id)` sends the order to use one; `say(text)` tells the player something (the toast); `sound(what, id)` plays
-   * the ledger's sounds ('put' when a socket is filled, 'deny' when a key finds none aboard).
+   * the ledger's sounds ('put' when a socket is filled, 'deny' when a key finds none aboard); `pop(el, x, y, again)`
+   * shows the ledger's card for the thing in a socket under the pointer (Inventory.hoverItem), or puts it away (null).
    */
-  constructor({ use, say = () => {}, sound = () => {}, store = globalThis.localStorage } = {}) {
-    this.useItem = use; this.say = say; this.sound = sound; this.store = store;
+  constructor({ use, say = () => {}, sound = () => {}, pop = () => {}, store = globalThis.localStorage } = {}) {
+    this.useItem = use; this.say = say; this.sound = sound; this.pop = pop; this.store = store;
     let saved = null;
     try { saved = loadQuick(store?.getItem(QUICK_SAVE)); } catch {}
     this.slots = saved || emptyQuick(); this.seeded = !!saved;
@@ -110,9 +111,21 @@ export class QuickBar {
       e.preventDefault();
       this.set(clearQuick(this.slots, Number(el.dataset.index)));
     });
+    // over a filled socket, the ledger's card for what is in it, as over the thing itself in the hold
+    const hover = (e) => {
+      if (e.pointerType === 'touch' || this.press) return;
+      const el = e.target.closest?.('.quick-slot.filled');
+      // the card's corner at the pointer across, and at the bar's top edge, so it sits above the bar, not over the sockets
+      this.hovered = el || null; this.hoverAt = [e.clientX, el ? el.getBoundingClientRect().top : e.clientY];
+      this.pop(this.hovered, ...this.hoverAt);
+    };
+    this.root.addEventListener('pointerover', hover);
+    this.root.addEventListener('pointermove', hover);
+    this.root.addEventListener('pointerleave', () => { this.hovered = null; this.pop(null); });
     // a socket dragged onto another swaps them; let go off the bar, it is emptied
     this.root.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('.quick-slot');
+      this.hovered = null; this.pop(null);
       if (e.button !== 0 || !el || !this.slots[Number(el.dataset.index)]) return;
       this.press = { from: Number(el.dataset.index), x: e.clientX, y: e.clientY, id: e.pointerId };
     });
@@ -185,9 +198,14 @@ export class QuickBar {
       el.dataset.item = id || '';
       el.querySelector('.quick-pic').innerHTML = id ? `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">` : '';
       el.querySelector('.quick-count').textContent = id ? String(count) : '';
-      el.title = id ? `${name} (${i + 1}): ${count} aboard${why ? `. ${why}` : ''}. Drag to move it, right-click to take it off.` : `Key ${i + 1}: drag a consumable here from the ledger (I)`;
+      // a filled socket's card is the ledger's (Inventory.popItem), with these two lines added; an empty one has a plain tip
+      el.dataset.popNote = id ? `Key ${i + 1} · ${count} aboard. Drag to move it, right-click to take it off the bar.` : '';
+      el.dataset.popWhy = id && why ? why : '';
+      if (id) el.removeAttribute('title'); else el.title = `Key ${i + 1}: drag a consumable here from the ledger (I)`;
+      if (el === this.hovered && !id) { this.hovered = null; this.pop(null); }
       el.setAttribute('aria-label', id ? `${i + 1}: ${name}, ${count} aboard` : `${i + 1}: empty`);
     });
+    if (this.hovered) this.pop(this.hovered, ...this.hoverAt, true);      // its card says the new count, or the new reason
   }
   /** Where the bar's top is, for what sits above it (the toast, the boarding card). */
   top() { const r = this.root.getBoundingClientRect(); return r.height ? innerHeight - r.top : 0; }

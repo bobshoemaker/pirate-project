@@ -232,6 +232,8 @@
 .inventory-pop .pop-grade .work-slots { display: inline-flex; gap: 1px; }
 .inventory-pop em { display: block; font-style: normal; color: var(--val); }
 .inventory-pop p { margin: 5px 0 6px; font-size: 9px; line-height: 1.5; }
+.inventory-pop .pop-note { color: var(--val); }      /* on a quick bar socket: its key and how many are aboard */
+.inventory-pop .pop-note.why { margin-top: -3px; color: var(--red); }   /* and why it can't be used now */
 /* a mod's card: a ruby socket over the guns and fittings it goes into (partFits) */
 /* and its changes as the stats sheet's gauges (#inventory .st-row), the tick at the piece without it */
 .inventory-pop .pop-stats { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--rule); }

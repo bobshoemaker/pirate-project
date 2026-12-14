@@ -38,10 +38,11 @@ test('PC003 all trader tiers unlock real stock without bypassing fleet capacity'
  }
  const {p,cmd}=setup({gold:50000});for(let i=0;i<5;i++)cmd('ship','sloop','elias');const old=state(p);cmd('ship','sloop','elias');assert.equal(state(p),old);assert.equal(p.profile.fleet.activeId,'starter');assert.equal(new Set(p.profile.fleet.owned.map(v=>v.id)).size,5);
 });
-test('PC003 recovered loot premium and rendered contract cost follow current Tom tier only',()=>{
+test('PC003 recovered loot premium and rendered contract cost follow the tier of the trader who wants each good',()=>{
  const {w,p,cmd}=setup();p.profile.traders.tom=progress({completed:['tom_1']},'tom');p.profile.inventory.stash.jewels=1;
  cmd('sell','jewels','tom');assert.equal(p.profile.gold,464);assert.equal(sellPrice('repair',p.profile.traders),17);
- const view=w.me(p);assert.match(traderMenu(view,'tom','contracts'),/708 gold/);assert.match(traderMenu(view,'inez','contracts'),/90 gold/);
+ const view=w.me(p);assert.match(traderMenu(view,'tom','contracts'),/696 gold/);assert.match(traderMenu(view,'inez','contracts'),/84 gold/);
+ p.profile.traders.inez=progress({completed:['inez_1']},'inez');assert.match(traderMenu(w.me(p),'inez','contracts'),/90 gold/);
  assert.equal(sellPrice('jewels',{tom:{completed:['tom_1','tom_2']}}),288);
 });
 test('PC003 large repair heals55, caps100, shares cooldown in both orders, no-op conserves kits',()=>{

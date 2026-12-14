@@ -1,5 +1,5 @@
 import { vessel, snapshotVessel, beginLoss, bindVessel } from './fleet.js';
-import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots } from './inventory.js';
+import { weight, syncLayout, stowGold, takeGold, goldEntries, turnEntry, fittedLots, putLot } from './inventory.js';
 import { dropCrates, crateCount, sourceOf } from './plunder.js';
 /**
  * A voyage: one sitting of one of the maps in src/sim/maps.js, which a few
@@ -66,7 +66,18 @@ const TREASURE_AT = 0.45;
 const TREASURE_RUN = 0.7;
 const TREASURE_ESCORTS = 3;
 const TREASURE_SPEED = 0.65;   // her speed against a galleon's in a captain's hands
-export const TREASURE_HOLD = Object.freeze({ jewels: 4, pearls: 6, silk: 2, spices: 2 });
+export const TREASURE_HOLD = Object.freeze({ silver: 4, jewels: 2, pearls: 3, indigo: 1 });
+/**
+ * What a landing party carries off from a place besides its coin, each paid for out of the place's plunder: a fort's
+ * strongroom holds silver, a town's warehouses its fine goods, a village what it grows and cuts. Each good is
+ * somebody's at the hideout (src/sim/traders.js GOOD_BUYERS). n: how many lots, at most, picked from goods.
+ */
+export const SITE_GOODS = Object.freeze({
+  castle: { n: 2, goods: ['silver'] },
+  fort: { n: 1, goods: ['silver'] },
+  town: { n: 2, goods: ['tobacco', 'rum', 'indigo'] },
+  village: { n: 1, goods: ['sugar', 'cacao', 'mahogany'] },
+});
 const TREASURE_NAMES = ['San Felipe', 'Santa Rosa', 'Concepción', 'San Mateo', 'Santísima Trinidad', 'San Joaquín', 'Nuestra Señora del Rosario', 'San José'];
 const TREASURE_EVERY = 1;       // seconds between word of where she is, to every captain
 // Late in the voyage the ways out close one by one, the navy lying across them, till one is left: the first a quarter of
@@ -1029,8 +1040,17 @@ export class Voyage extends World {
     if (L.t < q.storm) return;
     // carried: what the hold will take, and the people
     this.endLanding(p, 'carried', false);
-    // the plunder comes off in piles of coin, as far as the hold has room for them
-    const take = stowGold(p.profile.inventory, q.loot, s.holdMax - s.cargo, s);
+    // the place's goods come off first, each paid for out of its plunder, then the rest in piles of coin, as far as
+    // the hold has room for them
+    const inv = p.profile.inventory, carried = [];
+    syncLayout(inv, s);
+    const sg = SITE_GOODS[q.kind];
+    for (let i = 0; sg && i < sg.n; i++) {
+      const id = pick(sg.goods), price = ITEMS[id].price;
+      if (q.loot < price || !putLot(inv, 'cargo', id, s.holdMax - s.cargo, s)) break;
+      q.loot -= price; carried.push(ITEMS[id].name.toLowerCase());
+    }
+    const take = stowGold(inv, q.loot, s.holdMax - s.cargo, s);
     q.loot -= take;
     const join = Math.max(0, Math.min(q.people, s.crewMax - s.crew));
     s.crew += join; q.people -= join;
@@ -1038,7 +1058,8 @@ export class Voyage extends World {
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
-    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${Math.round(take)} gold${join ? ` and ${who}` : ''}.${left}` });
+    const goods = carried.length ? `${carried.join(', ')} and ` : '';
+    this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${goods}${Math.round(take)} gold${join ? `, and ${who}` : ''}.${left}` });
     this.news(`${p.profile.name} sacked ${q.name}`);
     this.siteChanged(q);
   }

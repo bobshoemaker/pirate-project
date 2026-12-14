@@ -14,6 +14,24 @@ export const TRADERS = {
  tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')],deliveries:[{fruit:4,pearls:2},{fruit:6,jewels:2}],tasks:['A modest introduction','A valuable acquaintance']},
 };
 export const trader = id => Object.hasOwn(TRADERS,id) ? TRADERS[id] : null;
+/**
+ * Who wants each trade good (src/sim/inventory.js, kind 'loot'): that trader buys it at its full price, more as they
+ * trust you (TIER_BONUS a tier past the first). Old Tom, the fence, buys any trade good, and the ones that are not his
+ * at FENCE of their price.
+ */
+export const GOOD_BUYERS = Object.freeze({
+ iron:'mara', mahogany:'mara', pine_tar:'mara',
+ fruit:'inez', sugar:'inez', spices:'inez',
+ silk:'elias', indigo:'elias', cacao:'elias',
+ rum:'nessa', tobacco:'nessa',
+ jewels:'tom', pearls:'tom', silver:'tom',
+});
+export const FENCE = 0.75;
+export const TIER_BONUS = 10;     // percent
+/** The trade goods a trader wants, in the order of the list. */
+export const goodsOf = id => Object.keys(GOOD_BUYERS).filter(g => GOOD_BUYERS[g]===id);
+/** Whether a trader will buy a thing: what is theirs, and Old Tom any trade good. */
+export const buys = (id,item) => ownerOf(item)===id || (id==='tom' && ITEMS[item]?.kind==='loot');
 export function progress(saved,id) {
  const completed=[];
  for(let i=1;i<=2;i++) {const key=`${id}_${i}`;if(!Array.isArray(saved?.completed)||!saved.completed.includes(key))break;completed.push(key);}
@@ -24,7 +42,7 @@ export function initTraders(profile) {
  return profile.traders;
 }
 export function ownerOf(id) {
- if(ITEMS[id]?.kind==='loot')return 'tom';
+ if(ITEMS[id]?.kind==='loot')return GOOD_BUYERS[id] || 'tom';
  if(ITEMS[id]?.kind==='part'&&!WORK[id.slice(5)]?.sold)return 'tom';     // a part found at sea only: the fence buys it
  id=plainItem(id);      // a modified piece is bought back by whoever sells the plain one
  if(id==='upgrade_strongbox')return 'mara';
@@ -34,9 +52,12 @@ export function offerInfo(id,offer) {
  const d=id==='elias'?CLASSES[offer.item]:ITEMS[offer.item];
  return {...offer,name:d.name,price:id==='elias'?d.value:d.price,description:id==='elias'?`${d.cargoSlots} cargo cells. Standard battery included. Added to your fleet without changing your active vessel.`:d.description};
 }
-export function sellPrice(id,state={}) {
+/** What a trader pays for one of a thing (to: the trader; by default whoever wants it). */
+export function sellPrice(id,state={},to=ownerOf(id)) {
  const d=ITEMS[id];if(!d)return 0;
- return d.kind==='loot'?Math.floor(d.price*(100+(progress(state.tom,'tom').tier-1)*10)/100):Math.floor(d.price/2);
+ if(d.kind!=='loot')return Math.floor(d.price/2);
+ if(to!==ownerOf(id))return Math.floor(d.price*FENCE);
+ return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100);
 }
 export function traderCommand(world,p,msg,say) {
  const {profile,ship}=p, inv=profile.inventory, t=trader(msg.trader);
@@ -54,10 +75,10 @@ export function traderCommand(world,p,msg,say) {
   return say(`Delivery complete. ${t.name}: tier ${index+2} unlocked.`);
  }
  if(msg.action==='sell') {
-  if(ownerOf(msg.item)!==msg.trader || !ITEMS[msg.item])return say('This trader does not buy that item');
+  if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
   // a lot partly used (shot fired from it) fetches its share: the last lots in the stash go, as takeLots takes them
-  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders), full=ITEMS[msg.item].count||1;
+  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders,msg.trader), full=ITEMS[msg.item].count||1;
   const value=lots.length===qty?lots.reduce((v,e)=>v+Math.floor(each*entryLeft(e)/full),0):each*qty;
   if(!Number.isSafeInteger(profile.gold+value))return say('Gold limit reached');
   if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);

@@ -409,7 +409,7 @@ export class World {
     const fresh = !p.profile.base;
     const base = this.assignBase(p, opts.region, opts.at);
     if (!p.profile.inventory.legacyStorageMigrated) {
-      add(p.profile.inventory.stash, 'treasure', Math.max(0, base.warehouse || 0) + Math.max(0, p.profile.vault || 0));
+      p.profile.gold = (p.profile.gold || 0) + Math.max(0, base.warehouse || 0) + Math.max(0, p.profile.vault || 0);
       base.warehouse = 0; p.profile.vault = 0;
       p.profile.inventory.legacyStorageMigrated = true;
     }
@@ -418,7 +418,7 @@ export class World {
     const savedRaid = p.profile.inventory.raid;
     if (savedRaid?.ship && !this.freeRoam && !p.profile.fleet.pendingLoss) {
       // at sea on the open Caribbean from before it was closed: she comes home with what she carries
-      if (savedRaid.ship.cls === p.ship.cls) { p.ship.setState(savedRaid.ship); add(p.profile.inventory.cargo, 'treasure', p.ship.cargo); p.ship.cargo = 0; }
+      if (savedRaid.ship.cls === p.ship.cls) { p.ship.setState(savedRaid.ship); p.profile.gold = (p.profile.gold || 0) + Math.max(0, p.ship.cargo || 0); p.ship.cargo = 0; }
       p.profile.inventory.raid = null;
       p.inside = true; p.atBase = base.id;
       this.ships.delete(p.ship.id);
@@ -445,7 +445,7 @@ export class World {
         for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo,p.ship);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
       }
       const extra = Math.max(0,p.ship.cargo-p.ship.holdMax);
-      if (extra) { add(inv.stash,'treasure',extra); p.ship.cargo-=extra; }
+      if (extra) { p.profile.gold = (p.profile.gold || 0) + extra; p.ship.cargo-=extra; }
       inv.version=3;
     }
     syncLayout(inv, p.ship);
@@ -1027,7 +1027,7 @@ export class World {
     const put = home ? putLot(inv, 'stash', it) : putLot(inv, 'cargo', it, s.holdMax - s.cargo, s);
     syncLayout(inv, s);
     if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
-    const name = ITEMS[it].name, cond = ITEMS[it].kind === 'consumable' ? '' : ` (${gradeName(it).toLowerCase()})`;
+    const name = ITEMS[it].name, cond = ['consumable', 'loot'].includes(ITEMS[it].kind) ? '' : ` (${gradeName(it).toLowerCase()})`;
     say(put ? `Debug: ${name}${cond} ${home ? 'in the storehouse' : 'in the hold'}` : `No room ${home ? 'in the storehouse' : 'in the hold'} for the ${name.toLowerCase()}`);
   }
 
@@ -1216,7 +1216,7 @@ export class World {
       const foe = this.shipsNear(s.x, s.y, ENTER_CLEAR).find((o) => o !== s && !o.sinking && (hostile(o, s, this.t) || o.aggro?.by === s.id));
       if (foe) return say('Not with an enemy in sight: they would follow you in');
       p.inside = true;
-      add(prof.inventory.cargo, 'treasure', s.cargo); s.cargo = 0;
+      prof.gold = (prof.gold || 0) + Math.max(0, s.cargo || 0); s.cargo = 0;      // anything she carried as a sum, not as lots, comes home as gold
       prof.inventory.raid = null;
       p.raid = null;
       this.ships.delete(s.id);

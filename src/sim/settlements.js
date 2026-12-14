@@ -30,7 +30,7 @@ export const HIRE_KEEP = 0;             // men a place keeps back from hiring
 /** What a place pays for one of an item, or 0 if it won't buy it. */
 export function salePrice(kind, id) {
   const m = MARKETS[kind], it = ITEMS[id];
-  if (!m || !it || it.kind === 'battery' || id === 'treasure') return 0;
+  if (!m || !it || it.kind === 'battery') return 0;
   return Math.max(1, Math.floor(it.price * m.sell));
 }
 
@@ -105,7 +105,7 @@ export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.flo
   const town = q.kind === 'town';
   if (roll < 0.32 && ITEMS.pearls) {
     // only what the game has: the item list changes, and a find must never name something that isn't
-    const id = pick((town ? ['pearls', 'jewels', 'repair_large', 'repair', 'boost'] : ['fruit', 'fruit', 'pearls', 'repair', 'boost']).filter((k) => ITEMS[k]));
+    const id = pick((town ? ['pearls', 'jewels', 'tobacco', 'indigo', 'rum', 'repair_large', 'repair', 'boost'] : ['fruit', 'fruit', 'sugar', 'cacao', 'mahogany', 'pearls', 'repair', 'boost']).filter((k) => ITEMS[k]));
     return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought cheap in the market' : 'given in return for news of the world'}` };
   }
   if (roll < 0.55) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };

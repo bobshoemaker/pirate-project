@@ -150,5 +150,117 @@
     "h": 24,
     "count": 39,
     "res": 2
+  },
+  "iron": {
+    "file": "iron.png",
+    "normals": "iron_n.png",
+    "w": 66,
+    "h": 33,
+    "count": 12,
+    "res": 2
+  },
+  "mahogany": {
+    "file": "mahogany.png",
+    "normals": "mahogany_n.png",
+    "w": 96,
+    "h": 31,
+    "count": 26,
+    "res": 2
+  },
+  "pine_tar": {
+    "file": "pine_tar.png",
+    "normals": "pine_tar_n.png",
+    "w": 26,
+    "h": 26,
+    "count": 28,
+    "res": 2
+  },
+  "sugar": {
+    "file": "sugar.png",
+    "normals": "sugar_n.png",
+    "w": 60,
+    "h": 22,
+    "count": 32,
+    "res": 2
+  },
+  "spices": {
+    "file": "spices.png",
+    "normals": "spices_n.png",
+    "w": 67,
+    "h": 36,
+    "count": 25,
+    "res": 2
+  },
+  "silk": {
+    "file": "silk.png",
+    "normals": "silk_n.png",
+    "w": 92,
+    "h": 35,
+    "count": 12,
+    "res": 2
+  },
+  "indigo": {
+    "file": "indigo.png",
+    "normals": "indigo_n.png",
+    "w": 38,
+    "h": 38,
+    "count": 17,
+    "res": 2
+  },
+  "cacao": {
+    "file": "cacao.png",
+    "normals": "cacao_n.png",
+    "w": 66,
+    "h": 30,
+    "count": 24,
+    "res": 2
+  },
+  "rum": {
+    "file": "rum.png",
+    "normals": "rum_n.png",
+    "w": 64,
+    "h": 54,
+    "count": 38,
+    "res": 2
+  },
+  "tobacco": {
+    "file": "tobacco.png",
+    "normals": "tobacco_n.png",
+    "w": 71,
+    "h": 28,
+    "count": 22,
+    "res": 2
+  },
+  "pearls": {
+    "file": "pearls.png",
+    "normals": "pearls_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 6,
+    "res": 2
+  },
+  "silver": {
+    "file": "silver.png",
+    "normals": "silver_n.png",
+    "w": 32,
+    "h": 32,
+    "count": 11,
+    "res": 2
+  },
+  "fruit": {
+    "file": "fruit.png",
+    "normals": "fruit_n.png",
+    "w": 66,
+    "h": 33,
+    "count": 20,
+    "res": 2
+  },
+  "jewels": {
+    "file": "jewels.png",
+    "normals": "jewels_n.png",
+    "w": 36,
+    "h": 36,
+    "count": 7,
+    "res": 2
   }
 }

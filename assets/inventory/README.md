@@ -17,6 +17,13 @@ records both views' sizes in `views.js`, which the inventory uses to stand the p
 python3 tools/build_equipment.py && python3 tools/build_equipment.py --icons
 ```
 
-The other pictures here (`repair.png`, `fruit.png`, `jewels.png`, the shared `cannon.png`, `hull.png` and `crew.png` icons
+`tools/build_supplies.py` models the trade goods too (iron, mahogany, pine tar, fruit, sugar, spices, silk, indigo, cacao,
+rum, tobacco, emeralds, pearls, silver). `--only name,name` builds or bakes just those, keeping the rest as they are:
+
+```bash
+python3 tools/build_supplies.py --only rum,silver && python3 tools/build_supplies.py --icons --only rum,silver
+```
+
+The other pictures here (`repair.png`, the shared `cannon.png`, `hull.png` and `crew.png` icons
 for equipment that has no model yet, and the ships' `*-deck.png`) are kept as they are; the pipeline that made them has
 been removed, and they are to be replaced by models in turn.

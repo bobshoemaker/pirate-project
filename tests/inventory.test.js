@@ -47,18 +47,18 @@ test('raid locks storage, consumes supplies, rejects stacking, and preserves sta
 test('search is distance gated, capacity limited, and cannot duplicate; extraction secures cargo', () => {
   const p = make(); w.command(p.id, { c: 'exit' });
   const id = w.nextCrate++;
-  w.crates.set(id, { id, x: p.ship.x, y: p.ship.y, value: 50, t0: w.t, source: 'Wreck', items: { treasure: 500, repair: 1 } });
+  w.crates.set(id, { id, x: p.ship.x, y: p.ship.y, value: 50, t0: w.t, source: 'Wreck', items: { pearls: 500, repair: 1 } });
   searchAndTake(w, p, id); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
   searchAndTake(w, p, id); assert.equal(weight(p.profile.inventory.cargo), p.ship.holdMax);
   w.command(p.id, { c: 'enter' }); assert.equal(p.inside, true); assert.equal(p.profile.inventory.raid, null);
-  cmd(p, 'unload', 'treasure', 12); const gold = p.profile.gold;
-  cmd(p, 'sell', 'treasure', 12); assert.equal(p.profile.gold, gold + 12);
+  cmd(p, 'unload', 'pearls', 12); const gold = p.profile.gold;
+  cmd(p, 'sell', 'pearls', 12); assert.equal(p.profile.gold, gold + 12 * 80);
 });
 test('failed ship purchase rolls back and larger ships provide more capacity', () => {
   const p = make(); p.profile.gold = 10000;
   p.profile.traders.elias=progress({completed:['elias_1']},'elias');
   cmd(p, 'ship', 'brig'); cmd(p,'selectShip',p.profile.fleet.owned.at(-1).id); assert.equal(p.ship.cls, 'brig'); assert.equal(p.ship.holdMax, 36);
-  p.profile.inventory.cargo.treasure = 500;
+  p.profile.inventory.cargo.pearls = 500;
   const gold = p.profile.gold; cmd(p, 'ship', 'unknown'); assert.equal(p.ship.cls, 'brig'); assert.equal(p.profile.gold, gold);
   assert.equal(ITEMS.battery_light.price, 0);
 });
@@ -198,9 +198,9 @@ test('a hold nobody has drawn is four cells across until it is big, then as near
   assert.deepEqual(cellsFor('fruit', 6, 'cargo', 24), [6, 7]);
   // with part of the hold taken up by plunder the grid is still the whole hold's: six across, not four
   assert.deepEqual(cellsFor('fruit', 4, 'cargo', 20, 36), [4, 5]);
-  assert.ok(canPack({ jewels: 3 }, 16, 36));
-  assert.equal(canPack({ jewels: 4 }, 16, 36), false, 'the fourth would lie past the sixteenth cell');
-  assert.ok(canPack({ jewels: 4 }, 16), 'in a hold of sixteen, four across, they fit');
+  assert.ok(canPack({ rum: 3 }, 16, 36));
+  assert.equal(canPack({ rum: 4 }, 16, 36), false, 'the fourth would lie past the sixteenth cell');
+  assert.ok(canPack({ rum: 4 }, 16), 'in a hold of sixteen, four across, they fit');
 });
 
 test('a layout made for a small plain hold is put right when the hold grows wider', () => {

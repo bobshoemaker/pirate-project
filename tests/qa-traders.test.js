@@ -74,9 +74,11 @@ test('QA traders: all ten deliveries consume once, preserve other traders, survi
  }
 });
 
-test('QA traders: Tom premiums only on loot; all purchases lose money on resale and grant no rep',()=>{
+test('QA traders: tier premiums only on trade goods, from the trader who wants each; all purchases lose money on resale and grant no rep',()=>{
  const {w,p}=setup();p.profile.gold=100000;for(const id of Object.keys(TRADERS))unlock(w,p,id);
- assert.deepEqual(['fruit','pearls','jewels','treasure'].map(id=>sellPrice(id,p.profile.traders)),[33,96,288,1]);
+ assert.deepEqual(['fruit','pearls','jewels','silver','mahogany'].map(id=>sellPrice(id,p.profile.traders)),[33,96,288,384,114]);
+ // Old Tom fences another trader's goods, for less and with no premium
+ assert.deepEqual(['fruit','silk','rum'].map(id=>sellPrice(id,p.profile.traders,'tom')),[21,165,82]);
  assert.equal(sellPrice('upgrade_hold',p.profile.traders),200);assert.equal(sellPrice('repair_large',p.profile.traders),47);
  for(const [id,t]of Object.entries(TRADERS))if(id!=='elias')for(const offer of t.offers){
   const gold=p.profile.gold,rep=clone(p.profile.traders),owned=p.profile.inventory.stash[offer.item]||0;

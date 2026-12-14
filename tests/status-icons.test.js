@@ -16,14 +16,13 @@ test('her own ship shows each thing in effect on her, with the seconds it has le
   for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
   s.fire = 0.2; s.wounded = 3; s.mendCooldown = 5; s.repairCooldown = 9; s.boostLeft = 12; s.douseLeft = 4;
   const list = statusesOf(JSON.parse(JSON.stringify(s.state())), true);
-  assert.deepEqual(keys(list), ['fire', 'wounded', 'smoke', 'grog', 'tallow', 'boost', 'douse', 'busy', 'repair'], 'what hurts first, then her stores, then the cooldowns');
+  assert.deepEqual(keys(list), ['fire', 'smoke', 'grog', 'tallow', 'boost', 'douse', 'busy', 'repair'], 'what hurts first, then her stores, then the cooldowns (her wounded are on the crew gauge, not here)');
   assert.equal(list.find((q) => q.key === 'grog').left, STORE_USE.grog.time);
   assert.equal(list.find((q) => q.key === 'fire').left, null, 'a fire has no time to run');
   const c = statusCard('grog', s, true, 12.3);
   assert.equal(c.title, 'Grog served');
   assert.match(c.text, /20% faster/);
   assert.equal(c.left, '13 s left');
-  assert.match(statusCard('wounded', s.state(), true, null).text, /^3 of her hands/);
 });
 
 test('another ship shows only what can be seen from outside her, as her snapshot carries it', () => {
@@ -99,15 +98,15 @@ test('a row holds four: more fold into a "+N", the cooldowns first, and one abou
   for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
   s.douseLeft = 8; s.boostLeft = 15;
   const all = statusesOf(s.state(), true);
-  assert.equal(all.length, 9);
+  assert.equal(all.length, 8);
   const { shown, more } = foldStatuses(all);
   assert.equal(shown.length, STATUS_ROW);
-  assert.deepEqual(keys(shown), ['fire', 'wounded', 'smoke', 'grog'], 'what hurts, then her stores at work');
-  assert.deepEqual(keys(more), ['tallow', 'boost', 'douse', 'busy', 'repair']);
+  assert.deepEqual(keys(shown), ['fire', 'smoke', 'grog', 'tallow'], 'what hurts, then her stores at work');
+  assert.deepEqual(keys(more), ['boost', 'douse', 'busy', 'repair']);
   const card = moreCard(more, s, true);
-  assert.equal(card.title, '5 more in effect');
-  assert.deepEqual(card.rows.map((r) => r.title), ['Bottom greased', 'Sail stimulant', 'Deck awash', 'Hands busy', 'Repair kit cooling']);
-  assert.equal(card.rows[1].left, '15 s left');
+  assert.equal(card.title, '4 more in effect');
+  assert.deepEqual(card.rows.map((r) => r.title), ['Sail stimulant', 'Deck awash', 'Hands busy', 'Repair kit cooling']);
+  assert.equal(card.rows[0].left, '15 s left');
   assert.equal(card.rows[0].kind, 'buff');
 
   // up to one past the row, all show: a "+1" would take the room of the picture it hides
@@ -118,15 +117,15 @@ test('a row holds four: more fold into a "+N", the cooldowns first, and one abou
   // the repair kit's cooldown nearly out: it takes the place of the last in the row with time to spare
   s.repairCooldown = STATUS_SOON - 1;
   let f = foldStatuses(statusesOf(s.state(), true));
-  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'smoke', 'repair']);
-  assert.deepEqual(keys(f.more), ['grog', 'tallow', 'boost', 'douse', 'busy']);
-  // three more nearly out: only the two with time to run give up their places, never the fire or her wounded
+  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'repair']);
+  assert.deepEqual(keys(f.more), ['tallow', 'boost', 'douse', 'busy']);
+  // three more nearly out: only those with time to run give up their places, never the fire
   s.douseLeft = 2; s.boostLeft = 3; s.tallowLeft = 4;
   f = foldStatuses(statusesOf(s.state(), true));
-  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'tallow', 'boost']);
-  assert.equal(f.shown.length + f.more.length, 9, 'none lost');
+  assert.deepEqual(keys(f.shown), ['fire', 'tallow', 'boost', 'douse']);
+  assert.equal(f.shown.length + f.more.length, 8, 'none lost');
   // one in the row already running out keeps its place
   s.douseLeft = 8; s.boostLeft = 15; s.tallowLeft = 30; s.repairCooldown = 12; s.grogLeft = 2; s.mendCooldown = 1;
   f = foldStatuses(statusesOf(s.state(), true));
-  assert.deepEqual(keys(f.shown), ['fire', 'wounded', 'grog', 'busy']);
+  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'busy']);
 });

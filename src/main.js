@@ -52,6 +52,7 @@ import { askOrigin } from './client/hail.js';
 import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
 import { captainKey } from './client/audio.js';
 import { showMenu, sessionURL, menuURL, MENU_MAPS } from './client/menu.js';
+import { sessionSecret, isFreshCaptain, welcomed, forgetSession } from './client/account.js';
 import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
@@ -377,6 +378,7 @@ let loadTex = null;                     // loads one more of them (set once the 
 const fitsAsked = new Set();            // the fittings' stacks, loaded the first time our ship shows one
 const images = {};                      // the cove buildings' slice strips, as loaded
 let chart, ports, cays, net = null;
+let signedOut = false;          // the server logged this account out (src/client/account.js): say so, not that the line dropped
 let toLL = unproject;                   // world point to longitude and latitude: the Caribbean's, or the voyage map's
 // on a voyage: its sites and ways out, as the server keeps them (sites by id), and how it ended for us
 const voyage = { sites: [], edges: [], byId: new Map(), done: null, hamlets: [], treasure: null, weather: [] };
@@ -504,7 +506,7 @@ function onMessage(data) {
   if (typeof data !== 'string') return onSnapshot(decodeSnapshot(data));
   const msg = JSON.parse(data);
   if (msg.t === 'welcome') {
-    localStorage.setItem('pirate.token', msg.token);
+    welcomed(msg.token, net?.mode === 'online');
     shipId = msg.ship;
     windShift = msg.windShift || 0;
     for (const p of msg.ports) { const local = ports.find((q) => q.id === p.id); if (local) local.control = p.control; }
@@ -531,6 +533,11 @@ function onMessage(data) {
     for (const ev of msg.ev) onEvent(ev);
   } else if (msg.t === 'kicked') {
     showMsg('This captain has come aboard in another window');
+  } else if (msg.t === 'signedOut') {
+    // the session ran out, or the account was logged out everywhere (or deleted): back to the menu to log in again
+    forgetSession();
+    signedOut = true;
+    showMsg('You were logged out of your account. Open the menu to log in again, or play on as a guest.');
   } else if (msg.t === 'atSea') showAtSea(msg);
 }
 
@@ -2416,7 +2423,7 @@ function loadImage(src) {
  */
 async function askName() {
   const saved = params.get('name') || localStorage.getItem('pirate.name');
-  const fresh = !localStorage.getItem('pirate.token');
+  const fresh = isFreshCaptain();
   let origin = originOf(params.get('origin')) || originOf(localStorage.getItem('pirate.origin'));
   let voice = voiceOf(params.get('voice') || localStorage.getItem('pirate.voice'));
   const anyRegion = () => REGIONS[Math.floor(Math.random() * REGIONS.length)].id;
@@ -2683,9 +2690,9 @@ async function boot() {
   showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your cove…');
   net = await connect({
     message: onMessage,
-    close: (why) => showMsg(why + '. Reload to rejoin.'),
+    close: (why) => { if (!signedOut) showMsg(why + '. Reload to rejoin.'); },
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
-  net.send({ t: 'hello', token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
+  net.send({ t: 'hello', ...(net.mode === 'online' && sessionSecret() ? { session: sessionSecret() } : {}), token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
   window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
 }
 

@@ -7,13 +7,14 @@
  * The voyage draws its weather when it starts (planWeather): a list of events
  * { kind, start, end } in seconds of the voyage. Each rolls in over ROLL
  * seconds from its start, lies thick, and clears over ROLL seconds before its
- * end. The browser is sent the list and works out the fog from the time, the
+ * end (or over its own roll, where it has one: the debug fog comes in at once). The browser is sent the list and works out the fog from the time, the
  * same way the server does (fogAt).
  */
 import { VIEW } from './protocol.js';
 
 export const FOG_VIEW = 300;     // art px a captain sees in thick fog (VIEW in clear weather): about to the screen's sides at the usual zoom
 export const ROLL = 45;          // seconds for fog to roll in, and to clear
+export const DEBUG_ROLL = 4;     // ...and for the debug fog, which is there to be tried at once
 export const WARN = 60;          // seconds of warning in the news before it rolls in
 export const SLACK = 60;         // art px past the sight range that a ship already in sight is kept, so she doesn't flicker at the edge
 const LASTS = [180, 300];        // seconds from start to end, least and most
@@ -48,9 +49,15 @@ export function fogAt(events, t) {
   let f = 0;
   for (const e of events || []) {
     if (e.kind !== 'fog' || t <= e.start || t >= e.end) continue;
-    f = Math.max(f, smooth(Math.min(t - e.start, e.end - t) / ROLL));
+    f = Math.max(f, smooth(Math.min(t - e.start, e.end - t) / (e.roll || ROLL)));
   }
   return f;
+}
+
+/** How far into its roll a fog is when it lies this thick (smooth's inverse), 0 to 1. */
+export function rolledFor(amount) {
+  const y = Math.min(1, Math.max(0, amount));
+  return 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3);
 }
 
 /** How far a captain can see in that much fog, in art px. */

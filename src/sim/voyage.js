@@ -31,7 +31,7 @@ import { Nav } from './nav.js';
 import { placeRoute, sailRoute, rejoin } from './lanes.js';
 import { MAP_BY_ID, SIZES, SITE_KINDS, mapFrame } from './maps.js';
 import { VIEW } from './protocol.js';
-import { planWeather, fogAt, sightRange, windward, ROLL, WARN as FOG_WARN } from './weather.js';
+import { planWeather, fogAt, sightRange, windward, rolledFor, DEBUG_ROLL, WARN as FOG_WARN } from './weather.js';
 import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, dismissFleet, homePrize } from './boarding.js';
@@ -243,19 +243,21 @@ export class Voyage extends World {
   }
 
   /** The weather as the captains' browsers need it, to draw the same fog at the same time. */
-  weatherInfo() { return this.weather.map((e) => ({ kind: e.kind, start: e.start, end: e.end })); }
+  weatherInfo() { return this.weather.map((e) => ({ kind: e.kind, start: e.start, end: e.end, ...(e.roll ? { roll: e.roll } : {}) })); }
 
   sendWeather() { this.emit({ t: 'weather', all: true, weather: this.weatherInfo() }); }
 
-  /** Debug: fog rolls in now and lies for two minutes, or, if it is already in, it clears. */
+  /** Debug: fog rolls in now, in a few seconds, and lies for two minutes; or, if fog is in, it clears as quickly. */
   debugFog(p, say) {
     if (!this.debug) return say('Debug orders are switched off on this server');
     const now = this.weather.find((e) => this.t > e.start && this.t < e.end);
     if (now) {
-      now.end = Math.min(now.end, this.t + Math.min(ROLL, this.t - now.start));   // thinning from as thick as it is now
+      // thinning from as thick as it is now, over a few seconds at most
+      const end = this.t + DEBUG_ROLL * rolledFor(fogAt([now], this.t));
+      now.start = Math.min(now.start, this.t - DEBUG_ROLL); now.end = Math.min(now.end, end); now.roll = DEBUG_ROLL;
       say('The fog is clearing');
     } else {
-      this.weather.push({ kind: 'fog', start: Math.round(this.t), end: Math.round(this.t + ROLL * 2 + 120), warned: true });
+      this.weather.push({ kind: 'fog', start: this.t, end: this.t + DEBUG_ROLL * 2 + 120, roll: DEBUG_ROLL, warned: true });
       this.weather.sort((a, b) => a.start - b.start);
       say('A fog rolls in');
     }

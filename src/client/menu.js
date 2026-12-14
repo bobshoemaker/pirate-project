@@ -17,6 +17,7 @@
  */
 import { CLASSES, PLAYABLE, WATERS, classesIn } from '../ships.js';
 import { MAPS, SIZES, CLIMATES } from '../sim/maps.js';
+import { accountPanel, isFreshCaptain } from './account.js';
 
 const SAVE = 'pirate.menu';
 
@@ -52,6 +53,9 @@ export function showMenu(el, { sound } = {}) {
     offline: !!saved.offline,
   };
   const name0 = localStorage.getItem('pirate.name') || '';
+  // the account panel (src/client/account.js) is made once and kept: the menu around it is drawn again as things are picked
+  const acctEl = Object.assign(document.createElement('div'), { className: 'acct' });
+  accountPanel(acctEl, { sound, onCaptain: (c) => { const f = el.querySelector('#menuName'); if (f && c.name) f.value = c.name; } });
 
   const mapCard = (id) => {
     const on = id === state.map ? ' on' : '';
@@ -99,6 +103,7 @@ export function showMenu(el, { sound } = {}) {
           <button class="go" id="menuGo">${state.map === 'home' ? 'Home to your cove' : 'Launch: ' + esc(MAPS.find((m) => m.id === state.map).name)}</button>
         </div>
       </div>`;
+    el.querySelector('.menu-right').prepend(acctEl);
   };
 
   const launch = () => {
@@ -107,7 +112,7 @@ export function showMenu(el, { sound } = {}) {
     localStorage.setItem(SAVE, JSON.stringify(state));
     sound?.ui('bell', 0.8);
     // a new captain first marks where the cove is on the opening chart, which asks the name itself
-    const fresh = !localStorage.getItem('pirate.token');
+    const fresh = isFreshCaptain();
     location.href = sessionURL({ ...state, ship: state.debug ? state.ship : null, name: state.map === 'home' && fresh ? '' : (name || 'Captain') });
   };
 

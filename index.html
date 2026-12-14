@@ -67,7 +67,9 @@
   #poiCard .search-bar { margin: 4px 0 6px; }
   #searchBar i, #poiCard .search-bar i { width: 0; }
   #homeMark svg { width: 22px; height: 22px; display: block; }
-  #anchor { color: var(--ink); background: var(--red); padding: 0 6px; font-size: 10px; align-self: center; }
+  /* her anchor's state: a chip like the rest of the HUD's badges, with the anchor's picture */
+  #anchor { align-self: center; display: inline-flex; align-items: center; gap: 4px; }
+  #anchor svg { width: 8px; height: 8px; display: block; }
   #anchor:empty { display: none; }
   #damage { top: 12px; left: 12px; width: 292px; line-height: 1.5; }
   .dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
@@ -538,7 +540,7 @@
   <div class="navside">
     <canvas id="windVane" role="img" aria-label="Wind"></canvas>
     <div id="sailState"><span id="pips"><i class="on"></i><i></i></span><span id="sails">Battle sails</span></div>
-    <div id="speedLine"><b id="speed">0 kn</b><span id="anchor"></span></div>
+    <div id="speedLine"><b id="speed">0 kn</b><span id="anchor" class="chip"></span></div>
     <div id="voyTime" hidden><span>Time left</span><b></b></div>
     <div id="engaged" hidden title="In a fight with another captain: no way off the chart till it is broken off">Engaged · <b></b></div>
     <div id="latlon" hidden></div>

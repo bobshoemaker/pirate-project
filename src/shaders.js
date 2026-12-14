@@ -561,12 +561,12 @@ export const SPRAY_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aA;      // head x, y (art px), streak back to the tail (art px); smoke: how dirty it is, and unused
-layout(location=2) in vec4 aB;      // radius, opacity (smoke: how thick, 3 solid .. 0 gone), kind (0 drop, 1 mist, 2 smoke), seed
+layout(location=2) in vec4 aB;      // radius, opacity (smoke: how thick, 3 solid .. 0 gone), kind (0 drop, 1 mist, 2 smoke, 3 column), seed
 uniform vec2 uRes;
 flat out vec4 vA;
 flat out vec4 vB;
 void main() {
-  vec2 back = aB.z > 1.5 ? vec2(0.0) : aA.zw;
+  vec2 back = aB.z > 1.5 && aB.z < 2.5 ? vec2(0.0) : aA.zw;
   vec2 lo = min(aA.xy, aA.xy - back) - aB.x - 1.0, hi = max(aA.xy, aA.xy - back) + aB.x + 1.0;
   vec2 p = mix(lo, hi, aPos);
   vec2 c = p / uRes * 2.0 - 1.0;
@@ -601,7 +601,23 @@ void main() {
   vec2 c = (vec2(cell) + 0.5) * uCell;              // on one half-pixel grid for all of them, so neighbouring drops agree
   float r = vB.x, op = vB.y, alpha = 0.6;
   vec3 col;
-  if (vB.z > 1.5) {
+  if (vB.z > 2.5) {
+    // a column of water thrown up by a shot: a pillar from its foot on the sea (back from the head) up to its head,
+    // widest at the foot, its sides ragged a row at a time, lit down its sunward side and in the sea's blue down
+    // the other, thinning by the ordered dither as it falls back and comes apart
+    vec2 head = vA.xy, back = vA.zw;
+    float L2 = dot(back, back);
+    float t = L2 > 1e-4 ? clamp(dot(head - c, back) / L2, 0.0, 1.0) : 1.0;   // 0 at the head, 1 at the foot
+    vec2 near = head - back * t;
+    float row = floor(t * sqrt(L2) / uCell);
+    float rr = r * (0.45 + 0.55 * t) * (0.78 + 0.34 * hash(vec2(row, vB.w * 97.0)));
+    vec2 d = (c - near) / max(rr, 0.01);
+    if (dot(d, d) > 1.0) discard;
+    float dens = op * (0.72 + 0.4 * t) + (hash(vec2(row * 3.1, vB.w * 41.0)) - 0.5) * 0.25;
+    if (bayer(cell) > dens) discard;
+    float lit = dot(d, uSunScr) + (hash(vec2(row, vB.w * 13.0)) - 0.5) * 0.5;
+    col = lit > 0.3 ? vec3(1.0, 1.0, 0.98) : lit > -0.25 ? vec3(0.86, 0.95, 0.97) : vec3(0.60, 0.80, 0.87);
+  } else if (vB.z > 1.5) {
     // smoke: a billow. Its lumps are fixed in the puff, so they swell with it as it grows
     vec2 d = (c - vA.xy) / max(r, 0.01);
     float q = length(d);
@@ -906,8 +922,6 @@ uniform vec2 uCamRot;
 uniform float uSquash;
 uniform float uTime;
 uniform vec2 uSwell;      // the prevailing trade wind: the water is laid out and drifts along it
-uniform vec2 uWind;       // the wind as it blows now (toward), and
-uniform vec2 uWindOff;    // how far the whitecaps have run before it so far, art px
 uniform vec2 uSun;       // horizontal direction to the sun
 uniform int uDetail;     // swell octaves; lowered on slow machines
 uniform sampler2D uMask;     // R shadow, G foam, B distance-to-land, A what lies under the water
@@ -1064,32 +1078,9 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   col += vec3(1.0, 0.96, 0.86) * spec * (1.0 - shadow) * (1.0 - cloud * 0.6);
 
   // ---- foam: wakes and splashes, whitecaps on the tallest crests, surf at the shore
-  // The wind's whitecaps: short crests breaking across the wind and running before it, so the eye can tell where it
-  // blows. They come in gusts (patches that drift downwind too), each crest lasting a second or two, and only out in
-  // open water. First the gusts, which is cheap; the crests themselves only where a gust is.
-  float white = 0.0, paled = 0.0;
-  vec2 wq = q - uWindOff, wa = vec2(dot(wq, uWind), dot(wq, vec2(-uWind.y, uWind.x)));   // along the wind, and across it
-  float gust = smoothstep(0.47, 0.71, vnoise(wa * vec2(0.0045, 0.0075) + 3.0) * 0.7 + vnoise(wa * 0.019 + 17.0) * 0.3) * (1.0 - sh) * (river ? 0.0 : 1.0);
-  if (gust > 0.0) {
-    // one crest to a cell of sea at a time, each on its own clock: it rises as a thin line bowed before the wind,
-    // spreads as it breaks, and is gone; the next rises somewhere else in the cell
-    const vec2 CELL = vec2(24.0, 38.0);                                   // art px along the wind, and across it
-    vec2 ci = floor(wa / CELL), cf = fract(wa / CELL);
-    float turn = t * 0.28 + hash2(ci).x * 9.0, ph = fract(turn);
-    vec2 rr = hash2(ci + floor(turn) * 7.31);
-    vec2 d = (cf - 0.5 - 0.27 * rr) * CELL;                              // from the crest's middle: along the wind, across it
-    float len = 5.0 + 7.0 * abs(rr.x), along = d.y / len;
-    float bow = d.x + d.y * d.y * 0.012 + (vnoise(wa * 0.33 + 5.0) - 0.5) * 3.0;   // a ragged line, its ends lagging a little behind its middle
-    float wide = max((0.65 + 1.7 * ph) * (1.0 - along * along), 0.05);                // thickest in its middle, spreading as it breaks
-    float crest = smoothstep(wide, wide * 0.35, abs(bow - ph * 1.5)) * step(abs(along), 1.0);
-    float tall = gust * smoothstep(0.30, 0.55, h);
-    white = crest * smoothstep(0.0, 0.10, ph) * smoothstep(0.50, 0.20, ph) * tall;
-    // and the pale, aerated water it leaves behind it for a moment
-    paled = smoothstep(wide * 2.2 + 2.5, 0.0, abs(bow - ph * 1.5 + 1.2)) * step(abs(along), 1.0) * smoothstep(0.05, 0.25, ph) * smoothstep(0.85, 0.40, ph) * tall;
-  }
-  col = mix(col, vec3(0.60, 0.93, 0.87), max(smoothstep(0.0, 0.30, mk.g), paled * 0.8) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
-  // Foam needs a wake, a tall crest, a whitecap or the shore; open water between them has none, so skip the work there
-  if (mk.g > 0.0 || h > 0.69 || land > 0.5 || white > 0.0) {
+  col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, mk.g) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
+  // Foam needs a wake, a tall crest or the shore; open water between them has none, so skip the work there
+  if (mk.g > 0.0 || h > 0.69 || land > 0.5) {
     float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
     float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
     float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
@@ -1100,7 +1091,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
     float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
                 * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
     surf = max(surf, lines * 0.45);
-    float foam = clamp(max(max(max(wake, cap * 0.85), surf), smoothstep(0.20, 0.50, white * 1.15 - (grain - 0.5) * 0.4 - (lace - 0.5) * 0.25) * 0.88), 0.0, 1.0);
+    float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
     vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
     col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
   }

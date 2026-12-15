@@ -48,6 +48,10 @@ const LAND_RANGE = 330;        // art px from a site's anchorage within which a 
 const LAND_SPEED = 14;         // px/s: she must be hove to or at anchor to put a boat over
 const BREAK_RANGE = 420;       // ...and if she drifts this far off, the party comes back aboard
 const ALARM_RANGE = 3200;      // patrols this near a site come when it is attacked
+// No captain sails long alone: one who has had no ship within LONELY_R for LONELY seconds has the nearest pirate or
+// patrol at large (within LONELY_SEND) sent her way, or else a coaster over the horizon (LONELY_FAR off) bound across
+// her path (see Voyage.lonely).
+const LONELY = 45, LONELY_R = 1000, LONELY_SEND = 2000, LONELY_FAR = VIEW * 1.45;
 const WALL_TOP = 16;           // a ball lower than this over a fort strikes its walls (or, over a village, its houses)
 const WALL_AT = 0.9;           // of a site's radius: where its walls (or its outer houses) stand, and a ball strikes them
 const GLACIS = 46;             // art px beyond its walls the ground is kept clear: a low ball there flies on till it strikes them or the ground
@@ -193,6 +197,8 @@ const ROLE_CLASSES = {
 };
 const FALLBACK = { trader: 'trader', raider: 'brig', navy: 'frigate', fisher: 'sloop' };
 ROLE_CLASSES.fisher = ['piragua', 'sloop'];        // the smallest craft of her waters: a canoe or a sloop
+ROLE_CLASSES.coaster = ['sloop', 'schooner', 'dhow', 'xebec', 'brigantine'];   // the handy craft that run along the coast
+FALLBACK.coaster = 'sloop';
 const FISHER_SPEED = 0.7;                           // a fishing boat sails slow and deep with her nets
 const FISHER_NAMES = ['Little Mary', 'Two Sisters', 'Herring', 'Saint Peter', 'Good Intent', 'Gull', 'Faithful', 'Patience',
   'Saint Andrew', 'Mackerel', 'Brothers', 'Content', 'Sea Pie', 'Kittiwake', 'Plover', 'Jenny'];
@@ -299,7 +305,7 @@ export class Voyage extends World {
     this.entries = placeEntries(chart, this.edges, this.places);
     this.lanes = map.lanes.map((l) => placeRoute(l, chart, this.nav, (id) => this.points.get(id), (lon, lat) => chart.frame.project(lon, lat)));
     const t = map.traffic;
-    this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders, fisher: t.fishers || 0 };
+    this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders, fisher: t.fishers || 0, coaster: t.coasters || 0 };
   }
 
   // -------------------------------------------------------------------------
@@ -312,6 +318,7 @@ export class Voyage extends World {
 
   spawnNpc(role, anywhere = false) {
     if (role === 'fisher') return this.spawnFisher(anywhere);
+    if (role === 'coaster') return this.spawnCoaster(anywhere);
     const loadout = fleetLoadout(this.map, role);
     const ship = new Ship(loadout);
     ship.ai = { role };
@@ -403,6 +410,32 @@ export class Voyage extends World {
     ship.ai.route = route.slice(k);
     ship.refit(x, y, Math.atan2(by - y, bx - x));
     ship.sail = 1; ship.set = [1, 1]; ship.speed = 12;
+    this.ships.set(ship.id, ship);
+    return ship;
+  }
+
+  /**
+   * A coaster: a small merchantman running from one village or town of the map to another, through the channels and
+   * along the shore away from the trade routes. Arrived, she is gone and another sets out. She sails as a merchantman.
+   */
+  spawnCoaster(anywhere = false) {
+    const ports = this.places.filter((q) => SITE_KINDS[q.kind].settled && !q.sacked);
+    if (ports.length < 2) return null;
+    const from = pick(ports), to = pick(ports.filter((q) => q !== from));
+    const route = this.nav.route(from.x, from.y, to.x, to.y);
+    if (!route?.length) return null;
+    const ship = new Ship(fleetLoadout(this.map, 'coaster'));
+    ship.ai = { role: 'trader', coaster: true, dest: to.id };
+    ship.faction = 'trade';
+    ship.name = pick(NAMES.trader);
+    ship.cargo = Math.round(rand(100, 260));
+    ship.maxSpeed *= MERCHANT_SPEED;
+    let k = 0;
+    if (anywhere) k = Math.floor(rand(0, route.length));
+    const [x, y] = k ? route[k - 1] : [from.x, from.y], [bx, by] = route[k];
+    ship.ai.route = route.slice(k);
+    ship.refit(x, y, Math.atan2(by - y, bx - x));
+    ship.sail = 2; ship.set = [1, 1]; ship.speed = 16;
     this.ships.set(ship.id, ship);
     return ship;
   }
@@ -612,9 +645,9 @@ export class Voyage extends World {
   }
 
   restock() {
-    const have = { trader: 0, navy: 0, raider: 0, fisher: 0 };
+    const have = { trader: 0, navy: 0, raider: 0, fisher: 0, coaster: 0 };
     for (const s of this.ships.values()) {
-      const role = s.ai?.fisher ? 'fisher' : s.ai?.role;
+      const role = s.ai?.fisher ? 'fisher' : s.ai?.coaster ? 'coaster' : s.ai?.role;
       if (s.ai && !s.sinking && !s.ai.debug && !s.ai.extra && have[role] !== undefined) have[role]++;
     }
     if (this.over) return;
@@ -1061,6 +1094,7 @@ export class Voyage extends World {
       if (s.sinking) { this.endLanding(p, 'driven'); this.endTask(p); v.exit = null; continue; }
       this.updateLanding(p);
       this.updateTask(p);
+      this.lonely(p);
       // a captain away: only a count already running goes on (steerAway keeps her in the ring)
       if (!p.away || p.away.counting) this.updateExit(p);
     }
@@ -1091,6 +1125,90 @@ export class Voyage extends World {
       this.over = true;
       for (const p of this.players.values()) if (!p.voyage?.done) this.finish(p, 'lost');
     }
+  }
+
+  /**
+   * A captain who has sailed a minute with nobody in sight: a pirate or a patrol at large close enough to come up with
+   * her soon is sent her way; failing that, a coaster comes over the horizon ahead of her, beyond what she can see
+   * (VIEW), bound across her path for one of the map's villages or towns, where she is gone. One such passer-by at a
+   * time for each captain, and none counted against the map's traffic. Checked once a second.
+   */
+  lonely(p) {
+    const v = p.voyage, s = p.ship;
+    if (Math.floor(this.t) === Math.floor(this.t - DT)) return;
+    if (p.away || this.over || s.speed < LAND_SPEED) { v.alone = 0; return; }     // lying off a place is no voyage alone
+    // the passer-by already on her way keeps coming at her, till she has come within hail or given up
+    const pb = v.passer && this.ships.get(v.passer);
+    if (pb?.ai && !pb.sinking && !pb.ai.met) {
+      const d = Math.hypot(pb.x - s.x, pb.y - s.y);
+      // she has come within hail, or left it astern where it cannot come up with her: free to send another
+      const astern = (pb.x - s.x) * Math.cos(s.heading) + (pb.y - s.y) * Math.sin(s.heading) < 0 && d > VIEW;
+      if (d < 500 || astern || this.t - pb.ai.bornAt > 150 || pb.ai.fled) {
+        pb.ai.met = true;
+        if (d >= 500) v.alone = Math.max(v.alone || 0, LONELY - 10);
+      } else if (!pb.ai.struck) {
+        const ahead = Math.min(400, d * 0.3);
+        const mx = s.x + Math.cos(s.heading) * ahead, my = s.y + Math.sin(s.heading) * ahead;
+        const there = this.nav.route(pb.x, pb.y, mx, my);
+        if (there) pb.ai.route = [...there, ...pb.ai.onward];
+      }
+    }
+    let alone = true;
+    for (const o of this.ships.values()) if (o !== s && !o.sinking && Math.hypot(o.x - s.x, o.y - s.y) < LONELY_R) { alone = false; break; }
+    v.alone = alone ? (v.alone || 0) + 1 : 0;
+    if (v.alone < LONELY) return;
+    v.alone = 0;
+    // a meeting point ahead of her on open water, or where she is if land lies ahead
+    let mx = s.x, my = s.y;
+    for (const ahead of [Math.min(1000, 400 + s.speed * 12), 450, 200]) {
+      const x = s.x + Math.cos(s.heading) * ahead, y = s.y + Math.sin(s.heading) * ahead;
+      if (this.chart.dist(x, y) > 220 && !this.offChart(x, y)) { mx = x; my = y; break; }
+    }
+    let best = null, bd = LONELY_SEND;     // near enough to come up with her
+    for (const o of this.ships.values()) {
+      const ai = o.ai;
+      if (!ai || o.sinking || (ai.role !== 'raider' && ai.role !== 'navy') || ai.hunting || ai.target || ai.struck || ai.broke || ai.search) continue;
+      if (ai.sentAt && this.t - ai.sentAt < 120) continue;
+      const d = Math.hypot(o.x - s.x, o.y - s.y);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (best) { best.ai.route = this.nav.route(best.x, best.y, mx, my) || [[mx, my]]; best.ai.sentAt = this.t; }
+    if (pb?.ai && !pb.sinking && !pb.ai.met) return;
+    const passer = this.passerBy(s, mx, my);
+    if (passer) v.passer = passer.id;
+  }
+
+  /** A coaster over the horizon from a ship, routed by a point (mx, my) near her and on to a village or town. */
+  passerBy(s, mx, my) {
+    const ports = this.places.filter((q) => SITE_KINDS[q.kind].settled && !q.sacked);
+    if (!ports.length) return null;
+    let from = null, there = null;
+    for (let k = 0; k < 24 && !there; k++) {
+      // ahead of her, where she sails into it, but out of her sight; wider off her bow when that is land, anywhere at
+      // last, and nearer in, just over the horizon, among the islands; on water the sea joins to hers
+      const a = s.heading + (Math.random() < 0.5 ? 1 : -1) * rand(0, k < 12 ? 0.4 + k * 0.08 : Math.PI);
+      const r = k < 16 ? LONELY_FAR + rand(0, 400) : VIEW + rand(150, 500);
+      const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+      if (x < 300 || y < 300 || x > this.chart.frame.w - 300 || y > this.chart.frame.h - 300 || this.chart.dist(x, y) < 200) continue;
+      there = this.nav.route(x, y, mx, my);
+      if (there) from = [x, y];
+    }
+    if (!there) return null;
+    // on for the farthest of them the sea joins to the meeting point, or else back the way she came, over the horizon
+    ports.sort((a, b) => Math.hypot(b.x - mx, b.y - my) - Math.hypot(a.x - mx, a.y - my));
+    let to = null, on = null;
+    for (const q of ports) if ((on = this.nav.route(mx, my, q.x, q.y))) { to = q; break; }
+    if (!on) on = [...there.slice(0, -1).reverse(), from];
+    const ship = new Ship(fleetLoadout(this.map, 'coaster'));
+    ship.ai = { role: 'trader', coaster: true, extra: true, dest: to?.id, route: [...there, ...on], onward: on, bornAt: this.t };
+    ship.faction = 'trade';
+    ship.name = pick(NAMES.trader);
+    ship.cargo = Math.round(rand(100, 260));
+    ship.maxSpeed *= MERCHANT_SPEED;
+    ship.refit(from[0], from[1], Math.atan2(there[0][1] - from[1], there[0][0] - from[0]));
+    ship.sail = 2; ship.set = [1, 1]; ship.speed = 16;
+    this.ships.set(ship.id, ship);
+    return ship;
   }
 
   updateLanding(p) {

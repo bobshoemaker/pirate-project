@@ -22,8 +22,8 @@
  *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
  *   wants      the trade goods its villages and towns are short of: each wants a few of them, and pays well
  *              for those (src/sim/settlements.js)
- *   traffic    how many merchantmen, warships on patrol, pirates and fishing boats (out from its villages
- *              and towns) the map keeps at sea
+ *   traffic    how many merchantmen, warships on patrol, pirates, fishing boats (out from its villages and
+ *              towns) and coasters (between them) the map keeps at sea
  *
  * The names are the places' own (in the forms English charts of the time
  * gave them where there was one); what stands there is the game's.
@@ -98,7 +98,7 @@ export const MAPS = [
       { name: 'The Cádiz Road', via: ['cadiz', [-5.9, 36.05], [-5.5, 35.98], 'med'] },
       { name: 'Into the Bay', via: ['med', [-5.36, 36.04], 'algeciras'] },
     ],
-    traffic: { traders: 8, escorts: 0.3, patrols: 3, raiders: 4, fishers: 5 },
+    traffic: { traders: 8, escorts: 0.3, patrols: 3, raiders: 4, fishers: 5, coasters: 2 },
   },
   // -------------------------------------------------------------------------
   {
@@ -131,7 +131,7 @@ export const MAPS = [
       { name: 'The Sound', via: ['kattegat', [12.658, 56.04], [12.71, 55.85], [12.79, 55.62], 'baltic'] },
       { name: 'The Landskrona Road', via: ['kattegat', [12.66, 56.0], [12.76, 55.88], 'landskrona'] },
     ],
-    traffic: { traders: 8, escorts: 0.35, patrols: 3, raiders: 3, fishers: 5 },
+    traffic: { traders: 8, escorts: 0.35, patrols: 3, raiders: 3, fishers: 5, coasters: 2 },
   },
   // -------------------------------------------------------------------------
   {
@@ -167,7 +167,7 @@ export const MAPS = [
       { name: 'The Western Passage', via: ['west', [113.3, 21.95], [113.62, 22.1], [113.75, 22.4], 'canton'] },
       { name: 'The Macao Road', via: ['scs', [113.6, 22.0], 'macao'] },
     ],
-    traffic: { traders: 13, escorts: 0.35, patrols: 4, raiders: 5, fishers: 7 },
+    traffic: { traders: 13, escorts: 0.35, patrols: 4, raiders: 5, fishers: 7, coasters: 4 },
   },
   // -------------------------------------------------------------------------
   {
@@ -201,7 +201,7 @@ export const MAPS = [
       { name: 'The Inner Channel', via: ['south', [49.65, -17.45], [49.72, -16.9], [49.75, -16.3], [49.8, -15.6], 'louisbourg'] },
       { name: 'The Masoala Road', via: ['north', [50.0, -15.85], [49.82, -16.2], [49.7, -16.9], [49.6, -17.5], 'foulpointe'] },
     ],
-    traffic: { traders: 11, escorts: 0.3, patrols: 3, raiders: 5, fishers: 6 },
+    traffic: { traders: 11, escorts: 0.3, patrols: 3, raiders: 5, fishers: 6, coasters: 4 },
   },
   // -------------------------------------------------------------------------
   {
@@ -240,7 +240,7 @@ export const MAPS = [
       { name: 'The Tinos Channel', via: ['morea', [24.8, 37.35], [25.25, 37.4], 'smyrna'] },
       { name: 'The Naxos Run', via: ['rhodes', [25.7, 36.95], 'naxos'] },
     ],
-    traffic: { traders: 17, escorts: 0.3, patrols: 6, raiders: 7, fishers: 9 },
+    traffic: { traders: 17, escorts: 0.3, patrols: 6, raiders: 10, fishers: 12, coasters: 12 },
   },
   // -------------------------------------------------------------------------
   {
@@ -276,7 +276,7 @@ export const MAPS = [
       { name: 'The Riau Road', via: ['riau', [103.9, 1.0], [103.4, 1.2], [102.6, 1.92], 'famosa'] },
       { name: 'The Malacca Road', via: ['andaman', [101.3, 2.85], [102.0, 2.2], 'famosa'] },
     ],
-    traffic: { traders: 18, escorts: 0.3, patrols: 6, raiders: 7, fishers: 9 },
+    traffic: { traders: 18, escorts: 0.3, patrols: 6, raiders: 10, fishers: 12, coasters: 10 },
   },
 ];
 

@@ -52,6 +52,13 @@ for offline play), the controls, and how the code is laid out. The simulation
 in `src/sim/` is shared by the Node server and the browser, so game rules
 belong there, not in `src/main.js`.
 
+## Keep to the art style
+
+Standing instruction from the repo owner: new or changed art follows
+[the art style guide](docs/ART_STYLE.md). In short, things are voxel models built in code by the tools in `tools/`
+(lit from the upper left in flat steps, outlined in dark ink, in the shared material palettes), every item has a model
+of its own, and the HUD is the chart's parchment, inks and gilt. Read the guide before making or changing any art.
+
 ## Every bar is a gauge
 
 Standing instruction from the repo owner: every progress or meter bar in the

@@ -550,3 +550,17 @@
 #inventory .item-slots i.on, #inventory .work-slots i.on, .inventory-pop .work-slots i.on { background-image: var(--inv-slot-on); }
 #inventory .work-slots { display: inline-flex; gap: 1px; vertical-align: middle; margin: -3px 0 -3px 3px; }
 #inventory .item-cell.modded { box-shadow: inset 0 0 0 2px var(--ochre); }
+/* on a quick bar socket waiting out a cooldown (coolRing in inventory.js): a status icon's ring (src/client/status.js) at
+   twice the size, in red enamel over the dull groove, draining clockwise from the top as the seconds run out, with them
+   in its middle, and beside it what it waits on. It runs down by itself: --cool animated from what is left (--from) to
+   nothing over the seconds left */
+@property --cool { syntax: '<number>'; inherits: true; initial-value: 1; }
+@keyframes cool-drain { from { --cool: var(--from); } to { --cool: 0; } }
+.inventory-pop .pop-cool { display: flex; align-items: center; gap: 8px; margin: -1px 0 6px; font-size: 9px; line-height: 1.4; color: var(--red); }
+.inventory-pop .pop-cool em { color: var(--val); }
+.inventory-pop .cool-ring { position: relative; flex: none; width: 56px; height: 56px; background: var(--ring-off) center / 56px 56px no-repeat; image-rendering: pixelated; }
+.inventory-pop .cool-ring::before { content: ""; position: absolute; inset: 0; background: var(--ring-nerf) center / 56px 56px no-repeat; image-rendering: pixelated;
+  -webkit-mask: conic-gradient(#000 calc(var(--cool) * 1turn), transparent 0); mask: conic-gradient(#000 calc(var(--cool) * 1turn), transparent 0); }
+.inventory-pop .cool-ring { --cool: var(--from); animation: cool-drain linear forwards; }
+.inventory-pop .cool-ring i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-style: normal; font-size: 14px; color: #f3e9cf; text-shadow: 1px 1px 0 #17100a; }
+@media (prefers-reduced-motion: reduce) { .inventory-pop .cool-ring { animation: none; } }

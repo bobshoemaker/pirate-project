@@ -1709,7 +1709,7 @@ function drawLabels(renderer) {
   const W = renderer.w, H = renderer.h;
   if (inside?.active) { for (const el of labelPool) el.hidden = true; statusTip.hide(); return; }
   // her own ship: no name over her, only what is in effect on her (src/client/status.js)
-  const ownTimers = profile?.ship && timersNow(Object.fromEntries(['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft', 'mendCooldown', 'repairCooldown'].map((k) => [k, profile.ship[k]])), meAt);
+  const ownTimers = profile?.ship && timersNow(Object.fromEntries(['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft'].map((k) => [k, profile.ship[k]])), meAt);
   const own = statusesOf(profile?.ship, true, ownTimers);
   if (own.length && meView && !profile.ship.sinking) {
     const lh = meView.ship.info.masthead + 10;
@@ -2675,7 +2675,7 @@ async function boot() {
     inside?.ui(profile);
     hearFrame(renderer, dt);
     inventory?.update(profile);
-    quick?.update(profile);
+    quick?.update(profile, nowS() - meAt);      // with the seconds since the server last told of her, for the cooldowns
     quick?.root.classList.toggle('over', !!inventory?.open);      // over the ledger while it is open, to drag things onto
     if (inventory?.open) { held.clear(); inside?.keys.clear(); }
     if (news.length) renderNews();

@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { QUICK_SLOTS, canQuick, emptyQuick, assignQuick, swapQuick, clearQuick, loadQuick, seedQuick, quickState } from '../src/client/quickbar.js';
-import { CONSUMABLES } from '../src/sim/inventory.js';
-import { Ship } from '../src/sim/ship.js';
+import { QUICK_SLOTS, canQuick, emptyQuick, assignQuick, swapQuick, clearQuick, loadQuick, seedQuick, quickState, coolSeconds } from '../src/client/quickbar.js';
+import { CONSUMABLES, COOLDOWNS, REPAIR_COOLDOWN, cooldownOf } from '../src/sim/inventory.js';
+import { statusesOf } from '../src/client/status.js';
+import { Ship, STORE_USE } from '../src/sim/ship.js';
 import { defaultLoadout } from '../src/ships.js';
 
 test('only consumables go on the bar', () => {
@@ -56,12 +57,46 @@ test('a saved bar is read back safely, and the first bar is the consumables in t
 test('a socket says how many are aboard and why it cannot be used now', () => {
   const ship = new Ship(defaultLoadout('brig'), 0, 0, 0).state();
   const profile = (cargo, s = {}) => ({ inventory: { cargo }, ship: { ...ship, ...s }, inside: false });
-  assert.deepEqual(quickState(null, profile({})), { count: 0, why: null });
+  assert.deepEqual(quickState(null, profile({})), { count: 0, why: null, cool: null });
   assert.match(quickState('repair', profile({})).why, /No .* aboard/);
   assert.equal(quickState('repair', profile({ repair: 2 }, { hull: 100 })).why, 'No hull repairs needed');
-  assert.deepEqual(quickState('repair', profile({ repair: 2 }, { hull: 50, repairCooldown: 0 })), { count: 2, why: null });
-  assert.match(quickState('repair', profile({ repair: 2 }, { hull: 50, repairCooldown: 5 })).why, /cooling down/);
+  assert.deepEqual(quickState('repair', profile({ repair: 2 }, { hull: 50, repairCooldown: 0 })), { count: 2, why: null, cool: null });
   assert.match(quickState('boost', { ...profile({ boost: 1 }), inside: true }).why, /during a raid/);
+});
+
+test('a socket waiting out a cooldown counts its seconds down, and its card has them in a ring', () => {
+  const ship = new Ship(defaultLoadout('brig'), 0, 0, 0);
+  ship.hull = 40;
+  CONSUMABLES.repair.apply(ship);
+  const profile = (s, cargo = { repair: 2, repair_large: 1, grog: 1 }) => ({ inventory: { cargo }, ship: s.state(), inside: false });
+  let q = quickState('repair', profile(ship));
+  assert.deepEqual(q.cool, { left: REPAIR_COOLDOWN, total: REPAIR_COOLDOWN });
+  assert.match(q.why, /carpenter/);
+  assert.equal(coolSeconds(q.cool), REPAIR_COOLDOWN);
+  assert.deepEqual(quickState('repair_large', profile(ship)).cool, q.cool, 'both kits wait on the same carpenter');
+  assert.equal(quickState('grog', profile(ship)).cool, null, 'grog has no cooldown of its own');
+  // the client counts down between the server's word: 4.5 s later, 10.5 left, shown as 11
+  q = quickState('repair', profile(ship), 4.5);
+  assert.equal(q.cool.left, REPAIR_COOLDOWN - 4.5);
+  assert.equal(coolSeconds(q.cool), 11);
+  // run out since the server last spoke: ready, not still "cooling"
+  q = quickState('repair', profile(ship), REPAIR_COOLDOWN + 1);
+  assert.equal(q.cool, null);
+  assert.equal(q.why, null);
+  assert.equal(quickState('repair', profile(ship, {})).cool, null, 'none aboard: nothing to wait for');
+  // the hands at a job hold up the other mending stores
+  ship.fire = 0.6; CONSUMABLES.fire_buckets.apply(ship); ship.wounded = 3;
+  const chest = quickState('surgeon_chest', profile(ship, { surgeon_chest: 1 }));
+  assert.deepEqual(chest.cool, { left: STORE_USE.mend, total: STORE_USE.mend });
+  assert.match(chest.why, /hands/);
+  for (const id of Object.keys(COOLDOWNS)) assert.ok(Object.hasOwn(CONSUMABLES, id), id);
+});
+
+test('the cooldowns show on the quick bar, not over the ship', () => {
+  const ship = new Ship(defaultLoadout('brig'), 0, 0, 0);
+  ship.hull = 40; CONSUMABLES.repair.apply(ship); ship.mendCooldown = STORE_USE.mend; ship.kegCooldown = 1;
+  assert.deepEqual(statusesOf(ship.state(), true), []);
+  assert.deepEqual(cooldownOf('powder_keg', ship.state()), { left: 1, total: STORE_USE.keg.every });
 });
 
 test('the keys 1 to 6 are the quick bar\'s, and C alone changes the shot', () => {

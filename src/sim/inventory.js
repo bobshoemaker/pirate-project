@@ -523,14 +523,15 @@ export function exchange(stash, oldLoadout, nextLoadout) {
  * (or nothing): the server refuses with it, the inventory greys out the button.
  * It reads only what a ship's state() snapshot carries, so both can ask.
  */
+export const REPAIR_COOLDOWN = 15;      // seconds after a hull repair kit before the next
 export const CONSUMABLES = {
   repair: {
     blocked: (s) => s.repairCooldown > 0 ? 'Repair kit is cooling down' : s.hull >= 100 ? 'No hull repairs needed' : null,
-    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.repairCooldown = 15; },
+    apply: (s) => { s.hull = Math.min(100, s.hull + 30); s.repairCooldown = REPAIR_COOLDOWN; },
   },
   repair_large: {
     blocked: (s) => CONSUMABLES.repair.blocked(s),
-    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.repairCooldown = 15; },
+    apply: (s) => { s.hull = Math.min(100, s.hull + 55); s.repairCooldown = REPAIR_COOLDOWN; },
   },
   boost: {
     blocked: (s, home) => home ? 'Use the speed boost during a raid' : s.boostLeft > 0 ? 'Speed boost is already active' : null,
@@ -589,6 +590,29 @@ const mastDown = (s) => Object.values(s.felled || {}).some(Boolean);
 const sailsTorn = (s) => (s.rigs ? s.rigs.some((r) => !r.felled && r.hp < 100) : (s.rigHp || []).some((hp, i) => !s.rigDown?.[i] && hp < 100));
 /** Why the hands can't take on another of the jobs that keep them busy (STORE_USE.mend), or nothing. */
 const mending = (s) => (s.mendCooldown > 0 ? 'The hands are still at the last job' : null);
+/**
+ * The wait a consumable leaves before the next can be used: the field on the ship that counts it down, and how long it
+ * starts at. The quick bar shows it on the socket (src/client/quickbar.js). Grog, smoke, tallow and a boost have no wait
+ * of their own, only their own run wearing off, which the status icons over the ship show.
+ */
+export const COOLDOWNS = {
+  repair: { left: 'repairCooldown', total: REPAIR_COOLDOWN },
+  repair_large: { left: 'repairCooldown', total: REPAIR_COOLDOWN },
+  fire_buckets: { left: 'mendCooldown', total: STORE_USE.mend },
+  canvas_bolt: { left: 'mendCooldown', total: STORE_USE.mend },
+  surgeon_chest: { left: 'mendCooldown', total: STORE_USE.mend },
+  spare_spar: { left: 'mendCooldown', total: STORE_USE.mend },
+  powder_keg: { left: 'kegCooldown', total: STORE_USE.keg.every },
+};
+/**
+ * How far into its wait a consumable is on this ship: { left, total } in seconds, or null when it is not waiting.
+ * `gone`: seconds since the ship was read, taken off what was left (the client counts down between the server's ticks).
+ */
+export function cooldownOf(id, ship, gone = 0) {
+  const c = Object.hasOwn(COOLDOWNS, id) ? COOLDOWNS[id] : null;
+  const left = c && ship ? Math.max(0, (ship[c.left] || 0) - gone) : 0;
+  return left > 0 ? { left, total: c.total } : null;
+}
 /** Why this consumable can't be used now on this ship, or null when it can. */
 export function useBlocked(id, ship, home) {
   const c = Object.hasOwn(CONSUMABLES, id) ? CONSUMABLES[id] : null;

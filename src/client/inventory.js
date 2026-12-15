@@ -102,6 +102,19 @@ function paintArt(el) {
 
 
 
+/**
+ * A cooldown on a card, as a status icon's ring (src/client/status.js) twice the size, in the gauges' red: it drains
+ * clockwise from the top as the seconds run out, by itself (a CSS animation from what is left to nothing, over the
+ * seconds left), so the card need only be drawn again as each whole second goes by. `cool`: "left/total" in seconds;
+ * `why`: what it waits on, said beside it.
+ */
+function coolRing(cool, why) {
+  const [left, total] = String(cool || '').split('/').map(Number);
+  if (!(left > 0 && total > 0)) return '';
+  const p = Math.min(1, left / total).toFixed(3);
+  return `<div class="pop-cool"><b class="cool-ring" style="--from: ${p}; animation-duration: ${left.toFixed(2)}s"><i>${Math.ceil(left)}</i></b><span>${esc(why || 'Cooling down')}<em>Ready in ${Math.ceil(left)} s</em></span></div>`;
+}
+
 export class Inventory {
   constructor(send, guns) {
     this.send = send; this.guns = guns; this.open = false; this.key = '';
@@ -370,7 +383,10 @@ export class Inventory {
     const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
     this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
   }
-  /** The card about the thing under the pointer: what it is, how many, its room and weight, what it would sell for. */
+  /**
+   * The card about the thing under the pointer: what it is, how many, its room and weight, what it would sell for. On a
+   * quick bar socket waiting out a cooldown (data-pop-cool, "left/total" in seconds), a ring with the seconds in it too.
+   */
   popItem(el) {
     const id = el.dataset.item, d = ITEMS[id]; if (!d || !el.isConnected) return;
     const entry = el.dataset.turned === '1' ? id + '~' : id, [w, h] = footprint(entry);
@@ -379,7 +395,7 @@ export class Inventory {
     // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind === 'part' ? 'mod' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}${el.dataset.popNote ? `<p class="pop-note">${esc(el.dataset.popNote)}</p>` : ''}${el.dataset.popWhy ? `<p class="pop-note why">${esc(el.dataset.popWhy)}</p>` : ''}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small>${esc(d.kind === 'part' ? 'mod' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}${el.dataset.popNote ? `<p class="pop-note">${esc(el.dataset.popNote)}</p>` : ''}${el.dataset.popCool ? coolRing(el.dataset.popCool, el.dataset.popWhy) : el.dataset.popWhy ? `<p class="pop-note why">${esc(el.dataset.popWhy)}</p>` : ''}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
   }

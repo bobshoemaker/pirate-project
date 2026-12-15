@@ -17,7 +17,8 @@
  *   islands    islets too small for the 1:10m coastline, drawn in: { lon, lat, rx, ry (km), a (degrees) }
  *   edges      the ways in and out, on the chart's edge: captains start at one and must reach one to get out
  *   sites      what's ashore: castles, forts and outposts to silence and storm, and villages and towns,
- *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided
+ *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided,
+ *              and here and there a tribe's camp, which can only be explored, and may welcome a party or drive it off
  *   lanes      the trade routes merchantmen sail, both ways: { name, via }, via a list of ways out and
  *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
  *   wants      the trade goods its villages and towns are short of: each wants a few of them, and pays well
@@ -65,6 +66,9 @@ export const SITE_KINDS = {
   outpost: { name: 'Outpost', hp: 250, guns: 2, range: 340, reload: 5, radius: 20, loot: [160, 320], people: [1, 3], storm: 22 },
   village: { name: 'Village', hp: 0, guns: 0, range: 0, reload: 0, radius: 34, loot: [140, 320], people: [3, 8], storm: 26, settled: true },
   town: { name: 'Town', hp: 0, guns: 0, range: 0, reload: 0, radius: 62, loot: [450, 850], people: [8, 14], storm: 45, settled: true },
+  // a tribe's camp of round huts back from a beach: nothing to trade or plunder, only a party sent to explore, which
+  // may be made welcome or driven off (src/sim/settlements.js, tribeFind)
+  tribe: { name: 'Tribe', hp: 0, guns: 0, range: 0, reload: 0, radius: 26, loot: [0, 0], people: [10, 20], storm: 0, native: true },
 };
 
 export const MAPS = [
@@ -92,6 +96,7 @@ export const MAPS = [
       { id: 'barbate', kind: 'village', name: 'Barbate', lon: -5.92, lat: 36.185 },
       { id: 'zahara', kind: 'village', name: 'Zahara de los Atunes', lon: -5.845, lat: 36.135 },
       { id: 'castillejos', kind: 'village', name: 'Castillejos', lon: -5.34, lat: 35.84 },
+      { id: 'anjra', kind: 'tribe', name: 'Anjra hill clan', lon: -5.47, lat: 35.885 },
     ],
     lanes: [
       { name: 'The Strait', via: ['atlantic', [-5.72, 35.955], [-5.4, 35.99], 'med'] },
@@ -195,6 +200,8 @@ export const MAPS = [
       { id: 'soanierana', kind: 'village', name: 'Soanierana', lon: 49.585, lat: -16.92 },
       { id: 'lokintsy', kind: 'village', name: 'Lokintsy', lon: 49.92, lat: -16.75 },
       { id: 'manambolo', kind: 'village', name: 'Manambolo', lon: 49.8, lat: -15.75 },
+      { id: 'zafy', kind: 'tribe', name: 'Zafy Ibrahim', lon: 49.97, lat: -16.99 },
+      { id: 'ampasina', kind: 'tribe', name: 'Ampasina forest clan', lon: 49.67, lat: -16.66 },
     ],
     lanes: [
       { name: 'The Mascarene Run', via: ['south', [50.1, -17.3], [50.22, -16.55], 'east'] },
@@ -267,6 +274,8 @@ export const MAPS = [
       { id: 'dumai', kind: 'village', name: 'Dumai', lon: 101.45, lat: 1.67 },
       { id: 'klang', kind: 'town', name: 'Klang', lon: 101.35, lat: 3.0 },
       { id: 'rupat', kind: 'village', name: 'Rupat', lon: 101.6, lat: 1.87 },
+      { id: 'orang_laut', kind: 'tribe', name: 'Orang Laut', lon: 103.42, lat: 1.03 },
+      { id: 'jakun', kind: 'tribe', name: 'Jakun', lon: 103.12, lat: 1.72 },
       { id: 'pontian', kind: 'village', name: 'Pontian', lon: 103.39, lat: 1.49 },
       { id: 'selangor', kind: 'village', name: 'Kuala Selangor', lon: 101.25, lat: 3.34 },
       { id: 'siak', kind: 'town', name: 'Siak', lon: 102.15, lat: 1.2 },

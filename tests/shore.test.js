@@ -6,7 +6,7 @@ import { MAPS, mapFrame, CLIMATES, SITE_KINDS } from '../src/sim/maps.js';
 const SITE_KINDS_SETTLED = (q) => !!SITE_KINDS[q.kind]?.settled;
 import { layout } from '../src/sim/voyage.js';
 import { Chart } from '../src/sim/chart.js';
-import { salePrice, buyPrice, MARKETS, GLUT, GLUT_FLOOR } from '../src/sim/settlements.js';
+import { salePrice, buyPrice, MARKETS, GLUT, GLUT_FLOOR, PATCH_SECS, TRIBE, tribeFind } from '../src/sim/settlements.js';
 import { coinAboard, ITEMS } from '../src/sim/inventory.js';
 import { WRECK_SPEED } from '../src/sim/salvage.js';
 import { DT } from '../src/sim/ship.js';
@@ -58,9 +58,26 @@ test('shore: trade, hire, patch and explore at a town; a raid ends it', () => {
   // paid with the coin aboard first
   assert.equal(coinAboard(p.profile.inventory), Math.max(0, paid - 2 * MARKETS.town.hire));
   assert.equal(p.profile.gold, 500 - Math.max(0, 2 * MARKETS.town.hire - paid));
-  p.ship.hull = 50;
+  // the yard patches her slowly, a point at a time paid for as it is done, while she lies here
+  p.ship.hull = 80;
+  const purse0 = coinAboard(p.profile.inventory) + p.profile.gold;
   w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'patch' });
-  assert.equal(p.ship.hull, 60);
+  assert.equal(p.voyage.task.kind, 'patch');
+  for (let i = 0; i < 3 / DT; i++) { off(w, p, q); w.tick(); }
+  assert.ok(p.ship.hull > 80 && p.ship.hull < MARKETS.town.patchTo, 'part way');
+  for (let i = 0; i < (10 * PATCH_SECS + 1) / DT; i++) { off(w, p, q); w.tick(); }
+  assert.equal(p.ship.hull, MARKETS.town.patchTo);
+  assert.equal(p.voyage.task, null);
+  assert.equal(coinAboard(p.profile.inventory) + p.profile.gold, purse0 - 10 * MARKETS.town.patch);
+  // and stops when she gets under way
+  p.ship.hull = 60;
+  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'patch' });
+  for (let i = 0; i < 3 / DT; i++) { off(w, p, q); w.tick(); }
+  p.ship.speed = 60; w.tick();
+  assert.equal(p.voyage.task, null);
+  const stopped = p.ship.hull;
+  assert.ok(stopped > 60 && stopped < 66);
+  p.ship.hull = 100; off(w, p, q);
   // a party ashore to look about, once
   w.command(p.id, { t: 'cmd', c: 'explore', site: q.id });
   assert.equal(p.voyage.task.kind, 'explore');
@@ -84,12 +101,21 @@ test('shore: trade, hire, patch and explore at a town; a raid ends it', () => {
   w.drain();
   w.command(p.id, { t: 'cmd', c: 'deal', site: other.id, act: 'patch' });
   assert.ok(said(w, p).some((t) => /Word of what you did at/.test(t)));
-  // another captain is welcome there still
+  // another captain is welcome there still, though a village has no yard and no men to hire
   const o = w.join({ name: 'U', gold: 500 });
   off(w, o, other);
-  o.ship.hull = 40;
+  o.ship.hull = 40; o.ship.crew = o.ship.crewMax - 2;
+  w.drain();
   w.command(o.id, { t: 'cmd', c: 'deal', site: other.id, act: 'patch' });
-  assert.equal(o.ship.hull, 50);
+  w.command(o.id, { t: 'cmd', c: 'deal', site: other.id, act: 'hire', n: 1 });
+  assert.equal(o.ship.hull, 40);
+  assert.equal(o.ship.crew, o.ship.crewMax - 2);
+  const told = said(w, o).join(' | ');
+  assert.match(told, /no carpenters/);
+  assert.match(told, /hands to hire in a town/);
+  o.profile.inventory.cargo = { pearls: 1 };
+  w.command(o.id, { t: 'cmd', c: 'deal', site: other.id, act: 'sell', item: 'pearls', n: 1 });
+  assert.ok(coinAboard(o.profile.inventory) > 0, 'but it trades');
 });
 
 test('shore: what a place wants it pays well for, less as it is sold more, and only while its strongbox lasts', () => {
@@ -207,6 +233,59 @@ test('shore: every find an exploring party can bring back is a real item', async
       for (const id of Object.keys(f.items || {})) assert.ok(ITEMS[id], `${kind}: ${id}`);
     }
   }
+});
+
+test('shore: a tribe’s camp can only be explored, and it is a gamble', () => {
+  const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  const q = w.places.find((o) => o.kind === 'tribe');
+  assert.ok(q, 'the strait has a tribe');
+  // apart from the other places, and no fishing boats or coasters from it
+  for (const o of w.places) if (o !== q) assert.ok(Math.hypot(o.fort.x - q.fort.x, o.fort.y - q.fort.y) > q.radius + o.radius + 60, `${q.name} clear of ${o.name}`);
+  for (const s of w.ships.values()) assert.ok(s.ai?.home !== q.id && s.ai?.dest !== q.id);
+  const p = w.join({ name: 'T', gold: 500 });
+  off(w, p, q);
+  w.drain();
+  p.profile.inventory.cargo = { pearls: 1 };
+  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'sell', item: 'pearls', n: 1 });
+  w.command(p.id, { t: 'cmd', c: 'land' });
+  const told = said(w, p).join(' | ');
+  assert.match(told, /nothing to trade/);
+  assert.match(told, /nothing worth taking/);
+  assert.equal(p.voyage.landing, null);
+  assert.equal(p.profile.inventory.cargo.pearls, 1);
+  // a party ashore: driven off, with men lost
+  const crew = p.ship.crew, rnd = Math.random;
+  w.command(p.id, { t: 'cmd', c: 'explore', site: q.id });
+  assert.equal(p.voyage.task?.kind, 'explore');
+  assert.equal(p.voyage.task.need, TRIBE.explore);
+  try {
+    Math.random = () => 0.01;
+    for (let i = 0; i < (TRIBE.explore + 1) / DT; i++) { off(w, p, q); w.tick(); }
+  } finally { Math.random = rnd; }
+  assert.equal(p.voyage.task, null);
+  assert.ok(crew - p.ship.crew >= TRIBE.lost[0] && crew - p.ship.crew <= TRIBE.lost[1], `men lost: ${crew - p.ship.crew}`);
+  assert.ok(said(w, p).some((t) => /drive it back to the boats/.test(t)));
+  w.command(p.id, { t: 'cmd', c: 'explore', site: q.id });
+  assert.match(said(w, p).join(), /seen all there is/);
+  // another captain is made welcome, and comes back with gifts
+  const o = w.join({ name: 'U' });
+  off(w, o, q);
+  o.profile.inventory.cargo = {};
+  w.command(o.id, { t: 'cmd', c: 'explore', site: q.id });
+  try {
+    Math.random = () => 0.6;
+    for (let i = 0; i < (TRIBE.explore + 1) / DT; i++) { off(w, o, q); w.tick(); }
+  } finally { Math.random = rnd; }
+  const got = Object.entries(o.profile.inventory.cargo).filter(([, n]) => n > 0);
+  assert.ok(got.length && got.every(([id]) => TRIBE.gifts.includes(id)), JSON.stringify(got));
+  // the odds: worse once word of a raid is about
+  const s = { crew: 40, crewMax: 50, wounded: 0 };
+  const attacks = (raided) => { let n = 0; for (let i = 0; i < 1000; i++) if (tribeFind(q, s, i / 1000, raided).attack) n++; return n; };
+  assert.equal(attacks(false), TRIBE.attack * 1000);
+  assert.equal(attacks(true), TRIBE.attackRaided * 1000);
+  const outcomes = new Set();
+  for (let i = 0; i < 1000; i++) { const f = tribeFind(q, { ...s, wounded: 3 }, i / 1000); outcomes.add(f.attack ? 'attack' : f.items ? 'gift' : f.heal ? 'heal' : f.rumour ? 'rumour' : 'empty'); }
+  assert.deepEqual([...outcomes].sort(), ['attack', 'empty', 'gift', 'heal', 'rumour']);
 });
 
 test('shore: coasters run between the villages and towns, and another sets out when one is in', () => {

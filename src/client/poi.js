@@ -17,7 +17,7 @@ import { Ship } from '../sim/ship.js';
 import { MASTS } from '../damage.js';
 import { SITE_KINDS } from '../sim/maps.js';
 import { CLASSES } from '../ships.js';
-import { MARKETS } from '../sim/settlements.js';
+import { MARKETS, TRIBE } from '../sim/settlements.js';
 import { CAST_SPEED, WRECK_SPEED } from '../sim/salvage.js';
 import { groundHeight } from './coast.js';
 import { ITEMS, LOOT_REACH, LOOT_SPEED, SEARCH_TIME } from '../sim/inventory.js';
@@ -258,8 +258,14 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
     const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
     const remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
     const lines = [], acts = [];
+    if (k.native) {
+      lines.push('A tribe’s camp of round huts. Nothing to trade, nothing worth a raid.');
+      if (q.visitor) lines.push('A party is ashore at their camp.');
+      acts.push([explored ? 'Explore their camp: your people have been' : `Explore their camp: a party of 6 goes ashore, unarmed, for ${TRIBE.explore} s. They may give you gifts, or drive it off${v?.raided ? ' (likelier now word of your raid is about)' : ''}`, !explored]);
+      return { title: q.name, kind: `Tribe · ${far(q.x, q.y, landRange)}`, lines, acts, hint: `Come within hail and heave to (under ${Math.round(landSpeed * KN)} kn) to send a party.` };
+    }
     if (settled) {
-      lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, a few men who might go to sea.');
+      lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, no men to spare and no yard, but it trades.');
       if (sacked) lines.push('Burned out. There is nobody left.');
       else if (q.raider) lines.push('A landing party is fighting in the streets.');
       else if (remembers) lines.push('They remember your last visit, and will not deal with you.');
@@ -268,7 +274,7 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
       else if (q.visitor) lines.push('A party is ashore, looking about.');
       if (!sacked) {
         const m = MARKETS[q.kind];
-        acts.push([`Trade: sell goods for coin from their strongbox (about ${Math.round(q.loot)}), buy stores, hire men (${m.hire} gold each, ${q.people} willing), patch the hull to ${m.patchTo}%`, !unwelcome && !q.raider]);
+        acts.push([`Trade: sell goods for coin from their strongbox (about ${Math.round(q.loot)}), buy stores${m.hire ? `, hire men (${m.hire} gold each, ${q.people} willing), have the yard patch the hull to ${m.patchTo}% (slowly, ${m.patch} gold a point)` : ''}`, !unwelcome && !q.raider]);
         acts.push([explored ? 'Explore inland: your people have seen it all' : `Explore inland: a party of 6 goes ashore for ${m.explore} s`, !unwelcome && !explored && !q.raider]);
         acts.push([`Raid (H): what is in their strongbox, but they fight, and no village or town on this coast will deal with you after`, !q.raider]);
       }

@@ -9233,5 +9233,38 @@ export default {
     "count": 11,
     "cols": 11,
     "res": 2
+  },
+  "poi_hut": {
+    "file": "assets/poi_hut.png",
+    "normals": "assets/poi_hut_n.png",
+    "w": 28,
+    "h": 28,
+    "count": 30,
+    "cols": 30,
+    "res": 2,
+    "style": "all",
+    "voyage": true
+  },
+  "poi_fire": {
+    "file": "assets/poi_fire.png",
+    "normals": "assets/poi_fire_n.png",
+    "w": 28,
+    "h": 28,
+    "count": 14,
+    "cols": 14,
+    "res": 2,
+    "style": "all",
+    "voyage": true
+  },
+  "poi_canoe": {
+    "file": "assets/poi_canoe.png",
+    "normals": "assets/poi_canoe_n.png",
+    "w": 28,
+    "h": 28,
+    "count": 10,
+    "cols": 10,
+    "res": 2,
+    "style": "all",
+    "voyage": true
   }
 };

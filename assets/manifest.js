@@ -3403,29 +3403,30 @@ export default {
     "normals": "assets/fluyt_lateen_n.png",
     "w": 26,
     "h": 79,
-    "count": 59,
-    "cols": 59,
+    "count": 60,
+    "cols": 60,
     "res": 2,
     "kind": "foreaft",
     "along": -16.75,
-    "zBase": 35,
+    "zBase": 34,
     "mast": "mizzen",
     "drive": 0.14,
     "delay": 0.7,
     "sails": [
       [
-        58,
-        3
+        59,
+        4
       ]
     ],
     "reach": 36,
     "gaff": [
-      3,
-      27,
-      57,
+      4,
+      28,
+      58,
       35,
       27,
-      20
+      20,
+      1.89
     ],
     "group": 1,
     "parent": "fluyt",
@@ -3458,7 +3459,8 @@ export default {
       30,
       35,
       27,
-      20
+      20,
+      1.89
     ],
     "group": 1,
     "fitting": "slings",
@@ -4094,29 +4096,30 @@ export default {
     "normals": "assets/galleon_lateen_n.png",
     "w": 26,
     "h": 87,
-    "count": 72,
-    "cols": 72,
+    "count": 73,
+    "cols": 73,
     "res": 2,
     "kind": "foreaft",
     "along": -18.25,
-    "zBase": 46,
+    "zBase": 45,
     "mast": "mizzen",
     "drive": 0.14,
     "delay": 0.7,
     "sails": [
       [
-        71,
-        4
+        72,
+        5
       ]
     ],
     "reach": 40,
     "gaff": [
-      4,
-      34,
-      70,
+      5,
+      35,
+      71,
       39,
       30,
-      25
+      25,
+      2.21
     ],
     "group": 1,
     "parent": "galleon",
@@ -4149,7 +4152,8 @@ export default {
       36,
       39,
       30,
-      25
+      25,
+      2.21
     ],
     "group": 1,
     "fitting": "slings",
@@ -4676,29 +4680,30 @@ export default {
     "normals": "assets/xebec_foresail_n.png",
     "w": 24,
     "h": 67,
-    "count": 68,
-    "cols": 68,
+    "count": 69,
+    "cols": 69,
     "res": 2,
     "kind": "foreaft",
     "along": 16.25,
-    "zBase": 18,
+    "zBase": 17,
     "mast": "fore",
     "drive": 0.32,
     "delay": 0.2,
     "sails": [
       [
-        67,
-        4
+        68,
+        5
       ]
     ],
     "reach": 30,
     "gaff": [
-      4,
-      36,
-      66,
+      5,
+      37,
+      67,
       29,
       23,
-      22
+      22,
+      1.75
     ],
     "group": 1,
     "parent": "xebec",
@@ -4731,7 +4736,8 @@ export default {
       30,
       29,
       23,
-      22
+      22,
+      1.75
     ],
     "group": 1,
     "fitting": "slings",
@@ -4743,29 +4749,30 @@ export default {
     "normals": "assets/xebec_mainsail_n.png",
     "w": 26,
     "h": 89,
-    "count": 84,
-    "cols": 84,
+    "count": 85,
+    "cols": 85,
     "res": 2,
     "kind": "foreaft",
     "along": 0.25,
-    "zBase": 18,
+    "zBase": 17,
     "mast": "main",
     "drive": 0.45,
     "delay": 0,
     "sails": [
       [
-        83,
-        4
+        84,
+        5
       ]
     ],
     "reach": 38,
     "gaff": [
-      4,
-      46,
-      82,
+      5,
+      47,
+      83,
       37,
       29,
-      34
+      34,
+      2.45
     ],
     "group": 0,
     "parent": "xebec",
@@ -4798,7 +4805,8 @@ export default {
       36,
       37,
       29,
-      34
+      34,
+      2.45
     ],
     "group": 0,
     "fitting": "slings",
@@ -4810,29 +4818,30 @@ export default {
     "normals": "assets/xebec_mizzensail_n.png",
     "w": 22,
     "h": 61,
-    "count": 58,
-    "cols": 58,
+    "count": 59,
+    "cols": 59,
     "res": 2,
     "kind": "foreaft",
     "along": -17.75,
-    "zBase": 20,
+    "zBase": 19,
     "mast": "mizzen",
     "drive": 0.23,
     "delay": 0.4,
     "sails": [
       [
-        57,
-        4
+        58,
+        5
       ]
     ],
     "reach": 26,
     "gaff": [
-      4,
-      32,
-      56,
+      5,
+      33,
+      57,
       25,
       19,
-      20
+      20,
+      1.54
     ],
     "group": 1,
     "parent": "xebec",
@@ -4865,7 +4874,8 @@ export default {
       24,
       25,
       19,
-      20
+      20,
+      1.54
     ],
     "group": 1,
     "fitting": "slings",
@@ -5291,29 +5301,30 @@ export default {
     "normals": "assets/dhow_mizzensail_n.png",
     "w": 24,
     "h": 61,
-    "count": 52,
-    "cols": 52,
+    "count": 53,
+    "cols": 53,
     "res": 2,
     "kind": "foreaft",
     "along": -11.25,
-    "zBase": 30,
+    "zBase": 29,
     "mast": "mizzen",
     "drive": 0.32,
     "delay": 0.3,
     "sails": [
       [
-        51,
-        4
+        52,
+        5
       ]
     ],
     "reach": 30,
     "gaff": [
-      4,
-      24,
-      50,
+      5,
+      25,
+      51,
       29,
       23,
-      15
+      15,
+      1.51
     ],
     "group": 1,
     "parent": "dhow",
@@ -5346,7 +5357,8 @@ export default {
       26,
       29,
       23,
-      15
+      15,
+      1.51
     ],
     "group": 1,
     "fitting": "slings",
@@ -5358,29 +5370,30 @@ export default {
     "normals": "assets/dhow_mainsail_n.png",
     "w": 28,
     "h": 83,
-    "count": 80,
-    "cols": 80,
+    "count": 81,
+    "cols": 81,
     "res": 2,
     "kind": "foreaft",
     "along": 4.25,
-    "zBase": 22,
+    "zBase": 21,
     "mast": "main",
     "drive": 0.68,
     "delay": 0,
     "sails": [
       [
-        79,
-        4
+        80,
+        5
       ]
     ],
     "reach": 44,
     "gaff": [
-      4,
-      38,
-      78,
+      5,
+      39,
+      79,
       43,
       33,
-      29
+      29,
+      2.49
     ],
     "group": 0,
     "parent": "dhow",
@@ -5413,7 +5426,8 @@ export default {
       40,
       43,
       33,
-      29
+      29,
+      2.49
     ],
     "group": 0,
     "fitting": "slings",

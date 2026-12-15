@@ -104,8 +104,9 @@ uniform int uRipple;      // cloth motion: 0 none, 1 square sails, 2 fore-and-af
 uniform vec2 uSails[3];   // square sails: head and foot slice of each
 uniform float uReach;     // texels aft of the mast a fore-and-aft sail runs before its flag starts
 uniform vec4 uGaff;       // fore-and-aft sail: boom, throat and peak slices, and the gaff's reach aft of the mast (texels)
-uniform vec3 uGaff2;      // the boom's reach aft of the mast (a lateen's foot, to its clew), how full she draws (+ bellies
-                          // to -x, - to +x), and how far forward of the mast a lateen's tack is (0 for a gaff sail)
+uniform vec4 uGaff2;      // the boom's reach aft of the mast (a lateen's foot, to its clew), how full she draws (+ bellies
+                          // to -x, - to +x), how far forward of the mast a lateen's tack is (0 for a gaff sail), and
+                          // how much a lateen's yard bows up in its middle (slices)
 uniform float uFlap;      // 0 drawing, 1 luffing and slatting about
 uniform float uPhase;     // so the masts do not all ripple in step
 
@@ -143,23 +144,27 @@ vec2 clothShift(vec2 tex, float z, out float sh) {
     // the mast, the leech, the boom and the gaff, and its head twists off to
     // leeward more than its foot, taking the gaff (and the ensign) with it.
     // A lateen's cloth runs on forward of the mast under its yard, to its tack
-    // (lead): it bellies from there, and its head follows the yard down.
-    float bz = uGaff.x, tz = uGaff.y, pz = uGaff.z, gl = uGaff.w, bl = uGaff2.x, full = uGaff2.y, lead = uGaff2.z;
+    // (lead): it bellies from there, and its head follows the yard down. It is
+    // loose-footed and big, so it draws deeper, breathes with the gusts (a slow
+    // swell of fullness running aft through it) and ripples more.
+    float bz = uGaff.x, tz = uGaff.y, pz = uGaff.z, gl = uGaff.w, bl = uGaff2.x, full = uGaff2.y, lead = uGaff2.z, bow = uGaff2.w;
+    bool lat = lead > 0.0;
     bool flag = z > pz + 1.5;
     float hs = clamp((min(z, pz) - bz) / max(1.0, pz - bz), 0.0, 1.0);    // 0 at the boom .. 1 at the peak
     twist = full * 0.07 * bl * pow(hs, 1.5) * clamp((flag ? gl : aft) / bl, 0.0, 1.0);
     if (!flag) {
       float chord = mix(bl, gl, hs);                                       // where the leech is at this height
       float u = clamp((aft + lead) / (chord + lead), 0.0, 1.0);
-      float head = lead > 0.0 ? min(pz, tz + (pz - tz) * (aft - 3.0) / max(1.0, gl - 4.0))
-                              : (aft < gl ? mix(tz, pz, clamp(aft / gl, 0.0, 1.0)) : pz);
+      float head = lat ? min(pz, tz + (pz - tz) * (aft - 3.0) / max(1.0, gl - 4.0) + bow * sin(3.1416 * clamp((aft + lead) / (gl + lead), 0.0, 1.0)))
+                       : (aft < gl ? mix(tz, pz, clamp(aft / gl, 0.0, 1.0)) : pz);
       float t = clamp((z - bz) / max(1.0, head - bz), 0.0, 1.0);          // 0 at the boom .. 1 at the gaff
-      float belly = full * 0.11 * chord * sin(3.1416 * pow(u, 0.76)) * sin(3.1416 * t);
+      float belly = full * (lat ? 0.16 : 0.11) * chord * sin(3.1416 * pow(u, 0.76)) * sin(3.1416 * t);
+      if (lat) belly *= 1.0 + 0.22 * sin(1.2 * T - 0.04 * (aft + lead) + uPhase) * (1.0 - 0.6 * fl);   // breathing with the gusts
       // and ripples run aft through it, gently while she draws, hard when she luffs
       w = u * sin(t * 3.1416);
       float sp = 1.0 + 2.6 * fl;
       float p1 = 0.24 * aft + 0.15 * z - 2.6 * sp * T + uPhase;
-      d = belly + twist + w * (0.35 + 2.4 * fl) * (sin(p1) + 0.4 * sin(0.5 * p1 + 1.7 * T));
+      d = belly + twist + w * ((lat ? 0.6 : 0.35) + 2.4 * fl) * (sin(p1) + 0.4 * sin(0.5 * p1 + 1.7 * T));
       band = w * cos(p1) * (0.8 + 0.6 * fl);
       sh = band > 0.55 ? 1.0 : (band < -0.55 ? -1.0 : 0.0);
       return vec2(d, 0.0);

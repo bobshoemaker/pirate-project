@@ -1474,9 +1474,12 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             slope = (PEAK - THROAT) / (n - 1)
             lead = int((THROAT - BOOM - 1) / slope)                       # columns forward of the first to the tack
             clew = (n - 1) * g.get("clew", 0.78)
+            # a long yard is two spars fished together, and bends under its sail: it bows up a little in the
+            # middle, so its peak droops a touch and its heel comes down
+            sag = 0.035 * (n - 1 + lead)
 
-            def head(i):                                                  # the yard, over column i (forward is negative)
-                return THROAT + slope * i
+            def head(i, slope=slope, lead=lead, sag=sag):                  # the yard, over column i (forward is negative)
+                return THROAT + slope * i + sag * math.sin(math.pi * (i + lead) / (n - 1 + lead))
 
             def leech(z):
                 h = (z - BOOM) / (PEAK - BOOM)
@@ -1560,6 +1563,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=int(round(clew)) + 3, group=0 if grp == A else 1)
         if lateen:
             gaff["lead"] = lead - 3
+            gaff["bow"] = round(sag, 2)
         end_rig(g["name"], zy, "foreaft", [(PEAK + 1, BOOM)], reach=gn + 4, mast_name=g["mast"], gaff=gaff)
 
     # headsails from the jib boom back towards the foremost mast. Their after edges
@@ -2513,7 +2517,7 @@ def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
     if rig["reach"]:
         meta["reach"] = rig["reach"]
     if g:
-        meta["gaff"] = [g["boom"] - z0, g["throat"] - z0, g["peak"] - z0, g["gaffLen"], g["boomLen"]] + ([g["lead"]] if "lead" in g else [])
+        meta["gaff"] = [g["boom"] - z0, g["throat"] - z0, g["peak"] - z0, g["gaffLen"], g["boomLen"]] + ([g["lead"], g["bow"]] if "lead" in g else [])
         meta["group"] = g["group"]
     return out, meta
 

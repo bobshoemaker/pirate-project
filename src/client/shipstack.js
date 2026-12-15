@@ -419,7 +419,7 @@ export class ShipGL {
       const cl = part.cloth;
       gl.uniform2i(u.uSizeI, part.s.w, part.s.h);
       gl.uniform1i(u.uRipple, cl.ripple); gl.uniform2fv(u.uSails, cl.sails); gl.uniform1f(u.uReach, cl.reach);
-      gl.uniform4f(u.uGaff, cl.gaff[0], cl.gaff[1], cl.gaff[2], cl.gaff[3]); gl.uniform3f(u.uGaff2, cl.gaff[4], 0.8, cl.gaff[5] || 0);
+      gl.uniform4f(u.uGaff, cl.gaff[0], cl.gaff[1], cl.gaff[2], cl.gaff[3]); gl.uniform4f(u.uGaff2, cl.gaff[4], 0.8, cl.gaff[5] || 0, cl.gaff[6] || 0);
       gl.uniform1f(u.uPhase, cl.phase);
       gl.bindVertexArray(part.vao);
       // a copy of every slice for each px it is thick, the top one first

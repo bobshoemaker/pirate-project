@@ -96,6 +96,7 @@ export class ShipView {
         braceRate: (m.braceRate || 0.7) * (0.92 + Math.random() * 0.16),
         brace: 0, x: ship.x, y: ship.y, heading: ship.heading, tiltHeading: ship.heading, deploy: [0, 0], flap: 0,
         phase: this.phase * 3 + i * 1.7, part: r.part, sim: r, group: r.group, belly: 0,
+        lateen: (m.gaff?.[5] || 0) > 0,                         // a lateen: its big loose cloth fills and eases with each gust
       };
     });
     // her company on deck (deckcrew.js), where her art says they stand
@@ -166,7 +167,7 @@ export class ShipView {
         // the wind fills the sail out to leeward (the side of the slice's +x it blows towards),
         // less as she comes up into it; it fills over on the other side as she gybes or tacks
         const lee = wind.x * Math.sin(r.heading) - wind.y * Math.cos(r.heading) > 0 ? 1 : -1;
-        r.belly = approach(r.belly, -lee * (1 - this.flap) * r.deploy[r.group], 2.2 * dt);
+        r.belly = approach(r.belly, -lee * (1 - this.flap) * r.deploy[r.group] * (r.lateen ? 0.7 + 0.6 * gust : 1), 2.2 * dt);
       }
       r.tiltHeading = this.heading;
       r.roll = this.roll; r.pitch = this.pitch; r.lift = this.lift; r.flash = this.flash;

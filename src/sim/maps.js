@@ -20,7 +20,10 @@
  *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided
  *   lanes      the trade routes merchantmen sail, both ways: { name, via }, via a list of ways out and
  *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
- *   traffic    how many merchantmen, warships on patrol and pirates the map keeps at sea
+ *   wants      the trade goods its villages and towns are short of: each wants a few of them, and pays well
+ *              for those (src/sim/settlements.js)
+ *   traffic    how many merchantmen, warships on patrol, pirates and fishing boats (out from its villages
+ *              and towns) the map keeps at sea
  *
  * The names are the places' own (in the forms English charts of the time
  * gave them where there was one); what stands there is the game's.
@@ -71,6 +74,7 @@ export const MAPS = [
     blurb: 'Eight miles of fast water between Europe and Africa. Every ship bound in or out of the Mediterranean must pass under the guns of the Rock.',
     bounds: { west: -6.1, east: -5.0, south: 35.72, north: 36.3 },
     climate: 'mediterranean', waters: ['mediterranean', 'atlantic'], walls: 'sand', houses: 'white',
+    wants: ['spices', 'silk', 'pearls', 'iron', 'tobacco'],
     edges: [
       { id: 'atlantic', name: 'The Atlantic', lon: -6.1, lat: 35.98 },
       { id: 'med', name: 'The Mediterranean', lon: -5.0, lat: 36.02 },
@@ -94,7 +98,7 @@ export const MAPS = [
       { name: 'The Cádiz Road', via: ['cadiz', [-5.9, 36.05], [-5.5, 35.98], 'med'] },
       { name: 'Into the Bay', via: ['med', [-5.36, 36.04], 'algeciras'] },
     ],
-    traffic: { traders: 5, escorts: 0.3, patrols: 2, raiders: 2 },
+    traffic: { traders: 8, escorts: 0.3, patrols: 3, raiders: 4, fishers: 5 },
   },
   // -------------------------------------------------------------------------
   {
@@ -102,6 +106,7 @@ export const MAPS = [
     blurb: 'The narrow door to the Baltic. Kronborg makes every ship strike her topsails and pay the Sound Dues, and gray water hides the shoals.',
     bounds: { west: 12.3, east: 13.1, south: 55.5, north: 56.2 },
     climate: 'northern', waters: ['atlantic'], walls: 'stone', houses: 'timber',
+    wants: ['spices', 'fruit', 'sugar', 'rum', 'tobacco', 'silk'],
     islands: [{ lon: 12.69, lat: 55.907, rx: 2.4, ry: 1.3, a: 35 }, { lon: 12.73, lat: 55.62, rx: 1.2, ry: 0.7, a: 10 }],
     edges: [
       { id: 'kattegat', name: 'The Kattegat', lon: 12.5, lat: 56.2 },
@@ -126,7 +131,7 @@ export const MAPS = [
       { name: 'The Sound', via: ['kattegat', [12.658, 56.04], [12.71, 55.85], [12.79, 55.62], 'baltic'] },
       { name: 'The Landskrona Road', via: ['kattegat', [12.66, 56.0], [12.76, 55.88], 'landskrona'] },
     ],
-    traffic: { traders: 5, escorts: 0.35, patrols: 2, raiders: 1 },
+    traffic: { traders: 8, escorts: 0.35, patrols: 3, raiders: 3, fishers: 5 },
   },
   // -------------------------------------------------------------------------
   {
@@ -134,6 +139,7 @@ export const MAPS = [
     blurb: 'A maze of islands where the Pearl River meets the South China Sea: Portuguese Macao, junks bound up to Canton, and pirate fleets that answer to no emperor.',
     bounds: { west: 113.0, east: 114.5, south: 21.75, north: 22.85 },
     climate: 'subtropical', waters: ['southchina'], walls: 'brick', houses: 'tile',
+    wants: ['iron', 'silver', 'spices', 'pine_tar', 'pearls'],
     edges: [
       { id: 'scs', name: 'The South China Sea', lon: 113.65, lat: 21.75 },
       { id: 'lema', name: 'The Lema Channel', lon: 114.5, lat: 22.05 },
@@ -161,7 +167,7 @@ export const MAPS = [
       { name: 'The Western Passage', via: ['west', [113.3, 21.95], [113.62, 22.1], [113.75, 22.4], 'canton'] },
       { name: 'The Macao Road', via: ['scs', [113.6, 22.0], 'macao'] },
     ],
-    traffic: { traders: 8, escorts: 0.35, patrols: 3, raiders: 3 },
+    traffic: { traders: 13, escorts: 0.35, patrols: 4, raiders: 5, fishers: 7 },
   },
   // -------------------------------------------------------------------------
   {
@@ -169,6 +175,7 @@ export const MAPS = [
     blurb: 'The long island off Madagascar where the Indiamen water on their way home from the East, with Antongil Bay to the north and its rivers and villages.',
     bounds: { west: 49.2, east: 50.4, south: -17.8, north: -15.3 },
     climate: 'tropical', waters: ['indian'], walls: 'laterite', houses: 'thatch',
+    wants: ['iron', 'rum', 'silk', 'indigo', 'silver'],
     edges: [
       { id: 'south', name: 'For the Mascarenes', lon: 49.95, lat: -17.8 },
       { id: 'east', name: 'The Indian Ocean', lon: 50.4, lat: -16.6 },
@@ -194,7 +201,7 @@ export const MAPS = [
       { name: 'The Inner Channel', via: ['south', [49.65, -17.45], [49.72, -16.9], [49.75, -16.3], [49.8, -15.6], 'louisbourg'] },
       { name: 'The Masoala Road', via: ['north', [50.0, -15.85], [49.82, -16.2], [49.7, -16.9], [49.6, -17.5], 'foulpointe'] },
     ],
-    traffic: { traders: 7, escorts: 0.3, patrols: 2, raiders: 3 },
+    traffic: { traders: 11, escorts: 0.3, patrols: 3, raiders: 5, fishers: 6 },
   },
   // -------------------------------------------------------------------------
   {
@@ -202,6 +209,7 @@ export const MAPS = [
     blurb: 'A scatter of white islands in the Aegean: Venetian castles on the heights, galleys on patrol between them, and caïques running from harbor to harbor.',
     bounds: { west: 24.3, east: 26.1, south: 36.3, north: 37.65 },
     climate: 'mediterranean', waters: ['mediterranean'], walls: 'sand', houses: 'white',
+    wants: ['spices', 'silk', 'sugar', 'iron', 'tobacco', 'pine_tar'],
     edges: [
       { id: 'smyrna', name: 'For Smyrna', lon: 25.75, lat: 37.65 },
       { id: 'morea', name: 'The Myrtoan Sea', lon: 24.3, lat: 37.3 },
@@ -232,7 +240,7 @@ export const MAPS = [
       { name: 'The Tinos Channel', via: ['morea', [24.8, 37.35], [25.25, 37.4], 'smyrna'] },
       { name: 'The Naxos Run', via: ['rhodes', [25.7, 36.95], 'naxos'] },
     ],
-    traffic: { traders: 10, escorts: 0.3, patrols: 4, raiders: 3 },
+    traffic: { traders: 17, escorts: 0.3, patrols: 6, raiders: 7, fishers: 9 },
   },
   // -------------------------------------------------------------------------
   {
@@ -240,6 +248,7 @@ export const MAPS = [
     blurb: 'The gateway between the Indian Ocean and the China Seas: Dutch guns at Malacca, a sultan up every river, and the richest lane of shipping in the world.',
     bounds: { west: 100.4, east: 104.4, south: 0.7, north: 3.6 },
     climate: 'tropical', waters: ['southchina', 'indian'], walls: 'laterite', houses: 'thatch',
+    wants: ['iron', 'silver', 'silk', 'rum', 'indigo'],
     edges: [
       { id: 'andaman', name: 'The Andaman Sea', lon: 100.4, lat: 3.3 },
       { id: 'china', name: 'The Singapore Strait', lon: 104.4, lat: 1.25 },
@@ -267,7 +276,7 @@ export const MAPS = [
       { name: 'The Riau Road', via: ['riau', [103.9, 1.0], [103.4, 1.2], [102.6, 1.92], 'famosa'] },
       { name: 'The Malacca Road', via: ['andaman', [101.3, 2.85], [102.0, 2.2], 'famosa'] },
     ],
-    traffic: { traders: 11, escorts: 0.3, patrols: 4, raiders: 3 },
+    traffic: { traders: 18, escorts: 0.3, patrols: 6, raiders: 7, fishers: 9 },
   },
 ];
 

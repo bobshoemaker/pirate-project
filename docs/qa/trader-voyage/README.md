@@ -1,0 +1,16 @@
+# Trading and voyage review
+
+The player can compare stock with the contents of a chest or the active ship before spending gold. Dragging specifies an exact anchor. Selecting an offer proposes the first available space. Both routes review the same order before payment. At departure the player reviews the risk to that vessel and makes a separate decision to sail. At sea, inventory keeps the live clock and danger visible.
+
+## Checks
+
+Tested the changes on branch `codex/trader-voyage-ux` with disposable Chromium profiles, a separate server data directory and offline fixtures. The final game code is in `a0ef65e`, based on `ed2c547`. Desktop sizes included 1366×800, 1366×768, 1280×720, 1024×700, 1000×670 and 980×620. Touch was emulated at 1180×740.
+
+- [Trading](trading.png) and [confirmation](confirmation.png). Canceling a drop left 200 gold. Confirming two lots of round shot charged 24 gold and placed the first at chest slot 24. A cargo purchase then left 164. An occupied drop was blocked with no charge. Tapping showed the item description. A separate run rotated planks into chest two at slot 43 for 20 gold. Enter and Tab preserved focus across filters, destination changes, section changes, cancellation and purchase.
+- Independent review used seeded contracts and goods. Claiming earned 30 reputation. Selling 40 jewels paid 9,600 gold and unlocked tier III. Five Sloops filled the fleet. A sixth was blocked. Selling an inactive ship for 750 left four owned ships and 3,050 gold after reload.
+- Ship and Storehouse focused the intended panes. A comparison expanded into detailed stats and Equip installed the selected fitting. Seeded crew loss and damage showed a 40-gold service blocked at 20. At 80 gold it restored crew from 7 to 12, cleared two wounded and left 40 gold and 75% hull. Following the refit warning, loading and using a repair kit restored 100% hull and allowed the stern fitting.
+- [Departure](departure.png). Changing maps and returning through the loadout preserved the selection without deploying. Packing changed usable round shot from 0 to 24. Both packed and deliberate empty deployments worked. Checked C, expanded bindings, ordinary-play debug gating, live countdown, time pressure and the timeout debrief with inventory open.
+- [Full hold](full-hold.png). Offline QA seeded a wreck, speed, position, combat lockout, a full hold and sinking. Search kept contents hidden until completion. A rejected transfer left the necklace in the wreck. Leaving one repair kit allowed the retry. Waiting in the exit after combat banked 100 gold once. Reload retained the necklace and 300 gold. A second voyage ended in a loss with the necklace in the wreck, an empty beginner boat and the stash intact. The record showed one escape and one loss.
+- The final `npm test` run passed all 398 tests with no skips. Automated coverage includes purchase replay after reconnect, rotated placement, partial lots, tier gates, capacity, service, equipment comparisons, ammo compatibility and once-only extraction accounting.
+
+The tests used controlled setups for rare and destructive cases. They do not measure multiplayer balance or establish mobile support. For personal review, try buying from Inez into Cargo, comparing a fitting at Mara’s, and returning to the selected voyage from the loadout.

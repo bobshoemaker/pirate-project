@@ -19,7 +19,7 @@ export const BUILDINGS = [
     ],
   },
   {
-    id: 'strongroom', name: 'Strongroom', blurb: 'Nobody can take what is locked in here, and it stays yours if the cove is given up.',
+    id: 'strongroom', name: 'Strongroom', blurb: 'Nobody can take what is locked in here, and it stays yours if the shipyard is given up.',
     levels: [
       { name: 'Stone strongroom', vault: 400 },
       { name: 'Vaulted strongroom', vault: 1000, cost: 800, mins: 4 },

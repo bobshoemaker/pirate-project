@@ -160,7 +160,7 @@ export class MapView extends Opening {
       pix.ring(x, y, 6, C.ink);
       pix.ring(x, y, 5, C.red);
       pix.disc(x, y, 1, C.red);
-      text(pix, 'YOUR COVE', x, y - 12, { col: C.red });
+      text(pix, 'YOUR SHIPYARD', x, y - 12, { col: C.red });
     }
 
     // your ship: her own hull from above, the way she is heading, with her wake behind her
@@ -428,7 +428,7 @@ export class MapView extends Opening {
   /** The key, on a slip of paper in the empty Atlantic at the top right. */
   key(pix) {
     const rows = [['flag', 'crown', 'HELD FOR THE CROWN'], ['flag', 'pirate', 'HELD BY THE BRETHREN'], ['flag', 'neutral', 'A FREE PORT'],
-      ['ship', null, 'YOUR SHIP'], ['cove', null, 'YOUR COVE'], ['dot', null, 'OTHER CAPTAINS'], ['route', null, 'TRADE ROUTE']];
+      ['ship', null, 'YOUR SHIP'], ['cove', null, 'YOUR SHIPYARD'], ['dot', null, 'OTHER CAPTAINS'], ['route', null, 'TRADE ROUTE']];
     const lh = 11, w = Math.max(...rows.map((r) => measure(r[2], 8, 0))) + 26, h = rows.length * lh + 8;
     const x1 = this.W - this.B - 5, x0 = x1 - w, y0 = this.B + 5, y1 = y0 + h;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);

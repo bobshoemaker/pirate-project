@@ -97,7 +97,7 @@ export function accountPanel(el, { onCaptain = () => {}, sound } = {}) {
         body += `<div class="acct-row"><button data-acct="logout"${dis}>Log out</button><button data-acct="logoutAll"${dis}>Log out everywhere</button></div>
           <button class="acct-danger" data-acct="delete"${dis}>Delete account…</button>`;
       } else if (st.stage === 'delete') {
-        body += `<div class="acct-warn"><p><b>Delete your account and your captain for good?</b> Your ships, gold, cove and everything in your stash are lost. This can't be undone.</p>
+        body += `<div class="acct-warn"><p><b>Delete your account and your captain for good?</b> Your ships, gold, shipyard and everything in your stash are lost. This can't be undone.</p>
           <div class="acct-row"><button class="acct-danger" data-acct="deleteSend"${dis}>Email me a code to confirm</button><button data-acct="back"${dis}>Keep my account</button></div></div>`;
       } else {
         body += `<div class="acct-warn"><p>Enter the code we sent to <b>${esc(a.email || st.email)}</b> to delete your account for good.</p>

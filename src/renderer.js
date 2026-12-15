@@ -1,4 +1,4 @@
-import { STACK_VS, STACK_FS, DISC_VS, DISC_FS, PUFF_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, CRITTER_VS, CRITTER_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, SMOKE_OVER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
+import { jibUniforms, STACK_VS, STACK_FS, DISC_VS, DISC_FS, PUFF_FS, BOX_VS, BOX_FS, SPRAY_VS, SPRAY_FS, CRITTER_VS, CRITTER_FS, FULL_VS, WATER_FS, WATER_FIELD_FS, WATER_FIELD_MAIN_FS, COMPOSITE_FS, MIST_FS, OUTLINE_FS, SMOKE_OVER_FS, LAND_FS, TERRAIN_FS, LAND_BLIT_FS } from './shaders.js';
 import { WIND_BASE } from './sim/ship.js';
 import { lookUniforms } from './client/fitlook.js';
 
@@ -557,6 +557,7 @@ export class Renderer {
       zBase: meta.zBase || 0,
       ripple: { square: 1, foreaft: 2, flag: 3 }[meta.kind] || 0,
       sails: meta.sails || [], reach: meta.reach || 0, gaff: meta.gaff || [0, 0, 1, 1, 1],
+      ...jibUniforms(meta.jibs),
       meta,
     };
   }
@@ -714,6 +715,9 @@ export class Renderer {
     }
     gl.uniform1f(u.uFlap, s.flap || 0);
     gl.uniform1f(u.uPhase, s.phase || 0);
+    gl.uniform4fv(u['uJib[0]'], t.jib);              // a hull's headsails, filled by the wind (JIB_GLSL)
+    gl.uniform2fv(u.uJibTack, t.jibTack);
+    gl.uniform1f(u.uJibFull, t.ripple === 0 && t.jibs ? s.jibBelly || 0 : 0);
     // A rig snaps by the same amount as the hull it stands on, so its yards
     // keep still against the masts while the ship sails along.
     const snapTo = (q) => {

@@ -155,6 +155,11 @@ export class ShipView {
     const fx = Math.cos(this.heading), fy = Math.sin(this.heading);
     this.staggered(JIB_DELAY, this.deploy);
     if (s.felled[s.jibMast]) this.deploy[0] = this.deploy[1] = 0;   // the jibs' stays went with the foremast
+    {
+      // her jibs fill out to leeward too, on the hull (JIB_GLSL), easing and filling with the gusts
+      const lee = wind.x * Math.sin(this.heading) - wind.y * Math.cos(this.heading) > 0 ? 1 : -1;
+      this.jibBelly = approach(this.jibBelly || 0, -lee * (1 - this.flap) * this.deploy[0] * (0.7 + 0.6 * gust), 2.2 * dt);
+    }
     for (const r of this.rigs) {
       r.x = this.x + fx * r.along; r.y = this.y + fy * r.along;
       this.staggered(r.delay, r.deploy);

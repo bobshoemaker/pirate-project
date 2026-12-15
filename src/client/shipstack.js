@@ -29,7 +29,7 @@
  * which is how the game's camera sees a ship (SQUASH and SPACING in src/renderer.js).
  */
 import manifest from '../../assets/manifest.js';
-import { WATER_NOISE, CLOTH_GLSL, LOOK_GLSL } from '../shaders.js';
+import { WATER_NOISE, CLOTH_GLSL, JIB_GLSL, LOOK_GLSL, jibUniforms } from '../shaders.js';
 import { PLAIN, lookUniforms, fitPartsOf } from './fitlook.js';
 
 export const SQUASH = 0.75;      // the camera's pitch, as at sea
@@ -125,6 +125,7 @@ flat in vec3 vCell;
 uniform sampler2D uCol, uNrm, uTag;
 uniform ivec2 uSizeI;         // a slice, texels
 ${CLOTH_GLSL}
+${JIB_GLSL}
 ${LOOK_GLSL}
 uniform vec2 uLight, uEye;    // towards the light and towards the camera, in the slice's own axes
 uniform float uSet;           // how far her sails are set: 0 furled on their yards .. 1 set (between, one dissolves into the other)
@@ -145,13 +146,26 @@ vec3 light(vec3 c, vec3 n, float ao) {
   return c * k * ao * tint;
 }
 
+bool jibAt(vec2 at) {           // a headsail's texel in this slice, there (at is in the atlas)
+  if (at.x < vBox.x || at.y < vBox.y || at.x >= vBox.z || at.y >= vBox.w) return false;
+  int k = int(texelFetch(uTag, ivec2(floor(at)), 0).r * 255.0 + 0.5);
+  return k == 1 || k == 2;
+}
+
 void main() {
   // the wind in her canvas, as at sea: the texel is read from a little along the sheet, and bands of light run with the ripples
   float sh = 0.0;
   vec2 tex = vTex;
+  float jsh = 0.0;
   if (uRipple > 0) {
     tex = vCell.xy + (vTex - vCell.xy) + clothShift(vTex - vCell.xy, vCell.z, sh);
     if (tex.x < vBox.x || tex.y < vBox.y || tex.x >= vBox.z || tex.y >= vBox.w) discard;
+  } else {
+    float dj = jibShift(vTex - vCell.xy, vCell.z, jsh);   // her headsails fill out (JIB_GLSL)
+    if (abs(dj) >= 0.5) {
+      if (jibAt(vTex + vec2(dj, 0.0))) tex.x += dj;
+      else if (jibAt(vTex)) discard;
+    }
   }
   ivec2 t = ivec2(floor(tex));
   vec4 c = texelFetch(uCol, t, 0);
@@ -161,9 +175,9 @@ void main() {
   vec3 dressed = c.rgb;
   if (!fitLook(kind, tg.y, ivec2(floor(vTex - vCell.xy)), dressed)) discard;   // what her fittings change on her
   c.rgb = dressed;
-  if (uRipple == 0 && (kind == 1 || kind == 2)) {      // the jibs stay on the hull: travelling bands of light instead
+  if (uRipple == 0 && (kind == 1 || kind == 2)) {      // the jibs' bands of light run with their ripples; unfilled, travelling bands
     float b = cos(0.33 * (vTex.y - vCell.y) + 0.27 * vCell.z - (3.0 + 6.0 * uFlap) * uTime);
-    sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
+    sh = uJibFull != 0.0 ? jsh : (b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0));
   }
   ivec2 dc = ivec2(mod(floor(gl_FragCoord.xy / uDither), 4.0));
   float dth = (float(BAYER[dc.y * 4 + dc.x]) + 0.5) / 16.0;
@@ -369,7 +383,7 @@ export class ShipGL {
       // how its cloth moves in the wind, as the game's renderer has it (src/renderer.js)
       const m = s.m, sails = new Float32Array(6);
       (m.sails || []).slice(0, 3).forEach((q, k) => { sails[k * 2] = q[0]; sails[k * 2 + 1] = q[1]; });
-      const cloth = { ripple: i ? { square: 1, foreaft: 2, flag: 3 }[m.kind] || 0 : 0, sails, reach: m.reach || 1, gaff: m.gaff || [0, 0, 1, 1, 1], phase: i * 1.7 };
+      const cloth = { ripple: i ? { square: 1, foreaft: 2, flag: 3 }[m.kind] || 0 : 0, sails, reach: m.reach || 1, gaff: m.gaff || [0, 0, 1, 1, 1], phase: i * 1.7, ...jibUniforms(i ? null : m.jibs) };
       return { s, vao, buf, n: data.length / 14, cloth, col: this.texture(s.img), nrm: this.texture(s.nrm), tag: s.tag ? this.texture(s.tag) : this.blank };
     });
     // the slices the water reads her waterline and her shadow from: at the water, and two higher
@@ -421,6 +435,7 @@ export class ShipGL {
       gl.uniform1i(u.uRipple, cl.ripple); gl.uniform2fv(u.uSails, cl.sails); gl.uniform1f(u.uReach, cl.reach);
       gl.uniform4f(u.uGaff, cl.gaff[0], cl.gaff[1], cl.gaff[2], cl.gaff[3]); gl.uniform4f(u.uGaff2, cl.gaff[4], 0.8, cl.gaff[5] || 0, cl.gaff[6] || 0);
       gl.uniform1f(u.uPhase, cl.phase);
+      gl.uniform4fv(u.uJib, cl.jib); gl.uniform2fv(u.uJibTack, cl.jibTack); gl.uniform1f(u.uJibFull, cl.jibs ? 0.8 : 0);
       gl.bindVertexArray(part.vao);
       // a copy of every slice for each px it is thick, the top one first
       const steps = Math.max(1, Math.min(48, Math.ceil(st.cam[2] * part.s.vs * LIFT)));

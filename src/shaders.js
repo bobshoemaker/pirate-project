@@ -109,6 +109,9 @@ uniform vec4 uGaff2;      // the boom's reach aft of the mast (a lateen's foot, 
                           // how much a lateen's yard bows up in its middle (slices)
 uniform float uFlap;      // 0 drawing, 1 luffing and slatting about
 uniform float uPhase;     // so the masts do not all ripple in step
+uniform vec4 uJib[2];     // her headsails, which stay on the hull: each one's clew and tack along her (texels), and its clew's
+uniform vec2 uJibTack;    // and head's heights (slices); and each one's tack's height. A jib of no length is none
+uniform float uJibFull;   // how full they draw (+ bellies to -x, - to +x); 0 leaves them flat
 
 // Where to read a slice texel from so waves run through the cloth. The shift is
 // across the sheet: fore and aft for a square sail, sideways for the others.
@@ -182,6 +185,51 @@ vec2 clothShift(vec2 tex, float z, out float sh) {
 }
 `;
 
+/**
+ * Her headsails (the jibs and staysails) are part of the hull's stack, so they cannot turn or be shifted as a whole the
+ * way a rig is. jibShift gives how far across to read a hull texel from so they belly out to leeward like her other
+ * canvas, breathe with the gusts and ripple: 0 off them. Read the texel there only if it is a jib's (kind 1 or 2); a
+ * jib's texel where the shifted read finds none has moved away, so nothing shows there. Each jib is a triangle, its luff
+ * on its stay (where it stays put), its leech up from the clew and its foot along to the tack; where two overlap, the
+ * one built later is the one in the art, so its shape is the one used. Needs CLOTH_GLSL.
+ */
+export const JIB_GLSL = `
+float jibShift(vec2 tex, float z, out float sh) {
+  sh = 0.0;
+  if (uJibFull == 0.0) return 0.0;
+  float d = 0.0;
+  for (int i = 0; i < 2; i++) {
+    vec4 j = uJib[i];
+    float foot = j.y - j.x;
+    if (foot <= 0.0) continue;
+    float s = (tex.y - j.x) / foot;                        // 0 at the clew .. 1 at the tack
+    if (s < -0.02 || s > 1.0) continue;
+    s = clamp(s, 0.0, 1.0);
+    float zl = mix(j.z, uJibTack[i], s), zh = mix(j.w, uJibTack[i], s);
+    if (z < zl - 1.0 || z > zh + 1.0) continue;
+    float v = clamp((z - zl) / max(1.0, zh - zl), 0.0, 1.0);   // 0 at the foot .. 1 at the stay
+    float c = (1.0 - s) * (1.0 - v);                       // nearness to the clew: 0 all along the stay, 1 at the clew
+    float w = sin(3.1416 * pow(c, 0.75));                  // deepest a little in from the clew, nothing at the stay or the clew
+    float T = uTime, fl = uFlap, along = j.y - tex.y;      // texels aft of the tack
+    float belly = uJibFull * 0.06 * (foot + j.w - j.z) * w;
+    belly *= 1.0 + 0.22 * sin(1.2 * T - 0.04 * along + uPhase + float(i)) * (1.0 - 0.6 * fl);   // breathing with the gusts
+    float sp = 1.0 + 2.6 * fl;
+    float p1 = 0.24 * along + 0.15 * z - 2.6 * sp * T + uPhase + 1.3 * float(i);
+    d = belly + w * (0.6 + 2.4 * fl) * (sin(p1) + 0.4 * sin(0.5 * p1 + 1.7 * T));
+    float band = w * cos(p1) * (0.8 + 0.6 * fl);
+    sh = band > 0.55 ? 1.0 : (band < -0.55 ? -1.0 : 0.0);
+  }
+  return d;
+}
+`;
+
+/** The uniforms JIB_GLSL takes for a hull's `jibs` (from the manifest: clew and tack along her, clew, head and tack heights). */
+export function jibUniforms(jibs) {
+  const jib = new Float32Array(8), jibTack = new Float32Array(2);
+  (jibs || []).slice(0, 2).forEach((j, i) => { jib.set(j.slice(0, 4), i * 4); jibTack[i] = j[4]; });
+  return { jib, jibTack, jibs: !!(jibs && jibs.length) };
+}
+
 export const STACK_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -228,6 +276,7 @@ flat in int vSlice;
 layout(location=0) out vec4 o;
 layout(location=1) out vec4 oSee;   // how see-through she is here: 0 solid, toward 1 as she fades into the mist
 ${CLOTH_GLSL}
+${JIB_GLSL}
 ${LOOK_GLSL}
 // What a fight leaves on her hull and upperworks (kind 0 the untagged timber, 8 her bottom, 9 her side's planking):
 // black where she has burned, in ragged patches that spread as more of her chars; and shot holes with raw torn wood
@@ -245,6 +294,12 @@ float wearNoise(vec3 v) {
   float a = mix(mix(wearHash(i), wearHash(i + ivec3(1, 0, 0)), f.x), mix(wearHash(i + ivec3(0, 1, 0)), wearHash(i + ivec3(1, 1, 0)), f.x), f.y);
   float b = mix(mix(wearHash(i + ivec3(0, 0, 1)), wearHash(i + ivec3(1, 0, 1)), f.x), mix(wearHash(i + ivec3(0, 1, 1)), wearHash(i + ivec3(1, 1, 1)), f.x), f.y);
   return mix(a, b, f.z);
+}
+bool jibAt(vec2 tex) {                         // a headsail's texel in this slice, there
+  if (tex.x < 0.0 || tex.y < 0.0 || tex.x >= float(uSizeI.x) || tex.y >= float(uSizeI.y)) return false;
+  ivec2 p = ivec2(floor(tex));
+  int k = int(texelFetch(uTags, ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y), 0).r * 255.0 + 0.5);
+  return k == 1 || k == 2;
 }
 vec3 wear(int kind, ivec2 p, int z, vec3 col) {
   if (uWear.x > 0.0) {
@@ -282,6 +337,15 @@ void main() {
   }
   float sh;
   tex += clothShift(tex, float(vSlice), sh);
+  float jsh = 0.0;
+  if (uRipple == 0 && uHasTags == 1) {
+    // her headsails belly out to leeward (JIB_GLSL): a jib's texel is read from across, and the hull's stay put
+    float dj = jibShift(tex, float(vSlice), jsh);
+    if (abs(dj) >= 0.5) {
+      if (jibAt(tex + vec2(dj, 0.0))) tex.x += dj;
+      else if (jibAt(tex)) discard;
+    }
+  }
   if (tex.x < 0.0 || tex.y < 0.0 || tex.x >= float(uSizeI.x) || tex.y >= float(uSizeI.y)) discard;
   ivec2 p = clamp(ivec2(floor(tex)), ivec2(0), uSizeI - 1);
   ivec2 tc = ivec2((vSlice % uCols) * uSizeI.x + p.x, (vSlice / uCols) * uSizeI.y + p.y);
@@ -300,9 +364,9 @@ void main() {
     c.rgb = dressed;
     if ((kind == 0 || kind == 8 || kind == 9) && uWear.x + uWear.y > 0.0) c.rgb = wear(kind, p, vSlice, c.rgb);
     if (kind > 0 && kind <= 2 && uRipple == 0) {
-      // the jibs stay on the hull: give them travelling bands of light instead
+      // the jibs' bands of light run with their ripples; with no wind to fill them, travelling bands of light instead
       float b = cos(0.33 * tex.y + 0.27 * float(vSlice) - (3.0 + 6.0 * uFlap) * uTime);
-      sh = b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0);
+      sh = uJibFull != 0.0 ? jsh : (b > 0.6 ? 1.0 : (b < -0.6 ? -1.0 : 0.0));
     }
     if (kind == 6) {
       float cut = int(tg.y + 0.5) == 1 ? uMasts.x : (int(tg.y + 0.5) == 2 ? uMasts.y : uMasts.z);

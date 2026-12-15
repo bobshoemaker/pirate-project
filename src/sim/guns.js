@@ -135,10 +135,11 @@ export function chaseLaunch(ship, end, ammo, aim) {
 /**
  * The mortar (a fitting): a squat gun amidships that lobs a bomb high over anything in the way, land included, to
  * where the captain points, between MORTAR_MIN and MORTAR_MAX from her. It is wild (MORTAR_SCATTER of the range, and
- * more with a poor crew) and slow to load. The bomb bursts where it comes down (src/sim/world.js).
+ * more with a poor crew) and slow to load. The bomb bursts where it comes down (src/sim/world.js). It is the siege gun:
+ * it reaches past a fort's guns (not a castle's), and a bomb on a fort's walls does them far more harm than a ball.
  */
 export const MORTAR_MIN = 100;              // art px: no nearer than this, well clear of her own deck and of the fight alongside
-export const MORTAR_MAX = 240;              // and no farther: about half again a broadside's reach
+export const MORTAR_MAX = 420;              // and no farther: well over twice a broadside's reach, past a fort's guns (390) but short of a castle's (430)
 export const MORTAR_RELOAD = 16;            // seconds for a full crew
 export const MORTAR_SCATTER = 0.1;          // of the range, how far off a bomb may fall, and BOMB_SLOP more
 export const BOMB_SLOP = 6;

@@ -1017,11 +1017,11 @@ export class Voyage extends World {
    * or a town's houses stops among them and does them no harm. Only a ball that gets there counts: one that falls
    * short of the walls is spent on the ground or the water. (World.updateBalls asks.)
    */
-  hitSite(b) {
+  hitSite(b, reach = 0) {
     if (b.z >= WALL_TOP) return null;
     for (const q of this.places) {
       if (b.fort === q) continue;
-      const R = q.radius * WALL_AT;
+      const R = q.radius * WALL_AT + reach;   // reach: a bomb bursting this far outside the walls still shakes them
       if (Math.abs(b.x - q.fort.x) > R || Math.abs(b.y - q.fort.y) > R || Math.hypot(b.x - q.fort.x, b.y - q.fort.y) > R) continue;
       if (q.hp > 0 && b.from) {
         q.hp = Math.max(0, q.hp - b.ammo.hull * 2 * (b.power ?? 1));

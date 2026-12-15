@@ -3,12 +3,13 @@ import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu, slotPips } from './traders.js';
 import { partsFor, fitWhy, workOfPart, partId } from '../sim/parts.js';
 import { orderFor, reviewOrder } from './order.js';
-import { purchasePlan, ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
-import { RARES, RARE_PLACES, RARE_FENCE, RARITIES } from '../sim/rares.js';
-import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
+import { purchasePlan, ownerOf, TRADERS } from '../sim/traders.js';
+import { itemCard } from './itemcard.js';
+import { RARES } from '../sim/rares.js';
+import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, withLeft, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice, resaleValue } from '../sim/fleet.js';
-import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout, partStats } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout, partStats } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
@@ -155,7 +156,7 @@ export class Inventory {
     this.root.addEventListener('pointerover', look);
     this.root.addEventListener('focusin', look);
     this.root.addEventListener('focusin', e => {
-      if (e.target.matches('.stock-tile:focus-visible')) this.stockTip(e.target);
+      if (e.target.matches(':is(.stock-tile,.item-cell[data-item],.fitting[data-item]):focus-visible') && !this.selected) this.stockTip(e.target);
     });
     this.root.addEventListener('keydown', e => {
       if (e.repeat && e.key==='Enter' && e.target.closest('.stock-tile')) e.preventDefault();
@@ -165,12 +166,12 @@ export class Inventory {
     // Over a thing, a card tells you about it (popItem), its top left corner at the pointer and following it; it goes
     // when the pointer leaves, presses or starts to drag.
     this.root.addEventListener('pointerover', (e) => {
-      const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item], [data-tip]');
+      const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item], .stock-tile, [data-tip]');
       if (el === this.popFor) return;
       this.hidePop();
-      if (!el || this.dragSource || e.pointerType === 'touch') return;
+      if (!el || this.dragSource || e.pointerType === 'touch' || el.matches('.selected') || this.dialog?.open) return;
       this.popFor = el; this.popAt = [e.clientX, e.clientY]; this.popAbove = false;
-      this.popTimer = setTimeout(() => (el.dataset.tip ? this.popTip(el) : this.popItem(el)), 120);
+      this.popTimer = setTimeout(() => this.showTip(el), 120);
     });
     this.root.addEventListener('pointermove', (e) => { if (this.popFor && !this.dragSource) { this.popAt = [e.clientX, e.clientY]; this.placePop(); } });
     this.root.addEventListener('pointerout', (e) => { if (this.popFor && !this.popFor.contains(e.relatedTarget)) this.hidePop(); });
@@ -420,17 +421,22 @@ export class Inventory {
     const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
     this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
   }
-  /** Who at the hideout buys a trade good, and for what: the trader who wants it, and Old Tom, who fences the rest for less. */
-  buyersCard(id) {
-    const owner = this.buyerOf(id), st = this.profile?.traders;
-    const row = (t, k) => `<dt>${k}</dt><dd>${esc(TRADERS[t].name)}, ${sellPrice(id, st, t)} gold</dd>`;
-    const found = RARES[id] ? `<dt>Found in</dt><dd>${esc(RARE_PLACES[RARES[id].from].name)}</dd>` : '';
-    if (!owner) {
-      // a rare find whose buyer the captain has yet to find out: say who has said no, and what Old Tom would give
-      const no = this.profile?.rares?.tried?.[id] || [];
-      return `<dt>Wanted by</dt><dd>Someone at the hideout: show it around</dd>${no.length ? `<dt>Not by</dt><dd>${no.map((t) => esc(TRADERS[t].name)).join(', ')}</dd>` : ''}<dt>Fenced</dt><dd>Old Tom, ${Math.floor(ITEMS[id].price * RARE_FENCE)} gold</dd>${found}`;
+  card(entry, { expanded = false, stock = false, fitted = false, showBlock = true } = {}) {
+    const id = entryId(entry), d = ITEMS[id];
+    return itemCard(entry, this.profile, {
+      expanded, stock, showBlock,
+      fit: this.fitCard(id, fitted, expanded),
+      grade: d.grade ? slotPips(id, 'work-slots') : '',
+      part: d.kind === 'part' ? this.partFits(d, expanded) : '',
+    });
+  }
+  showTip(el) {
+    if (ITEMS[el.dataset.item]) this.popItem(el);
+    else this.popTip(el);
+    if (this.pop?.isConnected) {
+      this.pop.id = 'ledger-description';
+      el.setAttribute('aria-describedby', this.pop.id);
     }
-    return row(owner, 'Wanted by') + (owner === 'tom' ? '' : row('tom', 'Fenced')) + found;
   }
   /** Who wants a trade good, as far as the captain knows: a rare find's buyer only once found out (src/sim/rares.js). */
   buyerOf(id) {
@@ -442,13 +448,15 @@ export class Inventory {
    */
   popItem(el) {
     const id = el.dataset.item, d = ITEMS[id]; if (!d || !el.isConnected) return;
-    const entry = el.dataset.turned === '1' ? id + '~' : id, [w, h] = footprint(entry);
-    // a lot partly used sells for its share
-    const left = Number(el.dataset.left) || d.count || 1, wt = d.weight ?? w * h * 10, sale = Math.floor(sellPrice(id, this.profile?.traders) * (d.count ? left / d.count : 1));
+    const entry = withLeft(turnEntry(id, el.dataset.turned === '1'), Number(el.dataset.left ?? d.count ?? 1));
     // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small${d.rarity ? ` class="rarity" style="color:${RARITIES[d.rarity].color}"` : ''}>${esc(d.kind === 'part' ? 'mod' : d.rarity ? RARITIES[d.rarity].name + ' find' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}${el.dataset.popNote ? `<p class="pop-note">${esc(el.dataset.popNote)}</p>` : ''}${el.dataset.popCool ? coolRing(el.dataset.popCool, el.dataset.popWhy) : el.dataset.popWhy ? `<p class="pop-note why">${esc(el.dataset.popWhy)}</p>` : ''}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : d.kind === 'loot' ? this.buyersCard(id) : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    const data = el.dataset;
+    pop.innerHTML = `<strong>${esc(d.name)}</strong>` +
+      this.card(entry, { stock: el.matches('.stock-tile'), fitted: data.source === 'equipped', showBlock: !data.popWhy }) +
+      (data.popNote ? `<p class="pop-note">${esc(data.popNote)}</p>` : '') +
+      (data.popCool ? coolRing(data.popCool, data.popWhy) : data.popWhy ? `<p class="pop-note why">${esc(data.popWhy)}</p>` : '');
     document.body.append(pop);
     this.placePop();
   }
@@ -456,7 +464,8 @@ export class Inventory {
    * A mod's card: what it does, then a ruby socket (the filled one, as a mod looks fitted) over the guns and fittings it
    * can be used with, each with its picture.
    */
-  partFits(d) {
+  partFits(d, expanded) {
+    if (!expanded) return `<p>${esc(d.what)}</p><small>Fits ${d.fitsInto.length} equipment types · Select for full list</small>`;
     const pieces = d.fitsInto.map((id) => `<li><img src="assets/inventory/${iconFor(id)}.png" alt="">${esc(ITEMS[id].name)}</li>`).join('');
     // its changes as the stats sheet's gauges: the tick is the piece without it, the bar how good it leaves that number
     // (a scale from 70% to 130%, so that small changes still show), green for a gain and red for a cost
@@ -483,7 +492,7 @@ export class Inventory {
     this.hidePop();
     const r=el.getBoundingClientRect();
     this.popFor=el; this.popAt=[r.right,r.top]; this.popAbove=false;
-    this.popTip(el);
+    this.showTip(el);
   }
   popTip(el) {
     if (!el.isConnected) return;
@@ -500,7 +509,7 @@ export class Inventory {
     const f = fitChange(s.loadout, this.guns(s.loadout.cls), id, fitted);
     if (!f) return '';
     const summary = keyChanges(f.rows).map((r) =>
-      `<div class="${r.good ? 'better' : 'worse'}"><span>${esc(r.label)}</span> <b>${esc(r.change)}</b></div>`).join('');
+      `<div class="${r.good ? 'better' : 'worse'}"><span>${r.good ? '✓' : '−'} ${esc(r.label === 'Raking harm' ? 'Extra stern damage' : r.label)}</span> <b>${esc(r.change)}</b></div>`).join('');
     const features = (xs, sign, cls) => xs.map((x) => `<div class="${cls}">${sign} ${esc(x)}</div>`).join('');
     const tick = !fitted ? 'current equipment' : d.kind === 'battery' ? 'medium guns' : 'without this fitting';
     const more = expandable && f.rows.length ? `<details><summary>Detailed stats</summary>Tick = ${esc(tick)}${statRows(f.rows)}</details>` : '';
@@ -516,9 +525,12 @@ export class Inventory {
     const [px, py] = this.popAt, pw = pop.offsetWidth, ph = pop.offsetHeight, clear = 34, near = 8;
     const x = px + clear + pw > innerWidth - 4 ? Math.max(4, px - near - pw) : px + clear;
     const y = this.popAbove || py + clear + ph > innerHeight - 4 ? Math.max(4, py - near - ph) : py + clear;
-    pop.style.left = x + 'px'; pop.style.top = y + 'px';
+    pop.style.left = x + 'px'; pop.style.top = Math.max(4, Math.min(y, innerHeight - ph - 4)) + 'px';
   }
-  hidePop() { clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove(); }
+  hidePop() {
+    if (this.popFor?.getAttribute('aria-describedby') === 'ledger-description') this.popFor.removeAttribute('aria-describedby');
+    clearTimeout(this.popTimer); this.popFor = null; this.pop?.remove();
+  }
   endDrag() {
     this.ghost?.remove(); this.ghost = null; this.ghostGrid = null; this.lastPointer = null;
     this.mark(null);
@@ -728,10 +740,8 @@ export class Inventory {
       if (this.selected.source !== d.source || this.selected.index !== Number(d.index)) { this.drop(this.selected, d); return; }
     }
     const again = this.selected && d.item === this.selected.item && d.source === this.selected.source && (d.source === 'equipped' || Number(d.index) === this.selected.index);
-    // a click picks a thing to act on (its card of actions); one with nothing to do is only picked by a touch, to be
-    // tapped where it should go next
-    const pick = d.item && !again ? this.source(d) : null;
-    this.selected = pick && (e.pointerType === 'touch' || pick.source==='equipped' || this.actions(pick).length) ? pick : null;
+    // Every item can be inspected, even when no action is currently possible.
+    this.selected = d.item && !again ? this.source(d) : null;
     this.notice = ''; this.key = ''; this.update(this.profile);
   }
   /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
@@ -811,7 +821,7 @@ export class Inventory {
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
     if (!home && s.source === 'cargo') out.push(button('Throw overboard', 'overboard'));
     if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
-    if (home && s.source === 'stash' && TRADERS[this.buyerOf(s.item)]) out.push(button('Sell to ' + TRADERS[this.buyerOf(s.item)].name, 'visitSeller'));
+    if (home && s.source === 'stash' && TRADERS[this.buyerOf(s.item)]) out.push(button(d.kind === 'loot' ? 'Review sale' : 'Sell to ' + TRADERS[this.buyerOf(s.item)].name, 'visitSeller'));
     else if (home && s.source === 'stash' && RARES[s.item]) out.push(button('Show it to the traders', 'visitSeller'));
     return out;
   }
@@ -896,7 +906,7 @@ export class Inventory {
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
-    if (!d || (!acts.length && s.source !== 'equipped')) return '';
+    if (!d) return '';
     if (['stash', 'cargo'].includes(s.source) && ['battery', 'equipment'].includes(d.kind)) {
       const t = fitTarget(p.ship.loadout, s.item);
       if (t && s.item.slice(8) !== t.old) {
@@ -905,7 +915,7 @@ export class Inventory {
       }
     }
     // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
-    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}${this.fitCard(s.item, s.source === 'equipped', true)}<div class="inspector-actions">${acts.join('')}</div>${this.partsCard(s, p)}</div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${this.card(this.entryOf(s), { expanded: true, fitted: s.source === 'equipped' })}<div class="inspector-actions">${acts.join('')}</div>${this.partsCard(s, p)}</div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,
@@ -1131,11 +1141,17 @@ export class Inventory {
     // Keep expanded comparisons and mod sockets open across live condition updates.
     const inspector = this.details(p);
     if (this.inspected !== this.selected || this.inspectorHtml !== inspector) {
-      const keepMods = this.inspected === this.selected && P.inspector.querySelector('.part-card[open]');
+      const same = this.inspected === this.selected;
+      const open = same ? [...P.inspector.querySelectorAll('details')].map(d => d.open) : [];
+      const scroll = same ? P.inspector.firstElementChild?.scrollTop : 0;
+      const summaries = el => [...el.querySelectorAll('summary')];
+      const focusIndex = same ? summaries(P.inspector).indexOf(document.activeElement) : -1;
       this.inspected = this.selected;
       this.inspectorHtml = inspector;
       P.inspector.innerHTML = inspector;
-      if (keepMods) P.inspector.querySelector('.part-card')?.setAttribute('open', '');
+      P.inspector.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+      if (focusIndex >= 0) summaries(P.inspector)[focusIndex]?.focus({preventScroll:true});
+      if (scroll) P.inspector.firstElementChild.scrollTop = scroll;
     }
     P.footer.innerHTML = `<span role="status" class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Reach an open exit to bring your cargo home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     this.matchLootCells();

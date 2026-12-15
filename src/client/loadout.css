@@ -73,3 +73,52 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
 }
 #inventory:not(.trading) .dense .item-cell :is(.item-name, .item-count) { font-size: 9px; }
 #inventory .vessel-acts button:disabled { opacity: 1; background: var(--paperLo); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+
+/* Compact overview on hover, persistent details on selection and checkout. */
+.inventory-pop[role="tooltip"] {
+  width: min(300px, 92vw);
+  max-height: calc(100vh - 8px);
+  box-sizing: border-box;
+  padding: 4px 6px;
+  overflow: hidden;
+}
+.inventory-pop[role="tooltip"] > strong, #inventory .item-card .item-inspector strong {
+  font: 700 16px/1.2 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #802d1a;
+}
+#inventory .inventory-body ~ .item-card { width: min(405px, 91vw); }
+#inventory .item-card .item-inspector { gap: 10px; padding: 14px 38px 14px 12px; }
+.item-readout { font: 13px/1.36 system-ui, sans-serif; letter-spacing: normal; text-transform: none; color: #352414; }
+.item-readout .item-meta, .item-readout .pop-grade {
+  display: flex; align-items: center; gap: 6px; margin: 3px 0; color: #674524;
+}
+.item-readout .item-role { margin: 7px 0 4px; font-weight: 650; }
+.item-readout .ammo-title { margin: 7px 0 3px; padding-top: 5px; border-top: 1px solid var(--rule); font-weight: 650; }
+.item-readout .ammo-matches {
+  list-style: none; padding: 0; margin: 4px 0; display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 6px;
+}
+.item-readout .ammo-matches li { padding: 2px 4px; font-size: 12px; }
+.item-readout .ammo-matches .matched {
+  font-weight: 750; color: #234917; background: #c6d69c;
+  box-shadow: inset 0 0 0 1px #668144;
+}
+.item-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.item-readout dl.item-facts {
+  display: grid; grid-template-columns: auto minmax(0,1fr); gap: 3px 8px;
+  margin: 7px 0 0; padding-top: 6px; border-top: 1px solid var(--rule);
+}
+.item-readout dl.item-facts dt, .item-readout dl.item-facts dd { margin: 0; color: #50371e; }
+.item-readout dl.item-facts dd { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: #342113; }
+.item-readout .item-note, #inventory .item-readout p.item-note { color: #892912; font-weight: 650; margin: 5px 0; }
+.item-readout summary { cursor: pointer; text-decoration: underline; font-weight: 600; color: #653416; }
+.item-readout details { margin-top: 6px; }
+.item-readout .fit-brief > div b { text-align: right; font-variant-numeric: tabular-nums; }
+.item-readout .fit-brief > div span { flex-shrink: 0; }
+#inventory .item-readout .pop-fits ul { list-style: none; padding: 0; display: flex; gap: 5px; flex-wrap: wrap; }
+#inventory .item-readout .pop-fits li { display: flex; gap: 4px; align-items: center; }
+#inventory .item-readout .pop-fits img { width: 32px; height: 24px; object-fit: contain; }
+#inventory .purchase .item-readout .item-meta { display:none; }
+#inventory .purchase .item-readout { margin-top: 8px; }

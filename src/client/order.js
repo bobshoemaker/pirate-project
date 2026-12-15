@@ -23,12 +23,12 @@ export function reviewOrder(ledger, order) {
     <div class="order-item"><img alt="" src="assets/inventory/${ship ? item+'-deck' : iconFor(item)}.png">
     <div><h2 id="order-title">${d.name}</h2>${d.price} gold ${ship?'per ship':lot.count?'per lot of '+lot.count+' '+lot.unit:'each'}
     ${ship?'':' · '+footprint(turnEntry(item,turned)).join(' × ')+' cells'}</div></div>
-    <p class="order-description"></p>${ship?'':ledger.fitCard(item, false, true)}
+    ${ship ? '<p class="order-description"></p>' : ledger.card(turnEntry(item,turned), { expanded: true })}
     <label>Quantity${lot?.count?' (lots)':''} <input type="number" min="1" max="${ship?1:ORDER_LIMIT}" step="1" value="1" required ${ship?'readonly':''}></label>
     <div class="order-summary" aria-live="polite"></div>
     <div class="order-actions"><button type="button">Cancel</button><button type="submit" class="primary">Confirm purchase</button></div>
   </form>`;
-  dialog.querySelector('.order-description').textContent = d.description;
+  if (ship) dialog.querySelector('.order-description').textContent = d.description;
   const qty = dialog.querySelector('input'), summary = dialog.querySelector('.order-summary'), confirm = dialog.querySelector('[type=submit]');
   const refresh = () => {
     const p = ledger.profile, n = order.qty = qty.valueAsNumber, valid = Number.isSafeInteger(n) && n>0 && n<=ORDER_LIMIT;

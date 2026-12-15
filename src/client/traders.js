@@ -1,5 +1,5 @@
 import { TRADERS, progress, ownerOf, offerInfo, sellPrice, TIERS, buys, goodsOf, FENCE, TIER_BONUS, REP_GOLD, contractById, saleValue } from '../sim/traders.js';
-import { ITEMS, iconFor, footprint, AMMO_SUPPLIES } from '../sim/inventory.js';
+import { ITEMS, iconFor, AMMO_SUPPLIES } from '../sim/inventory.js';
 import { isRare, RARE_FENCE, RARES, RARITIES, rareRep } from '../sim/rares.js';
 import { WORK, GRADES } from '../ships.js';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,9 +31,8 @@ export function traderMenu(p,id,section='stock', filter='All', inventory='') {
  const tile=o=>{
    const d=offerInfo(id,o), locked=state.tier<o.tier, ship=id==='elias', def=ITEMS[o.item];
    const reason=locked?`Tier ${roman(o.tier)} locked`:ship&&p.fleet.count>=p.fleet.capacity?'Fleet full':p.gold<d.price?`Short ${d.price-p.gold} gold`:'';
-   const tip=ship?d.description:`${footprint(o.item).join(' × ')} cells · ${d.description}`;
    return `<button class="stock-tile" data-action="reviewOrder" data-item="${o.item}" data-trader="${id}"
-     ${!locked&&!ship?'data-source="stock"':''} data-tip-title="${esc(d.name)}" data-tip="${esc(tip)}"
+     ${!locked&&!ship?'data-source="stock"':''} ${ship?`data-tip-title="${esc(d.name)}" data-tip="${esc(d.description)}"`:''}
      aria-label="${esc(d.name)} · ${d.price} gold${reason?' · '+reason:''}" aria-disabled="${locked}">
      <img src="assets/inventory/${ship?o.item+'-deck':iconFor(o.item)}.png" alt="">
      <span class="stock-count">×${def?.count||1}</span><strong>${esc(d.name)}</strong><span class="price">${d.price} gold</span>

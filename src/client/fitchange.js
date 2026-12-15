@@ -45,7 +45,7 @@ const FEATURES = {
   sailmaker: 'Patches torn sails at sea',
   surgeon: 'Saves some of the wounded',
   jury: 'A spare spar for a jury mast',
-  heated: 'Red-hot round shot: fires five times as often',
+  heated: 'Red-hot round shot: 5× chance to start a fire',
   grapnels: 'Boards at 65% hull, from farther off',
   mortar: 'A mortar: bombs over land at the pointer (Z)',
   hoist: 'Changes shot without drawing loaded guns',

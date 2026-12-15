@@ -225,16 +225,16 @@ export function tribeFind(q, s, roll = Math.random(), raided = false, pick = (a)
   if (roll < A) {
     const [lo, hi] = TRIBE.lost, n = lo + Math.floor(Math.random() * (hi - lo + 1));
     return { attack: n, text: raided
-      ? `Word of your raid has reached the ${q.name}: they come at your party out of the trees and drive it back to the boats`
-      : `The ${q.name} want nothing to do with armed strangers off a ship: they come at your party out of the trees and drive it back to the boats` };
+      ? `Word of your raid has reached the ${q.name}: they come at your party and drive it back to the boats`
+      : `The ${q.name} want nothing to do with armed strangers off a ship: they come at your party and drive it back to the boats` };
   }
   const u = (roll - A) / (1 - A);
   if (u < 0.12) {
     const id = rarePick('village');
-    if (id) return { items: { [id]: 1 }, text: `The ${q.name} take your party in, and their headman sends it back with a gift: ${ITEMS[id].name.toLowerCase()}` };
+    if (id) return { items: { [id]: 1 }, text: `The ${q.name} take your party in, and the eldest of them sends it back with a gift: ${ITEMS[id].name.toLowerCase()}` };
   }
   if (u < 0.62 || (u < 0.75 && !(s.wounded > 0))) {
-    const goods = TRIBE.gifts.filter((k) => ITEMS[k]), a = pick(goods), b = pick(goods);
+    const goods = (q.gifts || TRIBE.gifts).filter((k) => ITEMS[k]), a = pick(goods), b = pick(goods);
     const items = a === b ? { [a]: 2 } : { [a]: 1, [b]: 1 };
     const said = Object.keys(items).map((k) => ITEMS[k].name.toLowerCase()).join(' and ');
     return { items, text: `The ${q.name} take your party in, feed it, and send it back with ${said}` };

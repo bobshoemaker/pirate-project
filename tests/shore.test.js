@@ -36,8 +36,16 @@ test('shore: every map has towns and more villages, and lays out', async () => {
   }
 });
 
+/** No ships at sea but the captains' (a voyage keeps its map's traffic whatever opts.npcs says). */
+function calm(w) {
+  for (const k of Object.keys(w.npcCounts)) w.npcCounts[k] = 0;
+  for (const s of [...w.ships.values()]) if (s.ai) w.ships.delete(s.id);
+  w.lonely = () => {};
+  return w;
+}
+
 test('shore: trade, hire, patch and explore at a town; a raid ends it', () => {
-  const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  const w = calm(new Voyage('strait', polys, { ...quiet, debug: true }));
   const p = w.join({ name: 'T', gold: 500 });
   const q = w.places.find((o) => o.kind === 'town');
   off(w, p, q);
@@ -237,11 +245,13 @@ test('shore: every find an exploring party can bring back is a real item', async
 
 test('shore: a tribe’s camp can only be explored, and it is a gamble', () => {
   const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  const traffic = [...w.ships.values()];
   const q = w.places.find((o) => o.kind === 'tribe');
   assert.ok(q, 'the strait has a tribe');
   // apart from the other places, and no fishing boats or coasters from it
   for (const o of w.places) if (o !== q) assert.ok(Math.hypot(o.fort.x - q.fort.x, o.fort.y - q.fort.y) > q.radius + o.radius + 60, `${q.name} clear of ${o.name}`);
-  for (const s of w.ships.values()) assert.ok(s.ai?.home !== q.id && s.ai?.dest !== q.id);
+  for (const s of traffic) assert.ok(s.ai?.home !== q.id && s.ai?.dest !== q.id);
+  calm(w);
   const p = w.join({ name: 'T', gold: 500 });
   off(w, p, q);
   w.drain();
@@ -318,6 +328,23 @@ test('shore: tribes’ camps are discoveries: settled at random each voyage, on 
     assert.ok(said(w, p).some((t) => t.includes(`the ${q.name}`)));
   }
   assert.ok(settled.size > 1, 'which spots are settled changes from voyage to voyage');
+});
+
+test('shore: every map has camps to find, of tribes or of others who live along its coast', async () => {
+  for (const m of MAPS) {
+    const T = m.tribes;
+    assert.ok(T, `${m.id} has camps`);
+    assert.ok(T.names.length >= T.settled && new Set(T.names).size === T.names.length, `${m.id}: enough different names`);
+    for (const id of T.gifts || TRIBE.gifts) assert.ok(ITEMS[id], `${m.id}: ${id} is an item`);
+    const chart = new Chart((await import(`../assets/maps/${m.id}.js`)).default, mapFrame(m));
+    assert.ok(layout(m, chart).camps.length > T.settled, `${m.id}: more spots than camps`);
+  }
+  // a camp's gifts are its coast's
+  const w = new Voyage('cyclades', cyclades, { ...quiet, debug: true });
+  const q = w.places.find((o) => o.kind === 'tribe'), T = MAPS.find((o) => o.id === 'cyclades').tribes;
+  assert.equal(q.noun, 'Camp');
+  for (let i = 0; i < 200; i++) { const f = tribeFind(q, { crew: 30, crewMax: 40, wounded: 0 }, 0.4 + i / 1000); if (f.items && !Object.keys(f.items).some((id) => ITEMS[id].rare)) for (const id of Object.keys(f.items)) assert.ok(T.gifts.includes(id), id); }
+  assert.ok(w.voyageInfo().sites.find((o) => o.id === q.id).noun === 'Camp');
 });
 
 test('shore: coasters run between the villages and towns, and another sets out when one is in', () => {

@@ -339,6 +339,8 @@ export class Voyage extends World {
       const spots = shuffled(L.camps), names = shuffled(T.names);
       for (const q of spots.slice(0, Math.min(T.settled, names.length))) {
         q.name = names.pop();
+        q.noun = T.noun || 'Tribe';           // what it is called: a tribe, or where none lived, a camp
+        if (T.gifts) q.gifts = T.gifts;       // what its people have to give
         this.places.push(q);
         this.points.set(q.id, q);
       }
@@ -1286,7 +1288,7 @@ export class Voyage extends World {
     for (const q of this.places) {
       if (q.kind !== 'tribe' || v.found?.has(q.id) || Math.hypot(q.fort.x - s.x, q.fort.y - s.y) > r) continue;
       (v.found ||= new Set()).add(q.id);
-      this.emit({ t: 'toast', to: p.id, text: `A camp ashore: the ${q.name}. It is on your chart now. Lie off it to send a party` });
+      this.emit({ t: 'toast', to: p.id, text: `A camp ashore: ${q.noun === 'Tribe' ? 'the ' : ''}${q.name}. It is on your chart now. Lie off it to send a party` });
     }
   }
 
@@ -1468,7 +1470,7 @@ export class Voyage extends World {
       map: this.map.id, ends: this.endsAt,
       sites: this.places.map((q) => ({
         id: q.id, kind: q.kind, name: q.name, x: r1(q.x), y: r1(q.y), fx: r1(q.fort.x), fy: r1(q.fort.y), heading: Math.round(q.heading * 1000) / 1000,
-        walls: q.walls, houses: q.houses, hpMax: q.hpMax, range: q.range, radius: q.radius, seed: q.seed, ...this.siteState(q),
+        walls: q.walls, houses: q.houses, hpMax: q.hpMax, range: q.range, radius: q.radius, seed: q.seed, ...(q.noun ? { noun: q.noun } : {}), ...this.siteState(q),
       })),
       edges: this.edges.map((e) => ({ name: e.name, x: r1(e.x), y: r1(e.y), r: EXIT_RADIUS, ...this.edgeState(e) })),
       sea: seaState(this),

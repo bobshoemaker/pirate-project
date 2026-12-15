@@ -37,7 +37,7 @@ export function departureReview(m, profile, esc) {
     : pack.fits ? `<button data-pack>Pack ${esc(ITEMS[pack.item].name.toLowerCase())} × ${pack.left} from stash</button>`
       : 'Make room in Cargo from your loadout.';
   return `<button data-change>‹ Change map</button><h2 tabindex="-1">${esc(m.name)}</h2>
-    <p>Up to ${SIZES[m.size].minutes} min · ${forts} strongholds · ${settlements} settlements${m.tribes?.settled ? ' · ' + m.tribes.settled + ' tribes' : ''}</p>
+    <p>Up to ${SIZES[m.size].minutes} min · ${forts} strongholds · ${settlements} settlements${m.tribes?.settled ? ' · ' + m.tribes.settled + ' ' + (m.tribes.noun || 'Tribe').toLowerCase() + 's' : ''}</p>
     <p>You may join a voyage in progress.</p>
     <dl>
       <dt>Ship</dt><dd>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ' · ' + esc(fleet.activeId) : ''} · Hull ${Math.ceil(ship.hull)}% · Crew ${ship.crew}/${ship.crewMax}</dd>

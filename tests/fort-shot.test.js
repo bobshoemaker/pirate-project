@@ -7,7 +7,13 @@ import { AMMO } from '../src/damage.js';
 import polys from '../assets/maps/strait.js';
 
 const quiet = { npcs: { trader: 0, navy: 0, raider: 0 } };
-const world = () => { const w = new Voyage('strait', polys, { ...quiet, debug: true }); return { w, p: w.join({ name: 'T', gold: 500 }) }; };
+// The map's own traffic always sails (Voyage ignores opts.npcs): clear it, or a ship near a fort can take the shot.
+const world = () => {
+  const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  for (const k of Object.keys(w.npcCounts)) w.npcCounts[k] = 0;
+  for (const s of [...w.ships.values()]) if (s.ai) w.ships.delete(s.id);
+  return { w, p: w.join({ name: 'T', gold: 500 }) };
+};
 /** Fire one round shot at the site from `range` px to seaward of its middle, rising at `vz`: where it ends, and how. */
 function shoot(w, p, q, range, vz = 18) {
   const ax = q.x - q.fort.x, ay = q.y - q.fort.y, d = Math.hypot(ax, ay);

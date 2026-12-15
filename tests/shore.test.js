@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Voyage } from '../src/sim/voyage.js';
-import { MAPS, mapFrame, CLIMATES } from '../src/sim/maps.js';
+import { MAPS, mapFrame, CLIMATES, SITE_KINDS } from '../src/sim/maps.js';
+const SITE_KINDS_SETTLED = (q) => !!SITE_KINDS[q.kind]?.settled;
 import { layout } from '../src/sim/voyage.js';
 import { Chart } from '../src/sim/chart.js';
-import { salePrice, MARKETS } from '../src/sim/settlements.js';
+import { salePrice, buyPrice, MARKETS, GLUT, GLUT_FLOOR } from '../src/sim/settlements.js';
+import { coinAboard, ITEMS } from '../src/sim/inventory.js';
 import { WRECK_SPEED } from '../src/sim/salvage.js';
 import { DT } from '../src/sim/ship.js';
 import { drawnCoast } from '../src/client/coast.js';
@@ -38,15 +40,22 @@ test('shore: trade, hire, patch and explore at a town; a raid ends it', () => {
   const q = w.places.find((o) => o.kind === 'town');
   off(w, p, q);
   p.profile.inventory.cargo = { pearls: 2 };
+  const first = salePrice(q, 'pearls'), box = q.loot;
   w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'sell', item: 'pearls', n: 2 });
-  assert.equal(p.profile.gold, 500 + 2 * salePrice('town', 'pearls'));
+  // paid in coin into the hold, out of the town's strongbox, and the second for a little less than the first
+  const paid = coinAboard(p.profile.inventory);
+  assert.equal(p.profile.gold, 500, 'nothing into the purse');
+  assert.equal(paid, first + Math.floor(ITEMS.pearls.price * (q.wants.includes('pearls') ? MARKETS.town.want : MARKETS.town.goods) * (1 - GLUT)));
+  assert.equal(q.loot, box - paid);
   assert.ok(!p.profile.inventory.cargo.pearls);
   p.ship.crew = p.ship.crewMax - 2;
-  const before = q.people, gold = p.profile.gold;
-  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'hire', n: 5 });
+  const before = q.people;
+  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'hire', n: 2 });
   assert.equal(p.ship.crew, p.ship.crewMax);
   assert.equal(q.people, before - 2);
-  assert.equal(p.profile.gold, gold - 2 * MARKETS.town.hire);
+  // paid with the coin aboard first
+  assert.equal(coinAboard(p.profile.inventory), Math.max(0, paid - 2 * MARKETS.town.hire));
+  assert.equal(p.profile.gold, 500 - Math.max(0, 2 * MARKETS.town.hire - paid));
   p.ship.hull = 50;
   w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'patch' });
   assert.equal(p.ship.hull, 60);
@@ -61,12 +70,100 @@ test('shore: trade, hire, patch and explore at a town; a raid ends it', () => {
   w.drain();
   w.command(p.id, { t: 'cmd', c: 'explore', site: q.id });
   assert.match(said(w, p).join(), /seen all there is/);
-  // raid it, and it won't deal again
+  // raid it, and it won't deal again: nor will any other village or town on the coast
   w.command(p.id, { t: 'cmd', c: 'land' });
   assert.ok(w.me(p).voyage.unwelcome.includes(q.id));
+  assert.equal(w.me(p).voyage.raided, q.name);
   w.drain();
   w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'patch' });
   assert.ok(said(w, p).some((t) => /won.t deal|fighting off/.test(t)));
+  const other = w.places.find((o) => o.kind === 'village');
+  off(w, p, other);
+  w.drain();
+  w.command(p.id, { t: 'cmd', c: 'deal', site: other.id, act: 'patch' });
+  assert.ok(said(w, p).some((t) => /Word of what you did at/.test(t)));
+  // another captain is welcome there still
+  const o = w.join({ name: 'U', gold: 500 });
+  off(w, o, other);
+  o.ship.hull = 40;
+  w.command(o.id, { t: 'cmd', c: 'deal', site: other.id, act: 'patch' });
+  assert.equal(o.ship.hull, 50);
+});
+
+test('shore: what a place wants it pays well for, less as it is sold more, and only while its strongbox lasts', () => {
+  const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  const q = w.places.find((o) => o.kind === 'town'), v = w.places.find((o) => o.kind === 'village');
+  assert.equal(q.wants.length, MARKETS.town.wants);
+  assert.equal(v.wants.length, MARKETS.village.wants);
+  for (const id of [...q.wants, ...v.wants]) assert.ok(ITEMS[id]?.kind === 'loot', id);
+  const want = q.wants[0], other = ['fruit', 'sugar', 'iron', 'silk'].find((id) => !q.wants.includes(id));
+  assert.ok(salePrice(q, want) / ITEMS[want].price > salePrice(q, other) / ITEMS[other].price);
+  assert.ok(salePrice(q, 'repair') / ITEMS.repair.price < salePrice(q, other) / ITEMS[other].price, 'stores for less than goods');
+  assert.equal(salePrice(q, 'coin'), 0);
+  const full = salePrice(q, want);
+  q.sold[want] = 3;
+  assert.equal(salePrice(q, want), Math.floor(ITEMS[want].price * MARKETS.town.want * (1 - 3 * GLUT)));
+  q.sold[want] = 100;
+  assert.equal(salePrice(q, want), Math.floor(ITEMS[want].price * MARKETS.town.want * GLUT_FLOOR));
+  assert.ok(salePrice(q, want) < full);
+  // an empty strongbox buys nothing
+  const p = w.join({ name: 'T', gold: 0 });
+  off(w, p, v);
+  p.profile.inventory.cargo = { silk: 1 };
+  v.loot = 5;
+  w.drain();
+  w.command(p.id, { t: 'cmd', c: 'deal', site: v.id, act: 'sell', item: 'silk', n: 1 });
+  assert.equal(p.profile.inventory.cargo.silk, 1);
+  assert.ok(said(w, p).some((t) => /no more coin/.test(t)));
+});
+
+test('shore: selling to a place and then raiding it brings home no more coin than the raid alone', () => {
+  const run = (sellFirst) => {
+    const w = new Voyage('strait', polys, { ...quiet, debug: true });
+    const p = w.join({ name: 'T', gold: 0 });
+    const q = w.places.find((o) => o.kind === 'village');
+    off(w, p, q);
+    p.profile.inventory.cargo = { pearls: 2 };
+    if (sellFirst) w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'sell', item: 'pearls', n: 2 });
+    const goods = q.loot + coinAboard(p.profile.inventory);
+    return { total: goods, pearls: p.profile.inventory.cargo.pearls || 0 };
+  };
+  const raidOnly = run(false), both = run(true);
+  assert.equal(both.total, raidOnly.total, 'the coin is the strongbox, either way');
+  assert.equal(both.pearls, 0);
+  assert.equal(raidOnly.pearls, 2);
+});
+
+test('shore: what an exploring party is given comes out of the place: its coin, its men', async () => {
+  const { exploreFind } = await import('../src/sim/settlements.js');
+  const q = { kind: 'town', name: 'X', loot: 20, people: 1 }, s = { crew: 10, crewMax: 20, wounded: 0 };
+  const men = exploreFind(q, s, 0.6, (a) => a[0]);
+  assert.equal(men.men, 1, 'no more men than the place has');
+  const gold = exploreFind(q, { ...s, crew: 20 }, 0.9, (a) => a[0]);
+  assert.equal(gold.gold, 20, 'no more coin than its strongbox holds');
+  assert.ok(!exploreFind({ ...q, loot: 0 }, { ...s, crew: 20 }, 0.9).gold);
+});
+
+test('shore: a place sells what it makes cheaply and stores for a ship dearly, from a stock that runs out', () => {
+  const w = new Voyage('strait', polys, { ...quiet, debug: true });
+  const q = w.places.find((o) => o.kind === 'town');
+  const p = w.join({ name: 'T', gold: 1000 });
+  off(w, p, q);
+  p.profile.inventory.cargo = {};
+  const own = Object.keys(q.stock).find((id) => ITEMS[id].kind === 'loot');
+  assert.ok(own, 'a town sells what it makes');
+  assert.ok(buyPrice(q, own) < ITEMS[own].price);
+  assert.ok(buyPrice(q, 'repair') > ITEMS.repair.price);
+  const n = q.stock.repair, box = q.loot;
+  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'buy', item: 'repair', n: 1 });
+  assert.equal(p.profile.inventory.cargo.repair, 1);
+  assert.equal(p.profile.gold, 1000 - buyPrice(q, 'repair'));
+  assert.equal(q.stock.repair, n - 1);
+  w.command(p.id, { t: 'cmd', c: 'deal', site: q.id, act: 'buy', item: 'repair', n: 50 });
+  assert.equal(q.stock.repair, undefined, 'sold out');
+  assert.equal(p.profile.inventory.cargo.repair, n);
+  // what is paid goes to the merchants, not the strongbox
+  assert.equal(q.loot, box);
 });
 
 test('shore: salvage a wreck, pick up castaways', () => {
@@ -108,4 +205,31 @@ test('shore: every find an exploring party can bring back is a real item', async
       for (const id of Object.keys(f.items || {})) assert.ok(ITEMS[id], `${kind}: ${id}`);
     }
   }
+});
+
+test('shore: fishing boats put out from the villages and towns, work their grounds and come home', () => {
+  const w = new Voyage('strait', polys, { debug: true });
+  const fishers = () => [...w.ships.values()].filter((s) => s.ai?.fisher && !s.sinking);
+  const want = MAPS.find((m) => m.id === 'strait').traffic.fishers;
+  assert.ok(want > 0);
+  assert.equal(fishers().length, want);
+  for (const f of fishers()) {
+    const home = w.points.get(f.ai.home);
+    assert.ok(SITE_KINDS_SETTLED(home), `${f.name} is out of a village or town`);
+    assert.equal(f.faction, 'trade');
+    assert.equal(f.ai.role, 'trader', 'she sails, runs and strikes as a merchantman does');
+    const end = f.ai.route.at(-1);
+    assert.ok(Math.hypot(end[0] - home.x, end[1] - home.y) < 5, 'her way ends at home');
+  }
+  // gone home: another puts out
+  const one = fishers()[0];
+  one.ai.arrived = true;
+  for (let i = 0; i < 3 / DT; i++) w.tick();
+  assert.ok(!w.ships.has(one.id));
+  assert.equal(fishers().length, want);
+  // none put out from a place burned out
+  for (const q of w.places) q.sacked = true;
+  for (const f of fishers()) f.ai.arrived = true;
+  for (let i = 0; i < 3 / DT; i++) w.tick();
+  assert.equal(fishers().length, 0);
 });

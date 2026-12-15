@@ -3,81 +3,187 @@
  * dealt with in peace. A captain who lies off one within hail, hove to or at
  * anchor, can:
  *
- *   trade    sell goods from her hold for gold into her purse, safe whatever
- *            happens to her after, at a share of what they'd fetch at home; hire
- *            hands from the men of the place; have the carpenters patch her hull
+ *   trade    sell goods from her hold, buy what the place has to sell, hire
+ *            hands from the men of the place, have the carpenters patch her hull
  *   explore  send a party inland, unarmed, for a while: it comes back with
  *            something (a find, men who'll sign on, news of a wreck, fresh
  *            water and fruit for the wounded). Once a place, a captain.
  *
+ * What a place pays comes out of its strongbox (q.loot), in coin that goes into
+ * her hold as piles of gold: it is hers only if she gets it home, like any
+ * plunder. A raid (Voyage.land) carries off what is left in the strongbox, so
+ * selling to a place and then raiding it gets her no more coin than the raid
+ * alone would have, and the goods are gone. What a party is given exploring
+ * comes out of the place too: its coin, its men.
+ *
+ * Each place wants a few trade goods (q.wants, from its map's list) and pays
+ * well for those, little for other goods and less still for stores, gear and
+ * parts; and the more of one thing it is sold, the less it pays for the next
+ * (q.sold, shared by every captain on the voyage). It sells a little too
+ * (q.stock): what it grows or makes, cheaply, and stores for a ship, dearly.
+ * What she pays, she pays with coin aboard first and then from her purse, and
+ * it is gone: it goes to the merchants, not into the strongbox.
+ *
  * A town pays better, has more hands to hire and a better yard than a village.
- * Raiding a place (Voyage.land) ends all that: its people won't deal with the
- * captain who raided it, and once it is sacked, with nobody.
+ * Raiding any place ends all that on the whole coast: word goes round, and no
+ * village or town on the map will deal with the captain who did it again.
  *
  * The rules are here; the Voyage (src/sim/voyage.js) runs them and the parties.
  */
-import { ITEMS, add, syncLayout, weight, canPack, takeLots, entryLeft } from './inventory.js';
+import { ITEMS, add, syncLayout, weight, canPack, takeLots, entryLeft, stowGold, spendCoin, coinAboard } from './inventory.js';
 import { RARE_PLACES, rarePick } from './rares.js';
 
 export const MARKETS = {
-  //          sell: share of an item's price paid; hire: gold a man; patch: gold a point of hull, up to patchTo%;
-  //          explore: seconds the party is ashore
-  village: { sell: 0.45, hire: 22, patch: 5, patchTo: 70, explore: 20 },
-  town: { sell: 0.6, hire: 16, patch: 3, patchTo: 90, explore: 28 },
+  //   want: share of a wanted good's price paid; goods: of any other trade good or curiosity; stores: of anything else
+  //   (stores, shot, gear, parts); wants: how many goods it wants; hire: gold a man; patch: gold a point of hull, up to
+  //   patchTo%; explore: seconds the party is ashore; cheap: share of price it asks for what it makes; dear: for stores
+  village: { want: 1.0, goods: 0.45, stores: 0.3, wants: 2, hire: 22, patch: 5, patchTo: 70, explore: 20, cheap: 0.7, dear: 1.35 },
+  town: { want: 1.15, goods: 0.55, stores: 0.35, wants: 3, hire: 16, patch: 3, patchTo: 90, explore: 28, cheap: 0.8, dear: 1.15 },
 };
 export const PATCH_STEP = 10;           // points of hull the carpenters put back at a time
 export const HIRE_KEEP = 0;             // men a place keeps back from hiring
+export const GLUT = 0.1;                // each one of a thing a place is sold knocks this share off what it pays for the next
+export const GLUT_FLOOR = 0.4;          // ...down to this share of its own price
+/** What a place has for sale besides what it makes: [item, how many lots], for a ship's stores. */
+export const STORES = {
+  village: [['round_shot_1', 4], ['planks_1', 3], ['grog', 2]],
+  town: [['round_shot_1', 8], ['chain_shot_1', 4], ['planks_2', 2], ['repair', 3], ['repair_large', 1], ['powder_keg', 2]],
+};
 
-/** What a place pays for one of an item, or 0 if it won't buy it. */
-export function salePrice(kind, id) {
-  const m = MARKETS[kind], it = ITEMS[id];
-  if (!m || !it || it.kind === 'battery') return 0;
-  return Math.max(1, Math.floor(it.price * m.sell));
+const goodKind = (it) => it.kind === 'loot';
+/** What a place pays for the next one of an item, a full lot of it, or 0 if it won't buy it. */
+export function salePrice(q, id) {
+  const m = MARKETS[q.kind], it = ITEMS[id];
+  if (!m || !it || it.kind === 'battery' || it.kind === 'gold') return 0;
+  const share = q.wants?.includes(id) ? m.want : goodKind(it) ? m.goods : m.stores;
+  const glut = Math.max(GLUT_FLOOR, 1 - GLUT * (q.sold?.[id] || 0));
+  return Math.max(1, Math.floor(it.price * share * glut));
+}
+/** What a place asks for one lot of what it sells: what it makes is cheap, stores for a ship dear. */
+export function buyPrice(q, id) {
+  const m = MARKETS[q.kind], it = ITEMS[id];
+  if (!m || !it) return 0;
+  return Math.max(1, Math.ceil(it.price * (goodKind(it) ? m.cheap : m.dear)));
 }
 
-/** Will this place deal with this captain now? null if it will, or why not. */
-export function refusal(q, p) {
+/**
+ * What a place wants and what it sells, drawn once when the voyage is laid out. made: the trade goods it makes (the
+ * Voyage's SITE_GOODS for its kind); wants: its map's list (maps.js); rnd: the place's own seeded random.
+ */
+export function market(kind, made, wants, rnd) {
+  const m = MARKETS[kind];
+  if (!m) return {};
+  const pool = [...new Set(wants || [])].filter((id) => ITEMS[id] && !made.includes(id));
+  const want = [];
+  while (want.length < m.wants && pool.length) want.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  const stock = {};
+  // what it makes: a village one of its goods, a town two
+  const own = made.filter((id) => ITEMS[id]);
+  for (let i = 0; i < (kind === 'town' ? 2 : 1) && own.length; i++) {
+    const id = own.splice(Math.floor(rnd() * own.length), 1)[0];
+    stock[id] = (kind === 'town' ? 3 : 2) + Math.floor(rnd() * 3);
+  }
+  for (const [id, n] of STORES[kind]) if (ITEMS[id]) stock[id] = n;
+  return { wants: want, stock, sold: {} };
+}
+
+/**
+ * Will this place deal with this captain now? null if it will, or why not. raided: the name of the place she raided on
+ * this voyage, if any (word of it goes round the whole coast).
+ */
+export function refusal(q, p, raided = null) {
   if (!MARKETS[q.kind]) return `${q.name} has nothing to trade`;
   if (q.sacked) return `${q.name} is a burned-out ruin: nobody left to deal with`;
   if (q.raider) return `${q.name} is fighting off a landing party`;
   if (q.foes?.has(p.profile.uid)) return `The people of ${q.name} remember your last visit and won't deal with you`;
+  if (raided) return `Word of what you did at ${raided} has reached ${q.name}: nobody on this coast will deal with you`;
   return null;
 }
 
-/** A trade at a place: act sell (item, n), hire (n) or patch. Says how it went. */
+/** Pay a place: with the coin in her hold first, then from her purse. false (and nothing paid) if she hasn't enough. */
+export function pay(p, cost) {
+  const inv = p.profile.inventory, aboard = coinAboard(inv);
+  if (aboard + (p.profile.gold || 0) < cost) return false;
+  const paid = spendCoin(inv, Math.min(aboard, cost));
+  p.profile.gold -= cost - paid;
+  return true;
+}
+/** The gold she can pay a place with: coin aboard and her purse. */
+export const purse = (p) => coinAboard(p.profile.inventory) + (p.profile.gold || 0);
+
+/** One sold, at a place: take a lot from her hold and put its price aboard in coin. The price paid, or 0 if it wouldn't go. */
+function sellOne(p, q, id) {
+  const inv = p.profile.inventory, s = p.ship, full = ITEMS[id].count || 1;
+  const price = salePrice(q, id);
+  const before = structuredClone(inv);
+  const lots = takeLots(inv, 'cargo', id, 1);
+  if (!lots.length) {
+    // not laid out in the hold (an old save): take it off the count
+    if (!(inv.cargo[id] > 0)) return 0;
+    add(inv.cargo, id, -1);
+  }
+  const value = Math.max(1, Math.floor(price * (lots.length ? entryLeft(lots[0]) / full : 1)));
+  if (value > q.loot || stowGold(inv, value, s.holdMax - s.cargo, s) < value) {
+    for (const k of Object.keys(inv)) delete inv[k];
+    Object.assign(inv, before);
+    return 0;
+  }
+  q.loot -= value;
+  (q.sold ||= {})[id] = (q.sold[id] || 0) + 1;
+  return value;
+}
+
+/** A trade at a place: act sell (item, n), buy (item, n), hire (n) or patch. Says how it went. */
 export function deal(world, p, q, msg, say) {
   const s = p.ship, prof = p.profile, m = MARKETS[q.kind];
   if (msg.act === 'sell') {
     const id = String(msg.item || ''), have = prof.inventory.cargo[id] || 0;
     const n = Math.min(have, Math.max(1, Math.floor(Number(msg.n) || 1)));
-    const price = salePrice(q.kind, id);
     if (!have) return say('You have none of that aboard');
-    if (!price) return say(`Nobody in ${q.name} will buy that`);
-    // the lots themselves, each fetching its share of a full one's price if some of it has been used
+    if (!salePrice(q, id)) return say(`Nobody in ${q.name} will buy that`);
     syncLayout(prof.inventory, s);
-    const lots = takeLots(prof.inventory, 'cargo', id, n), full = ITEMS[id].count || 1;
-    if (lots.length < n) add(prof.inventory.cargo, id, lots.length - n);
-    const value = lots.reduce((v, e) => v + Math.max(1, Math.floor(price * entryLeft(e) / full)), 0) + price * (n - lots.length);
+    let sold = 0, value = 0;
+    while (sold < n) { const v = sellOne(p, q, id); if (!v) break; sold++; value += v; }
     syncLayout(prof.inventory, s);
-    prof.gold += value;
+    if (!sold) return say(salePrice(q, id) > q.loot ? `${q.name} has no more coin to pay for it` : 'There is no room in the hold for the coin');
     world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
-    return say(`Sold ${n} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${value} gold`);
+    world.siteChanged(q);
+    const short = sold < n ? (q.loot < salePrice(q, id) ? `: their coin is spent` : ': no room in the hold for more coin') : '';
+    return say(`Sold ${sold} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${value} gold, in coin in your hold${short}`);
+  }
+  if (msg.act === 'buy') {
+    const id = String(msg.item || ''), left = q.stock?.[id] || 0;
+    if (!left) return say(`${q.name} has none of that to sell`);
+    const want = Math.min(left, Math.max(1, Math.floor(Number(msg.n) || 1))), price = buyPrice(q, id);
+    let got = 0;
+    for (; got < want; got++) {
+      if (purse(p) < price) break;
+      if (!stow(p, { [id]: 1 })) break;
+      pay(p, price);
+      q.stock[id]--;
+    }
+    if (!q.stock[id]) delete q.stock[id];
+    if (!got) return say(purse(p) < price ? `They want ${price} gold for it` : 'There is no room in the hold for it');
+    world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
+    world.siteChanged(q);
+    return say(`Bought ${got} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${got * price} gold`);
   }
   if (msg.act === 'hire') {
     const want = Math.max(1, Math.floor(Number(msg.n) || 1));
-    const n = Math.min(want, Math.max(0, q.people - HIRE_KEEP), Math.floor(s.crewMax - s.crew), Math.floor(prof.gold / m.hire));
+    const n = Math.min(want, Math.max(0, q.people - HIRE_KEEP), Math.floor(s.crewMax - s.crew), Math.floor(purse(p) / m.hire));
     if (q.people <= HIRE_KEEP) return say(`No more men in ${q.name} want to go to sea`);
     if (s.crew >= s.crewMax) return say('She has all the hands she can berth');
     if (n <= 0) return say(`Each man wants ${m.hire} gold to sign on`);
-    s.crew += n; q.people -= n; prof.gold -= n * m.hire;
+    pay(p, n * m.hire);
+    s.crew += n; q.people -= n;
     world.siteChanged(q);
     return say(`${n} ${n === 1 ? 'man signs' : 'men sign'} on for ${n * m.hire} gold`);
   }
   if (msg.act === 'patch') {
     if (s.hull >= m.patchTo) return say(`The ${q.kind === 'town' ? 'yard' : 'carpenters'} at ${q.name} can do no more for her`);
     const pts = Math.min(PATCH_STEP, m.patchTo - s.hull), cost = Math.ceil(pts * m.patch);
-    if (prof.gold < cost) return say(`The carpenters want ${cost} gold`);
-    prof.gold -= cost; s.hull += pts; s.leak *= 0.5;
+    if (!pay(p, cost)) return say(`The carpenters want ${cost} gold`);
+    s.hull += pts; s.leak *= 0.5;
     world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
     return say(`Patched: her hull is ${Math.round(s.hull)}% (${cost} gold)`);
   }
@@ -115,11 +221,14 @@ export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.flo
     return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought cheap in the market' : 'given in return for news of the world'}` };
   }
   if (roll < 0.55) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };
-  if (roll < 0.75 && s.crew < s.crewMax) {
-    const men = Math.min(s.crewMax - s.crew, town ? 3 : 2);
+  // the men who go with her are the place's own: there are that many fewer to hire, or to sign on after a raid
+  if (roll < 0.75 && s.crew < s.crewMax && (q.people ?? Infinity) > 0) {
+    const men = Math.min(s.crewMax - s.crew, town ? 3 : 2, q.people ?? Infinity);
     return { men, text: `${men} ${men === 1 ? 'young man' : 'young men'} of ${q.name} come back with your party to see the world` };
   }
   if (s.wounded > 0) return { heal: true, text: `Fresh water, fruit and a night ashore at ${q.name}: your wounded are on their feet again` };
-  const gold = town ? 60 : 30;
-  return { gold, text: `A merchant at ${q.name} pays ${gold} gold for news of the shipping` };
+  // ...and the coin, out of its strongbox
+  const gold = Math.min(town ? 60 : 30, Math.max(0, Math.floor(q.loot ?? Infinity)));
+  if (gold <= 0) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };
+  return { gold, text: `A merchant at ${q.name} pays ${gold} gold in coin for news of the shipping` };
 }

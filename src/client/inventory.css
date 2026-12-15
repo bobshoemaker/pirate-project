@@ -60,7 +60,7 @@
 #inventory .ribbon-right { margin-left: auto; color: var(--faded); letter-spacing: 0.04em; }
 
 /* ---- the body: the ship on the left, the storehouse on the right (at home), ruled apart -- */
-#inventory .inventory-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 4px 8px; scrollbar-color: var(--faded) transparent; }
+#inventory .inventory-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 14px 4px 8px; scrollbar-color: var(--faded) transparent; }
 #inventory .loadout-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); gap: 20px; }
 /* at sea the storehouse's place is the loot adrift nearby (inventory.js lootPane) */
 #inventory .loadout-layout.at-sea { grid-template-columns: minmax(0, 2.25fr) minmax(250px, 1fr); }
@@ -109,7 +109,7 @@
 #inventory .vessel-row h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; padding-bottom: 4px; font-size: 11px; letter-spacing: 0.1em; color: var(--red); border-bottom: 2px solid var(--ink); }
 #inventory .vessel-row h4 em { font-style: normal; font-size: 10px; color: var(--val); }
 #inventory .slot-list, #inventory .hold-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-#inventory .slot-list { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+#inventory .slot-list { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
 /* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it.
    Its sockets go two to a line, and a third starts a line under them. */
 #inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
@@ -141,6 +141,18 @@
   #inventory .hold-pane { --chrome: 60px; }
   #inventory .hold-pane .pane-hint { display: none; }
 }
+/* The same two steps when her slots still do not fit the row as tall as it is (a ship with many sockets, or a browser
+   whose letters stand taller): the ledger measures the list once it is drawn and marks it .tight, then .tighter
+   (fitSlots in inventory.js), so the list never scrolls. */
+#inventory .slot-list.tight .slot-row .slot-names { display: none; }
+#inventory .slot-list.tight .slot-row .fitting { width: 52px; height: 26px; border-width: 4px; }
+#inventory .slot-list.tight .slot-sockets { gap: 3px; }
+#inventory .slot-list.tight .slot-row small { margin-bottom: 1px; }
+#inventory .slot-list.tighter h4 { margin-bottom: 3px; }
+#inventory .slot-list.tighter .slot-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 2px 10px; margin-bottom: 2px; }
+#inventory .slot-list.tighter .slot-row small { flex-direction: column; margin: 0; font-size: 8px; line-height: 10px; }
+#inventory .slot-list.tighter .slot-row .slot-sockets { justify-content: end; gap: 3px; }
+#inventory .slot-list.tighter .slot-row .fitting { width: 42px; height: 26px; border-width: 4px; }
 /* the hold: the ledger's own boxes on a board of her planking, all of it in view. --cols and --rows are hers (inventory.js);
    a cell is as big as the pane's height and the row's width allow, up to --cap */
 #inventory .hold-pane { --cap: 58px; --cell: min(var(--cap), (100cqw - var(--stage) - var(--slots) - 24px - 14px) / var(--cols, 4), (100cqh - var(--chrome, 88px)) / var(--rows, 6)); width: max(236px, calc(var(--cols, 4) * var(--cell) + 10px)); }
@@ -425,7 +437,7 @@
   #inventory:not(.trading) .storage-pane > * { flex: none; }
   /* the chest keeps its thirty boxes and lets them grow shorter; a long fleet list scrolls in its own pane */
   #inventory:not(.trading) .storage-pane > .item-grid { flex: 1 1 0; min-height: 190px; max-height: 464px; grid-auto-rows: auto; grid-template-rows: repeat(6, minmax(0, 1fr)); }
-  #inventory:not(.trading) .storage-pane > .fleet-list { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+  #inventory:not(.trading) .storage-pane > .fleet-list { flex: 1 1 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
   #inventory .storage-pane > .page-controls { margin: 8px 0 0; }
 }
 
@@ -500,7 +512,7 @@
 #inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px #2a1a0c; cursor: var(--saber-hot, pointer); }
 #inventory .vessel-stats .stats-toggle:hover, #inventory .vessel-stats .stats-toggle.active { background: var(--ochre); }
 #inventory .stats-open .vessel-condition { display: none; }
-#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: var(--saber, default); touch-action: pan-y; }
+#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: hidden auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: var(--saber, default); touch-action: pan-y; }
 #inventory .stats-sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
 #inventory .stats-sheet h4 { display: block; margin: 0; padding: 0; border: 0; font-size: 10px; letter-spacing: 0.12em; color: var(--red); }
 #inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: var(--saber-hot, pointer); }

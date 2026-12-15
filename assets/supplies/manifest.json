@@ -710,5 +710,29 @@
     "h": 30,
     "count": 6,
     "res": 2
+  },
+  "repair": {
+    "file": "repair.png",
+    "normals": "repair_n.png",
+    "w": 31,
+    "h": 31,
+    "count": 10,
+    "res": 2
+  },
+  "repair_large": {
+    "file": "repair_large.png",
+    "normals": "repair_large_n.png",
+    "w": 36,
+    "h": 33,
+    "count": 26,
+    "res": 2
+  },
+  "boost": {
+    "file": "boost.png",
+    "normals": "boost_n.png",
+    "w": 28,
+    "h": 18,
+    "count": 28,
+    "res": 2
   }
 }

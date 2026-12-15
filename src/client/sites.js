@@ -24,7 +24,7 @@ const TAU = Math.PI * 2;
 const SIZE = {
   wall: [10, 5], rampart: [10, 8], tower: [12, 12], bastion: [15, 15], gate: [18, 8], keep_0: [18, 18], keep_1: [27, 13],
   barrack: [16, 8], watch: [9, 9], stockade: [10, 2], stockgate: [10, 2], tent: [7, 9, 2], house: [13, 10],
-  well: [5, 5, 3], stall: [9, 7, 3], boat: [5, 11, 3], racks: [10, 5, 3], stack: [10, 7, 3], crates: [7, 6, 3], plot: [12, 9, 3],
+  hut: [11, 11, 3], fire: [6, 6, 3], canoe: [4, 12, 3], well: [5, 5, 3], stall: [9, 7, 3], boat: [5, 11, 3], racks: [10, 5, 3], stack: [10, 7, 3], crates: [7, 6, 3], plot: [12, 9, 3],
 };
 
 /** The streets of a village or town, in its own frame (u toward the sea, v across), as shares of its radius: [u0, v0, u1, v1]. */
@@ -70,6 +70,7 @@ export function siteLayout(q, env, state = {}) {
   if (q.kind === 'castle') castle(L);
   else if (q.kind === 'fort') fort(L);
   else if (q.kind === 'outpost') outpost(L);
+  else if (q.kind === 'tribe') camp(L);
   else settlement(L, q.kind === 'town');
   return { list, homes };
 }
@@ -312,6 +313,49 @@ function settlement(L, town) {
     const what = i % 3 === 0 ? 'boat' : i % 3 === 1 ? 'racks' : rnd() < 0.5 ? 'boat' : 'crates';
     put(L, `poi_${what}`, what, hit[0], hit[1], what === 'boat' ? L.sea + (rnd() - 0.5) * 0.7 : L.sea + Math.PI / 2 + (rnd() - 0.5) * 0.5);
     taken.push([hit[0], hit[1], 5]);
+    i++;
+  }
+}
+
+/**
+ * A tribe's camp: round huts in a ring about a cooking fire in a clearing back from the beach, a drying rack, and
+ * dugouts drawn up on the shore below. No streets, no well, no gardens laid out in rows.
+ */
+function camp(L) {
+  const { q, env, rnd } = L, R = q.radius;
+  const sx = Math.cos(L.sea), sy = Math.sin(L.sea);
+  const taken = [], free = (x, y, d) => taken.every(([tx, ty, tr]) => Math.hypot(tx - x, ty - y) >= tr + d);
+  put(L, 'poi_fire', 'fire', q.fx, q.fy, L.sea);
+  taken.push([q.fx, q.fy, 5]);
+  const want = 4 + Math.floor(rnd() * 3);
+  for (let i = 0, tries = 0; L.homes.length < want && tries < 40; tries++, i++) {
+    const a = L.sea + Math.PI * 0.35 + (i / want) * TAU * 0.8 + (rnd() - 0.5) * 0.5, r = R * (0.55 + rnd() * 0.4);
+    const x = q.fx + Math.cos(a) * r, y = q.fy + Math.sin(a) * r;
+    if (env.drawn(x, y) > -8 || !free(x, y, 9)) continue;
+    const heading = Math.atan2(q.fy - y, q.fx - x);                 // doorways toward the fire
+    const st = seat(env.ground, x, y, heading, ...SIZE.hut);
+    if (st.fall > FOOT + 2) continue;
+    put(L, 'poi_hut', 'hut', x, y, heading);
+    taken.push([x, y, 7]);
+    L.homes.push([x, y, st.floor]);
+  }
+  if (!L.homes.length) { put(L, 'poi_hut', 'hut', q.fx + sx * 6, q.fy + sy * 6, L.sea); L.homes.push([q.fx, q.fy, env.ground(q.fx, q.fy)]); }
+  for (let n = 0, tries = 0; n < 1 && tries < 12; tries++) {
+    const a = rnd() * TAU, r = R * (0.3 + rnd() * 0.5), x = q.fx + Math.cos(a) * r, y = q.fy + Math.sin(a) * r;
+    if (env.drawn(x, y) > -8 || !free(x, y, 5) || seat(env.ground, x, y, a, 10, 5, 3).fall > 3) continue;
+    put(L, 'poi_racks', 'racks', x, y, a);
+    taken.push([x, y, 5]);
+    n++;
+  }
+  // the dugouts, above the tide line
+  const px = -sy, py = sx;
+  for (let i = 0, tries = 0; i < 2 && tries < 16; tries++) {
+    const v = (rnd() - 0.5) * R * 1.2;
+    let hit = null;
+    for (let u = 0; u < R * 1.8; u += 2) { const x = q.fx + sx * u + px * v, y = q.fy + sy * u + py * v; if (env.drawn(x, y) > -7) { hit = [x, y]; break; } }
+    if (!hit || env.drawn(hit[0], hit[1]) > -2 || !free(hit[0], hit[1], 4)) continue;
+    put(L, 'poi_canoe', 'canoe', hit[0], hit[1], L.sea + (rnd() - 0.5) * 0.6);
+    taken.push([hit[0], hit[1], 4]);
     i++;
   }
 }

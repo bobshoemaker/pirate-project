@@ -29,7 +29,7 @@ const RUN = 16;                 // art px a second, a man running on sand
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const settled = (q) => q.kind === 'village' || q.kind === 'town';
+const settled = (q) => q.kind === 'village' || q.kind === 'town' || q.kind === 'tribe';   // people among houses or huts, not a garrison
 
 export class Raids {
   /**

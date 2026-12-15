@@ -4132,10 +4132,36 @@ def build_prop(name: str) -> Vol:
         P.put(-11, 11, -8, 8, -P.f, 0, m_mix(["#7a5c3c", "#8a6a46", "#6b5034"], size=1))
         P.put(-10, 10, -7, 7, 1, 2, m_mix(["#4f8a3a", "#6aa64a", "#3f7a34", "#8fb868"]), lambda X, Y, Z: (Y % 3 == 0) & ((Z == 1) | (_hash3(X, Y, Z) < 0.35)))
         P.put(-11, 11, -8, 8, 1, 3, PLANK[2], lambda X, Y, Z: ((np.abs(X) == 11) | (np.abs(Y) == 8)) & (((X + Y) % 3 == 0) | (Z == 2)) & ~((np.abs(X) <= 1) & (Y == 8)))
+    elif name == "hut":                 # a tribe's round house: woven walls under a tall cone of thatch, a low doorway seaward
+        wall = lambda X, Y, Z: (X * X + Y * Y <= 9.5 ** 2) & (X * X + Y * Y >= 8.0 ** 2)
+        P.put(-10, 10, -10, 10, -P.f, 0, m_mix(EARTH, size=2), disc(0, 0, 9.5))
+        P.put(-10, 10, -10, 10, 1, 6, m_weave(WOVEN), lambda X, Y, Z: wall(X, Y, Z) & ~((np.abs(X) <= 1) & (Y > 0)))
+        P.put(-1, 1, 8, 10, 1, 4, "#1e1a1c")                                                         # the doorway
+        cone = lambda X, Y, Z: X * X + Y * Y <= (11.5 - (Z - 7) * 0.78) ** 2
+        P.put(-12, 12, -12, 12, 7, 21, m_thatch(THATCH), cone)
+        P.put(0, 0, 0, 0, 21, 23, TRUNK[0])                                                          # the ridge pole through the top
+    elif name == "fire":                # a cooking fire in a ring of stones, logs by it, a pot on a tripod
+        ring = lambda X, Y, Z: (X * X + Y * Y <= 4.2 ** 2) & (X * X + Y * Y >= 2.6 ** 2)
+        P.put(-5, 5, -5, 5, -P.f, 1, m_stone(STONE), ring)
+        P.put(-3, 3, -3, 3, 0, 0, m_mix(CHAR), disc(0, 0, 2.6))
+        P.put(-2, 2, -2, 2, 1, 1, lambda X, Y, Z: _pick(_rgb(["#e8743a", "#ffb04a", "#c4462a", "#3d3833"]), _hash3(X, Y, Z)), disc(0, 0, 2))
+        for t in range(7):                                                                          # the tripod's legs
+            for (lx, ly) in ((-3, -3), (3, -3), (0, 4)):
+                x, y = round(lx * (1 - t / 7)), round(ly * (1 - t / 7))
+                P.put(x, x, y, y, t + 1, t + 1, DARK)
+        P.put(-1, 1, -1, 1, 4, 5, IRON)                                                            # the pot
+        P.put(6, 12, -3, -2, 0, 1, m_wood(TRUNK, False))                                            # logs
+        P.put(6, 11, 1, 2, 0, 1, m_wood(TRUNK, False))
+    elif name == "canoe":               # a dugout: one trunk hollowed, drawn up on the beach, a paddle in her
+        hull = lambda X, Y, Z: (np.abs(X) <= (2.6 - (Y / 12.0) ** 2 * 2.4) * (0.7 + Z * 0.15)) & (np.abs(Y) <= 12)
+        P.put(-3, 3, -12, 12, 0, 2, m_wood(TRUNK, False), hull)
+        P.put(-2, 2, -10, 10, 2, 2, DARK, lambda X, Y, Z: (np.abs(X) <= (2.6 - (Y / 12.0) ** 2 * 2.4) * (0.7 + Z * 0.15) - 1))
+        P.put(0, 0, -6, 5, 3, 3, PLANK[1])
+        P.put(-1, 1, 5, 7, 3, 3, PLANK[1])
     return P.done()
 
 
-PROPS = ("well", "stall", "boat", "racks", "stack", "crates", "plot")
+PROPS = ("well", "stall", "boat", "racks", "stack", "crates", "plot", "hut", "fire", "canoe")
 
 
 # ---- ruins ----------------------------------------------------------------

@@ -38,7 +38,7 @@ import { planWeather, fogAt, sightRange, windward, rolledFor, DEBUG_ROLL, WARN a
 import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, dismissFleet, homePrize } from './boarding.js';
-import { MARKETS, refusal, deal, exploreFind, stow, market } from './settlements.js';
+import { MARKETS, PATCH_SECS, TRIBE, refusal, deal, exploreFind, tribeFind, stow, market, pay, purse } from './settlements.js';
 import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
@@ -421,8 +421,12 @@ export class Voyage extends World {
   spawnCoaster(anywhere = false) {
     const ports = this.places.filter((q) => SITE_KINDS[q.kind].settled && !q.sacked);
     if (ports.length < 2) return null;
-    const from = pick(ports), to = pick(ports.filter((q) => q !== from));
-    const route = this.nav.route(from.x, from.y, to.x, to.y);
+    // two places the sea joins (an island's harbor may lie in water of its own on the nav grid)
+    let from, to, route = null;
+    for (let k = 0; k < 8 && !route?.length; k++) {
+      from = pick(ports); to = pick(ports.filter((q) => q !== from));
+      route = this.nav.route(from.x, from.y, to.x, to.y);
+    }
     if (!route?.length) return null;
     const ship = new Ship(fleetLoadout(this.map, 'coaster'));
     ship.ai = { role: 'trader', coaster: true, dest: to.id };
@@ -887,8 +891,13 @@ export class Voyage extends World {
     const s = p.ship, v = p.voyage;
     if (s.sinking) return;
     if (v.landing) { this.endLanding(p, 'back'); return say('Your party comes back aboard'); }
-    let site = null, bd = LAND_RANGE;
-    for (const q of this.places) { const d = Math.hypot(q.x - s.x, q.y - s.y); if (d < bd) { bd = d; site = q; } }
+    let site = null, bd = LAND_RANGE, camp = null;
+    for (const q of this.places) {
+      const d = Math.hypot(q.x - s.x, q.y - s.y);
+      if (SITE_KINDS[q.kind].native) { if (d < LAND_RANGE) camp = q; continue; }     // nothing there worth a raid
+      if (d < bd) { bd = d; site = q; }
+    }
+    if (!site && camp) return say(`The ${camp.name} have nothing worth taking: send a party to explore their camp instead`);
     if (!site) return say('Bring her in close off a fort or a village to land a party');
     if (site.loot < 10 && site.people <= 0) return say(`There is nothing left at ${site.name}`);
     if (site.hp > 0) return say(`Silence the guns of ${site.name} before you land`);
@@ -913,9 +922,10 @@ export class Voyage extends World {
   /** The settlement she lies off, near enough and slow enough to deal with, or null and why not. */
   settlementFor(p, id) {
     const s = p.ship, q = this.points.get(id);
-    if (!q || !SITE_KINDS[q.kind]?.settled) return [null, 'There is nobody there to deal with'];
+    if (!q || !(SITE_KINDS[q.kind]?.settled || SITE_KINDS[q.kind]?.native)) return [null, 'There is nobody there to deal with'];
     if (Math.hypot(q.x - s.x, q.y - s.y) > LAND_RANGE) return [null, `Bring her in within hail of ${q.name}`];
     if (s.speed > LAND_SPEED) return [null, 'Heave to or let go the anchor first'];
+    if (SITE_KINDS[q.kind].native) return [q, null];     // a tribe pays no heed to what is said along the coast: it takes its chances
     const why = refusal(q, p, this.raided.get(p.profile.uid));
     return why ? [null, why] : [q, null];
   }
@@ -926,14 +936,34 @@ export class Voyage extends World {
     if (s.sinking) return;
     const [q, why] = this.settlementFor(p, msg.site);
     if (!q) return say(why);
+    const native = !!SITE_KINDS[q.kind].native;
+    if (msg.c === 'deal' && native) return say(`The ${q.name} have nothing to trade: send a party to explore their camp`);
+    if (msg.c === 'deal' && msg.act === 'patch') return this.patch(p, q, say);
     if (msg.c === 'deal') return deal(this, p, q, msg, say);
+    if (v.task?.kind === 'patch') return say('The yard is at work on her: wait till it is done');
     if (v.landing || v.task) return say('Your boats are already away');
     if ((q.explored ||= new Set()).has(p.profile.uid)) return say(`Your people have seen all there is to see at ${q.name}`);
     if (s.crew < 6) return say('Too few hands to spare a party');
-    v.task = { kind: 'explore', id: q.id, t: 0, need: MARKETS[q.kind].explore };
+    v.task = { kind: 'explore', id: q.id, t: 0, need: native ? TRIBE.explore : MARKETS[q.kind].explore };
     q.visitor = s.id; q.visitEnd = null;
     this.siteChanged(q);
-    say(`A party goes ashore at ${q.name} in peace, to look about`);
+    say(native ? `A party goes ashore to the camp of the ${q.name}, unarmed: they may make it welcome, or not` : `A party goes ashore at ${q.name} in peace, to look about`);
+  }
+
+  /**
+   * A town's yard patches her hull, up to what it can (MARKETS patchTo), a point at a time while she lies there: slowly,
+   * and paid for point by point, coin aboard first. It stops when she gets under way, or when she can pay no more.
+   */
+  patch(p, q, say) {
+    const s = p.ship, v = p.voyage, m = MARKETS[q.kind];
+    if (!m.patch) return say(`There are no carpenters to spare at ${q.name}: a town's yard can patch her`);
+    if (v.task?.kind === 'patch') return say('The yard is already at work on her');
+    if (v.landing || v.task) return say('Your boats are away: wait till they are back');
+    if (s.hull >= m.patchTo) return say(`The yard at ${q.name} can do no more for her`);
+    if (purse(p) < m.patch) return say(`The yard wants ${m.patch} gold for each point of her hull`);
+    const pts = Math.ceil(m.patchTo - s.hull);
+    v.task = { kind: 'patch', id: q.id, t: 0, need: pts * PATCH_SECS, clock: 0, paid: 0 };
+    say(`The yard at ${q.name} sets to work on her: keep her lying here. ${m.patch} gold a point as it is done`);
   }
 
   /** Send the boats across to a wreck she lies alongside. */
@@ -954,21 +984,27 @@ export class Voyage extends World {
   updateTask(p) {
     const v = p.voyage, s = p.ship, T = v.task;
     if (!T) return;
-    const at = T.kind === 'explore' ? this.points.get(T.id) : this.wrecks.get(T.id);
-    const reach = T.kind === 'explore' ? BREAK_RANGE : WRECK_REACH + 60;
+    const ashore = T.kind !== 'salvage', at = ashore ? this.points.get(T.id) : this.wrecks.get(T.id);
+    const reach = ashore ? BREAK_RANGE : WRECK_REACH + 60;
     if (!at || Math.hypot(at.x - s.x, at.y - s.y) > reach || s.speed > LAND_SPEED + 6) {
       this.endTask(p);
-      this.emit({ t: 'toast', to: p.id, text: 'She got under way: your boats come back empty-handed' });
+      this.emit({ t: 'toast', to: p.id, text: T.kind === 'patch' ? `She got under way: the yard stopped work with her hull at ${Math.round(s.hull)}%` : 'She got under way: your boats come back empty-handed' });
       return;
     }
     T.t += DT;
+    if (T.kind === 'patch') { this.updatePatch(p, at, T); return; }
     if (T.t < T.need) return;
     this.endTask(p);
     if (T.kind === 'salvage') { this.emit({ t: 'toast', to: p.id, text: salvaged(this, p, at) }); return; }
     // home from exploring: what they found
     at.explored.add(p.profile.uid);
     deed(p, 'explore');
-    const f = exploreFind(at, s);
+    const f = SITE_KINDS[at.kind].native ? tribeFind(at, s, Math.random(), this.raided.has(p.profile.uid)) : exploreFind(at, s);
+    if (f.attack) {
+      const n = loseCrew(s, f.attack);
+      f.text += n ? `: ${n} ${n === 1 ? 'man' : 'men'} lost` : '';
+      this.feed(s, null, 'Your party is driven off');
+    }
     // what the party is given the place no longer has: what a find is worth comes out of its strongbox, the men who go
     // with her out of its people, and the coin is put aboard as coin, hers if she gets it home
     if (f.items) {
@@ -986,6 +1022,25 @@ export class Voyage extends World {
     this.siteChanged(at);
     this.emit({ t: 'toast', to: p.id, text: f.text });
     if (f.rumour) rumour(this, p, 'The');
+  }
+
+  /** The yard at work: a point of hull each PATCH_SECS, paid for as it is done. */
+  updatePatch(p, q, T) {
+    const s = p.ship, m = MARKETS[q.kind];
+    let broke = false;
+    for (T.clock += DT; T.clock >= PATCH_SECS && s.hull < m.patchTo; T.clock -= PATCH_SECS) {
+      if (!pay(p, m.patch)) { broke = true; break; }
+      s.hull = Math.min(m.patchTo, s.hull + 1);
+      s.leak *= 0.9;
+      T.paid += m.patch;
+    }
+    T.need = T.t + Math.max(0, Math.ceil(m.patchTo - s.hull)) * PATCH_SECS - T.clock;    // she may be hit while it works
+    if (!broke && s.hull < m.patchTo) return;
+    this.endTask(p);
+    if (T.paid) this.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
+    this.emit({ t: 'toast', to: p.id, text: broke
+      ? `The yard at ${q.name} stops work: you can't pay for more. Her hull is ${Math.round(s.hull)}% (${T.paid} gold)`
+      : `The yard at ${q.name} has done what it can: her hull is ${Math.round(s.hull)}% (${T.paid} gold)` });
   }
 
   endTask(p) {

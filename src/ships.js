@@ -269,7 +269,7 @@ const BASE_UPGRADES = {
     desc: 'An iron-bound chest for valuables. It does nothing at the moment: loot protection is switched off in private raids.', mods: { secure: 2 } },
 };
 export const SLOTS = ['hull', 'rig', 'guns', 'crew', 'hold'];
-export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Deck guns', crew: 'Specialists', hold: 'Hold' };
+export const SLOT_NAMES = { hull: 'Hull', rig: 'Rigging', guns: 'Deck guns', crew: 'Specialists', hold: 'Cargo Upgrade' };
 const ADDITIVE = new Set(['upwind', 'jury', 'chasers', 'swivels', 'marines', 'boarder', 'sailmaker', 'surgeon', 'secure', 'heated', 'grapnels', 'mortar', 'hoist', 'ram', 'grapnelHull', 'sailmakerCap']);
 
 // ---------------------------------------------------------------------------

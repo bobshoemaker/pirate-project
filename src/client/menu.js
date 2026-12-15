@@ -49,7 +49,7 @@ export function showMenu(el, { sound } = {}) {
   const state = {
     map: MENU_MAPS.includes(saved.map) ? saved.map : 'home',
     ship: PLAYABLE.includes(saved.ship) ? saved.ship : 'frigate',
-    debug: saved.debug !== false,
+    debug: false,
     offline: !!saved.offline,
   };
   const name0 = localStorage.getItem('pirate.name') || '';
@@ -98,7 +98,7 @@ export function showMenu(el, { sound } = {}) {
               <span>Turning <i>${pct(c.turn)}</i></span><span>Hold <i>${(c.hold * 24).toLocaleString('en')}</i></span><span>Price <i>${c.value.toLocaleString('en')}</i></span></div>
             <small>Sails ${esc(c.waters.map((w) => WATERS[w].replace(/^The /, 'the ').replace(/:.*$/, '')).join(', '))}</small>
           </div>` : ''}
-          <label class="check"><input type="checkbox" id="menuDebug"${state.debug ? ' checked' : ''}> Debug: change ship and map in the session, and go straight to a voyage</label>
+          <details${state.debug ? ' open' : ''}><summary>Advanced options</summary><label class="check"><input type="checkbox" id="menuDebug"${state.debug ? ' checked' : ''}> Debug: change ship and map in the session, and go straight to a voyage</label></details>
           <label class="check"><input type="checkbox" id="menuOffline"${state.offline ? ' checked' : ''}> Sail alone (offline, in this browser)</label>
           <button class="go" id="menuGo">${state.map === 'home' ? 'Home to your cove' : 'Launch: ' + esc(MAPS.find((m) => m.id === state.map).name)}</button>
         </div>
@@ -126,7 +126,6 @@ export function showMenu(el, { sound } = {}) {
     render();
     el.querySelector('#menuName').value = name;
   });
-  el.addEventListener('dblclick', (e) => { if (e.target.closest('[data-map]')) launch(); });
   el.addEventListener('change', (e) => {
     if (e.target.id === 'menuOffline') state.offline = e.target.checked;
     if (e.target.id !== 'menuDebug') return;

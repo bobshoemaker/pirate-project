@@ -890,6 +890,9 @@ export class Voyage extends World {
       if (haul >= 400) deed(p, 'escape_rich');
       deed(p, 'prize_home', prizeList.length);
       contracts = bankDeeds(prof, v.deeds || {});
+      rec.escaped++;
+      rec.plunder += haul;
+      rec.best = Math.max(rec.best, haul);
       prof.gold += haul;
       s.cargo = 0;
       snapshotVessel(p);

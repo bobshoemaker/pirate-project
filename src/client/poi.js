@@ -298,17 +298,17 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
       const slow = me && Math.abs(me.speed) <= LOOT_SPEED, kind = `Floating cargo · ${far(q.x, q.y, LOOT_REACH)}`, title = `${loot.source} cargo`;
       if (loot.searched) {
         const goods = Object.entries(loot.items || {}).filter(([, n]) => n > 0).map(([id, n]) => `${n > 1 ? n + ' × ' : ''}${ITEMS[id]?.name || id}`);
-        return { title, kind, lines: [goods.join(' · ') || 'Nothing left in it.'], acts: [['Open the ledger (I) to drag it into your hold', true]] };
+        return { title, kind, lines: [goods.join(' · ') || 'Empty'], acts: goods.length ? [['Click to open cargo', true]] : [] };
       }
-      if (loot.left != null) return { title, kind, lines: ['Searching it…'], progress: true, acts: [['Stay hove to beside it', true]] };
-      return { title, kind, lines: ['Goods adrift where a ship went down. Search it to see what is in it.'],
-        acts: [[slow ? `Click to search it (${SEARCH_TIME} s)` : 'Heave to, then click to search it', slow]],
-        hint: slow ? '' : `Slow her to under ${Math.round(LOOT_SPEED * KN)} kn.` };
+      if (loot.left != null) return { title, kind, lines: ['Searching… Stay alongside.'], progress: true, acts: [] };
+      return { title, kind, lines: [],
+        acts: [[slow ? `Click to search (${SEARCH_TIME} s)` : 'Slow down to search', slow]],
+        hint: slow ? '' : `Lower sails (S) or anchor (F).` };
     }
     const d = off(q.x, q.y);
     return { title: 'Floating cargo', kind: d <= LOOT_REACH ? 'Loose cargo · within reach' : `Floating cargo · ${miles(d)} off`,
-      lines: [d <= LOOT_REACH ? 'Barrels and bales adrift: sail over them to haul them aboard.' : 'Something adrift. Come closer to see what it is.'],
-      acts: [[d <= LOOT_REACH ? 'Sail over it to take it in' : 'Sail closer', true]] };
+      lines: [],
+      acts: [[d <= LOOT_REACH ? 'Sail over it to collect' : 'Sail closer', true]] };
   }
   if (hit.kind === 'wreck') {
     const cls = (CLASSES[q.cls]?.name || 'ship').toLowerCase();

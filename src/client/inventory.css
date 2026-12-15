@@ -1,3 +1,4 @@
+@import './loadout.css';
 /*
  * The inventory as the quartermaster's ledger: the chart-maker's parchment and inks
  * (src/client/pix.js), the game's pixel font, in a grand gilt frame painted on a
@@ -580,3 +581,96 @@
 .inventory-pop .cool-ring { --cool: var(--from); animation: cool-drain linear forwards; }
 .inventory-pop .cool-ring i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-style: normal; font-size: 8px; color: #f3e9cf; text-shadow: 1px 1px 0 #17100a; }
 @media (prefers-reduced-motion: reduce) { .inventory-pop .cool-ring { animation: none; } }
+
+/* Two pages of the ledger. Keep the destination still while browsing long catalogs. */
+#inventory.trading .inventory-body, #inventory.trading .loadout-layout, #inventory.trading .storage-pane {
+  display: flex; flex: 1; min-height: 0; flex-direction: column;
+}
+#inventory.trading .inventory-tabs { width: 100%; margin-bottom: 8px; }
+#inventory.trading .trader-room {
+  flex: 1; min-height: 315px; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  grid-template-rows: minmax(0, 1fr); gap: 16px;
+}
+#inventory .trader-counter, #inventory .trade-bag {
+  min-width: 0; padding: 10px 14px; border: 3px double var(--ink); background: #fff3cc40;
+  display: flex; flex-direction: column;
+}
+#inventory .trade-bag { background: #92652f14; overflow: auto; }
+#inventory .counter-scroll { overflow: hidden auto; padding: 2px 5px 6px 2px; scrollbar-color: var(--faded) transparent; }
+#inventory .merchant-head, #inventory .bag-head, #inventory .order-item, #inventory .order-actions {
+  display: flex; align-items: center; gap: 8px;
+}
+#inventory .merchant-head { margin-bottom: 8px; gap: 12px; }
+#inventory .merchant-head > div { flex: 1; }
+#inventory .merchant-head .trader-portrait { width: 68px; border-width: 6px; }
+#inventory .trader-standing { padding: 0; border: none; }
+#inventory .trader-standing b { display: inline; }
+#inventory .trader-standing .bar { max-width: 270px; margin: 4px 0; }
+#inventory .trader-room, #inventory .trader-room p, #inventory .trader-intro p, #inventory .trader-room blockquote,
+#inventory .loot-body p, #inventory .overboard small, #inventory .fleet-list p, .inventory-pop[role=tooltip] p,
+#inventory .purchase, #inventory .trader-door em, #inventory .trader-door small {
+  font: 14px/1.35 system-ui, sans-serif; text-transform: none; letter-spacing: normal; color: var(--ink);
+}
+#inventory .trader-room button:not(.item-cell), #inventory .purchase button, #inventory .trader-room summary,
+#inventory .trader-room small, #inventory .trader-room .page-controls, #inventory .inventory-tabs button {
+  font: 600 13px/1.3 system-ui, sans-serif; letter-spacing: normal; text-transform: none;
+}
+#inventory .trader-room summary { padding: 8px 2px; cursor: var(--saber-hot, pointer); color: var(--val); }
+#inventory .trader-room details { margin-top: 8px; border-top: 1px solid var(--rule); }
+#inventory .trader-room :is(.trader-sections,.stock-filters) { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+#inventory .trader-sections button { min-width: 0; flex: 1; }
+#inventory .stock-filters button, #inventory .bag-head button { background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .trader-room button[aria-pressed=true] { background: var(--ink); color: var(--paperHi); }
+#inventory .stock-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(116px,1fr)); gap: 6px; }
+#inventory .stock-tile {
+  display: flex; flex-direction: column; align-items: center; position: relative; gap: 2px;
+  padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink), 1px 2px 0 var(--rule);
+}
+#inventory .stock-tile img { width: 72%; height: 47px; object-fit: contain; filter: drop-shadow(2px 2px 0 var(--rule)); }
+#inventory .stock-tile .stock-count { position: absolute; top: 4px; right: 4px; padding: 0 4px; background: var(--ink); color: var(--paperHi); }
+#inventory .stock-tile .price { color: var(--val); margin-top: auto; }
+#inventory .stock-tile[aria-disabled=true] { background: #3826160d; }
+#inventory .stock-tile[aria-disabled=true] img { filter: grayscale(1); opacity: .65; }
+#inventory .stock-tile:hover:enabled, #inventory .stock-tile:focus-visible { background: #fff1c6; box-shadow: inset 0 0 0 2px var(--red); }
+#inventory .short { color: var(--red); font-weight: bold; }
+#inventory .bag-head h3 { margin-right: auto; }
+#inventory .trade-board { min-height: 175px; flex: 1; display: flex; flex-direction: column; }
+#inventory .trade-board .item-grid {
+  flex: 1; isolation: isolate; min-height: 0; gap: 3px;
+  grid-template-columns: repeat(var(--cols),minmax(0,1fr)); grid-template-rows: repeat(var(--rows),minmax(0,1fr));
+}
+#inventory .trade-board .page-controls { margin: 6px 0 0; }
+#inventory .trade-board .drop-ghost { display: grid; place-items: center; color: var(--ink); font-size: 24px; font-weight: bold; }
+#inventory .trade-board .item-cell :is(.item-name,.item-count) { font: 600 11px/1.2 system-ui,sans-serif; letter-spacing: normal; }
+#inventory .trade-bag .berth { padding: 8px; background: var(--paperHi); border: 1px solid var(--rule); }
+#inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); }
+#inventory .trader-offer { gap: 7px; padding: 10px; }
+#inventory .trader-offer button { margin-bottom: 4px; }
+#inventory .purchase {
+  width: min(460px,94vw); max-height: 90vh; padding: 12px 16px; margin: auto;
+  border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; background: var(--paper);
+  box-shadow: 0 12px 42px #170f08aa;
+}
+#inventory .purchase::backdrop { background: #140e09aa; }
+#inventory .order-item { margin: 12px 0; }
+#inventory .order-item img { width: 76px; height: 70px; object-fit: contain; }
+#inventory .purchase label, #inventory .order-summary p, #inventory .order-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#inventory .purchase label, #inventory .order-actions { margin-top: 14px; border-top: 3px double var(--rule); padding-top: 12px; }
+#inventory .purchase input { width: 80px; font: inherit; color: var(--ink); background: var(--paperHi); border: 2px solid var(--ink); padding: 5px; }
+#inventory :is(button,summary,input):focus-visible { outline: 2px solid var(--seaInk); outline-offset: -2px; }
+@media(max-width:1000px), (max-height:730px) {
+  #inventory.trading { inset: 1vh 1vw; padding: 37px 40px; }
+  #inventory.trading .inventory-ribbon, #inventory.trading header small:first-child { display: none; }
+  #inventory.trading .trader-room { gap: 8px; }
+  #inventory .trader-counter, #inventory .trade-bag { padding: 7px; }
+  #inventory .merchant-head .trader-portrait { width: 52px; }
+  #inventory .stock-grid { grid-template-columns: repeat(auto-fill,minmax(105px,1fr)); }
+}
+@media(max-width:720px) {
+  #inventory.trading .trader-room { display: flex; flex-direction: column; }
+  #inventory .trader-counter, #inventory .trade-bag { min-height: 390px; }
+}
+#inventory .trade-board .hold-board { --cellpx: 64px; }
+#inventory .trade-board [data-target=cargo].empty i { color: var(--paperHi); }
+body:has(#inventory.trading:not([hidden])) #quickbar.over { display: none; }
+#inventory .purchase small { font-size: 13px; letter-spacing: normal; }

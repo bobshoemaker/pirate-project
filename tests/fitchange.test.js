@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitChange } from '../src/client/fitchange.js';
+import { fitChange, fitTarget, keyChanges } from '../src/client/fitchange.js';
 import { CLASSES } from '../src/ships.js';
 
 const brig = { cls: 'brig', battery: 'medium', upgrades: [] };
@@ -45,4 +45,22 @@ test('each number changed says how much better it leaves her, for the card\'s ga
   for (const r of f.rows) if (r.better !== null) assert.equal(r.better > 1, r.good, r.label);
   const c = fitChange(brig, 8, 'upgrade_copper');
   assert.ok(row(c, 'Speed').better > 1 && row(c, 'Turning').better < 1);
+});
+
+test('compact comparison keeps ammo compatibility and a tradeoff alongside the main gain', () => {
+  const rows = keyChanges(fitChange(brig, 8, 'battery_heavy').rows);
+  assert.deepEqual(rows.map((r) => r.label), ['Shot', 'Power', 'Fires every']);
+  assert.deepEqual(keyChanges([]), []);
+});
+
+test('a new grade replaces the matching fitting even with a free socket or another fitting first', () => {
+  for (const upgrades of [['swivels'], ['chasers', 'swivels']]) {
+    const active = { ...brig, upgrades };
+    const id = 'upgrade_swivels#3';
+    assert.deepEqual(fitTarget(active, id), { slot: 'guns', index: upgrades.indexOf('swivels'), old: 'swivels' });
+    const change = fitChange(active, 8, id);
+    assert.match(change.note, /swivel guns/);
+    assert.deepEqual(change.loses, []);
+    assert.deepEqual(change.rows, []);
+  }
 });

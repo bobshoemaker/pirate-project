@@ -1,5 +1,5 @@
 /** One catalog for server validation and merchant menus. */
-import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
+import { ITEMS, add, entryId, entryLeft, takeLots, plainItem, turnEntry, pack, fits } from './inventory.js';
 import { CLASSES, WORK } from '../ships.js';
 import { setContracts } from './deeds.js';
 import { RARES, RARE_FENCE, isRare, rareRep, rareNotes } from './rares.js';
@@ -159,6 +159,50 @@ export function sellPrice(id,state={},to=ownerOf(id)) {
  if(to!==ownerOf(id))return to!=='tom'?0:Math.floor(d.price*(isRare(id)?RARE_FENCE:FENCE));
  return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100);
 }
+/** Quote the same last lots that takeLots removes, including partially spent supplies. */
+export function saleValue(inv, item, qty, each) {
+ const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===item).slice(-qty);
+ const full=ITEMS[item].count||1;
+ return lots.length===qty?lots.reduce((v,e)=>v+Math.floor(each*entryLeft(e)/full),0):each*qty;
+}
+
+// Bound work for each order, including free equipment. The stash grows by whole chests.
+export const ORDER_LIMIT = 99;
+export function purchasePlan(profile, ship, msg) {
+ const {trader:id, item, qty=1, index, turned=false, destination=msg.action==='ship'?'fleet':'stash'} = msg;
+ const t=trader(id), offer=t?.offers.find(o=>o.item===item);
+ if (!offer || msg.action!==(id==='elias'?'ship':'buy')) return {error:'That offer is not sold here'};
+ if (progress(profile.traders[id],id).tier<offer.tier) return {error:`Requires ${t.name} tier ${offer.tier}`};
+ if (!Number.isSafeInteger(qty)||qty<1||qty>ORDER_LIMIT) return {error:`Choose 1–${ORDER_LIMIT} whole lots`};
+ const price=offerInfo(id,offer).price*qty;
+ if (msg.revision!==undefined && msg.revision!==(profile.purchaseRevision||0)) return {error:'Order out of date. Check your inventory.'};
+ if (msg.balance!==undefined && msg.balance!==profile.gold) return {error:'Gold changed. Review the order again.'};
+ if (profile.gold<price) return {error:`Not enough gold. You need ${price-profile.gold} more.`};
+ if (id==='elias') {
+   if (qty!==1||destination!=='fleet'||index!==undefined) return {error:'Buy one vessel at a time for your fleet'};
+   const f=profile.fleet;
+   if (f.count>=f.capacity) return {error:'Fleet full. Sell an inactive vessel in Fleet.'};
+   return {price,destination}; // buyVessel checks the authoritative berth count again.
+ }
+ const inv=profile.inventory, cargo=destination==='cargo';
+ if ((!cargo && destination!=='stash') || typeof turned!=='boolean') return {error:'Choose your stash or cargo'};
+ if (cargo && msg.vessel!==undefined && msg.vessel!==profile.fleet.activeId) return {error:'Active ship changed. Review the order again.'};
+ const count=(inv[destination][item]||0)+qty;
+ if (count>1000000) return {error:'Storage quantity limit reached'};
+ const old=inv.layout[destination], draft=old.slice();
+ const limit=cargo?ship.holdMax-(ship.cargo||0):Infinity, hold=cargo?ship:Infinity;
+ if (index!==undefined) {
+   const entry=turnEntry(item,turned);
+   if (!Number.isSafeInteger(index)||index<0||(!cargo&&index>=old.length+60)||!fits(old,entry,index,destination,limit,hold))
+     return {error:'No clear space there. Rotate with R or choose another slot.'};
+   draft[index]=entry;
+ }
+ // Keep existing anchors and partial lots intact. Never repack around an occupied destination.
+ const layout=pack({...inv[destination],[item]:count},destination,limit,draft,hold);
+ if (!layout || draft.some((e,i)=>e&&layout[i]!==e)) return {error:'Not enough room. Free space or choose the stash.'};
+ return {price,destination,layout,first:index??layout.findIndex((e,i)=>e&&!old[i])};
+}
+
 export function traderCommand(world,p,msg,say) {
  const {profile,ship}=p, inv=profile.inventory, t=trader(msg.trader);
  if(!p.inside || world.bases.get(p.atBase)?.owner!==profile.uid || ship.sinking || profile.fleet.pendingLoss)return say('Trade at your own hideout');
@@ -185,10 +229,9 @@ export function traderCommand(world,p,msg,say) {
   if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
   // a lot partly used (shot fired from it) fetches its share: the last lots in the stash go, as takeLots takes them
-  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders,msg.trader), full=ITEMS[msg.item].count||1;
-  const value=lots.length===qty?lots.reduce((v,e)=>v+Math.floor(each*entryLeft(e)/full),0):each*qty;
+  const value=saleValue(inv,msg.item,qty,sellPrice(msg.item,profile.traders,msg.trader));
   if(!Number.isSafeInteger(profile.gold+value))return say('Gold limit reached');
-  if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);
+  takeLots(inv,'stash',msg.item,qty);
   profile.gold+=value;
   // what a trader wants, sold to them, earns their trust: a point for each REP_GOLD gold of its price
   const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?(isRare(msg.item)?rareRep(msg.item)*qty:Math.floor(ITEMS[msg.item].price*qty/REP_GOLD)):0;
@@ -196,13 +239,15 @@ export function traderCommand(world,p,msg,say) {
   const more=rep?earnRep(profile,msg.trader,rep):'';
   return say(`Sold to ${t.name} for ${value} gold${rep?`, and ${rep} reputation`:''}.${more}`);
  }
- const offer=t.offers.find(o=>o.item===msg.item);
- if(!offer || (msg.action==='ship')!==(msg.trader==='elias'))return say('That offer is not sold here');
- if(current.tier<offer.tier)return say(`Requires ${t.name} tier ${offer.tier}`);
- if(msg.action==='ship') {if(qty!==1)return say('Buy one vessel at a time');return world.acquireVessel(p,msg.item,say);}
- if(msg.action!=='buy')return say('Unknown trader action');
- const price=offerInfo(msg.trader,offer).price*qty;
- if(!Number.isSafeInteger(price)||profile.gold<price)return say('Not enough gold');
- if((inv.stash[msg.item]||0)+qty>1000000)return say('Storage quantity limit reached');
- profile.gold-=price;add(inv.stash,msg.item,qty);say(`Purchased from ${t.name}; stored in your stash`);
+ const plan=purchasePlan(profile,ship,msg);
+ if(plan.error)return say(plan.error);
+ if(msg.action==='ship') {
+   if(!world.acquireVessel(p,msg.item,say))return;
+ } else {
+   inv.layout[plan.destination]=plan.layout;
+   add(inv[plan.destination],msg.item,qty);
+   profile.gold-=plan.price;
+   say(`Bought ${qty} × ${ITEMS[msg.item].name} for ${plan.price} gold · ${plan.destination==='cargo'?'Cargo':'Stash'}`);
+ }
+ profile.purchaseRevision=(profile.purchaseRevision||0)+1;
 }

@@ -125,6 +125,9 @@ test('got out: the coin in her hold comes home as gold, counted in her haul', ()
   w.finish(p, 'escaped');
   assert.equal(p.profile.gold, gold + 275);
   assert.equal(p.voyage.done.haul, 275);
+  w.finish(p, 'escaped');
+  assert.equal(p.profile.gold, gold + 275);
+  assert.deepEqual(p.profile.voyages, { made: 1, escaped: 1, lost: 0, plunder: 275, best: 275 });
   assert.equal(goldIn(p.profile.inventory.layout.cargo), 0, 'no coin left in the hold');
   assert.ok(!GOLD.some((id) => p.profile.inventory.cargo[id]));
 });

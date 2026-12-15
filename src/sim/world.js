@@ -861,6 +861,7 @@ export class World {
     if (!p.inside || p.profile.fleet.pendingLoss) return say('Buy ships at your hideout');
     const error = buyVessel(p.profile, cls);
     say(error || 'Ship added to your fleet. Select it to prepare its loadout.');
+    return !error;
   }
 
   /**
@@ -928,7 +929,11 @@ export class World {
     if (s.sinking) return say('Too late for a refit: she’s going down');
     if (s.fire > 0) return say('Put the fire out first');
     if (s.lastHit && this.t - s.lastHit.t < 30) return say('Not in the middle of a fight');
-    if (home && s.wear > 0.05) return say(p.atPort ? 'The yard won’t refit a damaged ship: have her repaired first' : 'Patch her up before she’s refitted');
+    if (home && s.wear > 0.05) {
+      if (p.atPort) return say('Repair your ship at the yard before refitting.');
+      if (s.hull < 90) return say('Before refitting, load a hull repair kit into Cargo and select Use.');
+      return say('Restore the crew and damaged rigging before refitting.');
+    }
     const holdMax = st.cargoSlots;
     if (!canPack(home ? prof.inventory.cargo : pool, holdMax-s.cargo, { cls: loadout.cls, holdMax })) return say(home ? `Her new hold takes only ${holdMax}: put some cargo ashore first` : 'No room in her hold for what comes off');
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
@@ -2168,7 +2173,7 @@ export class World {
       repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),
-      traders: p.profile.traders, rares: p.profile.rares,
+      purchaseRevision: p.profile.purchaseRevision || 0, traders: p.profile.traders, rares: p.profile.rares,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
       // loot adrift within reach, nearest first: what is in it only once she has searched it
       nearbyLoot: this.nearbyLoot(p),

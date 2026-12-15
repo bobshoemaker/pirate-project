@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pirate Project: The Caribbean</title>
+<link rel="icon" type="image/png" href="assets/inventory/sloop-deck.png">
 <meta name="claude:search" content="A browser prototype of a shared-world pixel-art pirate game set in the Caribbean. Players sail sloops, brigs and frigates among the real coastlines, fit them out with guns and upgrades in a shipyard, fight merchantmen, navy patrols, pirates and each other, haul plunder home to their own cove or to port, and choose between the Crown and the Brethren of the Coast, whose ports change hands as players act. Ships, islands and rocks are drawn with sprite stacking over animated water.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
@@ -364,14 +365,19 @@
     #opening { flex-direction: column; justify-content: flex-start; overflow: hidden auto; }
     #card { position: static; width: auto; max-width: none; margin: 8px; }
   }
-  #keys { bottom: 12px; left: 12px; }
-  #keys b { display: inline-block; min-width: 5.4em; color: var(--val); font-weight: 400; }
-  #keysToggle { grid-column: 1 / -1; display: block; width: 100%; font: inherit; text-align: left; color: var(--red); letter-spacing: 0.12em; background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #keys { bottom: 12px; left: 12px; font: 14px/1.5 system-ui, sans-serif; letter-spacing: normal; max-width: min(290px, calc(100vw - 70px)); }
+  #keys:not(.min) { z-index: 4; scrollbar-width: thin; max-height: min(53vh, calc(100vh - 285px)); overflow: auto; pointer-events: auto; }
+  #keys b { display: inline-block; min-width: 4.5em; color: var(--val); }
+  #keysToggle { display: block; width: 100%; font: 12px/1.6 Silkscreen, monospace; text-align: left; color: var(--red); background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #keysToggle { position: sticky; top: 0; background: var(--paper); }
   #keysToggle:hover { color: var(--val); }
-  #keys.min { display: block; }
-  #keys.min > div { display: none; }
-  /* on a shorter screen the keys go into two columns, below the ship's panel */
-  @media (max-height: 960px) { #keys { display: grid; grid-template-columns: auto auto; column-gap: 18px; font-size: 9px; line-height: 1.65; } }
+  #keys.min > div, #keys:not(.min) > span { display: none; }
+  #keys.min > span { display: block; }
+  #keyHint { color: var(--val); font-weight: 600; }
+  #keys:not(.min) > div:not([hidden]) { display: grid; grid-template-columns: 4.5em 1fr; }
+  #inventory .inventory-ribbon .ribbon-right.live { display: block; font: 600 14px/1.3 system-ui, sans-serif; color: var(--ink); letter-spacing: normal; }
+  #inventory .inventory-ribbon .ribbon-right.live.urgent { color: var(--red); }
+  #advice, #poiCard .hint, #board.card .hint, #harbour .hint, #menu .map span, #menu .dim { font: 14px/1.4 system-ui, sans-serif; letter-spacing: normal; }
   #msg { top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; }
   #msg.atSea { width: min(440px, 90vw); font-size: 11px; pointer-events: auto; z-index: 20; }
   #msg.atSea h2 { margin: 6px 0; font-size: 13px; }
@@ -398,7 +404,28 @@
   #voyages button.map small { opacity: 0.7; }
   #voyages button:hover:not(:disabled), #voyageEnd button:hover, #msg.atSea button:hover { background: var(--ochre); }
   #voyages button:disabled { opacity: 0.45; cursor: var(--saber, default); }
-  #voyages [data-close] { margin-top: 10px; }
+  #voyages { inset: 0; margin: auto; transform: none; padding: 8px 14px; box-sizing: border-box; font: 15px/1.45 system-ui, sans-serif; letter-spacing: normal; }
+  #voyages::backdrop { background: #120c0780; }
+  #voyages h2, #voyages h3, #voyages b, #voyages [data-sail] { font-family: Silkscreen, monospace; }
+  #voyages h2 { font-size: 19px; letter-spacing: normal; }
+  #voyages h2:focus { outline: none; }
+  #voyages h3 { font-size: 13px; margin: 14px 0 6px; }
+  #voyages p { margin: 8px 0; }
+  #voyages .map small { font-size: 13px; opacity: 1; }
+  #voyages header, #voyages footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  #voyages footer { padding-top: 10px; border-top: 3px double var(--val); }
+  #voyages dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; background: #38261610; padding: 10px; margin: 12px 0; }
+  #voyages dt { font-weight: bold; color: var(--val); }
+  #voyages dd { margin: 0; }
+  #voyages .warning { padding: 8px; border-left: 4px solid var(--red); background: #a6301e12; color: var(--red); font-weight: bold; }
+  #voyages .warning button { display: block; margin-top: 6px; }
+  #voyages .risk { font-weight: 600; }
+  #voyages [data-change] { float: right; margin: 0 0 6px 8px; }
+  #voyages [data-sail] { padding: 8px 14px; background: var(--red); color: var(--paperHi); }
+  #voyages [data-sail]:enabled:hover { background: var(--val); }
+  #voyages button:focus-visible { outline: 3px solid var(--seaInk); outline-offset: 1px; }
+  #menu summary { cursor: var(--saber-hot, pointer); }
+
   #voyageEnd .row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
   #voyageEnd button.crown { background: var(--red); }
   @media (max-width: 560px) { #voyages .maps { grid-template-columns: 1fr; } }
@@ -495,11 +522,28 @@
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow: hidden auto; } .yard-left, .yard-right { overflow: visible; } }
   /* small screens: a smaller compass and wind dial, and the ship's panel without the plan and the explanations */
   @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #windVane { width: 78px; height: 39px; } #voyTime b, #speed { font-size: 13px; } #feed { top: 170px; } }
-  @media (max-height: 640px) { #planBox, .row small, #advice, #debugBox { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } #news { top: 50px; } }
+  @media (max-height: 640px) { #planBox, .row small, #advice, #debugBox { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } #news { top: 74px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }
     #keys { display: none; }
   }
+  #voyageEnd { inset: 0; margin: auto; transform: none; box-sizing: border-box; }
+  #voyageEnd button.crown { color: var(--paperHi); }
+  #voyageEnd button.crown:hover { color: var(--ink); }
+  #toast, #news, #purse, #voyageEnd p { font: 14px/1.4 system-ui, sans-serif; letter-spacing: normal; }
+  #purse { width: max-content; max-width: min(62vw, calc(100vw - 510px)); }
+  #purse #who { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.inside) #purse .at-cove { display: none; }
+  #toast { max-width: min(510px, calc(100vw - 64px)); z-index: 3; }
+  #news:not([hidden]), #exitCount:not([hidden]) { top: var(--belowPurse, 76px); }
+  body.exiting #news:not([hidden]) { top: calc(var(--belowPurse, 76px) + 104px); }
+  @media (max-width: 1120px) {
+    #purse .fac, #purse #who { display: none; }
+    #purse { max-width: max(180px, calc(100vw - 600px)); }
+    #toast { max-width: max(200px, calc(100vw - 735px)); }
+    #keys { max-width: max(190px, min(290px, calc(50vw - 208px))); }
+  }
+  @media (max-height: 540px) { #keys:not(.min) { max-height: 45vh; } }
 #cargo.dumping { color: #f3e6c8; background: #a6301e; padding: 0 3px; animation: dumping 0.8s steps(2) infinite; }
 @keyframes dumping { 50% { opacity: 0.45; } }
 </style>
@@ -526,13 +570,13 @@
   <div class="facts">
     <span>Guns</span><b id="guns" title="Guns on their carriages, port (left) and starboard (right)">Port 5 · Stbd 5</b>
     <span>Reload</span><div class="reloads"><div class="gauge thin" title="Port broadside"><i id="reloadPort"></i></div><div class="gauge thin" title="Starboard broadside"><i id="reloadStbd"></i></div></div>
-    <span>Shot <em>C</em></span><div id="ammo" class="shots" title="The shot the guns fire, and how much of each is left in the hold (1, 2, 3 or C to change)"></div>
-    <span id="deckLabel" hidden>Deck <em>X</em></span><div id="deck" class="deck" hidden><div class="dg chase" id="dgChase" title="Chase guns: hold Space with the pointer ahead or astern to lay one, or press X"><b>Chase</b><div class="gauge thin"><i id="chaseBar"></i></div><small hidden>no shot</small></div><div class="dg swivel" id="dgSwivel" title="Swivel guns fire on their own at a foe close aboard, a charge of swivel shot each time"><b>Swivels</b><span class="lamp"></span><small>no shot</small></div><div class="dg mortar" id="dgMortar" title="Mortar: hold Z to lay it on the pointer, let go to fire. Each bomb takes a round shot"><b>Mortar</b><div class="gauge thin"><i id="mortarBar"></i></div><small hidden>no shot</small></div></div>
+    <span>Shot <em>C</em></span><div id="ammo" class="shots" title="The shot the guns fire, and how much of each is left in the hold (C to change shot · 1–6 use quick slots)"></div>
+    <span id="deckLabel" hidden>Deck <em>X</em></span><div id="deck" class="deck" hidden><div class="dg chase" id="dgChase" title="Chase guns: hold Space with the pointer ahead or astern to lay one, or press X"><b>Chase</b><div class="gauge thin"><i id="chaseBar"></i></div><small hidden>no shot</small></div><div class="dg swivel" id="dgSwivel" title="Swivel guns fire on their own at a foe close aboard, a charge of swivel shot each time"><b>Swivels</b><span class="lamp"></span><small>no shot</small></div><div class="dg mortar" id="dgMortar" title="Mortar: hold Z to lay it on the pointer, let go to fire. Each shot takes a mortar shell"><b>Mortar</b><div class="gauge thin"><i id="mortarBar"></i></div><small hidden>no shot</small></div></div>
     <span>Anchors</span><span id="anchors" class="anchors" title="Her bower anchors, port and starboard: one shot away is gone till she is home"></span>
   </div>
   <p id="advice" hidden></p>
 </div>
-<div id="debugBox" class="panel min" aria-label="Debug tools">
+<div hidden id="debugBox" class="panel min" aria-label="Debug tools">
   <button id="debugToggle" data-tap="debugBox" aria-expanded="false" title="Show or hide the debug tools">DEBUG ▸</button>
   <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="debugAssort" data-tap="debugAssort" title="Debug: a random mix of plunder, shot, planks, stores, guns, fittings, parts and coin into the hold (the storehouse at the cove)">Debug: assorted items</button><button id="debugFog" data-tap="debugFog" title="Debug: fog rolls in for two minutes; again to clear it">Debug: fog</button><button id="debugContracts" data-tap="debugContracts" title="Debug: every contract open with the traders is done, ready to claim at home">Debug: finish contracts</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
@@ -543,7 +587,7 @@
 <div id="labels"></div>
 <div id="poiCard" class="panel" hidden aria-live="polite"></div>
 
-<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span id="purseGold">Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span>Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
+<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span id="purseGold">Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span class="at-cove">Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 
 <div id="news" class="panel" hidden aria-live="polite"></div>
 <div id="exitCount" class="panel" hidden aria-live="polite"><div class="what"></div><b></b><div class="bar"><i></i></div></div>
@@ -605,29 +649,34 @@
 <div id="searchBar" hidden><i></i></div>
 <div id="homeMark" hidden><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8L7 6L0 2L-7 6Z" fill="#a6301e" stroke="#382616" stroke-width="2" stroke-linejoin="round"/></svg><span>Home</span></div>
 
-<div id="keys" class="panel">
-  <button id="keysToggle" data-tap="keys" aria-expanded="true" title="Hide or show the controls (/)">CONTROLS ▾ <small>(/ to hide)</small></button>
-  <div><b>A / D</b>steer</div>
-  <div><b>W / S</b>raise or lower sails (they trim to the wind)</div>
-  <div><b>Q / E</b>swing the camera (or drag)</div>
-  <div><b>Space</b>hold to aim at the pointer, let go to fire that side</div>
-  <div><b>F</b>drop or weigh anchor</div>
-  <div><b>R</b>anchor turn (hold A or D for the side)</div>
-  <div><b>C</b>round, chain or grape shot</div><div><b>1-6</b>use what is on the quick bar (drag things onto it from the ledger, I)</div>
-  <div><b>X</b>with a ship or a place picked, puts its card away (as Esc does); otherwise the chase gun nearer the pointer, if fitted (or Space with the pointer just ahead or astern)</div>
-  <div><b>Z</b>hold to lay the mortar on the pointer, let go to fire it, if fitted</div>
-  <div><b>T</b>board a crippled ship alongside; again to call the boarders back</div>
-  <div><b>J</b>dump cargo over the side to run faster (J again to stop)</div>
-  <div><b>Y</b>shipyard: class, guns, upgrades</div>
-  <div><b>H</b>at your cove, choose a voyage; on a voyage, land a party</div>
-  <div><b>V</b>voyages: from your cove, sail out to plunder a far sea</div>
-  <div><b>Wheel</b>zoom</div>
-  <div><b>M</b>the chart (Esc closes it)</div>
-  <div><b>N</b>sound on or off</div>
-  <div><b>/</b>hide or show this list</div>
-  <div><b>K</b>debug: spawn an enemy ship nearby</div>
-  <div><b>G</b>debug: free camera to look around</div>
-  <div class="debugOnly" hidden><b>B</b>debug: change ship or map</div>
+<div id="keys" class="panel min">
+  <button id="keysToggle" data-tap="keys" aria-expanded="false" title="Hide or show the controls (/)">All controls ▸ (/)</button>
+  <span>A/D steer · W/S sails · I inventory</span>
+  <span id="keyHint">Hold Space to aim · Release to fire</span>
+  <div><b>A / D</b>Steer left or right (← / →)</div>
+  <div><b>W / S</b>Raise or lower sails (↑ / ↓)</div>
+  <div><b>Q / E</b>Turn camera, or drag</div>
+  <div><b>Wheel</b>Zoom</div>
+  <div><b>F</b>Drop or weigh anchor</div>
+  <div><b>R</b>Anchor turn with A or D</div>
+  <div><b>Space</b>Hold to aim, release to fire</div>
+  <div><b>C</b>Cycle compatible shot</div>
+  <div><b>X</b>Close card or fire chase guns</div>
+  <div><b>Z</b>Hold to aim fitted mortar, release to fire</div>
+  <div><b>Esc</b>Cancel aim or close a panel</div>
+  <div><b>T</b>Board alongside or recall crew</div>
+  <div><b>H</b>Land a party at a settlement</div>
+  <div><b>J</b>Dump cargo or stop dumping</div>
+  <div><b>I</b>Inventory and nearby loot</div>
+  <div><b>1–6</b>Use quick slots assigned in inventory</div>
+  <div><b>M</b>Chart and exits</div>
+  <div><b>V</b>Choose a voyage at home</div>
+  <div><b>Y</b>Shipyard at home</div>
+  <div><b>N</b>Toggle sound</div>
+  <div><b>/</b>Show or hide controls</div>
+  <div class="debugOnly" hidden><b>K</b>Debug · Spawn enemy</div>
+  <div class="debugOnly" hidden><b>G</b>Debug · Free camera</div>
+  <div class="debugOnly" hidden><b>B</b>Debug · Change ship or map</div>
 </div>
 
 <div id="touch">
@@ -652,8 +701,8 @@
 </div>
 
 <div id="yard" class="panel" hidden role="dialog" aria-label="Shipyard"></div>
-<div id="voyages" class="panel" hidden role="dialog" aria-label="Voyages"></div>
-<div id="voyageEnd" class="panel" hidden role="dialog" aria-label="The voyage is over"></div>
+<dialog id="voyages" class="panel" hidden aria-label="Voyages"></dialog>
+<dialog id="voyageEnd" class="panel" hidden aria-label="The voyage is over"></dialog>
 <div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship, map and equipment"></div>
 
 <div id="home" hidden><div id="menu" class="panel" role="dialog" aria-label="Set a course"></div></div>

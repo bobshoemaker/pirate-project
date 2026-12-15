@@ -1,5 +1,5 @@
-import { TRADERS, progress, ownerOf, offerInfo, sellPrice, TIERS, buys, goodsOf, FENCE, TIER_BONUS, REP_GOLD, contractById } from '../sim/traders.js';
-import { ITEMS, iconFor, entryId } from '../sim/inventory.js';
+import { TRADERS, progress, ownerOf, offerInfo, sellPrice, TIERS, buys, goodsOf, FENCE, TIER_BONUS, REP_GOLD, contractById, saleValue } from '../sim/traders.js';
+import { ITEMS, iconFor, footprint, AMMO_SUPPLIES } from '../sim/inventory.js';
 import { isRare, RARE_FENCE, RARES, RARITIES, rareRep } from '../sim/rares.js';
 import { WORK, GRADES } from '../ships.js';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,19 +15,40 @@ export function slotPips(id,cls='item-slots'){
  const n=d.work.length,title=`${GRADES[d.grade].name}: ${n} of ${d.grade} part socket${d.grade>1?'s':''} filled${n?` (${d.work.map(w=>WORK[w].name).join(', ')})`:''}`;
  return `<span class="${cls}" title="${esc(title)}" aria-label="${esc(title)}">${Array.from({length:d.grade},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`;
 }
-export function traderMenu(p,id,section='stock') {
- if(!TRADERS[id])return `<div class="trader-intro"><small>THE HIDEOUT EXCHANGE</small><h3>Five faces. Five ways forward.</h3><p>Trade recovered goods and outfit your vessel. Each trader’s trust is earned by selling them the goods they want and by doing their contracts at sea.</p></div><div class="trader-directory">${Object.entries(TRADERS).map(([key,t])=>{const s=progress(p.traders?.[key],key);return `<button class="trader-door" data-action="trader" data-trader="${key}">${portrait(key)}<span><small>${esc(t.role)}</small><strong>${esc(t.name)}</strong><em>Tier ${roman(s.tier)} · ${s.rep} reputation</em></span></button>`;}).join('')}</div>`;
+export function traderMenu(p,id,section='stock', filter='All', inventory='') {
+ if(!TRADERS[id])return `<div class="trader-intro"><small>THE HIDEOUT EXCHANGE</small><h3>Choose a trader</h3><p>Sell wanted goods and complete contracts to unlock more stock.</p></div><div class="trader-directory">${Object.entries(TRADERS).map(([key,t])=>{const s=progress(p.traders?.[key],key);return `<button class="trader-door" data-action="trader" data-trader="${key}">${portrait(key)}<span><small>${esc(t.role)}</small><strong>${esc(t.name)}</strong><em>Tier ${roman(s.tier)} · ${s.rep} reputation</em></span></button>`;}).join('')}</div>`;
  const t=TRADERS[id],state=progress(p.traders?.[id],id),stash=p.inventory.stash;
  const next=TIERS[state.tier];
  const contracts=state.active.map(a=>{
   const c=contractById(a.id),ready=a.have>=c.n,done=state.done[c.id]||0;
   return `<article class="trader-contract ${ready?'ready':''}"><small>${ready?'DONE · CLAIM YOUR REWARD':'CONTRACT · TIER '+roman(c.tier)}${done?` · DONE ${done}× BEFORE`:''}</small><h4>${esc(c.name)}</h4><p>${esc(c.text)}.</p><div class="bar thin"><i style="width:${Math.round(100*a.have/c.n)}%"></i></div><p><b>${a.have} / ${c.n}</b> · Reward <b>+${c.rep} reputation</b></p>${button(ready?`Claim · +${c.rep} reputation`:'Not done yet','claim',`data-trader="${id}" data-contract="${c.id}"`,!ready)}</article>`;
  }).join('');
- const offer=o=>{const d=offerInfo(id,o),locked=state.tier<o.tier,full=id==='elias'&&p.fleet.count>=p.fleet.capacity;return `<article class="trader-offer ${locked?'locked':''}"><img src="assets/inventory/${id==='elias'?o.item+'-deck':iconFor(o.item)}.png" alt=""><div><small>TIER ${roman(o.tier)}${locked?' · '+TIERS[o.tier-1]+' REPUTATION':''}</small><h4>${esc(d.name)}</h4><p>${esc(d.description)}</p>${button(locked?`Locked · ${d.price} gold`:full?'Fleet full':`Buy · ${d.price} gold`,id==='elias'?'ship':'buy',`data-trader="${id}" data-item="${o.item}" aria-label="Buy ${esc(d.name)} from ${esc(t.name)}"`,locked||full||p.gold<d.price)}</div></article>`;};
- // the parts under a heading of their own, after the guns, fittings and goods
- const isPart=o=>ITEMS[o.item]?.kind==='part',parts=t.offers.filter(isPart);
- const stock=t.offers.filter(o=>!isPart(o)).map(offer).join('')+(parts.length?`<h4 class="trader-group">Parts · each goes on what it is made for</h4>${parts.map(offer).join('')}`:'');
- const sell=Object.entries(stash).filter(([item,n])=>n>0&&!isRare(item)&&buys(id,item)).sort(([a],[b])=>(ownerOf(a)===id?0:1)-(ownerOf(b)===id?0:1)).map(([item,n])=>{const each=sellPrice(item,p.traders,id),fenced=ownerOf(item)!==id;return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${fenced?`<small>FENCED · ${esc(TRADERS[ownerOf(item)].name)} pays more</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold each</p>${button('Sell one','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${n*each} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;}).join('');
+ const category=o=>id==='elias'?'Ships':Object.values(AMMO_SUPPLIES).flat().includes(o.item)?'Ammo':
+   ({battery:'Guns',equipment:'Fittings',part:'Parts',supply:'Stores',consumable:'Supplies'})[ITEMS[o.item].kind];
+ const categories=[...new Set(t.offers.map(category))];
+ if(!categories.includes(filter)) filter='All';
+ const filters=categories.length<2?'':`<nav class="stock-filters" aria-label="Filter stock">${['All',...categories].map(k=>button(k,'category',`data-category="${k}" aria-pressed="${filter===k}"`)).join('')}</nav>`;
+ const tile=o=>{
+   const d=offerInfo(id,o), locked=state.tier<o.tier, ship=id==='elias', def=ITEMS[o.item];
+   const reason=locked?`Tier ${roman(o.tier)} locked`:ship&&p.fleet.count>=p.fleet.capacity?'Fleet full':p.gold<d.price?`Short ${d.price-p.gold} gold`:'';
+   const tip=ship?d.description:`${footprint(o.item).join(' × ')} cells · ${d.description}`;
+   return `<button class="stock-tile" data-action="reviewOrder" data-item="${o.item}" data-trader="${id}"
+     ${!locked&&!ship?'data-source="stock"':''} data-tip-title="${esc(d.name)}" data-tip="${esc(tip)}"
+     aria-label="${esc(d.name)} · ${d.price} gold${reason?' · '+reason:''}" aria-disabled="${locked}">
+     <img src="assets/inventory/${ship?o.item+'-deck':iconFor(o.item)}.png" alt="">
+     <span class="stock-count">×${def?.count||1}</span><strong>${esc(d.name)}</strong><span class="price">${d.price} gold</span>
+     ${reason?`<span class="short">${reason}</span>`:''}</button>`;
+ };
+ const offers=t.offers.filter(o=>filter==='All'||category(o)===filter);
+ const available=offers.filter(o=>o.tier<=state.tier);
+ const stock=filters+`<div class="stock-grid">${available.map(tile).join('')||'<p>No unlocked stock in this category.</p>'}</div>`+
+   [2,3].filter(n=>n>state.tier).map(n=>{
+     const locked=offers.filter(o=>o.tier===n);
+     if(!locked.length)return '';
+     const preview=n===state.tier+1?locked.slice(0,2).map(o=>esc(offerInfo(id,o).name)).join(', '):'';
+     return `<details data-tier="${n}"><summary>Tier ${roman(n)} · ${TIERS[n-1]-state.rep} more reputation · ${locked.length} locked${preview?' — '+preview:''}</summary><div class="stock-grid">${locked.map(tile).join('')}</div></details>`;
+   }).join('');
+ const sell=Object.entries(stash).filter(([item,n])=>n>0&&!isRare(item)&&buys(id,item)).sort(([a],[b])=>(ownerOf(a)===id?0:1)-(ownerOf(b)===id?0:1)).map(([item,n])=>{const each=sellPrice(item,p.traders,id),fenced=ownerOf(item)!==id,one=saleValue(p.inventory,item,1,each),all=saleValue(p.inventory,item,n,each);return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${fenced?`<small>FENCED · ${esc(TRADERS[ownerOf(item)].name)} pays more</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold per full lot</p>${button('Sell one · '+one+' gold','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${all} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;}).join('');
  // rare finds (src/sim/rares.js): who wants each is for the captain to find out by showing it round
  // its rarity, in its color, where a tag names it
  const kind=item=>`<b class="rarity" style="color:${RARITIES[RARES[item].rarity].color}">${RARITIES[RARES[item].rarity].name.toUpperCase()} FIND</b>`;
@@ -42,5 +63,16 @@ export function traderMenu(p,id,section='stock') {
   if(id==='tom')return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div><small>${kind(item)}</small><h4>${name}</h4><p>${n} in stash · fenced for ${fence} gold each, or more if he wants it. Show it to learn which.</p>${ask}</div></article>`;
   return `<article class="trader-offer ${refused?'locked':''}"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div><small>${kind(item)}</small><h4>${name}</h4><p>${n} in stash · ${refused?`${esc(t.name)} has no use for it.`:`Does ${esc(t.name)} want it?`}</p>${ask}</div></article>`;
  }).join('');
- return `<div class="trader-room"><aside>${button('&lt; All traders','trader','data-trader="" class="back"')}${portrait(id)}<small>${esc(t.role)}</small><h3>${esc(t.name)}</h3><blockquote>“${esc(t.greeting)}”</blockquote><div class="trader-standing"><b>Tier ${roman(state.tier)}</b><span>${state.tier===3?`${state.rep} reputation`:`${state.rep} / ${next} reputation`}</span><div class="bar"><i style="width:${state.tier===3?100:Math.round(100*(state.rep-TIERS[state.tier-1])/(next-TIERS[state.tier-1]))}%"></i></div><p>${state.tier===3?'Trusted partner · All stock unlocked':`${next-state.rep} more for tier ${roman(state.tier+1)}.`}</p></div>${goodsOf(id).length?`<p>Wants ${goodsOf(id).map(g=>esc(ITEMS[g].name.toLowerCase())).join(', ').replace(/, ([^,]*)$/,' and $1')}: full price${state.tier>1?` +${(state.tier-1)*TIER_BONUS}%`:''}, and 1 reputation for every ${REP_GOLD} gold.</p>`:''}${id==='tom'?`<p>Fences any other trade goods at ${Math.round(FENCE*100)}% of their price. Utility fittings sell back at half price.</p>`:''}${id==='nessa'?'<p>Crew fittings are roles and accommodations. New quarters may need the ship’s recrew service.</p>':''}${id==='elias'?`<p>${p.fleet.count} / ${p.fleet.capacity} owned vessels. Beginner berth separate. No selling or scrapping yet.</p>`:''}</aside><div class="trader-counter"><nav class="trader-sections" aria-label="${t.name} menu">${[['stock','Buy'],['sell','Sell'],['contracts',`Contracts${state.active.some(a=>a.have>=contractById(a.id).n)?' ●':''}`]].map(([key,label])=>button(label,'traderSection',`data-section="${key}" class="${section===key?'active':''}"`)).join('')}</nav>${section==='contracts'?`<p>What you do at sea counts toward these once you get home. A contract done is claimed here, and another takes its place.</p><div class="trader-contracts">${contracts||'<p>Nothing more to ask of you for now.</p>'}</div>`:section==='sell'?`<p>Only goods stored in your stash can be sold here. ${id==='tom'?'Goods Old Tom only fences earn no reputation.':'Goods this trader wants earn reputation as well as gold.'}</p><div class="trader-offers">${sell||(curios?'':`<p>${id==='elias'?'Vessels cannot be sold or scrapped.':'No matching goods in your stash. Unload recovered cargo or visit another specialist.'}</p>`)}</div>${curios?`<h4 class="trader-group">Rare finds · nobody names them: show each round to find who wants it</h4><div class="trader-offers">${curios}</div>`:''}`:`<p>${id==='elias'?'Purchased vessels go to your fleet.':'Purchases go to your stash.'} Reputation comes from selling the goods they want and from contracts.</p><div class="trader-offers">${stock}</div>`}</div></div>`;
+ const standing=`<div class="trader-standing"><b>Tier ${roman(state.tier)}</b> · ${state.rep}${next?' / '+next:''} reputation
+   <div class="bar"><i style="width:${state.tier===3?100:Math.round(100*(state.rep-TIERS[state.tier-1])/(next-TIERS[state.tier-1]))}%"></i></div></div>`;
+ const guidance=id==='elias'?`Ships join your fleet. Sell inactive ships in Fleet.`: 'Drag to a clear slot or select an item to review. R rotates while dragging.';
+ return `<div class="trader-room"><section class="trader-counter" aria-label="Trader inventory">
+   <div class="merchant-head">${portrait(id)}<div><h3>${esc(t.name)}</h3>${standing}</div>${button('All traders','trader','data-trader="" class="back"')}</div>
+   <nav class="trader-sections" aria-label="${t.name} menu">${[['stock','Buy'],['sell','Sell'],['contracts',`Contracts${state.active.some(a=>a.have>=contractById(a.id).n)?' ●':''}`]].map(([key,label])=>button(label,'traderSection',`data-section="${key}" class="${section===key?'active':''}"`)).join('')}</nav>
+   <div class="counter-scroll">
+   ${section==='contracts'?`<p>Return home to record progress. Claim a reward to open a new contract.</p><div class="trader-contracts">${contracts||'<p>Nothing more to ask of you for now.</p>'}</div>`:section==='sell'?`<p>Only goods stored in your stash can be sold here. ${id==='tom'?'Goods Old Tom only fences earn no reputation.':'Goods this trader wants earn reputation as well as gold.'}</p><div class="trader-offers">${sell||(curios?'':`<p>${id==='elias'?'Sell inactive ships in Fleet.':'No matching goods in your stash. Unload recovered cargo or visit another specialist.'}</p>`)}</div>${curios?`<h4 class="trader-group">Rare finds · nobody names them: show each round to find who wants it</h4><div class="trader-offers">${curios}</div>`:''}`:`<p>${guidance}</p>${stock}`}
+   <details class="merchant-info"><summary>About ${esc(t.name)} · Earning reputation</summary>
+     <blockquote>“${esc(t.greeting)}”</blockquote><p>Sell wanted goods and claim contracts to unlock new stock.</p>${goodsOf(id).length?`<p>Wants ${goodsOf(id).map(g=>esc(ITEMS[g].name.toLowerCase())).join(', ').replace(/, ([^,]*)$/,' and $1')}: full price${state.tier>1?` +${(state.tier-1)*TIER_BONUS}%`:''}, and 1 reputation for every ${REP_GOLD} gold.</p>`:''}${id==='tom'?`<p>Fences any other trade goods at ${Math.round(FENCE*100)}% of their price. Utility fittings sell back at half price.</p>`:''}${id==='nessa'?'<p>Crew fittings are roles and accommodations. New quarters may need the ship’s recrew service.</p>':''}</details>
+   </div>
+ </section>${inventory}</div>`;
 }

@@ -2,7 +2,8 @@ import { AMMO, HULL_HARM } from '../damage.js';
 import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu, slotPips } from './traders.js';
 import { partsFor, fitWhy, workOfPart, partId } from '../sim/parts.js';
-import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
+import { orderFor, reviewOrder } from './order.js';
+import { purchasePlan, ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
 import { RARES, RARE_PLACES, RARE_FENCE, RARITIES } from '../sim/rares.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
@@ -11,7 +12,7 @@ import { CLASSES, BATTERY, UPGRADES, WORK, GRADES, allowedAmmo, PLAYABLE, SLOTS,
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
 import { frameElement, giltURL, paperURL, brassURL, coinURL, slotURL, plaqueURL, boardsURL, CRATE_WOOD } from './gilt.js';
 import VIEWS from '../../assets/inventory/views.js';
-import { fitChange } from './fitchange.js';
+import { fitChange, fitTarget, keyChanges } from './fitchange.js';
 import { canQuick } from './quickbar.js';
 import { CONDITION_ICONS, SHOT_ICONS } from './pixicons.js';
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,6 +29,7 @@ function statRows(rows) {
 }
 // The parts of her that take fittings, in the order of their rows in the ledger.
 const FITTED = ['battery', ...SLOTS];
+const fittingName = (kind) => kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
 /** A grid's cells as laid out: column and row pitch (a cell and the gap after it), the gap, and its columns. */
 function gridPitch(grid) {
   const cs = getComputedStyle(grid), gap = parseFloat(cs.columnGap) || 0;
@@ -125,6 +127,9 @@ export class Inventory {
     // the ledger is laid on parchment in a gilt frame: the frame is a canvas of its own, the pages are redrawn inside it
     this.content = document.createElement('div'); this.content.className = 'inventory-pages';
     this.root.append(this.content);
+    this.root.addEventListener('toggle', (e) => {
+      if (e.target.closest('.item-card')) this.placeCard();
+    }, true);
     // the ship's portrait: one stage kept for good, so its camera can glide between its views
     this.vessel = new ShipView();
     document.body.append(this.root);
@@ -149,6 +154,13 @@ export class Inventory {
     };
     this.root.addEventListener('pointerover', look);
     this.root.addEventListener('focusin', look);
+    this.root.addEventListener('focusin', e => {
+      if (e.target.matches('.stock-tile:focus-visible')) this.stockTip(e.target);
+    });
+    this.root.addEventListener('keydown', e => {
+      if (e.repeat && e.key==='Enter' && e.target.closest('.stock-tile')) e.preventDefault();
+    });
+    this.root.addEventListener('focusout', e => { if (e.target===this.popFor) this.hidePop(); });
     this.root.addEventListener('pointerleave', () => this.lookAt(null));
     // Over a thing, a card tells you about it (popItem), its top left corner at the pointer and following it; it goes
     // when the pointer leaves, presses or starts to drag.
@@ -177,7 +189,7 @@ export class Inventory {
       if (!this.dragSource && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
       if (!this.dragSource) {
         this.root.setPointerCapture(e.pointerId);
-        this.dragSource = p.source; this.selected = p.source; this.hidePop();
+        this.dragSource = p.source; this.selected = p.source.source==='stock' ? null : p.source; this.hidePop();
         this.onSound?.('lift', p.source.item);
         if (this.parts) this.parts.inspector.hidden = true;      // the card would lie over the places to drop on
         this.root.classList.add('dragging');
@@ -235,7 +247,7 @@ export class Inventory {
     window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); standItems(this.root); this.fitSlots(); } });
     this.root.addEventListener('scroll', () => this.placeCard(), true);
     document.addEventListener('keydown', (e) => {
-      if (!this.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
+      if (!this.open || this.dialog?.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
       e.preventDefault();
       if (this.dragSource) { this.dragTurned = !this.dragTurned; this.sizeGhost(); this.previewDrop(); }
       else if (this.selected && ['cargo', 'stash'].includes(this.selected.source) && this.allowedSource(this.selected)) this.command({ action: 'rotate', bag: this.selected.source, index: this.selected.index });
@@ -257,7 +269,7 @@ export class Inventory {
   /** The carried thing is drawn as big as it would be in the grid it is over (or the hold's), centered on the pointer. */
   sizeGhost(grid = this.ghostGrid) {
     if (!this.ghost || !this.dragSource) return;
-    grid ||= this.root.querySelector('.hold-pane .item-grid, .loot-box .item-grid, .item-grid');
+    grid ||= this.root.querySelector('.trade-bag .item-grid') || this.root.querySelector('.hold-pane .item-grid, .loot-box .item-grid, .item-grid');
     this.ghostGrid = grid;
     const entry = this.dragEntry(), [w, h] = footprint(entry), g = grid && gridPitch(grid), cw = g ? g.col : 64, ch = g ? g.row : 64;
     this.ghost.style.width = (cw * w - (g ? g.gap : 0)) + 'px'; this.ghost.style.height = (ch * h - (g ? g.gap : 0)) + 'px';
@@ -341,7 +353,7 @@ export class Inventory {
     // where it is seen it does not go in (a cell over the edge or off her plan, or taken): the nearest place that it
     // does, moved no more than its own width and height, so that it still lies under where it is seen
     const seen = place(col, row);
-    if (this.fitsDrop(seen) !== false) return seen;
+    if (this.dragSource.source==='stock' || this.fitsDrop(seen) !== false) return seen;
     const tries = [];
     for (let dy = 1 - h; dy < h; dy++) for (let dx = 1 - w; dx < w; dx++) {
       if ((dx || dy) && col + dx >= 0 && col + dx <= g.cols - w && row + dy >= 0) tries.push([Math.abs(dx) + Math.abs(dy), dx, dy]);
@@ -377,6 +389,19 @@ export class Inventory {
     const under = src && at && document.elementFromPoint(at[0], at[1]);
     if (!under?.closest('.vessel-stage')) this.lookAt(under?.closest('[data-part]')?.dataset.part || null);
     const t = under && this.dropAt(at[0], at[1]);
+    if (src?.source==='stock') {
+      this.mark(null);
+      this.ghost.classList.remove('too-heavy');
+      if (!t || !this.accepts(src,t)) return;
+      const grid=this.root.querySelector('.trade-bag .item-grid'), index=Number(t.index);
+      const local=t.target==='stash'?index-this.page*PAGE:index;
+      const cols=gridPitch(grid).cols, col=local%cols, row=Math.floor(local/cols);
+      const [w,h]=footprint(this.dragEntry());
+      const plan=purchasePlan(this.profile,this.profile.ship,orderFor(this.profile,this.trader,src.item,t.target,index,this.dragTurned));
+      this.ghost.classList.toggle('too-heavy',!!plan.error);
+      grid.insertAdjacentHTML('beforeend', `<i class="drop-ghost ${plan.error?'blocked':'fits'}" style="grid-column:${col+1}/span ${Math.min(w,cols-col)};grid-row:${row+1}/span ${Math.min(h,Number(grid.dataset.rows)-row)}">${plan.error?'×':'✓'}</i>`);
+      return;
+    }
     // over a row of equipment slots it can go in: the socket it would take is marked
     for (const el of this.root.querySelectorAll('.drop-socket')) el.classList.remove('drop-socket');
     const heavy = t?.target === 'equipment' && this.accepts(src, t) && this.fitProblem(src, t);
@@ -454,6 +479,12 @@ export class Inventory {
     this.popTimer = setTimeout(() => this.popItem(el), 120);
   }
   /** The card for a line of the ship's stats: what it means, in plain words (data-tip, data-tip-title). */
+  stockTip(el) {
+    this.hidePop();
+    const r=el.getBoundingClientRect();
+    this.popFor=el; this.popAt=[r.right,r.top]; this.popAbove=false;
+    this.popTip(el);
+  }
   popTip(el) {
     if (!el.isConnected) return;
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
@@ -463,15 +494,17 @@ export class Inventory {
     this.placePop();
   }
   /** On a battery's or fitting's card: what fitting it would change on her as she is (fitChange), better in green, worse in red. */
-  fitCard(id, fitted) {
+  fitCard(id, fitted, expandable = false) {
     const s = this.profile?.ship, d = ITEMS[id];
     if (!s?.loadout || !d || (d.kind !== 'battery' && d.kind !== 'equipment')) return '';
     const f = fitChange(s.loadout, this.guns(s.loadout.cls), id, fitted);
     if (!f) return '';
-    // its changes as a mod's are shown: a gauge for each number, the tick where she is without it (or as she is)
-    const rows = statRows(f.rows), tick = fitted ? 'tick = without it' : 'tick = as she is';
-    const list = (xs, sign, cls) => xs.map((x) => `<li class="${cls}">${sign} ${esc(x)}</li>`).join('');
-    return `<div class="pop-fit"><small>${esc(f.title)}${rows ? ` · ${tick}` : ''}</small>${f.note ? `<p>${esc(f.note)}</p>` : ''}${rows ? `<div class="pop-stats">${rows}</div>` : ''}${f.adds.length || f.loses.length ? `<ul>${list(f.adds, '+', 'better')}${list(f.loses, '−', 'worse')}</ul>` : ''}</div>`;
+    const summary = keyChanges(f.rows).map((r) =>
+      `<div class="${r.good ? 'better' : 'worse'}"><span>${esc(r.label)}</span> <b>${esc(r.change)}</b></div>`).join('');
+    const features = (xs, sign, cls) => xs.map((x) => `<div class="${cls}">${sign} ${esc(x)}</div>`).join('');
+    const tick = !fitted ? 'current equipment' : d.kind === 'battery' ? 'medium guns' : 'without this fitting';
+    const more = expandable && f.rows.length ? `<details><summary>Detailed stats</summary>Tick = ${esc(tick)}${statRows(f.rows)}</details>` : '';
+    return `<div class="fit-brief"><span>${esc(f.title)}</span>${f.note ? `<p>${esc(f.note)}</p>` : ''}${features(f.adds, '+', 'better')}${features(f.loses, '−', 'worse')}${summary}${more}</div>`;
   }
   /**
    * The card's top left corner below and right of the pointer, clear of the cutlass (32 px from its point down and to
@@ -500,6 +533,7 @@ export class Inventory {
   accepts(source, target) {
     const home = this.profile?.inside, def = ITEMS[source.item];
     if (!def) return false;
+    if (source.source==='stock') return home && target.target===this.tradeBag() && target.index!==undefined;
     if (target.target === 'quick') return canQuick(source.item);     // the quick bar takes a consumable's kind; the thing stays put
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
     if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
@@ -572,6 +606,14 @@ export class Inventory {
   /** Every place in the ledger a thing could be dropped, and the quick bar's sockets outside it. */
   targets() { return [...this.root.querySelectorAll('[data-target]'), ...document.querySelectorAll('.quick-slot[data-target="quick"]')]; }
   drop(source, target) {
+    if (source.source==='stock') {
+      this.selected=null;
+      if (!this.accepts(source,target)) return;
+      const order=orderFor(this.profile,this.trader,source.item,target.target,Number(target.index),this.dragTurned);
+      const plan=purchasePlan(this.profile,this.profile.ship,order);
+      if (plan.error) return this.tell(plan.error);
+      return reviewOrder(this,order);
+    }
     if (target?.target === 'quick') {     // onto the quick bar: its key uses one of these; nothing moves
       if (!this.onQuick?.(Number(target.index), source.item)) { this.onSound?.('deny'); this.notice = 'Only things to use go on the quick bar.'; this.key = ''; }
       return;
@@ -624,15 +666,23 @@ export class Inventory {
     if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.action) {
+      if (d.action==='reviewOrder') {
+        if (el.getAttribute('aria-disabled')==='true') return this.stockTip(el);
+        this.selected=null;
+        this.parts.inspector.hidden=true;
+        return reviewOrder(this,orderFor(this.profile,this.trader,d.item,this.tradeBag()));
+      }
       if (d.action === 'close') return this.toggle();
       if (d.action === 'tab') { this.tab = d.tab; this.selected = null; }
-      else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.traderSection='stock'; this.selected=null; }
-      else if (d.action === 'traderSection') this.traderSection=d.section;
+      else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.category='All'; this.destination='stash'; this.traderSection='stock'; this.selected=null; }
+      else if (d.action==='category') this.category=d.category;
+      else if (d.action==='destination') { this.destination=d.bag; this.selected=null; }
+      else if (d.action === 'traderSection') { this.traderSection=d.section; this.selected=null; }
       else if (d.action === 'claim') this.command({action:'claim',trader:d.trader,contract:d.contract});
       else if (d.action === 'tradeSell') this.command({action:'sell',trader:d.trader,item:d.item,qty:Number(d.qty||1)});
       else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=this.buyerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
       else if (d.action === 'showRare') this.command({action:'show',trader:d.trader,item:d.item});
-      else if (d.action === 'page') this.page = Math.max(0, this.page + Number(d.step));
+      else if (d.action === 'page') { this.page = Math.max(0, this.page + Number(d.step)); this.selected=null; }
       else if (d.action === 'launch') { this.toggle(); this.onLaunch?.(); }     // the voyage picker (main.js)
       else if (d.action === 'splitStep') {      // − and + on the split bar: one at a time
         const r = el.closest('.split-control')?.querySelector('.split-range');
@@ -649,7 +699,6 @@ export class Inventory {
       else if (d.action === 'selectShip') { this.command({action:'selectShip',item:d.item}); this.selected=null; }
       else if (d.action === 'sellShip') { this.command({action:'sellShip',item:d.item}); this.confirmSale=null; }   // the second click
       else if (d.action === 'confirmSale') this.confirmSale = d.item;
-      else if (d.action === 'ship' || d.action === 'buy') this.command({ action: d.action, item: d.item, trader:d.trader });
       else if (this.selected && ['removePart', 'fitPart', 'fitInto'].includes(d.action)) {
         // the piece stays picked, with its parts as they now are, to go on working on it
         const s = this.selected;
@@ -682,7 +731,7 @@ export class Inventory {
     // a click picks a thing to act on (its card of actions); one with nothing to do is only picked by a touch, to be
     // tapped where it should go next
     const pick = d.item && !again ? this.source(d) : null;
-    this.selected = pick && (e.pointerType === 'touch' || this.actions(pick).length) ? pick : null;
+    this.selected = pick && (e.pointerType === 'touch' || pick.source==='equipped' || this.actions(pick).length) ? pick : null;
     this.notice = ''; this.key = ''; this.update(this.profile);
   }
   /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
@@ -691,11 +740,16 @@ export class Inventory {
     this.crate = id; this.selected = null; this.hidePop();
     if (!this.open) this.toggle();
     this.key = ''; this.update(p);
+    this.parts?.storage.scrollIntoView({block:'start'});
   }
   toggle() {
     this.open = !this.open; this.root.hidden = !this.open; this.key = ''; this.selected = null; this.hidePop();
     if (this.open && !this.frame) this.frame = frameElement(this.root);
-    if (this.open) { this.update(this.profile); this.root.querySelector('button')?.focus(); } else this.button.focus();
+    if (this.open) {
+      this.hadLoot=false;
+      this.update(this.profile);
+      this.root.querySelector('button')?.focus({preventScroll:true});
+    } else this.button.focus();
   }
   cell(entry, source, index, extra = '', no = index + 1) {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
@@ -720,7 +774,7 @@ export class Inventory {
       const [w,h] = footprint(id);
       return this.cell(id,bag,start+i,position(i,w,h));
     }).join('');
-    return `<div class="item-grid" aria-label="${bag} slots">${empty}${items}</div>`;
+    return `<div class="item-grid" data-rows="${plan?.rows || Math.ceil(count/cols)}" aria-label="${bag} slots">${empty}${items}</div>`;
   }
   /**
    * Her equipment slots, one row to a part of her (the cannons, then FITTED), each with its sockets and, in a line under them, what is in them.
@@ -732,7 +786,7 @@ export class Inventory {
       const n = kind === 'battery' ? 1 : CLASSES[s.cls].slots[kind] || 0;
       if (!n) return '';
       const fitted = kind === 'battery' ? ['battery_' + s.loadout.battery] : s.loadout.upgrades.filter((id) => ITEMS['upgrade_' + id].slot === kind).map((id) => 'upgrade_' + id);
-      const label = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
+      const label = fittingName(kind);
       const sockets = Array.from({ length: n }, (_, i) => {
         const id = fitted[i];
         return `<button class="fitting ${id ? 'filled' : ''}" data-target="equipment" data-slot="${kind}" data-index="${i}" data-source="equipped" ${id ? `data-item="${id}"` : ''} draggable="${!!(id && kind !== 'battery')}" aria-label="${label} slot ${i + 1}${id ? ': ' + esc(ITEMS[id].name) : ': empty'}" title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}" data-title="${id ? esc(ITEMS[id].name) : 'Drop ' + label.toLowerCase() + ' equipment here'}">${id ? image(id) : '<span>+</span>'}</button>`;
@@ -814,13 +868,44 @@ export class Inventory {
       below = have.length ? `<div class="part-list">${have.map(([b, i, id]) => button(`${pic(id)}<span>Fit ${esc(ITEMS[id].name.toLowerCase())}</span>`, 'fitPart', `data-part="${id}" data-bag="${b}" data-index="${i}" title="${esc(ITEMS[id].description)}"`)).join('')}</div>`
         : `<p>No parts for it ${where}. It takes ${partsFor(s.item).map((w) => WORK[w].name.toLowerCase()).join(', ')}: the traders sell most, and they turn up at sea.</p>`;
     }
-    return `<div class="part-card"><small>Parts · ${d.work.length} of ${d.grade} socket${d.grade > 1 ? 's' : ''} filled</small><div class="part-sockets">${sockets}</div>${below}</div>`;
+    return `<details class="part-card"><summary>Mods · ${d.work.length} / ${d.grade}</summary><div class="part-sockets">${sockets}</div>${below}</details>`;
+  }
+  /** The yard and the Storehouse share this ledger. Start at the section the captain chose. */
+  focusPane(which) {
+    this.statsOpen = false;
+    this.key = '';
+    this.update(this.profile);
+    const pane = which === 'ship' ? this.parts?.slots : this.parts?.storage;
+    if (!pane || !this.open) return;
+    pane.tabIndex = -1;
+    pane.setAttribute('role', 'region');
+    pane.setAttribute('aria-label', which === 'ship' ? 'Ship equipment' : 'Storehouse');
+    pane.focus({ preventScroll: true });
+    pane.scrollIntoView({ block: 'start' });
+  }
+  servicePreview(p, st) {
+    const s = p.ship, cost = p.serviceCost ?? servicePrice(s, st);
+    if (!cost) return '<span>Crew and fitted spares ready</span>';
+    const changes = [];
+    if (s.crew < s.crewMax) changes.push(`Crew ${Math.floor(s.crew)} → ${s.crewMax}`);
+    if (s.wounded) changes.push(`Wounded ${s.wounded} → 0`);
+    if ((s.spares || 0) < st.jury) changes.push(`Spare spars ${s.spares || 0} → ${st.jury}`);
+    const short = cost > p.gold ? ` · Need ${cost - p.gold} more gold` : '';
+    return `<span>${changes.join(' · ')}<br>Damage and ammo unchanged${short}</span>` +
+      button(`Recrew & provision · ${cost} gold`, 'service', '', cost > p.gold);
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
-    if (!d || !acts.length) return '';
+    if (!d || (!acts.length && s.source !== 'equipped')) return '';
+    if (['stash', 'cargo'].includes(s.source) && ['battery', 'equipment'].includes(d.kind)) {
+      const t = fitTarget(p.ship.loadout, s.item);
+      if (t && s.item.slice(8) !== t.old) {
+        const why = this.fitProblem(s, { target: 'equipment', ...t });
+        acts.unshift(`<button data-target="equipment" data-slot="${t.slot}" data-index="${t.index}" ${why ? `disabled title="${esc(why)}"` : ''}>Equip</button>${why ? `<span class="short">${esc(why)}</span>` : ''}`);
+      }
+    }
     // its picture as it lies (a pile of gold as full as it is), in a frame of its own: not stood in cells (standItems)
-    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}<div class="inspector-actions">${acts.join('')}</div>${this.partsCard(s, p)}</div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
+    return `<div class="item-inspector"><span class="inspector-pic">${image(this.entryOf(s))}</span><div><strong>${esc(d.name)}</strong>${d.grade ? `<small class="inspector-grade">${slotPips(s.item, 'work-slots')} ${GRADES[d.grade].name}${d.work.length ? ' · ' + d.work.map((w) => esc(WORK[w].name)).join(', ') : ''}</small>` : ''}${this.fitCard(s.item, s.source === 'equipped', true)}<div class="inspector-actions">${acts.join('')}</div>${this.partsCard(s, p)}</div>${button('×', 'clear', 'class="card-close gilt-coin close" aria-label="Close this card"')}</div>`;
   }
   /**
    * At sea: the loot within reach (the server's nearbyLoot): the hold of a ship alongside that struck or is her prize,
@@ -830,14 +915,14 @@ export class Inventory {
    */
   lootPane(p) {
     // at its foot, whatever is above: a place to drag something from the hold to throw it over the side
-    return `<div class="loot-body">${this.lootBody(p)}</div><div class="overboard" data-target="overboard"><b>Throw overboard</b><small>Drag something here from the hold: it floats beside her in a crate, for anyone to search.</small></div>`;
+    return `<div class="loot-body">${this.lootBody(p)}</div><div class="overboard" data-target="overboard"><b>Throw overboard</b><small>Drop cargo here. Anyone can search the crate.</small></div>`;
   }
   lootBody(p) {
     const list = p.nearbyLoot || [], s = p.ship;
     if (!list.some((q) => q.id === this.crate)) this.crate = list[0]?.id ?? null;
     const c = list.find((q) => q.id === this.crate), what = c && esc(c.source.toLowerCase());
-    const head = `<div class="pane-title"><div><small>II · WITHIN REACH</small><h3>Loot</h3></div><span>${list.length ? list.length + ' WITHIN REACH' : 'NONE IN REACH'}</span></div>`;
-    if (!c) return head + `<div class="loot-note"><p>Nothing within reach.</p><p class="pane-hint">A ship that strikes her colors to you, or one you take as a prize, has her hold opened here once you lie hove to alongside her. A ship you sink leaves crates where she went down, with everything she carried in them, her coin in piles: heave to beside one and search it. Then drag what you want into your hold.</p></div>`;
+    const head = `<div class="pane-title"><div><small>II · Salvage</small><h3>Loot</h3></div><span>${list.length ? list.length + ' nearby' : ''}</span></div>`;
+    if (!c) return head + `<div class="loot-note"><p>Nothing within reach.</p><p class="pane-hint">Stop beside a crate to search it, or alongside a surrendered ship to open its hold.</p></div>`;
     // a tab to each: a ship's hold by her name, crates by what they came from, numbered where several came from the same
     const label = (q) => {
       if (q.ship) return `The ${esc(q.source)}`;
@@ -849,17 +934,17 @@ export class Inventory {
       // the box is the size it was when first searched: taking things out leaves gaps, and nothing else moves
       const box = c.box || { layout: pack(c.items, 'loot') || [], size: 10 }, size = Math.max(box.size, Math.ceil(box.layout.length / 5) * 5);
       // picked clean, by her or by another before her: the box is empty, and says so
-      const clean = !Object.values(c.items || {}).some((n) => n > 0) ? `<p class="pane-hint">${c.ship ? 'Her hold is empty.' : 'Picked clean: there is nothing left in it.'}</p>` : '';
+      const clean = !Object.values(c.items || {}).some((n) => n > 0) ? `<p class="pane-hint">${c.ship ? 'Her hold is empty.' : 'Empty. Try another crate.'}</p>` : '';
       const lead = c.ship ? `The ${esc(c.source)}’s hold${c.prize ? ', your prize' : ''}` : `The ${what}’s cargo`;
       return head + tabs + `<p class="loot-lead">${lead}</p>${clean}<div class="loot-box" data-target="loot">${this.grid('loot', box.layout, 0, size)}</div>`
-        + '<p class="pane-hint">Drag what you want into a clear space in your hold, or about the box to make room; R turns it as you carry it. Drag something from the hold back into the box to leave it.</p>';
+        + '<p class="pane-hint">Drag to Cargo or choose Take aboard. No room? Rotate with R or leave cargo here.</p>';
     }
     if (c.left != null) {
       const done = Math.max(0, Math.min(1, 1 - c.left / SEARCH_TIME));
-      return head + tabs + `<div class="loot-note"><p>Searching the ${what}…</p><div class="search-track"><i style="--from:${(done * 100).toFixed(1)}%;animation-duration:${c.left}s"></i></div><p class="pane-hint">Stay hove to beside it, or the search is given up.</p></div>`;
+      return head + tabs + `<div class="loot-note"><p>Searching the ${what}…</p><div class="search-track"><i style="--from:${(done * 100).toFixed(1)}%;animation-duration:${c.left}s"></i></div><p class="pane-hint">Stay close and stopped to finish.</p></div>`;
     }
     const slow = Math.abs(s.speed || 0) <= LOOT_SPEED;
-    return head + tabs + `<div class="loot-note"><p>The ${what}’s cargo, where she went down.</p>${button(slow ? 'Search it' : 'Heave to, to search it', 'search', `data-id="${c.id}"`, !slow)}<p class="pane-hint">A search takes ${SEARCH_TIME} seconds, hove to beside it. Then what is in it can be dragged into your hold.</p></div>`;
+    return head + tabs + `<div class="loot-note"><p>${esc(c.source)} · Unsearched</p>${button(slow ? 'Search' : 'Slow down to search', 'search', `data-id="${c.id}"`, !slow)}<p class="pane-hint">${slow ? 'Stay alongside for '+SEARCH_TIME+' seconds.' : 'Lower sails and stop beside the crate.'}</p></div>`;
   }
   /**
    * Her stats as a sheet of gauges over her portrait: each bar fills further the better she is, with a tick where a standard ship
@@ -923,6 +1008,26 @@ export class Inventory {
       </section>
     </div>`;
   }
+  tradeBag() { return this.traderSection==='sell' ? 'stash' : this.destination || 'stash'; }
+  stashGrid(stash,pages) {
+    return this.grid('stash',stash,this.page*PAGE,PAGE)+`<div class="page-controls">
+      ${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page===0)}
+      <span>Chest ${this.page+1} of ${pages}</span>
+      ${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page>=pages-1)}</div>`;
+  }
+  tradeInventory(p,pages) {
+    const f=p.fleet, bag=this.tradeBag(), cargo=bag==='cargo', s=p.ship;
+    if(this.trader==='elias' && this.traderSection!=='sell') return `<aside class="trade-bag"><h3>Your fleet · ${f.count} / ${f.capacity}</h3>
+      <p>Beginner berth separate. Select another ship before selling your active vessel.</p>
+      ${f.vessels.map(v=>`<p class="berth">${esc(CLASSES[v.cls].name)} · ${esc(v.id)} · ${f.activeId===v.id?'Active':'In port'}</p>`).join('')}
+      ${button('Manage fleet','tab','data-tab="fleet"')}</aside>`;
+    const plan=holdPlan(s.cls,s.holdMax);
+    return `<aside class="trade-bag" aria-label="Player inventory"><div class="bag-head"><h3>Your inventory</h3>
+      ${this.traderSection==='sell'?'Stash':['stash','cargo'].map(k=>button(k==='stash'?'Stash':'Cargo','destination',`data-bag="${k}" aria-pressed="${bag===k}"`)).join('')}</div>
+      <p>${cargo?esc(CLASSES[s.cls].name)+' · '+occupiedSlots(p.inventory.cargo)+' / '+s.holdMax+' cells · At risk at sea':'Storehouse · Safe at home'}</p>
+      <div class="trade-board" style="--cols:${cargo?plan.cols:5};--rows:${cargo?plan.rows:6}">
+      ${cargo?this.grid('cargo',p.inventory.layout.cargo,0,s.holdMax):this.stashGrid(p.inventory.layout.stash,pages)}</div></aside>`;
+  }
   fleetCards(p) {
     const f=p.fleet;
     if (!f) return '<p>Loading fleet…</p>';
@@ -938,12 +1043,15 @@ export class Inventory {
       const now = entryId(from?.[picked.index]);
       if (picked.keep && now && plainItem(now) === plainItem(picked.item)) picked.item = now; else this.selected = null;
     }
-    const key = JSON.stringify([inv, p.fleet, this.confirmSale, p.traders, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
+    const key = JSON.stringify([inv, p.fleet, this.confirmSale, p.traders, p.rares, this.category, this.destination, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
-    const focus = document.activeElement?.closest('#inventory button')?.getAttribute('aria-label');
+    const active = document.activeElement?.closest('#inventory button');
+    const focus = active?.getAttribute('aria-label');
+    const nav = active?.matches('[data-action="category"],[data-action="destination"],[data-action="traderSection"],[data-action="tab"]')
+      ? JSON.stringify(active.dataset) : null;
     const st = computeStats(s.loadout, this.guns(s.cls)), cargo = inv.layout?.cargo || [], stash = inv.layout?.stash || [];
-    const pages = Math.max(1, Math.ceil((stash.length + 1) / PAGE)); this.page = Math.min(this.page, pages - 1);
+    const pages = Math.floor(stash.length / PAGE) + 1 + (this.tab==='merchant' && stash.length%PAGE ? 1 : 0); this.page = Math.min(this.page, pages - 1);
     const used = occupiedSlots(inv.cargo);
     this.root.classList.toggle('trading',home && this.tab==='merchant');
     // The page is laid out once; its parts are refilled, and the ship's stage is never rebuilt, so its camera keeps moving.
@@ -958,11 +1066,11 @@ export class Inventory {
     if (this.home !== home) { this.vessel.setView('ship'); this.content.querySelector('.inventory-body').scrollTop = 0; }
     this.home = home;
     const P = this.parts;
-    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? 'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools">${home ? `<span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>` : ''}${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
+    P.header.innerHTML = `<div><small>THE QUARTERMASTER’S LEDGER</small><h2>${home ? this.tab==='merchant'?'Trade at the cove':'Ready the ship' : 'Make room for fortune'}</h2></div><div class="header-tools">${home ? `<span class="gold-count"><i class="coin"></i>${p.gold.toLocaleString()} <small>GOLD</small></span>` : ''}${button('×', 'close', 'aria-label="Close inventory"')}</div>`;
     P.ribbon.innerHTML = `<span class="status-dot ${home ? 'safe' : 'risk'}"></span>${home ? 'HIDEOUT · SAFE WATERS' : 'ON A VOYAGE · CARGO AT RISK'}<span class="ribbon-right">${home ? 'Fit at home. Fortune at sea.' : 'The voyage goes on while inventory is open.'}</span>`;
     P.title.innerHTML = `<div><small>I · YOUR VESSEL · ${home ? 'FITTINGS AND HOLD' : 'THE HOLD AT SEA'}</small><h3>${esc(CLASSES[s.cls].name)}${p.fleet?.activeId ? ' · ' + esc(p.fleet.activeId) : ''}</h3></div><span>${Math.ceil(s.hull)}% HULL · ${used} <em>/ ${s.holdMax} CELLS</em></span>`;
     const labels = { ship: 'Your ship' };
-    for (const kind of FITTED) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = kind === 'battery' ? 'Cannons' : SLOT_NAMES[kind];
+    for (const kind of FITTED) if (kind === 'battery' || CLASSES[s.cls].slots[kind]) labels[kind] = fittingName(kind);
     this.vessel.update(s, labels, { home });
     P.layout.classList.toggle('at-sea', !home);
     P.slots.innerHTML = `<h4>Equipment</h4>${this.slots(s, home)}`;
@@ -970,7 +1078,7 @@ export class Inventory {
     const plan = holdPlan(s.cls, s.holdMax);
     P.hold.style.setProperty('--cols', plan.cols); P.hold.style.setProperty('--rows', plan.rows);
     P.hold.classList.toggle('dense', plan.cols > 5);
-    P.hold.innerHTML = `<h4>The hold <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><p class="pane-hint">Drag to stow. R or a right-click turns an item.</p>`;
+    P.hold.innerHTML = `<h4>Cargo <em>${used} / ${s.holdMax}</em></h4><div class="hold-scroll">${this.grid('cargo', cargo, 0, s.holdMax)}</div><p class="pane-hint">Drag to stow · R or right-click to rotate.</p>`;
     let condition = this.vessel.el.querySelector('.vessel-condition');
     if (!condition) { condition = document.createElement('div'); condition.className = 'vessel-condition'; this.vessel.el.append(condition); }
     const sailHealth = s.sailHealth ?? ((s.rigHp || []).length ? s.rigHp.reduce((a,b)=>a+b,0)/s.rigHp.length/100 : 1);
@@ -991,24 +1099,61 @@ export class Inventory {
     // under the row: what is running out (a boost, the repair cooldown) and, at home, the yard's service
     P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}${[
       ['grogLeft', 'Grog · guns load faster'], ['smokeLeft', 'In smoke'], ['tallowLeft', 'Bottom greased'], ['douseLeft', 'Deck awash'], ['mendCooldown', 'Hands busy'],
-    ].map(([k, say]) => s[k] > 0 ? `<span class="buff">${say} · ${Math.ceil(s[k])}s</span>` : '').join('')}${s.wounded > 0 ? `<span class="buff">${s.wounded} wounded below</span>` : ''}</p><div class="vessel-acts">${home ? button('Recrew & provision · '+servicePrice(s,st)+' gold','service','',p.gold<servicePrice(s,st) || (s.crew>=s.crewMax && (s.spares || 0)>=st.jury)) : ''}</div>`;
+    ].map(([k, say]) => s[k] > 0 ? `<span class="buff">${say} · ${Math.ceil(s[k])}s</span>` : '').join('')}${s.wounded > 0 ? `<span class="buff">${s.wounded} wounded below</span>` : ''}</p><div class="vessel-acts">${home ? this.servicePreview(p, st) : ''}</div>`;
     // At sea the right of the page is the loot adrift within reach, to search and take from (ordering prizes, src/client/prizes.js, is out of the ledger).
     // rebuilt only when it changes, so a click on it is not lost to a redraw between press and release
-    const storage = !home ? this.lootPane(p) : `<div class="pane-title"><div><small>II · ${home ? 'LEFT SAFE AT HOME' : 'NEARBY FINDS'}</small><h3>${home ? 'The storehouse' : 'Search & salvage'}</h3></div><span>${home ? Object.values(inv.stash).reduce((a,b)=>a+b,0) + ' ITEMS' : 'LOOT'}</span></div>${home ? `<nav class="inventory-tabs">${button('Stash', 'tab', 'data-tab="stash" class="' + (this.tab === 'stash' ? 'active' : '') + '"')}${button('Traders', 'tab', 'data-tab="merchant" class="' + (this.tab === 'merchant' ? 'active' : '') + '"')}${button('Fleet', 'tab', 'data-tab="fleet" class="' + (this.tab === 'fleet' ? 'active' : '') + '"')}</nav>${this.tab === 'stash' ? this.grid('stash', stash, this.page * PAGE, PAGE) + `<div class="page-controls">${button('&lt;', 'page', 'data-step="-1" aria-label="Previous stash page"', this.page === 0)}<span>Chest ${this.page + 1} of ${pages}</span>${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page >= pages - 1)}</div>` : this.tab === 'merchant' ? traderMenu(p,this.trader,this.traderSection) : `<div class="fleet-list">${this.fleetCards(p)}</div>`}` : ''}`;
-    if (storage !== this.storageHtml) { this.storageHtml = storage; P.storage.innerHTML = storage; }
-    P.inspector.innerHTML = home && this.tab === 'merchant' ? '' : this.details(p);
-    P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
+    const storage = !home ? this.lootPane(p) : `
+      <div class="pane-title"><div><small>II · Left safe at home</small><h3>The storehouse</h3></div>
+        <span>${Object.values(inv.stash).reduce((a,b)=>a+b,0)} items</span></div>
+      <nav class="inventory-tabs">${[['stash','Stash'],['merchant','Traders'],['fleet','Fleet']].map(([key,label])=>
+        button(label,'tab',`data-tab="${key}" class="${this.tab===key?'active':''}" aria-pressed="${this.tab===key}"`)).join('')}</nav>
+      ${this.tab==='stash' ? this.stashGrid(stash,pages)
+        : this.tab==='merchant' ? traderMenu(p,this.trader,this.traderSection,this.category,this.tradeInventory(p,pages))
+        : `<div class="fleet-list">${this.fleetCards(p)}</div>`}`;
+    if (storage !== this.storageHtml) {
+      const counter=P.storage.querySelector('.counter-scroll');
+      const top=counter?.scrollTop;
+      const keep=counter && this.lastCounter===this.trader+this.traderSection+this.category;
+      const expanded=keep ? [...counter.querySelectorAll('details[open]')].map(el=>el.dataset.tier) : [];
+      this.lastCounter=this.trader+this.traderSection+this.category;
+      this.storageHtml=storage; P.storage.innerHTML=storage;
+      const next=P.storage.querySelector('.counter-scroll');
+      if (keep && next) {
+        for(const el of next.querySelectorAll('details')) el.open=expanded.includes(el.dataset.tier);
+        next.scrollTop=top;
+      }
+    }
+    // The first nearby crate can arrive one snapshot after opening the ledger.
+    const nearby = !home && !!p.nearbyLoot?.length;
+    if (nearby && !this.hadLoot && !this.selected && matchMedia('(max-width: 1100px)').matches)
+      P.storage.scrollIntoView({block:'start'});
+    this.hadLoot = nearby;
+    // Keep expanded comparisons and mod sockets open across live condition updates.
+    const inspector = this.details(p);
+    if (this.inspected !== this.selected || this.inspectorHtml !== inspector) {
+      const keepMods = this.inspected === this.selected && P.inspector.querySelector('.part-card[open]');
+      this.inspected = this.selected;
+      this.inspectorHtml = inspector;
+      P.inspector.innerHTML = inspector;
+      if (keepMods) P.inspector.querySelector('.part-card')?.setAttribute('open', '');
+    }
+    P.footer.innerHTML = `<span role="status" class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Reach an open exit to bring your cargo home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     this.matchLootCells();
     standItems(this.root);
     this.fitSlots();
-    if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
+    if (active && !active.isConnected && !this.dialog?.open) {
+      const buttons = [...this.root.querySelectorAll('button')].filter(b => b.getClientRects().length);
+      const match = buttons.find(b => focus ? b.getAttribute('aria-label')===focus : nav && JSON.stringify(b.dataset)===nav);
+      match?.focus({preventScroll:true});
+    }
     if (this.selected) this.markTargets(this.selected);
     this.placeCard();
   }
   /** The chosen item's card is a note pinned by it: under it where there is room, else over it, else beside it, and always on the page. */
   placeCard() {
     const card = this.parts?.inspector, s = this.selected; if (!card) return;
-    const at = s && card.innerHTML && this.root.querySelector(s.source === 'equipped' ? `.fitting[data-item="${s.item}"]` : `.item-cell[data-source="${s.source}"][data-index="${s.index}"]`);
+    const pane = this.root.classList.contains('trading') ? this.parts.storage : this.root;
+    const at = s && card.innerHTML && pane.querySelector(s.source === 'equipped' ? `.fitting[data-item="${s.item}"]` : `.item-cell[data-source="${s.source}"][data-index="${s.index}"]`);
     card.hidden = !at; if (!at) return;
     const page = this.content.getBoundingClientRect(), a = at.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, gap = 8;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

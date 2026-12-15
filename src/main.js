@@ -14,7 +14,8 @@
  * ashore, ways out on the edge, and the clock running. Captains pick one at their cove (V);
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
-import { weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
+import { LOOT_SPEED, weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
+import { departureReview, manifestFor } from './client/departure.js';
 import { Inventory } from './client/inventory.js';
 import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
 import manifest from '../assets/manifest.js';
@@ -168,17 +169,20 @@ const actions = {
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['Digit' + (i + 1), 'quick' + (i + 1)])), KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyV: 'voyages', KeyB: 'debugPanel', KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['Digit' + (i + 1), 'quick' + (i + 1)])), KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyV: 'voyages', ...(DEBUG ? { KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyB: 'debugPanel' } : {}), KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
 
 /** Folds the list of controls down to its heading, or opens it again; remembered between visits. */
 function setKeysMin(min) {
   document.getElementById('keys').classList.toggle('min', min);
   const b = document.getElementById('keysToggle');
   b.setAttribute('aria-expanded', String(!min));
-  b.innerHTML = min ? 'CONTROLS ▸ <small>(/ to show)</small>' : 'CONTROLS ▾ <small>(/ to hide)</small>';
+  b.textContent = min ? 'All controls ▸ (/)' : 'Hide controls ▾ (/)';
+  const list = $('keys');
+  list.scrollTop = 0;
+  if (!min && list.scrollHeight > list.clientHeight) b.textContent += ' · Scroll for more';
   try { localStorage.setItem('pirate.keysMin', min ? '1' : ''); } catch {}
 }
-try { if (localStorage.getItem('pirate.keysMin')) setKeysMin(true); } catch {}
+try { setKeysMin(localStorage.getItem('pirate.keysMin') !== ''); } catch { setKeysMin(true); }
 /** Opens the debug tools under the ship's panel, or folds them to their heading; remembered between visits. */
 function setDebugOpen(open) {
   document.getElementById('debugBox').classList.toggle('min', !open);
@@ -256,6 +260,15 @@ function setFreeCam(on) {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
+  if (document.querySelector('dialog[open]')) {
+    if ($('voyages').open && !e.repeat && (e.code === 'KeyV' || e.code === 'KeyI')) {
+      e.preventDefault();
+      toggleVoyages();
+      if (e.code === 'KeyI') openInventory('stash');
+    }
+    return;
+  }
+  if (e.target.closest?.('#keys') && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.code)) return;
   if (e.code === 'KeyN' && !e.repeat) { actions.mute(); e.preventDefault(); return; }   // sound on or off, wherever we are
   if (e.code === 'KeyI' && !e.repeat) { held.clear(); inventory?.toggle(); e.preventDefault(); return; }
   if (inventory?.open) { if (e.code === 'Escape') inventory.toggle(); return; }
@@ -263,7 +276,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyY') { shipyard.close(); e.preventDefault(); }
     return;
   }
-  if (!document.getElementById('voyages').hidden && (e.code === 'Escape' || e.code === 'KeyV')) { toggleVoyages(); e.preventDefault(); return; }
+  if (e.code === 'Enter' && e.target.closest?.('button, summary')) return;
+  if (e.code === 'Space' && e.target.closest?.('button:not(#inventory-toggle), summary')) return;
   if (map?.open && e.code === 'Escape') { actions.map(); e.preventDefault(); return; }   // Esc closes the chart, at sea or ashore
   if (!document.getElementById('debugPanel').hidden && (e.code === 'Escape' || e.code === 'KeyB')) { toggleDebugPanel(); e.preventDefault(); return; }
   // at the cove too, B opens the debug panel (for the storehouse's equipment), in a debug session
@@ -287,8 +301,8 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   if (KEYMAP[e.code]) held.delete(KEYMAP[e.code]);
-  if (e.code === 'Space') stopAim(true);
-  if (e.code === 'KeyZ') stopMortar(true);
+  if (e.code === 'Space') stopAim(!inventory?.open && !voyagePicker.open);
+  if (e.code === 'KeyZ') stopMortar(!inventory?.open && !voyagePicker.open);
   panKeys.delete(e.code); inside?.keyUp(e);
 });
 window.addEventListener('blur', () => { held.clear(); panKeys.clear(); inside?.keys.clear(); stopAim(false); stopMortar(false); });
@@ -367,6 +381,7 @@ for (const b of document.querySelectorAll('[data-hold]')) {
 }
 for (const b of document.querySelectorAll('[data-tap]')) {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); actions[b.dataset.tap](); });
+  b.addEventListener('click', (e) => { if (!e.detail) actions[b.dataset.tap](); });
 }
 
 // ---------------------------------------------------------------------------
@@ -570,6 +585,7 @@ let coveSaved = null, shipAsked = false;
 function onMe(m) {
   const wasSinking = profile?.ship.sinking, prevMe = profile;
   profile = m;
+  if (voyagePicker.open && selectedMap && reviewKey !== loadoutKey(m)) reviewVoyage(selectedMap);
   if (map?.world) map.world.found = new Set(m.voyage?.found || []);     // the tribes' camps she has sighted: on her chart
   if (m.origin && captainKey(m.origin, m.voice) !== sound.audio.origin) sound.audio.setOrigin(m.origin, m.voice);   // chosen on another device
   // the captain marks the day they take a side, and the day the Crown names them outlaw
@@ -633,7 +649,14 @@ function onEvent(ev) {
   if (LATER.has(ev.t)) { queued.push(ev); return; }
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
-  else if (ev.t === 'toast') { toast(ev.text); inventory?.tell(ev.text); }
+  else if (ev.t === 'toast') {
+    toast(ev.text); inventory?.tell(ev.text);
+    const pack = voyagePicker.querySelector('[data-pack]:disabled');
+    if (voyagePicker.open && pack && ['Not enough cargo space', 'Not enough items', 'Unknown item'].includes(ev.text)) {
+      pack.disabled = false; voyagePicker.querySelector('[data-sail]').disabled = false;
+      pack.textContent = ev.text + ' · Try again';
+    }
+  }
   else if (ev.t === 'wind') windShift = ev.shift || 0;
   else if (ev.t === 'news') newsPush(ev.text);
   else if (ev.t === 'site') { const q = voyage.byId.get(ev.site.id); if (q) { Object.assign(q, ev.site); q.stack = null; decorAt = -1; harbourState = ''; raids?.site(q, views); } }
@@ -1412,6 +1435,8 @@ function renderNews() {
  */
 function placeQuick() {
   if (!quick) return;
+  const purse = $('purse').getBoundingClientRect();
+  document.documentElement.style.setProperty('--belowPurse', Math.round(purse.bottom + 6) + 'px');
   const bar = quick.root.getBoundingClientRect(), mid = innerWidth / 2, half = bar.width / 2 + 8;
   let bottom = 12;
   for (const el of [document.getElementById('keys'), ...document.querySelectorAll('#touch .group')]) {
@@ -1556,9 +1581,11 @@ document.documentElement.style.setProperty('--sheet', `url(${sheetURL()})`);   /
 for (const kind of ['buff', 'nerf', 'off']) document.documentElement.style.setProperty('--ring-' + kind, `url(${ringURL(kind)})`);   // the status icons' rings
 for (const kind of ['nerf', 'off']) document.documentElement.style.setProperty('--ring-small-' + kind, `url(${ringURL(kind, RING_SMALL)})`);   // and the quick bar card's cooldown ring
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
-// a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
+// a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (C cycles the compatible kinds)
 hud.ammo.innerHTML = AMMO_ORDER.map((id) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (C changes the shot)">${SHOT_ICONS[id]}<b>0</b></button>`).join('');
-for (const b of hud.ammo.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => { e.preventDefault(); selectAmmo(b.dataset.shot); damageState = ''; });
+for (const b of hud.ammo.querySelectorAll('button')) b.addEventListener('click', () => {
+  selectAmmo(b.dataset.shot); damageState = ''; b.blur();
+});
 const shipPlan = new ShipPlan(hud.shipPlan, [80, 184]);
 const compass = new Compass(hud.compass);
 const windVane = new WindVane(hud.windVane);
@@ -1587,6 +1614,26 @@ function drawExitCount() {
   exitEl.hidden = false;
 }
 
+/** Keep the next useful action in the folded controls, without revealing unsurveyed cargo. */
+function raidHint(p, v) {
+  if (p.sinking) return 'Sinking · Return to your cove';
+  if (p.fire > 0) return 'On fire · Check supplies (I)';
+  if (v.exit?.blocked) return 'Break off combat to extract';
+  if (v.exit) return 'Stay inside the ring to extract';
+  if (v.left < 120) return 'Time is short · Find an exit (M)';
+  if (aiming || mortaring) return 'Release to fire · Esc cancels';
+  const loot = profile.nearbyLoot || [];
+  if (loot.some((q) => q.left != null)) return 'Searching… Stay alongside';
+  if (loot.length) {
+    if (Math.abs(p.speed) > LOOT_SPEED) return 'Slow down for loot · S or F';
+    return loot.some((q) => !q.searched) ? 'Click a crate to search · I for loot' : 'I · Inspect nearby loot';
+  }
+  if (!ammoLeft(profile.inventory, wantAmmo))
+    return allowedAmmo(p.loadout.battery).some((k) => ammoLeft(profile.inventory, k)) ? 'Selected shot empty · C to switch' : 'Out of shot · Find supplies or exit (M)';
+  if (p.anchored) return 'F · Weigh anchor to sail';
+  return 'Hold Space to aim · Release to fire';
+}
+
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
@@ -1600,6 +1647,10 @@ function drawHud() {
   if (!p) return;
   const v = VOYAGE ? profile?.voyage : null;
   const late = !!v && !v.done && v.left < 120;
+  if (v && !v.done && $('keys').classList.contains('min')) {
+    const hint = raidHint(p, v);
+    if ($('keyHint').textContent !== hint) $('keyHint').textContent = hint;
+  }
   const knots = Math.round(p.speed / 5);
   const anchor = p.anchored ? (p.anchorAt && (p.cableOut >= SCOPE - 0.5 || Math.hypot(p.speed, p.slip) < 2) ? 'At anchor' : 'Letting go') : (p.drop > 0 ? 'Weighing anchor' : '');
   const [lon, lat] = freeCam ? toLL(cam.x, cam.y) : toLL(p.x, p.y);   // the free camera's spot, while it's out
@@ -2071,45 +2122,80 @@ function activityCard() {
 }
 const btn = (label, cmd, cls = '', disabled = false) => `<button data-cmd='${JSON.stringify(cmd)}' class="${cls}"${disabled ? ' disabled' : ''}>${label}</button>`;
 
-/** The voyage picker: the maps, by size, with how many are out on each now. Opened with V at your cove. */
-function toggleVoyages() {
-  const el = document.getElementById('voyages');
-  if (!el.hidden) { el.hidden = true; sound.ui('page', 0.8); return; }
-  if (VOYAGE) { toast('You are on a voyage: finish it first'); return; }
-  held.clear();
-  sound.ui('page', 0.8);
-  el.hidden = false;
-  const ready = !!(profile?.inside && !profile.ship?.sinking);
-  const draw = (live = {}) => {
-    let html = '<h2>Voyages</h2><p class="hint">Sail out to a far sea. Plunder its forts, villages and shipping, then get out by a way off the chart before time runs out. Sink, or stay too long, and the ship is lost with everything aboard her. Other captains will be there too.</p>';
-    if (ready && me) html += `<p class="hint">You sail in your ${esc(CLASSES[me.cls]?.name.toLowerCase() || 'ship')}, with what is fitted and stowed in her hold now. Change ship or gear in the inventory (I) before you go.</p>`;
-    if (profile?.voyages?.made) { const r = profile.voyages; html += `<p class="hint">Your record: ${r.made} made, ${r.escaped} got out, ${r.plunder.toLocaleString('en')} plundered, best ${r.best.toLocaleString('en')}.</p>`; }
-    for (const size of Object.keys(SIZES)) {
-      const z = SIZES[size];
-      html += `<h3>${size[0].toUpperCase() + size.slice(1)} · ${z.minutes} min · up to ${z.captains} captains</h3><div class="maps">`;
-      for (const m of MAPS.filter((q) => q.size === size)) {
-        const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'tribe' && !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.filter((q) => q.kind === 'village').length, tribes = m.tribes?.settled || 0;
-        html += `<button class="map" data-voyage="${m.id}"${ready ? '' : ' disabled'}><b>${m.name}</b><small>${m.region}</small><span>${m.blurb}</span>`
-          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} tribes to find` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
-      }
-      html += '</div>';
+function openInventory(tab, trader) {
+  if (!inventory) return;
+  inventory.tab = tab; inventory.selected = null;
+  if (trader) { inventory.trader = trader; inventory.traderSection = 'stock'; inventory.category = 'All'; inventory.destination = 'stash'; }
+  if (!inventory.open) inventory.toggle();
+  sound.ui('paper', 0.7);
+}
+
+// The map list never deploys a vessel. Keep the choice while the captain visits the loadout.
+const voyagePicker = $('voyages');
+let selectedMap = null, reviewKey = '';
+const loadoutKey = (p) => JSON.stringify([p.fleet?.activeId, p.ship.loadout, p.inventory.layout, p.ship.crew, Math.ceil(p.ship.hull)]);
+function reviewVoyage(m) {
+  selectedMap = m;
+  reviewKey = loadoutKey(profile);
+  voyagePicker.innerHTML = departureReview(m, profile, esc);
+  voyagePicker.scrollTop = 0;
+  voyagePicker.querySelector('h2').focus({ preventScroll: true });
+}
+function chooseMap(previous) {
+  selectedMap = null;
+  let html = '<header><h2>Choose a voyage</h2><button data-close>Close (V)</button></header><p>Pick a coast to review your ship and cargo before sailing.</p>';
+  for (const [size, z] of Object.entries(SIZES)) {
+    html += `<h3>${esc(z.name)} · up to ${z.minutes} min · ${z.captains} captains</h3><div class="maps">`;
+    for (const m of MAPS.filter((q) => q.size === size)) {
+      html += `<button class="map" data-voyage="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.region)}</small><span>${esc(m.blurb)}</span><small data-live></small></button>`;
     }
-    html += ready ? '' : '<p class="hint">Voyages set out from your cove.</p>';
-    html += '<button data-close class="alt">Close (V)</button>';
-    el.innerHTML = html;
-  };
-  draw();
-  if (net?.mode === 'online') fetch('voyages').then((r) => (r.ok ? r.json() : null)).then((list) => {
-    if (!list || el.hidden) return;
-    const live = {};
-    for (const v of list) live[v.id] = v.captains;
-    draw(live);
+    html += '</div>';
+  }
+  const r = profile.voyages;
+  if (r?.made) html += `<p>${r.escaped} escapes in ${r.made} voyages · Best haul ${r.best.toLocaleString('en')} gold</p>`;
+  voyagePicker.innerHTML = html;
+  voyagePicker.scrollTop = 0;
+  voyagePicker.querySelector(previous ? `[data-voyage="${previous.id}"]` : '[data-voyage]')?.focus();
+  if (net?.mode === 'online') fetch('voyages').then((r) => r.ok ? r.json() : []).then((list) => {
+    for (const card of voyagePicker.querySelectorAll('[data-voyage]')) {
+      const n = list.find((v) => v.id === card.dataset.voyage)?.captains;
+      if (n) card.querySelector('[data-live]').textContent = n + (n === 1 ? ' captain' : ' captains') + ' out now';
+    }
   }).catch(() => {});
 }
-document.getElementById('voyages').addEventListener('click', (e) => {
-  if (e.target.closest('[data-close]')) { toggleVoyages(); return; }
-  const b = e.target.closest('button[data-voyage]');
-  if (b && !b.disabled) sailTo(b.dataset.voyage);
+function toggleVoyages() {
+  if (voyagePicker.open) { voyagePicker.close(); voyagePicker.hidden = true; sound.ui('page', 0.8); return; }
+  if (VOYAGE || !profile?.inside || profile.ship.sinking) return toast('Choose a voyage at your cove.');
+  held.clear(); inside?.keys.clear(); sound.ui('page', 0.8);
+  voyagePicker.hidden = false;
+  voyagePicker.showModal();
+  if (selectedMap) reviewVoyage(selectedMap); else chooseMap();
+}
+voyagePicker.addEventListener('cancel', (e) => { e.preventDefault(); toggleVoyages(); });
+voyagePicker.addEventListener('click', (e) => {
+  const b = e.target.closest('button:enabled');
+  if (!b) return;
+  const d = b.dataset;
+  if ('close' in d) return toggleVoyages();
+  if ('change' in d) return chooseMap(selectedMap);
+  if (d.voyage) return reviewVoyage(MAP_BY_ID[d.voyage]);
+  if ('loadout' in d || 'supplies' in d) {
+    toggleVoyages();
+    if ('supplies' in d) openInventory('merchant', 'inez');
+    else { openInventory('stash'); inventory.focusPane('ship'); }
+    return;
+  }
+  if (!selectedMap || !profile.inside || profile.ship.sinking) return;
+  if ('pack' in d) {
+    const { pack, empty } = manifestFor(profile);
+    if (!pack?.fits || !empty) return reviewVoyage(selectedMap);
+    b.disabled = true; b.textContent = 'Packing…';
+    voyagePicker.querySelector('[data-sail]').disabled = true;
+    net?.send({ t: 'cmd', c: 'inventory', action: 'load', item: pack.item, index: pack.index });
+  } else if ('sail' in d && e.detail < 2 && !voyagePicker.querySelector('[data-pack]:disabled')) {
+    b.disabled = true;
+    sailTo(selectedMap.id);
+  }
 });
 /** Leave for a voyage map, or (with no id) home to the cove: the page reloads there, keeping test flags. */
 function sailTo(id) {
@@ -2209,6 +2295,7 @@ document.getElementById('debugPanel').addEventListener('click', (e) => {
   else if ('dbgClose' in t.dataset) { el.hidden = true; sound.ui('page', 0.6); }
 });
 if (DEBUG) {
+  $('debugBox').hidden = false;
   document.getElementById('debugBtn').hidden = false;
   document.getElementById('goHome').hidden = !VOYAGE;     // only on a voyage: at the cove she is home already
   for (const el of document.querySelectorAll('.debugOnly')) el.hidden = false;
@@ -2217,6 +2304,8 @@ if (DEBUG) {
 /** How the voyage ended for us. Sent home by the debug order, she goes straight to the cove. */
 let goingHome = -1e9;
 function voyageEnd(ev) {
+  if (inventory?.open) inventory.toggle();
+  if (map?.open) map.toggle();
   if (performance.now() - goingHome < 10000 && ev.result === 'escaped') { sailTo(null); return; }
   const el = document.getElementById('voyageEnd');
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
@@ -2239,7 +2328,10 @@ function voyageEnd(ev) {
   el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}${done}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Home to your cove</button></div>';
   el.hidden = false;
+  el.oncancel = (e) => e.preventDefault();
+  el.showModal();
   el.querySelector('[data-home]').onclick = () => sailTo(null);
+  el.querySelector('[data-home]').focus();
   sound.ui(ev.result === 'escaped' ? 'bell' : 'page', 0.9);
 }
 
@@ -2640,24 +2732,16 @@ async function boot() {
   placeQuick();
   if (typeof ResizeObserver === 'function') {
     const watch = new ResizeObserver(() => placeQuick());
-    for (const el of [quick.root, document.getElementById('keys'), ...document.querySelectorAll('#touch .group')]) if (el) watch.observe(el);
+    for (const el of [quick.root, $('purse'), document.getElementById('keys'), ...document.querySelectorAll('#touch .group')]) if (el) watch.observe(el);
   }
   addEventListener('resize', placeQuick);
   seaCoves = new SeaCoves(chart, tex);
-  // at home: each trader has a place in the yard, and a click on it opens their wares
-  const openInventory = (tab, trader) => {
-    if (!inventory) return;
-    if (!inventory.open) inventory.toggle();
-    inventory.tab = tab; inventory.selected = null;
-    if (trader) { inventory.trader = trader; inventory.traderSection = 'stock'; }
-    sound.ui('paper', 0.7);
-  };
   inside = new Yard({ renderer, canvas, held, tex, makeView: (l) => makeView(l, -1),
     busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden),
     actions: {
       trader: (id) => openInventory('merchant', id),
-      store: () => openInventory('stash'),
-      ship: () => openInventory('stash'),
+      store: () => { openInventory('stash'); inventory.focusPane('stash'); },
+      ship: () => { openInventory('stash'); inventory.focusPane('ship'); },
       voyages: () => toggleVoyages(),
     } });
   // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
@@ -2718,7 +2802,21 @@ async function boot() {
     inventory?.update(profile);
     quick?.update(profile, nowS() - meAt);      // with the seconds since the server last told of her, for the cooldowns
     quick?.root.classList.toggle('over', !!inventory?.open);      // over the ledger while it is open, to drag things onto
-    if (inventory?.open) { held.clear(); inside?.keys.clear(); }
+    if (inventory?.open) {
+      held.clear(); inside?.keys.clear(); stopAim(false); stopMortar(false);
+      const v = profile?.voyage, ship = profile?.ship;
+      const strip = v && inventory.parts?.ribbon.querySelector('.ribbon-right');
+      if (strip) {
+        const danger = [ship.sinking && 'Sinking', ship.fire > 0 && 'On fire',
+          !v.engaged && ship.lastHit && serverNow() - ship.lastHit.t < 5 && 'Taking fire',
+          v.engaged && 'Engaged · exit blocked ' + v.engaged + ' s',
+          v.exit && !v.exit.blocked && 'Extracting in ' + v.exit.left + ' s', ship.jettison && 'Dumping cargo'].filter(Boolean);
+        const text = [v.done ? 'Voyage over' : clock(v.left) + ' left · Game live', 'Hull ' + Math.ceil(ship.hull) + '%', ...danger].join(' · ');
+        if (strip.textContent !== text) strip.textContent = text;
+        strip.classList.add('live');
+        strip.classList.toggle('urgent', danger.length > 0 || ship.hull < 25 || v.left < 120);
+      }
+    }
     if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
@@ -2731,7 +2829,12 @@ async function boot() {
   showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your cove…');
   net = await connect({
     message: onMessage,
-    close: (why) => { if (!signedOut) showMsg(why + '. Reload to rejoin.'); },
+    close: (why) => {
+      if (voyagePicker.open) toggleVoyages();
+      if (inventory?.dialog?.open) inventory.dialog.close();
+      if (inventory?.open) inventory.toggle();
+      if (!signedOut) showMsg(why + '. Reload to rejoin.');
+    },
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', ...(net.mode === 'online' && sessionSecret() ? { session: sessionSecret() } : {}), token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
   window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console

@@ -13,7 +13,7 @@
  * it gives her against going without it (a battery, against medium guns). Otherwise it is one she could fit: what it
  * would change on her as she is, into a free socket of its kind or in place of what is in the first one.
  */
-import { CLASSES, BATTERY, UPGRADES, SLOT_NAMES, computeStats } from '../ships.js';
+import { CLASSES, BATTERY, UPGRADES, SLOT_NAMES, computeStats, baseOf } from '../ships.js';
 
 const MINUS = '−';
 const signed = (n, unit = '%') => `${n > 0 ? '+' : MINUS}${Math.abs(n)}${unit}`;
@@ -52,6 +52,28 @@ const FEATURES = {
   ram: 'An iron ram: twice the harm bow first',
 };
 
+/** Compare and equip into the same socket. A different grade of an existing piece must replace it. */
+export function fitTarget(loadout, id) {
+  if (id.startsWith('battery_')) return { slot: 'battery', index: 0, old: loadout.battery };
+  const up = id.slice(8), slot = UPGRADES[up]?.slot, limit = CLASSES[loadout.cls].slots[slot];
+  if (!limit) return null;
+  const same = loadout.upgrades.filter((x) => UPGRADES[x]?.slot === slot);
+  const match = same.findIndex((x) => baseOf(x) === baseOf(up));
+  const index = match >= 0 ? match : same.length < limit ? same.length : 0;
+  return { slot, index, old: same[index] };
+}
+
+/** Keep a gain and a tradeoff in view. Ammo compatibility and larger capacity changes matter before small handling shifts. */
+export function keyChanges(rows) {
+  const priority = ['Shot', 'Hold cells', 'Crew berths', 'Hull', 'Armor', 'Power', 'Fires every', 'To windward'];
+  const rank = (r) => priority.includes(r.label) ? 100 - priority.indexOf(r.label) : Math.abs((r.better ?? 1) - 1);
+  const ordered = [...rows].sort((a, b) => rank(b) - rank(a));
+  const result = ordered.slice(0, 3);
+  const other = ordered.find((r) => r.good !== result[0].good);
+  if (other && !result.includes(other)) result[2] = other;
+  return result;
+}
+
 export function fitChange(loadout, guns, id, fitted = false) {
   const C = CLASSES[loadout?.cls];
   if (!C) return null;
@@ -60,16 +82,17 @@ export function fitChange(loadout, guns, id, fitted = false) {
   let base = loadout, next = loadout, title, note = '';
   if (battery) {
     if (fitted) { base = { ...loadout, battery: 'medium' }; title = 'Against medium guns'; }
-    else { next = { ...loadout, battery }; title = `Fitted to her ${C.name.toLowerCase()}`; if (battery === loadout.battery) note = 'The same as the guns she has.'; }
+    else { next = { ...loadout, battery }; title = `Compared with ${BATTERY[loadout.battery].name}`; if (battery === loadout.battery) note = 'The same as the guns she has.'; }
   } else {
-    const u = UPGRADES[up], same = loadout.upgrades.filter((x) => UPGRADES[x]?.slot === u.slot);
+    const u = UPGRADES[up];
     if (fitted) { base = { ...loadout, upgrades: loadout.upgrades.filter((x) => x !== up) }; title = 'What it gives her'; }
     else {
-      title = `Fitted to her ${C.name.toLowerCase()}`;
-      if (!(C.slots[u.slot] > 0)) return { title, note: `A ${C.name.toLowerCase()} has no ${SLOT_NAMES[u.slot].toLowerCase()} socket for it.`, rows: [], adds: [], loses: [] };
+      title = `On your ${C.name.toLowerCase()}`;
+      if (!(C.slots[u.slot] > 0)) return { title, note: `A ${C.name.toLowerCase()} has no ${u.slot === 'hold' ? 'hold socket for a cargo upgrade' : SLOT_NAMES[u.slot].toLowerCase() + ' socket for it'}.`, rows: [], adds: [], loses: [] };
       if (loadout.upgrades.includes(up)) return { title, note: 'She has one fitted already.', rows: [], adds: [], loses: [] };
-      if (same.length < C.slots[u.slot]) next = { ...loadout, upgrades: [...loadout.upgrades, up] };
-      else { next = { ...loadout, upgrades: loadout.upgrades.map((x) => (x === same[0] ? up : x)) }; note = `In place of her ${UPGRADES[same[0]].name.toLowerCase()}.`; }
+      const { old } = fitTarget(loadout, id);
+      if (!old) next = { ...loadout, upgrades: [...loadout.upgrades, up] };
+      else { next = { ...loadout, upgrades: loadout.upgrades.map((x) => (x === old ? up : x)) }; note = `In place of her ${UPGRADES[old].name.toLowerCase()}.`; }
     }
   }
   const a = computeStats(base, guns), b = computeStats(next, guns), rows = [];

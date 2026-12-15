@@ -104,7 +104,7 @@ function paintArt(el) {
 
 
 /**
- * A cooldown on a card, as a status icon's ring (src/client/status.js) twice the size, in the gauges' red: it drains
+ * A cooldown on a card, as a status icon's ring (src/client/status.js) the same size, in the gauges' red: it drains
  * clockwise from the top as the seconds run out, by itself (a CSS animation from what is left to nothing, over the
  * seconds left), so the card need only be drawn again as each whole second goes by. `cool`: "left/total" in seconds;
  * `why`: what it waits on, said beside it.

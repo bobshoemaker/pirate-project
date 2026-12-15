@@ -199,6 +199,14 @@ export class MapView extends Opening {
     }
     for (const q of sites) {
       const [x, y] = P(q.fx, q.fy), bare = q.sacked || (q.loot < 10 && q.people <= 0), settled = q.kind === 'village' || q.kind === 'town';
+      if (q.kind === 'tribe') {
+        // a little hut: a cone of thatch over a doorway, in ink
+        for (let r = 0; r <= 4; r++) for (let i = -r; i <= r; i++) pix.plot(x + i, y - 4 + r, r === 4 || Math.abs(i) === r ? C.ink : C.faded);
+        for (const dx of [-2, 2]) pix.plot(x + dx, y + 1, C.ink);
+        text(pix, q.name.toUpperCase(), x + 7, y, { align: 'left', col: C.ink });
+        text(pix, 'TRIBE', x + 7, y + 9, { align: 'left', col: C.faded });
+        continue;
+      }
       if (q.kind === 'town') { pix.sprite('town', x - 4, y - 3); pix.sprite('town', x + 1, y - 1); }
       else if (settled) pix.sprite('town', x - 2, y - 2);
       else {

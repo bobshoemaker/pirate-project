@@ -44,7 +44,7 @@ import { drawnCoast, groundHeight } from './client/coast.js';
 import { siteLayout, hamletLayout, wanted } from './client/sites.js';
 import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
 import { shipCard } from './client/shipcard.js';
-import { MARKETS, salePrice, buyPrice } from './sim/settlements.js';
+import { MARKETS, PATCH_SECS, TRIBE, salePrice, buyPrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
 import { ITEMS, debugItems } from './sim/inventory.js';
 import { Opening } from './client/opening.js';
@@ -938,8 +938,8 @@ function nearbyCays(t) {
 let siteEnv = null;       // the ground a voyage's sites stand on: { ground(x, y), drawn(x, y) }
 const pieceStack = (p) => ({ tex: tex[p.name], x: p.x, y: p.y, heading: p.heading, lift: p.lift, sunk: p.sunk, ground: p.floor, foot: p.foot, ao: -1, shallows: false, foamRing: 0 });
 function siteStacks(q) {
-  const settled = !!SITE_KINDS[q.kind]?.settled;
-  const ruin = settled ? !!q.sacked : q.hp <= 0;
+  const settled = !!SITE_KINDS[q.kind]?.settled || !!SITE_KINDS[q.kind]?.native;
+  const ruin = SITE_KINDS[q.kind]?.native ? false : settled ? !!q.sacked : q.hp <= 0;
   if (q.stack && q.stack.ruin === ruin && !q.stack.missing) return q.stack.list;
   const lay = siteLayout(q, siteEnv, { ruin, sacked: ruin });
   const list = lay.list.filter((p) => tex[p.name]).map(pieceStack);
@@ -1775,7 +1775,7 @@ function drawLabels(renderer) {
     if (el._t !== q.name) { el._t = q.name; el.name.textContent = q.name; }
     const sub = siteWords(q);
     if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
-    el.style.color = SITE_KINDS[q.kind]?.settled ? (profile?.voyage?.unwelcome?.includes(q.id) ? '#e0866e' : '#f3e9cf') : q.hp > 0 ? FACTIONS.crown.color : '#e8b84a';
+    el.style.color = SITE_KINDS[q.kind]?.native ? '#d9cf9a' : SITE_KINDS[q.kind]?.settled ? (profile?.voyage?.unwelcome?.includes(q.id) ? '#e0866e' : '#f3e9cf') : q.hp > 0 ? FACTIONS.crown.color : '#e8b84a';
     const walls = q.hpMax > 0 && q.hp > 0 && q.hp < q.hpMax;
     el.bar.hidden = !walls;
     if (walls) el.bar.firstChild.style.width = Math.round(q.hp / q.hpMax * 100) + '%';
@@ -1935,6 +1935,7 @@ function closesIn(e) {
 }
 /** A site's state, in a few words. */
 function siteWords(q) {
+  if (SITE_KINDS[q.kind]?.native) return `Tribe${profile?.voyage?.explored?.includes(q.id) ? '' : ' · explore'}`;
   if (q.sacked || (q.loot < 10 && q.people <= 0)) return 'Sacked';
   if (SITE_KINDS[q.kind]?.settled) {
     const kind = q.kind === 'town' ? 'Town' : 'Village';
@@ -1987,15 +1988,23 @@ function siteSection(q) {
     html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>` + progress(v.landing.left, v.landing.total);
     return html + btn('Call the party back (H)', { c: 'land' }, 'alt');
   }
+  if (k.native) {
+    // a tribe's camp: only a party sent to explore, and a gamble
+    html += `<p>A camp of round huts back from the beach. They have nothing to trade and nothing worth a raid. A party sent ashore may be made welcome and come back with gifts, find the camp empty, or be driven off with men lost${v?.raided ? ': word of your raid may have reached them, and makes that likelier' : ''}.</p>`;
+    if (task?.kind === 'explore' && task.id === q.id) return html + '<p>Your party is ashore at their camp. Keep her lying here.</p>' + progress(task.left, task.total);
+    if (!near || !slow) return html + `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to send a party ashore.</p>`;
+    return html + btn(explored ? 'Explored: they have seen your people' : `Send a party ashore, unarmed · ${TRIBE.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || !!v?.landing || sh.crew < 6);
+  }
   if (sacked) return html + (settled ? '<p>Burned out: there is nobody left here.</p>' : '<p>Sacked: there is nothing left here.</p>');
   if (settled) {
     const m = MARKETS[q.kind];
-    html += `<p>${q.kind === 'town' ? 'A market town, with a yard and taverns.' : 'A fishing village.'} ${q.people ? `${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}</p>`;
+    html += `<p>${q.kind === 'town' ? `A market town, with a yard and taverns.${q.people ? ` ${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}` : 'A fishing village: it has no men to spare for the sea and no yard, but it trades.'}</p>`;
     if (task?.kind === 'explore' && task.id === q.id) html += '<p>Your party is ashore, looking about. Keep her lying here.</p>' + progress(task.left, task.total);
+    else if (task?.kind === 'patch' && task.id === q.id) html += `<p>The yard is at work on her hull (${Math.round(sh.hull)}%), ${m.patch} gold a point as it is done. Keep her lying here; get under way and it stops.</p>` + progress(task.left, task.total);
     else if (q.raider) html += '<p class="hint">A landing party is fighting in its streets.</p>';
     else if (remembers) html += '<p class="hint">They remember your last visit and will not deal with you.</p>';
     else if (unwelcome) html += `<p class="hint">Word of what you did at ${esc(v.raided)} has reached them: nobody on this coast will deal with you.</p>`;
-    else if (!near || !slow) html += `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to trade, hire men or send a party to look about.</p>`;
+    else if (!near || !slow) html += `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to trade${m.hire ? ', hire men, have her patched' : ''} or send a party to look about.</p>`;
     else {
       // the market: what they'll buy from the hold (what they want first), what they sell, hands to hire, the carpenters
       const purse = coinAboard() + (profile.gold || 0), wants = q.wants || [];
@@ -2019,10 +2028,15 @@ function siteSection(q) {
         }
         html += '</div>';
       }
-      const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(purse / m.hire));
-      html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
-      const pts = Math.min(10, m.patchTo - sh.hull), cost = Math.ceil(Math.max(0, pts) * m.patch);
-      html += btn(pts > 0 ? `Patch her hull +${Math.ceil(pts)}% · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as they can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || purse < cost);
+      if (m.hire) {
+        const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(purse / m.hire));
+        html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
+      }
+      if (m.patch) {
+        // the yard: slow and dear, a point of hull at a time while she lies here
+        const pts = Math.max(0, Math.ceil(m.patchTo - sh.hull)), cost = pts * m.patch, secs = Math.ceil(pts * PATCH_SECS);
+        html += btn(pts > 0 ? `Have the yard patch her to ${m.patchTo}% · ${secs} s · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as the yard can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || purse < m.patch || !!task);
+      }
       html += '<p class="hint">You pay with the coin in your hold first, then your purse.</p>';
       html += '</div>';
       html += btn(explored ? 'Explored: nothing more to see' : `Send a party to look about · ${m.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || sh.crew < 6);
@@ -2049,7 +2063,7 @@ function activityCard() {
   let html = '';
   if (v.exit) html = exitSection();
   else if (v.landing) { const q = voyage.sites.find((z) => z.name === v.landing.name); if (q) html = siteSection(q); }
-  else if (v.task?.kind === 'explore') { const q = voyage.sites.find((z) => z.id === v.task.id); if (q) html = siteSection(q); }
+  else if (v.task?.kind === 'explore' || v.task?.kind === 'patch') { const q = voyage.sites.find((z) => z.id === v.task.id); if (q) html = siteSection(q); }
   else if (v.task?.kind === 'salvage') { const wr = flotsam.wrecks.get(v.task.id); if (wr) html = wreckSection(wr); }
   return html ? { key: html, html } : null;
 }
@@ -2072,9 +2086,9 @@ function toggleVoyages() {
       const z = SIZES[size];
       html += `<h3>${size[0].toUpperCase() + size.slice(1)} · ${z.minutes} min · up to ${z.captains} captains</h3><div class="maps">`;
       for (const m of MAPS.filter((q) => q.size === size)) {
-        const n = live[m.id], forts = m.sites.filter((q) => !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.length - forts - towns;
+        const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'tribe' && !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.filter((q) => q.kind === 'village').length, tribes = m.sites.filter((q) => q.kind === 'tribe').length;
         html += `<button class="map" data-voyage="${m.id}"${ready ? '' : ' disabled'}><b>${m.name}</b><small>${m.region}</small><span>${m.blurb}</span>`
-          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
+          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} tribe${tribes === 1 ? '' : 's'}` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
       }
       html += '</div>';
     }

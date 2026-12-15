@@ -3,8 +3,9 @@
  * dealt with in peace. A captain who lies off one within hail, hove to or at
  * anchor, can:
  *
- *   trade    sell goods from her hold, buy what the place has to sell, hire
- *            hands from the men of the place, have the carpenters patch her hull
+ *   trade    sell goods from her hold, buy what the place has to sell, and at
+ *            a town hire hands from its men and have its yard patch her hull
+ *            (slowly, and dearly, while she lies there: Voyage.dealings)
  *   explore  send a party inland, unarmed, for a while: it comes back with
  *            something (a find, men who'll sign on, news of a wreck, fresh
  *            water and fruit for the wounded). Once a place, a captain.
@@ -24,7 +25,9 @@
  * What she pays, she pays with coin aboard first and then from her purse, and
  * it is gone: it goes to the merchants, not into the strongbox.
  *
- * A town pays better, has more hands to hire and a better yard than a village.
+ * A town pays better than a village, and only a town has hands to hire and a
+ * yard: a village has its boats and its fishing, no men to spare for the sea
+ * (though a few may come away with a party that explores it) and no carpenters.
  * Raiding any place ends all that on the whole coast: word goes round, and no
  * village or town on the map will deal with the captain who did it again.
  *
@@ -35,12 +38,13 @@ import { RARE_PLACES, rarePick } from './rares.js';
 
 export const MARKETS = {
   //   want: share of a wanted good's price paid; goods: of any other trade good or curiosity; stores: of anything else
-  //   (stores, shot, gear, parts); wants: how many goods it wants; hire: gold a man; patch: gold a point of hull, up to
-  //   patchTo%; explore: seconds the party is ashore; cheap: share of price it asks for what it makes; dear: for stores
-  village: { want: 1.0, goods: 0.45, stores: 0.3, wants: 2, hire: 22, patch: 5, patchTo: 70, explore: 20, cheap: 0.7, dear: 1.35 },
-  town: { want: 1.15, goods: 0.55, stores: 0.35, wants: 3, hire: 16, patch: 3, patchTo: 90, explore: 28, cheap: 0.8, dear: 1.15 },
+  //   (stores, shot, gear, parts); wants: how many goods it wants; hire: gold a man (0: none to hire); patch: gold a
+  //   point of hull (0: no yard), up to patchTo%; explore: seconds the party is ashore; cheap: share of price it asks
+  //   for what it makes; dear: for stores
+  village: { want: 1.0, goods: 0.45, stores: 0.3, wants: 2, hire: 0, patch: 0, patchTo: 0, explore: 20, cheap: 0.7, dear: 1.35 },
+  town: { want: 1.15, goods: 0.55, stores: 0.35, wants: 3, hire: 16, patch: 5, patchTo: 90, explore: 28, cheap: 0.8, dear: 1.15 },
 };
-export const PATCH_STEP = 10;           // points of hull the carpenters put back at a time
+export const PATCH_SECS = 1.2;          // seconds the yard takes over a point of hull, paid for as it is done
 export const HIRE_KEEP = 0;             // men a place keeps back from hiring
 export const GLUT = 0.1;                // each one of a thing a place is sold knocks this share off what it pays for the next
 export const GLUT_FLOOR = 0.4;          // ...down to this share of its own price
@@ -169,6 +173,7 @@ export function deal(world, p, q, msg, say) {
     return say(`Bought ${got} ${ITEMS[id].name.toLowerCase()} in ${q.name} for ${got * price} gold`);
   }
   if (msg.act === 'hire') {
+    if (!m.hire) return say(`Nobody in ${q.name} can be spared for the sea: you'll find hands to hire in a town`);
     const want = Math.max(1, Math.floor(Number(msg.n) || 1));
     const n = Math.min(want, Math.max(0, q.people - HIRE_KEEP), Math.floor(s.crewMax - s.crew), Math.floor(purse(p) / m.hire));
     if (q.people <= HIRE_KEEP) return say(`No more men in ${q.name} want to go to sea`);
@@ -178,14 +183,6 @@ export function deal(world, p, q, msg, say) {
     s.crew += n; q.people -= n;
     world.siteChanged(q);
     return say(`${n} ${n === 1 ? 'man signs' : 'men sign'} on for ${n * m.hire} gold`);
-  }
-  if (msg.act === 'patch') {
-    if (s.hull >= m.patchTo) return say(`The ${q.kind === 'town' ? 'yard' : 'carpenters'} at ${q.name} can do no more for her`);
-    const pts = Math.min(PATCH_STEP, m.patchTo - s.hull), cost = Math.ceil(pts * m.patch);
-    if (!pay(p, cost)) return say(`The carpenters want ${cost} gold`);
-    s.hull += pts; s.leak *= 0.5;
-    world.emit({ t: 'trade', to: p.id, site: q.id, x: q.x, y: q.y });
-    return say(`Patched: her hull is ${Math.round(s.hull)}% (${cost} gold)`);
   }
   return say('They don’t understand what you want');
 }
@@ -202,6 +199,49 @@ export function stow(p, items) {
   }
   if (taken) syncLayout(p.profile.inventory, s);
   return taken;
+}
+
+/**
+ * A tribe's camp (maps.js, kind tribe) has nothing to trade and nothing worth a raid: a captain can only send a party
+ * ashore to explore it, unarmed, once. It's a gamble. They may take the party in and send it back with gifts (goods
+ * of the coast, now and then a curiosity), tend her wounded, or show it a wreck; the camp may be empty when it gets
+ * there; or they may want nothing to do with armed strangers off a ship and come at it out of the trees. Word of a
+ * raid on the coast reaches them too, and makes that likelier.
+ */
+export const TRIBE = Object.freeze({
+  explore: 24,              // seconds the party is ashore
+  attack: 0.35,             // the chance they drive it off...
+  attackRaided: 0.6,        // ...if she has raided a village or town on this coast
+  lost: [2, 5],             // men lost when they do (some only wounded: damage.js, loseCrew)
+  gifts: ['pearls', 'fruit', 'cacao', 'spices', 'mahogany', 'sugar', 'tobacco'],
+});
+
+/**
+ * What a party sent to a tribe's camp comes back with, rolled once (roll: 0..1). raided: has she raided a place on
+ * this coast. Returns { text, attack?: men lost, items?, heal?, rumour? }: the Voyage gives it to her.
+ */
+export function tribeFind(q, s, roll = Math.random(), raided = false, pick = (a) => a[Math.floor(Math.random() * a.length)]) {
+  const A = raided ? TRIBE.attackRaided : TRIBE.attack;
+  if (roll < A) {
+    const [lo, hi] = TRIBE.lost, n = lo + Math.floor(Math.random() * (hi - lo + 1));
+    return { attack: n, text: raided
+      ? `Word of your raid has reached the ${q.name}: they come at your party out of the trees and drive it back to the boats`
+      : `The ${q.name} want nothing to do with armed strangers off a ship: they come at your party out of the trees and drive it back to the boats` };
+  }
+  const u = (roll - A) / (1 - A);
+  if (u < 0.12) {
+    const id = rarePick('village');
+    if (id) return { items: { [id]: 1 }, text: `The ${q.name} take your party in, and their headman sends it back with a gift: ${ITEMS[id].name.toLowerCase()}` };
+  }
+  if (u < 0.62 || (u < 0.75 && !(s.wounded > 0))) {
+    const goods = TRIBE.gifts.filter((k) => ITEMS[k]), a = pick(goods), b = pick(goods);
+    const items = a === b ? { [a]: 2 } : { [a]: 1, [b]: 1 };
+    const said = Object.keys(items).map((k) => ITEMS[k].name.toLowerCase()).join(' and ');
+    return { items, text: `The ${q.name} take your party in, feed it, and send it back with ${said}` };
+  }
+  if (u < 0.75) return { heal: true, text: `The ${q.name} take your party in and their healers tend your wounded: they are on their feet again` };
+  if (u < 0.88) return { rumour: true, text: `A fisherman of the ${q.name} takes your party up a headland and points out a wreck` };
+  return { text: `The camp of the ${q.name} is empty when your party gets there, the fire still warm. They come back with nothing` };
 }
 
 /**

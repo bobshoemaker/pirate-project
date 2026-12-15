@@ -35,15 +35,15 @@ test('sites: a piece sits on the lowest ground under it and hides the footing it
 });
 
 test('sites: every place lays out the same each time, from pieces that exist and that its map loads', async () => {
-  const shapes = { castle: new Set(), fort: new Set(), outpost: new Set(), village: new Set(), town: new Set() };
+  const shapes = { castle: new Set(), fort: new Set(), outpost: new Set(), village: new Set(), town: new Set(), tribe: new Set() };
   for (const m of Object.values(MAPS)) {
     const { sites, hamlets, env, styles } = await ashore(m);
     for (const q of sites) {
-      const settled = !!SITE_KINDS[q.kind].settled;
-      for (const ruin of [false, true]) {
+      const settled = !!SITE_KINDS[q.kind].settled, camp = !!SITE_KINDS[q.kind].native;
+      for (const ruin of camp ? [false] : [false, true]) {     // a tribe's camp is never burned
         const a = siteLayout(q, env, { ruin, sacked: ruin }), b = siteLayout(q, env, { ruin, sacked: ruin });
         assert.deepEqual(a, b, `${q.id} lays out the same twice`);
-        assert.ok(a.list.length >= (settled ? 1 : 4), `${q.id} has ${a.list.length} pieces`);
+        assert.ok(a.list.length >= (settled ? 1 : camp ? 3 : 4), `${q.id} has ${a.list.length} pieces`);
         for (const p of a.list) {
           const art = manifest[p.name];
           assert.ok(art, `${q.id}: ${p.name} is in the manifest`);
@@ -55,7 +55,12 @@ test('sites: every place lays out the same each time, from pieces that exist and
         }
         if (!ruin) {
           shapes[q.kind].add(a.list.map((p) => p.name.replace(/poi_|_(stone|sand|laterite|brick|timber|white|thatch|tile)/g, '')).sort().join(' '));
-          if (settled) {
+          if (camp) {
+            assert.ok(a.homes.length >= 3, `${q.id} has huts`);
+            assert.equal(a.list.filter((p) => p.name === 'poi_hut').length, a.homes.length);
+            assert.equal(a.list.filter((p) => p.name === 'poi_fire').length, 1);
+            for (const p of a.list) assert.ok(env.drawn(p.x, p.y) < 0, `${q.id}: ${p.name} stands in the sea`);
+          } else if (settled) {
             assert.ok(a.homes.length >= 1, `${q.id} has houses`);
             assert.equal(a.list.filter((p) => p.name.startsWith('poi_house_')).length, a.homes.length);
             for (const [x, y] of a.homes) assert.ok(env.drawn(x, y) < 0, `${q.id}: a house in the sea`);

@@ -256,19 +256,21 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
   if (hit.kind === 'site') {
     const k = SITE_KINDS[q.kind], settled = k.settled;
     const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
-    const unwelcome = v?.unwelcome?.includes(q.id), explored = v?.explored?.includes(q.id);
+    const remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
     const lines = [], acts = [];
     if (settled) {
       lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, a few men who might go to sea.');
       if (sacked) lines.push('Burned out. There is nobody left.');
       else if (q.raider) lines.push('A landing party is fighting in the streets.');
-      else if (unwelcome) lines.push('They remember your last visit, and will not deal with you.');
+      else if (remembers) lines.push('They remember your last visit, and will not deal with you.');
+      else if (unwelcome) lines.push(`Word of what you did at ${v.raided} has reached them: they will not deal with you.`);
+      else if (q.wants?.length) lines.push(`Short of ${q.wants.map((id) => ITEMS[id]?.name.toLowerCase()).join(', ')}.`);
       else if (q.visitor) lines.push('A party is ashore, looking about.');
       if (!sacked) {
         const m = MARKETS[q.kind];
-        acts.push([`Trade: sell goods, hire men (${m.hire} gold each, ${q.people} willing), patch the hull to ${m.patchTo}%`, !unwelcome && !q.raider]);
+        acts.push([`Trade: sell goods for coin from their strongbox (about ${Math.round(q.loot)}), buy stores, hire men (${m.hire} gold each, ${q.people} willing), patch the hull to ${m.patchTo}%`, !unwelcome && !q.raider]);
         acts.push([explored ? 'Explore inland: your people have seen it all' : `Explore inland: a party of 6 goes ashore for ${m.explore} s`, !unwelcome && !explored && !q.raider]);
-        acts.push([`Raid (H): about ${q.loot} plunder, but they fight, and won't trade with you after`, !q.raider]);
+        acts.push([`Raid (H): what is in their strongbox, but they fight, and no village or town on this coast will deal with you after`, !q.raider]);
       }
     } else {
       const walls = q.walls === 'laterite' ? 'red stone' : q.walls;

@@ -276,6 +276,9 @@
   .quick-slot.compatible { opacity: 1; }
   .quick-slot.blocked img { filter: grayscale(1) brightness(0.7); opacity: 0.6; }
   .quick-slot.blocked .quick-count { color: var(--bad); }
+  /* waiting out a cooldown: the seconds left, over its grayed picture (its card has them in a draining ring) */
+  .quick-slot .quick-cool { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; color: #f3e9cf; text-shadow: 1px 1px 0 #1a1008, -1px 0 0 #1a1008, 0 -1px 0 #1a1008, 1px 0 0 #1a1008; pointer-events: none; }
+  .quick-slot.cooling img { filter: grayscale(1) brightness(0.45); opacity: 0.7; }
   .quick-slot.compatible { outline: 2px solid var(--ok); outline-offset: -2px; }
   .quick-slot:hover.filled:not(.blocked) { filter: brightness(1.15); }
   #quickbar.dragging .quick-slot { cursor: var(--saber, grabbing); }

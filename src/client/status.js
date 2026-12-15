@@ -1,7 +1,8 @@
 /**
  * Status icons: a row of little pictures over a ship's name at sea, one for each thing in effect on her (her stores
- * working, a fire, the hands' cooldowns), and the card that says what one means while the pointer is on
- * it. Her own ship's row stands over her alone; she has no name over her.
+ * working, a fire), and the card that says what one means while the pointer is on it. The waits before a store can be
+ * used again (the repair kit's, the hands' at a job) are not here: they show on the quick bar's sockets
+ * (src/client/quickbar.js). Her own ship's row stands over her alone; she has no name over her.
  *
  * Each sits in a thin ring, green for a buff and red for a nerf, that drains as its time runs out.
  *
@@ -10,7 +11,7 @@
  *
  * Of her own ship she knows everything. Of another ship she sees only what shows from outside, carried in the
  * snapshot's flags (src/sim/protocol.js): fire, smoke, grog, tallow, a wet deck, a stimulant, with the seconds each has
- * left sent alongside (src/sim/host.js), not her hands' cooldowns.
+ * left sent alongside (src/sim/host.js).
  */
 import { pixelIcon } from './pixicons.js';
 import { STORE_USE } from '../sim/ship.js';
@@ -25,7 +26,7 @@ const ART = { k: '#17100a', h: '#fff6dc', s: '#e9dab2', S: '#bfa97c', m: '#8a745
 export const STATUS_ROOM = 8.7;
 
 const pct = (k) => Math.round((k - 1) * 100) + '%';
-const BOOST_TIME = 20, REPAIR_TIME = 15;     // a sail stimulant's run and a repair kit's cooldown (CONSUMABLES, src/sim/inventory.js)
+const BOOST_TIME = 20;     // a sail stimulant's run (CONSUMABLES, src/sim/inventory.js)
 
 /**
  * The ring round a status icon, 28 px at one px to the pixel (painted by ringURL in src/client/gilt.js): the gauge's rim bent into a
@@ -53,10 +54,9 @@ export function ringAt(x, y, L = LIGHT) {
 }
 /**
  * Each status: its picture, its name, and what it does, said for her own ship (own) or another (theirs). kind: a buff
- * (green ring) or a nerf (red ring), for the ship it is on. The repair kit's ring is green: it is up because her hull
- * has just been patched, and the wait for the next kit is the smaller part of that. left: the field holding the seconds it has to run, of
+ * (green ring) or a nerf (red ring), for the ship it is on. left: the field holding the seconds it has to run, of
  * total; the ring round it drains as they run out. A fire has no time to run: its ring is how far it has spread.
- * In the order the row shows them: what hurts first, then her stores at work, then the hands' cooldowns.
+ * In the order the row shows them: what hurts first, then her stores at work.
  */
 export const STATUSES = [
   {
@@ -192,48 +192,6 @@ export const STATUSES = [
     own: 'Her deck is wet from the fire buckets: a fire dies faster, and new ones take half as often.',
     theirs: 'Her deck is awash: fires take on her half as often.',
   },
-  {
-    key: 'busy', title: 'Hands busy', kind: 'nerf', total: STORE_USE.mend, left: 'mendCooldown', mine: true, icon: pixelIcon([   // a sandglass, the sand running
-      '................',
-      '...WLLLLLLLLW...',
-      '...WwwwwwwwwW...',
-      '....Us....sU....',
-      '....UyyyyyyU....',
-      '.....UyyyyU.....',
-      '......UyyU......',
-      '.......yy.......',
-      '......U.yU......',
-      '.....U..y.U.....',
-      '....U..yy..U....',
-      '....U.yyyy.U....',
-      '....UyyyyyyU....',
-      '...WLLLLLLLLW...',
-      '...WwwwwwwwwW...',
-      '................',
-    ], ART),
-    own: 'The hands are at a job: fire buckets, canvas, the surgeon’s chest and a spare spar wait till it is done.',
-  },
-  {
-    key: 'repair', title: 'Repair kit cooling', kind: 'buff', total: REPAIR_TIME, left: 'repairCooldown', mine: true, icon: pixelIcon([   // a carpenter's hammer
-      '................',
-      '................',
-      '................',
-      '.......in.......',
-      '......Iiin......',
-      '......iIiin.....',
-      '.......iIiin....',
-      '........iIiin...',
-      '.......LwiiinN..',
-      '......Lw..inn...',
-      '.....Lw....N....',
-      '....Lw..........',
-      '...Lw...........',
-      '..Lw............',
-      '................',
-      '................',
-    ], ART),
-    own: 'The carpenter is still at the last patch: the next hull repair kit waits till this runs out.',
-  },
 ];
 const BY_KEY = new Map(STATUSES.map((d) => [d.key, d]));
 
@@ -246,7 +204,6 @@ export function statusesOf(s, own, timers = own ? s : null) {
   const out = [];
   if (!s) return out;
   for (const d of STATUSES) {
-    if (d.mine && !own) continue;
     const on = d.on ? d.on(s) : own ? s[d.left] > 0 : !!s[d.flag];
     if (!on) continue;
     const left = d.left && timers?.[d.left] > 0 ? timers[d.left] : null;
@@ -265,8 +222,7 @@ export const STATUS_ROW = 4, STATUS_SOON = 5;
 /**
  * A ship's statuses (statusesOf) split into those the row shows and those folded into the "+N" after them:
  * { shown, more }, both in the order they came. Up to one past the row's count all show, since a "+1" would take the
- * room of the picture it hides. Past that the first four show: what hurts, then her stores at work, so the hands'
- * cooldowns fold first. A folded one with under STATUS_SOON seconds left changes places with the last in the row whose
+ * room of the picture it hides. Past that the first four show: what hurts, then her stores at work, in that order. A folded one with under STATUS_SOON seconds left changes places with the last in the row whose
  * time is not as short, so it is seen running out; one with no time to run (a fire) keeps its place.
  */
 export function foldStatuses(list, row = STATUS_ROW) {

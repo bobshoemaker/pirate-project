@@ -1,6 +1,7 @@
 // Made by tools/build_supplies.py --icons and tools/build_equipment.py --icons: for each item drawn square on, as stowed (flat) and turned a quarter
 // (turned), in pixels of its picture: [width, height, depth of its foot, and the box of the thing itself without
-// its shadow: left, top, width, height].
+// its shadow: left, top, width, height]; and for a gun or fitting, the parts that have a picture to lay over its own
+// (<item>+<part>.png, and -turned).
 export default {
  "round_shot_1": {
   "flat": [
@@ -4754,6 +4755,309 @@ export default {
    0,
    30,
    27
+  ]
+ },
+ "repair": {
+  "flat": [
+   36,
+   29,
+   26,
+   0,
+   0,
+   31,
+   24
+  ],
+  "turned": [
+   33,
+   35,
+   26,
+   0,
+   0,
+   31,
+   32
+  ]
+ },
+ "repair_large": {
+  "flat": [
+   46,
+   44,
+   27,
+   0,
+   0,
+   36,
+   39
+  ],
+  "turned": [
+   43,
+   53,
+   29,
+   0,
+   0,
+   34,
+   47
+  ]
+ },
+ "boost": {
+  "flat": [
+   40,
+   42,
+   16,
+   0,
+   0,
+   28,
+   36
+  ],
+  "turned": [
+   29,
+   50,
+   23,
+   0,
+   0,
+   18,
+   36
+  ]
+ },
+ "upgrade_quarters": {
+  "flat": [
+   42,
+   63,
+   46,
+   0,
+   6,
+   32,
+   53
+  ],
+  "turned": [
+   67,
+   52,
+   26,
+   0,
+   9,
+   58,
+   37
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "hammocks",
+   "armschest"
+  ]
+ },
+ "upgrade_gunners": {
+  "flat": [
+   37,
+   58,
+   53,
+   0,
+   2,
+   34,
+   54
+  ],
+  "turned": [
+   70,
+   34,
+   27,
+   0,
+   3,
+   67,
+   29
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "quadrant",
+   "measures",
+   "drillbook",
+   "linstocks"
+  ]
+ },
+ "upgrade_carpenter": {
+  "flat": [
+   40,
+   75,
+   53,
+   0,
+   1,
+   33,
+   70
+  ],
+  "turned": [
+   80,
+   47,
+   27,
+   0,
+   0,
+   68,
+   43
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "toolchest",
+   "plugs",
+   "sparetimber"
+  ]
+ },
+ "upgrade_sailmaker": {
+  "flat": [
+   37,
+   59,
+   50,
+   0,
+   0,
+   31,
+   56
+  ],
+  "turned": [
+   69,
+   38,
+   26,
+   0,
+   5,
+   64,
+   30
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "palm",
+   "sparecanvas",
+   "twine"
+  ]
+ },
+ "upgrade_surgeon": {
+  "flat": [
+   37,
+   61,
+   52,
+   0,
+   1,
+   30,
+   57
+  ],
+  "turned": [
+   71,
+   39,
+   25,
+   0,
+   4,
+   66,
+   32
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "medicine",
+   "amputation",
+   "loblolly"
+  ]
+ },
+ "upgrade_marines": {
+  "flat": [
+   36,
+   60,
+   55,
+   0,
+   2,
+   32,
+   56
+  ],
+  "turned": [
+   74,
+   34,
+   26,
+   0,
+   4,
+   70,
+   27
+  ],
+  "parts": [
+   "axes",
+   "grenadoes",
+   "nettings",
+   "rum",
+   "articles",
+   "rifles",
+   "pouches",
+   "tops"
+  ]
+ },
+ "upgrade_bosun": {
+  "flat": [
+   40,
+   62,
+   55,
+   0,
+   6,
+   36,
+   54
+  ],
+  "turned": [
+   75,
+   39,
+   29,
+   0,
+   7,
+   70,
+   30
+  ],
+  "parts": [
+   "rum",
+   "articles",
+   "call",
+   "watchbill"
+  ]
+ },
+ "upgrade_hold": {
+  "flat": [
+   70,
+   46,
+   25,
+   0,
+   1,
+   62,
+   40
+  ],
+  "turned": [
+   41,
+   68,
+   49,
+   0,
+   0,
+   30,
+   59
+  ],
+  "parts": [
+   "dunnage",
+   "stowplan",
+   "ballast",
+   "cargonets"
+  ]
+ },
+ "upgrade_strongbox": {
+  "flat": [
+   72,
+   47,
+   26,
+   0,
+   1,
+   62,
+   38
+  ],
+  "turned": [
+   42,
+   69,
+   49,
+   0,
+   0,
+   31,
+   64
+  ],
+  "parts": [
+   "dunnage",
+   "stowplan",
+   "ballast",
+   "cargonets"
   ]
  }
 };

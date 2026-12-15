@@ -1,30 +1,148 @@
 /** One catalog for server validation and merchant menus. */
 import { ITEMS, add, entryId, entryLeft, takeLots, plainItem } from './inventory.js';
 import { CLASSES, WORK } from '../ships.js';
+import { setContracts } from './deeds.js';
+import { RARES, RARE_FENCE, isRare, rareRep, rareNotes } from './rares.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
 /** The parts a trader sells (src/ships.js WORK sold), at the tier each is sold at. */
 const partStock = (t) => Object.keys(WORK).filter(w => WORK[w].sold?.[0]===t).map(w => ({item:'part_'+w,tier:WORK[w].sold[1]})).sort((a,b)=>a.tier-b.tier);
 export const TIERS = [0,100,300];
 export const TRADERS = {
- mara:{name:'Mara Vane',role:'Shipwright',greeting:'A sound hull. True guns. Come home in one piece.',offers:[...stock(1,'battery_light battery_medium battery_falconet'),...fittings(1,'stern canvas swivels grapnels'),...stock(2,'battery_heavy battery_carronade battery_culverin'),...fittings(2,'oak bulkheads pumps magazine slings locks maneuvering sprinter ribs hoist furnace ram'),...stock(3,'battery_long'),...fittings(3,'copper chasers racing ironbands mortar'),...partStock('mara')],deliveries:[{fruit:4,pearls:1},{fruit:6,jewels:2}],tasks:['Workshop provisions','A commission in emerald']},
- inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair fire_buckets canvas_bolt round_shot_1 chain_shot_1 grapeshot_1 swivel_shot_1 mortar_shell_1 planks_1'),...stock(2,'boost grog tallow surgeon_chest planks_2'),...stock(3,'repair_large spare_spar smoke_pots powder_keg planks_3'),...partStock('inez')],deliveries:[{fruit:3},{fruit:6,pearls:2}],tasks:['Fresh provisions','A captain’s reserve']},
- elias:{name:'Elias Rook',role:'Fleet broker',greeting:'Every hull has a future. Choose yours.',offers:[...stock(1,'sloop'),...stock(2,'brig'),...stock(3,'frigate')],deliveries:[{fruit:6,pearls:2},{fruit:8,jewels:3}],tasks:['Provision the dockyard','The admiral’s commission']},
- nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines'),...partStock('nessa')],deliveries:[{fruit:4,pearls:1},{fruit:6,pearls:2,jewels:1}],tasks:['Feed the dockhands','Win the veterans’ trust']},
- tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')],deliveries:[{fruit:4,pearls:2},{fruit:6,jewels:2}],tasks:['A modest introduction','A valuable acquaintance']},
+ mara:{name:'Mara Vane',role:'Shipwright',greeting:'A sound hull. True guns. Come home in one piece.',offers:[...stock(1,'battery_light battery_medium battery_falconet'),...fittings(1,'stern canvas swivels grapnels'),...stock(2,'battery_heavy battery_carronade battery_culverin'),...fittings(2,'oak bulkheads pumps magazine slings locks maneuvering sprinter ribs hoist furnace ram'),...stock(3,'battery_long'),...fittings(3,'copper chasers racing ironbands mortar'),...partStock('mara')]},
+ inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair fire_buckets canvas_bolt round_shot_1 chain_shot_1 grapeshot_1 swivel_shot_1 mortar_shell_1 planks_1'),...stock(2,'boost grog tallow surgeon_chest planks_2'),...stock(3,'repair_large spare_spar smoke_pots powder_keg planks_3'),...partStock('inez')]},
+ elias:{name:'Elias Rook',role:'Fleet broker',greeting:'Every hull has a future. Choose yours.',offers:[...stock(1,'sloop'),...stock(2,'brig'),...stock(3,'frigate')]},
+ nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines'),...partStock('nessa')]},
+ tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')]},
 };
 export const trader = id => Object.hasOwn(TRADERS,id) ? TRADERS[id] : null;
-export function progress(saved,id) {
- const completed=[];
- for(let i=1;i<=2;i++) {const key=`${id}_${i}`;if(!Array.isArray(saved?.completed)||!saved.completed.includes(key))break;completed.push(key);}
- return {completed,rep:TIERS[completed.length],tier:completed.length+1};
+/**
+ * Who wants each trade good (src/sim/inventory.js, kind 'loot'): that trader buys it at its full price, more as they
+ * trust you (TIER_BONUS a tier past the first). Old Tom, the fence, buys any trade good, and the ones that are not his
+ * at FENCE of their price.
+ */
+export const GOOD_BUYERS = Object.freeze({
+ iron:'mara', mahogany:'mara', pine_tar:'mara',
+ fruit:'inez', sugar:'inez', spices:'inez',
+ silk:'elias', indigo:'elias', cacao:'elias',
+ rum:'nessa', tobacco:'nessa',
+ jewels:'tom', pearls:'tom', silver:'tom',
+});
+export const FENCE = 0.75;
+export const TIER_BONUS = 10;     // percent
+/** The trade goods a trader wants, in the order of the list. */
+export const goodsOf = id => Object.keys(GOOD_BUYERS).filter(g => GOOD_BUYERS[g]===id);
+/** Whether a trader will buy a thing: what is theirs, and Old Tom any trade good. */
+export const buys = (id,item) => ownerOf(item)===id || (id==='tom' && ITEMS[item]?.kind==='loot');
+/** Whether a trader will look at a thing to say if they want it: any trader, any rare find (src/sim/rares.js). */
+export const shows = (id,item) => Object.hasOwn(TRADERS,id) && isRare(item);
+/**
+ * Reputation with each trader is earned two ways: by selling them the trade goods they want (REP_GOLD gold of their
+ * price to a point of it; Old Tom gives none for what he only fences), and by doing their contracts (CONTRACTS). It
+ * never goes down. Their tier, and what they will sell, goes up with it: TIERS is the reputation each tier needs.
+ *
+ * A trader always has up to ACTIVE contracts open, picked from their list among those their tier allows, the ones done
+ * fewest times first. What a captain does counts on them (src/sim/deeds.js); one done is claimed at the hideout for its
+ * reputation, and another takes its place.
+ */
+export const REP_GOLD = 10;
+export const ACTIVE = 2;
+const contract = (id, tier, name, text, deed, n, rep) => Object.freeze({ id, tier, name, text, deed, n, rep });
+export const CONTRACTS = Object.freeze({
+ mara: [
+  contract('mara_salvage', 1, 'Timber from the wrecks', 'Salvage 2 derelict wrecks', 'salvage', 2, 30),
+  contract('mara_sound', 1, 'Bring her home whole', 'Get out of a voyage with her hull above half', 'escape_sound', 1, 25),
+  contract('mara_mod', 1, 'Try the new work', 'Fit 3 parts into your guns or fittings, each a kind of work that piece has not had before', 'mod', 3, 30),
+  contract('mara_fort', 2, 'Proof of the guns', 'Carry 2 forts or outposts', 'raid_fort', 2, 50),
+  contract('mara_navy', 2, 'Against the King’s ships', 'Sink 2 warships', 'sink_navy', 2, 60),
+  contract('mara_castle', 3, 'Breach the walls', 'Carry a castle', 'raid_castle', 1, 80),
+ ],
+ inez: [
+  contract('inez_search', 1, 'Nothing left behind', 'Search 4 crates of sunk ships', 'search', 4, 25),
+  contract('inez_explore', 1, 'Fresh water and news', 'Explore 2 towns or villages', 'explore', 2, 25),
+  contract('inez_full', 1, 'A full hold', 'Get out of a voyage with the hold at least half full', 'escape_full', 1, 30),
+  contract('inez_escape', 2, 'Come back, and again', 'Get out of 3 voyages', 'escape', 3, 50),
+  contract('inez_village', 2, 'Stores from ashore', 'Raid 2 villages', 'raid_village', 2, 50),
+  contract('inez_rich', 3, 'A rich return', 'Get out of 2 voyages with 400 gold or more aboard', 'escape_rich', 2, 80),
+ ],
+ elias: [
+  contract('elias_merchant', 1, 'Clear the competition', 'Sink 2 merchantmen', 'sink_merchant', 2, 30),
+  contract('elias_board', 1, 'Hulls for the yard', 'Carry a ship by boarding', 'board', 1, 30),
+  contract('elias_prize', 1, 'A prize to sell', 'Bring a prize home', 'prize_home', 1, 40),
+  contract('elias_prizes', 2, 'A fleet of prizes', 'Bring 2 prizes home', 'prize_home', 2, 60),
+  contract('elias_navy', 2, 'Fewer patrols', 'Sink 3 warships', 'sink_navy', 3, 60),
+  contract('elias_treasure', 3, 'The galleon', 'Take or sink the treasure galleon', 'treasure', 1, 100),
+ ],
+ nessa: [
+  contract('nessa_board', 1, 'Steel for the boarders', 'Carry 2 ships by boarding', 'board', 2, 35),
+  contract('nessa_recruit', 1, 'New hands', 'Sign on 6 men at sea: castaways, a raid’s prisoners, islanders', 'recruit', 6, 30),
+  contract('nessa_village', 1, 'Hands from the villages', 'Raid a village', 'raid_village', 1, 25),
+  contract('nessa_town', 2, 'Press gang', 'Sack a town', 'raid_town', 1, 50),
+  contract('nessa_pirate', 2, 'Settle old scores', 'Sink 3 pirate ships', 'sink_pirate', 3, 55),
+  contract('nessa_veterans', 3, 'Veterans', 'Carry 4 ships by boarding', 'board', 4, 80),
+ ],
+ tom: [
+  contract('tom_rich', 1, 'Something for the fence', 'Get out of a voyage with 400 gold or more aboard', 'escape_rich', 1, 30),
+  contract('tom_pirate', 1, 'Rivals', 'Sink 2 pirate ships', 'sink_pirate', 2, 30),
+  contract('tom_fort', 1, 'The strongroom', 'Carry a fort or outpost', 'raid_fort', 1, 35),
+  contract('tom_town', 2, 'A quiet word in town', 'Sack a town', 'raid_town', 1, 50),
+  contract('tom_castle', 2, 'The governor’s silver', 'Carry a castle', 'raid_castle', 1, 70),
+  contract('tom_treasure', 3, 'Spanish silver', 'Take or sink the treasure galleon', 'treasure', 1, 100),
+ ],
+});
+const CONTRACT_BY_ID = new Map(Object.values(CONTRACTS).flat().map((c) => [c.id, c]));
+export const contractById = (id) => CONTRACT_BY_ID.get(id) || null;
+setContracts(contractById);
+/** The tier a trader's reputation earns. */
+export const tierOf = (rep) => TIERS.filter((t) => rep >= t).length;
+const count = (n) => (Number.isSafeInteger(n) && n > 0 ? Math.min(n, 1e6) : 0);
+/** Open new contracts in the free places, the ones done fewest times first, among those the tier allows. */
+function refill(st, id) {
+ while (st.active.length < ACTIVE) {
+  const open = (CONTRACTS[id] || []).filter((c) => c.tier <= st.tier && !st.active.some((a) => a.id === c.id));
+  if (!open.length) break;
+  const next = open.reduce((best, c) => ((st.done[c.id] || 0) < (st.done[best.id] || 0) ? c : best));
+  st.active.push({ id: next.id, have: 0 });
+ }
+}
+/**
+ * A trader's standing with a captain, from what was saved: { v: 2, rep, tier, active: [{ id, have }], done: { id: n } }.
+ * A captain from before reputation was earned this way has the reputation their old deliveries had unlocked.
+ */
+export function progress(saved, id) {
+ let rep = 0;
+ if (saved?.v === 2) rep = count(saved.rep);
+ else {
+  let n = 0;
+  for (let i = 1; i <= 2; i++) { if (!Array.isArray(saved?.completed) || !saved.completed.includes(`${id}_${i}`)) break; n++; }
+  rep = TIERS[n];
+ }
+ const done = {};
+ for (const [k, n] of Object.entries(saved?.v === 2 && saved.done ? saved.done : {})) if (contractById(k)?.id.startsWith(id + '_') && count(n)) done[k] = count(n);
+ const active = [];
+ for (const a of saved?.v === 2 && Array.isArray(saved.active) ? saved.active : []) {
+  const c = contractById(a?.id);
+  if (c && c.id.startsWith(id + '_') && !active.some((b) => b.id === c.id) && active.length < ACTIVE) active.push({ id: c.id, have: Math.min(c.n, count(a.have)) });
+ }
+ const st = { v: 2, rep, tier: tierOf(rep), active, done };
+ refill(st, id);
+ return st;
+}
+/** Reputation earned with a trader: their tier goes up with it, and they may have more contracts to offer. Returns words for a new tier. */
+export function earnRep(profile, id, n) {
+ const st = profile.traders[id] = progress(profile.traders[id], id), was = st.tier;
+ st.rep = Math.min(1e6, st.rep + Math.max(0, Math.floor(n)));
+ st.tier = tierOf(st.rep);
+ refill(st, id);
+ return st.tier > was ? ` ${TRADERS[id].name} trusts you more: tier ${['I', 'II', 'III'][st.tier - 1]}.` : '';
 }
 export function initTraders(profile) {
  profile.traders=Object.fromEntries(Object.keys(TRADERS).map(id=>[id,progress(profile.traders?.[id],id)]));
+ profile.rares=rareNotes(profile.rares,Object.keys(TRADERS));
  return profile.traders;
 }
 export function ownerOf(id) {
- if(ITEMS[id]?.kind==='loot')return 'tom';
+ if(ITEMS[id]?.kind==='loot')return GOOD_BUYERS[id] || RARES[id]?.buyer || 'tom';
  if(ITEMS[id]?.kind==='part'&&!WORK[id.slice(5)]?.sold)return 'tom';     // a part found at sea only: the fence buys it
  id=plainItem(id);      // a modified piece is bought back by whoever sells the plain one
  if(id==='upgrade_strongbox')return 'mara';
@@ -34,9 +152,12 @@ export function offerInfo(id,offer) {
  const d=id==='elias'?CLASSES[offer.item]:ITEMS[offer.item];
  return {...offer,name:d.name,price:id==='elias'?d.value:d.price,description:id==='elias'?`${d.cargoSlots} cargo cells. Standard battery included. Added to your fleet without changing your active vessel.`:d.description};
 }
-export function sellPrice(id,state={}) {
+/** What a trader pays for one of a thing (to: the trader; by default whoever wants it). */
+export function sellPrice(id,state={},to=ownerOf(id)) {
  const d=ITEMS[id];if(!d)return 0;
- return d.kind==='loot'?Math.floor(d.price*(100+(progress(state.tom,'tom').tier-1)*10)/100):Math.floor(d.price/2);
+ if(d.kind!=='loot')return Math.floor(d.price/2);
+ if(to!==ownerOf(id))return to!=='tom'?0:Math.floor(d.price*(isRare(id)?RARE_FENCE:FENCE));
+ return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100);
 }
 export function traderCommand(world,p,msg,say) {
  const {profile,ship}=p, inv=profile.inventory, t=trader(msg.trader);
@@ -44,24 +165,36 @@ export function traderCommand(world,p,msg,say) {
  if(!t)return say('Choose a trader');
  const state=profile.traders[msg.trader], current=progress(state,msg.trader),qty=msg.qty===undefined?1:msg.qty;
  if(!Number.isSafeInteger(qty)||qty<1||qty>1000000)return say('Choose a positive whole quantity');
- if(msg.action==='deliver') {
-  const index=t.deliveries.findIndex((_,i)=>msg.contract===`${msg.trader}_${i+1}`);
-  if(index<0 || index!==current.completed.length)return say('That contract is completed or not yet available');
-  const needs=t.deliveries[index];
-  if(!Object.entries(needs).every(([id,n])=>(inv.stash[id]||0)>=n))return say('Store all required delivery goods at home first');
-  for(const [id,n] of Object.entries(needs))add(inv.stash,id,-n);
-  profile.traders[msg.trader]=progress({completed:[...current.completed,msg.contract]},msg.trader);
-  return say(`Delivery complete. ${t.name}: tier ${index+2} unlocked.`);
+ if(msg.action==='claim') {
+  const st=profile.traders[msg.trader]=current, open=st.active.find(a=>a.id===msg.contract), c=open&&contractById(open.id);
+  if(!c)return say('That contract is not open with this trader');
+  if(open.have<c.n)return say(`Not done yet: ${open.have} of ${c.n}`);
+  st.active=st.active.filter(a=>a!==open); st.done[c.id]=(st.done[c.id]||0)+1;
+  const more=earnRep(profile,msg.trader,c.rep);
+  return say(`Contract done: ${c.name}. +${c.rep} reputation with ${t.name}.${more}`);
+ }
+ if(msg.action==='show') {
+  if(!shows(msg.trader,msg.item))return say('Only a rare find needs showing');
+  if(!(inv.stash[msg.item]>0))return say('Bring it to the hideout: it must be in your stash');
+  const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS)),name=ITEMS[msg.item].name.toLowerCase();
+  if(ownerOf(msg.item)===msg.trader){notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];return say(`${t.name} looks the ${name} over: "I’ll give you ${sellPrice(msg.item,profile.traders,msg.trader)} gold for that."`);}
+  if(!notes.known[msg.item]){const no=notes.tried[msg.item]||=[];if(!no.includes(msg.trader))no.push(msg.trader);}
+  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll fence it for ${sellPrice(msg.item,profile.traders,'tom')} gold.`:`${t.name} has no use for the ${name}.`);
  }
  if(msg.action==='sell') {
-  if(ownerOf(msg.item)!==msg.trader || !ITEMS[msg.item])return say('This trader does not buy that item');
+  if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
   // a lot partly used (shot fired from it) fetches its share: the last lots in the stash go, as takeLots takes them
-  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders), full=ITEMS[msg.item].count||1;
+  const lots=(inv.layout?.stash||[]).filter(e=>e&&entryId(e)===msg.item).slice(-qty), each=sellPrice(msg.item,profile.traders,msg.trader), full=ITEMS[msg.item].count||1;
   const value=lots.length===qty?lots.reduce((v,e)=>v+Math.floor(each*entryLeft(e)/full),0):each*qty;
   if(!Number.isSafeInteger(profile.gold+value))return say('Gold limit reached');
   if(lots.length===qty)takeLots(inv,'stash',msg.item,qty);else add(inv.stash,msg.item,-qty);
-  profile.gold+=value;return say(`Sold to ${t.name} for ${value} gold`);
+  profile.gold+=value;
+  // what a trader wants, sold to them, earns their trust: a point for each REP_GOLD gold of its price
+  const rep=ownerOf(msg.item)===msg.trader&&ITEMS[msg.item].kind==='loot'?(isRare(msg.item)?rareRep(msg.item)*qty:Math.floor(ITEMS[msg.item].price*qty/REP_GOLD)):0;
+  if(isRare(msg.item)&&ownerOf(msg.item)===msg.trader){const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS));notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];}
+  const more=rep?earnRep(profile,msg.trader,rep):'';
+  return say(`Sold to ${t.name} for ${value} gold${rep?`, and ${rep} reputation`:''}.${more}`);
  }
  const offer=t.offers.find(o=>o.item===msg.item);
  if(!offer || (msg.action==='ship')!==(msg.trader==='elias'))return say('That offer is not sold here');

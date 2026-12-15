@@ -17,6 +17,7 @@
  * The rules are here; the Voyage (src/sim/voyage.js) runs them and the parties.
  */
 import { ITEMS, add, syncLayout, weight, canPack, takeLots, entryLeft } from './inventory.js';
+import { RARE_PLACES, rarePick } from './rares.js';
 
 export const MARKETS = {
   //          sell: share of an item's price paid; hire: gold a man; patch: gold a point of hull, up to patchTo%;
@@ -30,7 +31,7 @@ export const HIRE_KEEP = 0;             // men a place keeps back from hiring
 /** What a place pays for one of an item, or 0 if it won't buy it. */
 export function salePrice(kind, id) {
   const m = MARKETS[kind], it = ITEMS[id];
-  if (!m || !it || it.kind === 'battery' || id === 'treasure') return 0;
+  if (!m || !it || it.kind === 'battery') return 0;
   return Math.max(1, Math.floor(it.price * m.sell));
 }
 
@@ -103,9 +104,14 @@ export function stow(p, items) {
  */
 export function exploreFind(q, s, roll = Math.random(), pick = (a) => a[Math.floor(Math.random() * a.length)]) {
   const town = q.kind === 'town';
+  // now and then the party comes back with a curiosity it was offered (src/sim/rares.js)
+  if (roll < RARE_PLACES.market.chance) {
+    const id = rarePick('market');
+    if (id) return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with something odd: ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought from a sailor down on his luck' : 'traded for a knife and some news'}` };
+  }
   if (roll < 0.32 && ITEMS.pearls) {
     // only what the game has: the item list changes, and a find must never name something that isn't
-    const id = pick((town ? ['pearls', 'jewels', 'repair_large', 'repair', 'boost'] : ['fruit', 'fruit', 'pearls', 'repair', 'boost']).filter((k) => ITEMS[k]));
+    const id = pick((town ? ['pearls', 'jewels', 'tobacco', 'indigo', 'rum', 'repair_large', 'repair', 'boost'] : ['fruit', 'fruit', 'sugar', 'cacao', 'mahogany', 'pearls', 'repair', 'boost']).filter((k) => ITEMS[k]));
     return { items: { [id]: 1 }, text: `Your party comes back from ${q.name} with ${ITEMS[id].name.toLowerCase()}, ${town ? 'bought cheap in the market' : 'given in return for news of the world'}` };
   }
   if (roll < 0.55) return { rumour: true, text: `${town ? 'Sailors in the taverns' : 'Fishermen'} at ${q.name} tell of a wreck` };

@@ -17,9 +17,10 @@ import { ITEMS, SUPPLY_LINES, entryId, entryLeft, isTurned, equipmentIds } from 
 
 /** What a thing sounds like when it is put down: one of the loot_ sounds. */
 const MATERIAL = {
-  jewels: 'jewels', pearls: 'jewels', treasure: 'jewels',
+  jewels: 'jewels', pearls: 'jewels', silver: 'iron',
   fruit: 'crate', spices: 'crate', repair: 'crate', repair_large: 'crate',
   silk: 'cloth', boost: 'glass', iron: 'iron', coin: 'jewels',
+  mahogany: 'wood', pine_tar: 'wood', rum: 'wood', cacao: 'cloth', tobacco: 'cloth', sugar: 'crate', indigo: 'crate',
   upgrade_ironbands: 'iron', upgrade_copper: 'iron', upgrade_slings: 'iron', upgrade_chasers: 'iron', upgrade_swivels: 'iron', upgrade_locks: 'iron',
   upgrade_furnace: 'iron', upgrade_grapnels: 'iron', upgrade_mortar: 'iron', upgrade_hoist: 'iron', upgrade_ram: 'iron',
   upgrade_ribs: 'wood', upgrade_oak: 'wood', upgrade_spars: 'wood', upgrade_stern: 'wood', upgrade_bulkheads: 'wood', upgrade_pumps: 'wood',

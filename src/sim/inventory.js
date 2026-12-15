@@ -3,6 +3,7 @@ import { partCommand } from './parts.js';
 /** Persistent item ownership. All mutations are validated by the simulation. */
 import { CLASSES, BATTERY, UPGRADES, WORK, MOUNTS, GRADES, SOUND, defaultLoadout, baseOf, workFits, withWork, withGrade, gradeOf, workOf, pieceOf, pieceId } from '../ships.js';
 import { STORE_USE } from './ship.js';
+import { RARE_ITEMS, LEGENDARY } from './rares.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
 // cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
@@ -23,12 +24,30 @@ const PLAIN_ITEMS = ({
   smoke_pots: { name: 'Smoke pots', kind: 'consumable', weight: 8, price: 90, icon: 'smoke_pots', description: 'Hides your ship in thick smoke for 15 seconds. Enemy shots aimed at you scatter far more widely, and their swivels and muskets hit less.' },
   tallow: { name: 'Cask of tallow', kind: 'consumable', weight: 14, price: 60, icon: 'tallow', description: 'For 60 seconds your ship sails 12% faster, speeds up quicker and loses only half as much speed in turns.' },
   powder_keg: { name: 'Powder keg', kind: 'consumable', weight: 18, price: 75, icon: 'powder_keg', description: 'A floating bomb you drop behind your ship. After a few seconds it is ready, and it explodes when any ship touches it, yours too. A cannonball or an explosion close by also sets it off, and it blows up on its own after 40 seconds.' },
-  jewels: { name: 'Emerald necklace', kind: 'loot', price: 240, icon: 'jewels', description: 'Valuable loot: sell it at the hideout.' },
-  fruit: { name: 'Tropical fruit', kind: 'loot', price: 28, icon: 'fruit', description: 'Cheap trade goods: sell them at home.' },
-  pearls: { name: 'Pearl necklace', kind: 'loot', price: 80, icon: 'jewels', description: 'Valuable loot: sell it at the hideout.' },
-  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'fruit', description: 'Valuable cargo that takes little room: sell it to Old Tom.' },
-  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'fruit', description: 'Light and valuable cargo. Press R while carrying it to turn it and fit it into a crowded hold.' },
-  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'hull', description: 'Heavy and worth little: leave it behind when you find better cargo.' },
+  // Trade goods (kind 'loot'). Each is wanted by one trader at the hideout (src/sim/traders.js GOOD_BUYERS), who pays
+  // its full price for it; Old Tom fences any of them, for less. What each is found in: src/sim/inventory.js GOODS_FINDS,
+  // the raids' SITE_GOODS, the parties' finds ashore (src/sim/settlements.js) and the treasure galleon's hold.
+  // Mara Vane, the shipwright
+  iron: { name: 'Salvaged iron', kind: 'loot', size: [2,1], weight: 35, price: 60, icon: 'iron', description: 'Old fastenings and ballast pigs from a wreck: heavy and worth little, except to a shipwright.' },
+  mahogany: { name: 'Mahogany logs', kind: 'loot', size: [3,1], weight: 45, price: 95, icon: 'mahogany', description: 'Hard red timber cut ashore: long and heavy. A shipwright builds with it.' },
+  pine_tar: { name: 'Pine tar barrel', kind: 'loot', size: [1,1], weight: 25, price: 45, icon: 'pine_tar', description: 'Pitch for paying seams and tarring rigging: small, but heavy for what it is worth.' },
+  // Inez Salcedo, the quartermaster
+  fruit: { name: 'Tropical fruit', kind: 'loot', size: [2,1], price: 28, icon: 'fruit', description: 'Cheap and bulky, but a quartermaster always needs fresh food for the next voyage.' },
+  sugar: { name: 'Sugar loaves', kind: 'loot', size: [2,1], weight: 25, price: 40, icon: 'sugar', description: 'Cones of brown sugar wrapped in paper: bulky, cheap, and wanted for a ship’s stores.' },
+  spices: { name: 'Spice chest', kind: 'loot', size: [2,1], weight: 15, price: 140, icon: 'spices', description: 'Pepper, cloves and nutmeg: valuable for the room it takes, and kept by a quartermaster.' },
+  // Elias Rook, the fleet broker
+  silk: { name: 'Silk bolts', kind: 'loot', size: [3,1], weight: 12, price: 220, icon: 'silk', description: 'Light and valuable cloth. Press R while carrying it to turn it and fit it into a crowded hold.' },
+  indigo: { name: 'Indigo cakes', kind: 'loot', size: [1,1], weight: 8, price: 150, icon: 'indigo', description: 'Blue dye pressed into cakes: tiny, light and dear. Fine goods for a broker’s buyers.' },
+  cacao: { name: 'Cacao sacks', kind: 'loot', size: [2,1], weight: 20, price: 75, icon: 'cacao', description: 'Sacks of cacao beans, for chocolate in the colonies’ houses: middling value for the room.' },
+  // Nessa Bell, the crew recruiter
+  rum: { name: 'Rum cask', kind: 'loot', size: [2,2], weight: 45, price: 110, icon: 'rum', description: 'A full cask of island rum: big and heavy, and the surest way to good hands at the hideout.' },
+  tobacco: { name: 'Tobacco bales', kind: 'loot', size: [2,1], weight: 18, price: 85, icon: 'tobacco', description: 'Cured leaf in bales: what a crew wants after the rum.' },
+  // Old Tom, the fence
+  jewels: { name: 'Emerald necklace', kind: 'loot', size: [1,1], weight: 3, price: 240, icon: 'jewels', description: 'Gold and green stones: small and very valuable. A fence asks no questions.' },
+  pearls: { name: 'Pearl necklace', kind: 'loot', size: [1,1], weight: 3, price: 80, icon: 'pearls', description: 'A string of pearls: small and valuable. A fence asks no questions.' },
+  silver: { name: 'Silver bars', kind: 'loot', size: [1,1], weight: 30, price: 320, icon: 'silver', description: 'Cast bars from a fort’s strongroom or a treasure galleon: the most value a cell of hold can carry.' },
+  // Rare finds (src/sim/rares.js): curiosities from one kind of place each, wanted by a trader nobody names
+  ...RARE_ITEMS,
   // Supplies for a voyage (sprite stacks and icons: tools/build_supplies.py); count is how many a full lot holds (shown
   // on its cell), unit what they are. Shot comes in lots of one cell each, so a captain chooses how many to carry; planks
   // in three sizes. Shot is used up as the guns fire (spendAmmo): the count says how much is left in a lot
@@ -44,7 +63,6 @@ const PLAIN_ITEMS = ({
   // Coin comes home as gold to the captain's name (takeGold). A chest to carry more in less room is meant to come later,
   // as something a captain brings
   coin: { count: 100, unit: 'gold', name: 'Gold', kind: 'gold', size: [1,1], weight: 5, price: 100, icon: 'gold_3', description: 'Gold coins, up to 100 to a pile. They are yours once you get them home.' },
-  treasure: { name: 'Plunder', kind: 'loot', weight: 1, price: 1, icon: 'jewels', description: 'Sell it at the hideout for 1 gold each.' },
   ...Object.fromEntries(Object.keys(BATTERY).map((id) => ['battery_' + id, batteryItem(id)])),
   ...Object.fromEntries(Object.keys(UPGRADES).map((id) => ['upgrade_' + id, upgradeItem(id)])),
   ...Object.fromEntries(Object.keys(WORK).map((w) => ['part_' + w, partItem(w)])),
@@ -107,11 +125,11 @@ function itemDef(k) {
  * Debug: what the debug panel can hand a captain, in its order: every battery, every fitting and every consumable,
  * plain. debugItem(id, grade) is the id of one in a condition (GRADES), or null for anything else.
  */
-export const DEBUG_KINDS = Object.freeze(['battery', 'equipment', 'part', 'consumable']);
+export const DEBUG_KINDS = Object.freeze(['battery', 'equipment', 'part', 'consumable', 'loot']);
 export const debugItems = () => Object.keys(PLAIN_ITEMS).filter((id) => DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind));
 export function debugItem(id, grade = SOUND) {
   if (typeof id !== 'string' || !Object.hasOwn(PLAIN_ITEMS, id) || !DEBUG_KINDS.includes(PLAIN_ITEMS[id].kind)) return null;
-  if (PLAIN_ITEMS[id].kind === 'consumable' || PLAIN_ITEMS[id].kind === 'part') return id;
+  if (['consumable', 'part', 'loot'].includes(PLAIN_ITEMS[id].kind)) return id;
   const g = GRADES[grade] ? Number(grade) : SOUND, prefix = id.startsWith('battery_') ? 'battery_' : 'upgrade_';
   return prefix + withGrade(id.slice(prefix.length), g);
 }
@@ -141,7 +159,7 @@ export function footprint(entry) {
   const id = entryId(entry), d = item(id);
   const wh = d?.size ? d.size : d?.kind === 'battery' ? [2, plainItem(id) === 'battery_light' ? 1 : 2]
     : d?.kind === 'equipment' ? (d.slot === 'crew' ? [1, 2] : [2, 1])
-    : id === 'fruit' ? [2, 1] : id === 'jewels' ? [2, 2] : [1, 1];
+    : [1, 1];
   return isTurned(entry) ? [wh[1], wh[0]] : wh;
 }
 /** The entry for an item stowed turned or not. A square one turned takes the same cells, but shows another side. */
@@ -419,6 +437,35 @@ export function wreckBox(bag, layout = []) {
   const out = first.map((e) => (e && left[entryId(e)]?.length ? withLeft(e, left[entryId(e)].shift()) : e));
   return { size: Math.max(10, Math.ceil(out.length / 5) * 5), layout: out };
 }
+/**
+ * There was once an item called Plunder, worth a gold piece each, for value carried home that was not yet coin. It is
+ * gone: whatever a captain still had of it, in the stash or the hold, is paid to them in gold.
+ */
+function oldPlunder(profile) {
+  const inv = profile.inventory;
+  let n = 0;
+  for (const bag of ['stash', 'cargo']) {
+    const k = inv[bag]?.treasure;
+    if (Number.isSafeInteger(k) && k > 0) n += k;
+    if (inv[bag]) delete inv[bag].treasure;
+    if (inv.layout?.[bag]) inv.layout[bag] = inv.layout[bag].map((e) => (e && entryId(e) === 'treasure' ? null : e));
+  }
+  if (n) profile.gold = (profile.gold || 0) + Math.min(n, 1e9);
+}
+/** A legendary find, set aside for now (src/sim/rares.js LEGENDARY), that a captain still holds is paid for at its worth. */
+function setAsideLegends(profile) {
+  const inv = profile.inventory, finds = LEGENDARY.finds;
+  let n = 0;
+  for (const bag of ['stash', 'cargo']) {
+    for (const id of Object.keys(finds)) {
+      const k = inv[bag]?.[id];
+      if (Number.isSafeInteger(k) && k > 0) n += Math.min(k, 1000) * finds[id].price;
+      if (inv[bag]) delete inv[bag][id];
+    }
+    if (inv.layout?.[bag]) inv.layout[bag] = inv.layout[bag].map((e) => (e && Object.hasOwn(finds, entryId(e)) ? null : e));
+  }
+  if (n) profile.gold = (profile.gold || 0) + n;
+}
 export function cleanBag(bag) {
   return Object.fromEntries(Object.entries(bag || {}).filter(([id, n]) => item(id) && Number.isSafeInteger(n) && n > 0 && n <= 1000000));
 }
@@ -495,6 +542,8 @@ export function initInventory(profile) {
   if (!inv.swivelShotGiven) { inv.stash ||= {}; add(inv.stash, 'swivel_shot_1', 2); inv.swivelShotGiven = true; }
   unpackOldShot(inv);
   mendParts(profile);
+  oldPlunder(profile);
+  setAsideLegends(profile);
   inv.stash = cleanBag(inv.stash); inv.cargo = cleanBag(inv.cargo);
   inv.ships = [...new Set((inv.ships || []).filter((id) => ['sloop', 'brig', 'frigate'].includes(id)))];
   if (!inv.ships.includes(profile.loadout.cls)) inv.ships.push(profile.loadout.cls);
@@ -847,7 +896,7 @@ function performCommand(world, p, msg, say) {
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
-  if (['buy','sell','ship','deliver'].includes(msg.action)) return traderCommand(world,p,msg,say);
+  if (['buy','sell','ship','claim','show'].includes(msg.action)) return traderCommand(world,p,msg,say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
   if (msg.action === 'sellShip') return world.sellVessel(p, msg.item, say);
   if (!def) return say('Unknown item');
@@ -961,12 +1010,31 @@ export function storeLoot(source, roll = Math.random(), pick = Math.random()) {
   return { [kinds[Math.min(kinds.length - 1, Math.floor(Math.max(0, pick) * kinds.length))]]: 1 };
 }
 /**
- * A ship's cargo set adrift: what the loot table gives, any supplies she carried and any of her stores. Every gun and
+ * The trade goods a ship carries, apart from the loot tables as her supplies and stores are: a merchantman most often
+ * a lot or two of what the islands ship, a pirate some of what she drinks and smokes, a wreck what was in her when she
+ * went down. Each good is somebody's at the hideout (src/sim/traders.js GOOD_BUYERS), so where a captain hunts says
+ * whose trust she earns.
+ */
+export const GOODS_FINDS = Object.freeze({
+  'Merchant ship': { chance: 0.75, two: 0.3, goods: ['sugar', 'sugar', 'tobacco', 'cacao', 'indigo', 'rum', 'pine_tar'] },
+  'Pirate ship': { chance: 0.4, two: 0, goods: ['rum', 'rum', 'tobacco'] },
+  Wreck: { chance: 0.5, two: 0.15, goods: ['mahogany', 'pine_tar', 'pine_tar', 'sugar'] },
+});
+export function goodsLoot(source, roll = Math.random) {
+  const f = Object.hasOwn(GOODS_FINDS, source) ? GOODS_FINDS[source] : GOODS_FINDS.Wreck;
+  const bag = {};
+  if (!(roll() < f.chance)) return bag;
+  const n = roll() < f.two ? 2 : 1;
+  for (let i = 0; i < n; i++) add(bag, f.goods[Math.min(f.goods.length - 1, Math.floor(roll() * f.goods.length))], 1);
+  return bag;
+}
+/**
+ * A ship's cargo set adrift: what the loot table gives, any supplies she carried, any of her stores and any trade goods. Every gun and
  * fitting found is in some condition (lootGrades), and a pirate's may be modded (moddedLoot).
  */
 export const cargoLoot = (source) => {
   const bag = moddedLoot(lootGrades(raidLoot(source)), MODDED_LOOT[source] || 0);
-  for (const [id, n] of [...Object.entries(supplyLoot(source)), ...Object.entries(storeLoot(source))]) add(bag, id, n);
+  for (const [id, n] of [...Object.entries(supplyLoot(source)), ...Object.entries(storeLoot(source)), ...Object.entries(goodsLoot(source))]) add(bag, id, n);
   return bag;
 };
 /** How often a battery or fitting found aboard a ship of each kind has had a shipwright's work done on it: pirates look after their guns. */

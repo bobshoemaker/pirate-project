@@ -1,4 +1,4 @@
-import { initTraders } from './traders.js';
+import { initTraders, contractById } from './traders.js';
 /**
  * The shared world: every ship, cannonball, port and floating cargo in the
  * Caribbean, advanced one fixed step at a time.
@@ -8,6 +8,7 @@ import { initTraders } from './traders.js';
  * its own (src/client/net.js). Either way players talk to it through join,
  * input, command and leave, and hear back through the events it collects.
  */
+import { deed } from './deeds.js';
 import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
 import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, saleBlocked, resaleValue } from './fleet.js';
@@ -409,7 +410,7 @@ export class World {
     const fresh = !p.profile.base;
     const base = this.assignBase(p, opts.region, opts.at);
     if (!p.profile.inventory.legacyStorageMigrated) {
-      add(p.profile.inventory.stash, 'treasure', Math.max(0, base.warehouse || 0) + Math.max(0, p.profile.vault || 0));
+      p.profile.gold = (p.profile.gold || 0) + Math.max(0, base.warehouse || 0) + Math.max(0, p.profile.vault || 0);
       base.warehouse = 0; p.profile.vault = 0;
       p.profile.inventory.legacyStorageMigrated = true;
     }
@@ -418,7 +419,7 @@ export class World {
     const savedRaid = p.profile.inventory.raid;
     if (savedRaid?.ship && !this.freeRoam && !p.profile.fleet.pendingLoss) {
       // at sea on the open Caribbean from before it was closed: she comes home with what she carries
-      if (savedRaid.ship.cls === p.ship.cls) { p.ship.setState(savedRaid.ship); add(p.profile.inventory.cargo, 'treasure', p.ship.cargo); p.ship.cargo = 0; }
+      if (savedRaid.ship.cls === p.ship.cls) { p.ship.setState(savedRaid.ship); p.profile.gold = (p.profile.gold || 0) + Math.max(0, p.ship.cargo || 0); p.ship.cargo = 0; }
       p.profile.inventory.raid = null;
       p.inside = true; p.atBase = base.id;
       this.ships.delete(p.ship.id);
@@ -445,7 +446,7 @@ export class World {
         for (let i=0;i<n && !canPack(inv.cargo,p.ship.holdMax-p.ship.cargo,p.ship);i++) { add(inv.cargo,id,-1); add(inv.stash,id,1); }
       }
       const extra = Math.max(0,p.ship.cargo-p.ship.holdMax);
-      if (extra) { add(inv.stash,'treasure',extra); p.ship.cargo-=extra; }
+      if (extra) { p.profile.gold = (p.profile.gold || 0) + extra; p.ship.cargo-=extra; }
       inv.version=3;
     }
     syncLayout(inv, p.ship);
@@ -783,6 +784,7 @@ export class World {
     if (msg.c === 'debugAmmo') return this.debugAmmo(p, say);
     if (msg.c === 'debugAssortment') return this.debugAssortment(p, say);
     if (msg.c === 'debugItem') return this.debugItem(p, msg.item, msg.grade, say);
+    if (msg.c === 'debugContracts') return this.debugContracts(p, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
@@ -1013,6 +1015,14 @@ export class World {
     say(given ? `Debug: ${given} lots of shot ${home ? 'in the storehouse' : 'in the hold'}${left ? `; no room for ${left} more` : ''}` : 'No room in the hold for any shot');
   }
 
+  /** Debug: every contract open with the traders done, ready to claim at home. */
+  debugContracts(p, say) {
+    if (!this.debug) return say('Debug orders are switched off on this server');
+    let n = 0;
+    for (const st of Object.values(p.profile.traders || {})) for (const a of st.active || []) { const c = contractById(a.id); if (c && a.have < c.n) { a.have = c.n; n++; } }
+    say(n ? `Debug: ${n} contract${n > 1 ? 's' : ''} done. Claim them from the traders at home.` : 'Debug: no contracts left to finish');
+  }
+
   /**
    * Debug: one battery, fitting or consumable (debugItem in inventory.js), in the condition asked for: at sea into her
    * hold, wherever it fits; at home into the storehouse.
@@ -1027,7 +1037,7 @@ export class World {
     const put = home ? putLot(inv, 'stash', it) : putLot(inv, 'cargo', it, s.holdMax - s.cargo, s);
     syncLayout(inv, s);
     if (s) s.itemCargoWeight = cargoWeight(inv.cargo);
-    const name = ITEMS[it].name, cond = ITEMS[it].kind === 'consumable' ? '' : ` (${gradeName(it).toLowerCase()})`;
+    const name = ITEMS[it].name, cond = ['consumable', 'loot'].includes(ITEMS[it].kind) ? '' : ` (${gradeName(it).toLowerCase()})`;
     say(put ? `Debug: ${name}${cond} ${home ? 'in the storehouse' : 'in the hold'}` : `No room ${home ? 'in the storehouse' : 'in the hold'} for the ${name.toLowerCase()}`);
   }
 
@@ -1216,7 +1226,7 @@ export class World {
       const foe = this.shipsNear(s.x, s.y, ENTER_CLEAR).find((o) => o !== s && !o.sinking && (hostile(o, s, this.t) || o.aggro?.by === s.id));
       if (foe) return say('Not with an enemy in sight: they would follow you in');
       p.inside = true;
-      add(prof.inventory.cargo, 'treasure', s.cargo); s.cargo = 0;
+      prof.gold = (prof.gold || 0) + Math.max(0, s.cargo || 0); s.cargo = 0;      // anything she carried as a sum, not as lots, comes home as gold
       prof.inventory.raid = null;
       p.raid = null;
       this.ships.delete(s.id);
@@ -2106,6 +2116,7 @@ export class World {
       if (why) { p.search = null; this.emit({ t: 'toast', to: p.ship.owner, text: why === 'Slow down to search' ? 'Search given up: she made way' : 'Search given up' }); continue; }
       if ((q.left -= dt) > 0) continue;
       p.search = null; (c.searched ||= []).push(p.profile.uid);
+      deed(p, 'search');
       const n = Object.values(c.items).reduce((a, b) => a + b, 0), worth = lootValue(c);
       this.emit({ t: 'toast', to: p.ship.owner, text: `Searched the ${c.source.toLowerCase()}: ${n ? `${n} ${n === 1 ? 'thing' : 'things'} in it, worth about ${worth} gold. Drag what you want into the hold` : 'nothing left in it'}` });
     }
@@ -2150,7 +2161,7 @@ export class World {
       repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),
-      traders: p.profile.traders,
+      traders: p.profile.traders, rares: p.profile.rares,
       inventory: { version: 3, layout: p.profile.inventory.layout, stash: p.profile.inventory.stash, cargo: p.profile.inventory.cargo, ships: p.profile.inventory.ships, raid: p.profile.inventory.raid ? { id: p.profile.inventory.raid.id } : null },
       // loot adrift within reach, nearest first: what is in it only once she has searched it
       nearbyLoot: this.nearbyLoot(p),

@@ -15,7 +15,8 @@ test('PC007 all new fittings have a source, a trader, readable ammo and finite c
     if(id.startsWith('battery'))assert.match(ITEMS[id].description,/Ammo: round shot/);
   }
   assert.deepEqual(footprint('battery_culverin'),[3,2]);assert.deepEqual(footprint('silk~'),[1,3]);
-  for(const id of ['spices','silk','iron'])assert.equal(ownerOf(id),'tom');
+  // each trade good has the one trader who wants it (src/sim/traders.js GOOD_BUYERS)
+  for(const [id,who] of [['spices','inez'],['silk','elias'],['iron','mara']])assert.equal(ownerOf(id),who);
 });
 test('PC007 trader gates purchase only; recovered specialized gear equips and sells without rep bypass',()=>{
   const w=new World({freeRoam:true,npcs:{trader:0,navy:0,raider:0}}),p=w.join({gold:5000});

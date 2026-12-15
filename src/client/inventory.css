@@ -391,10 +391,9 @@
 #inventory .trader-standing b, #inventory .trader-standing span { display: block; margin-bottom: 4px; }
 #inventory .trader-standing b { color: var(--red); letter-spacing: 0.1em; }
 #inventory .trader-standing span { font-size: 9px; color: var(--val); }
-#inventory .trader-standing progress { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: block; width: 100%; height: 12px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
-#inventory .trader-standing progress::-webkit-progress-bar { background: transparent; }
-#inventory .trader-standing progress::-webkit-progress-value { background: var(--gaugeFill); }
-#inventory .trader-standing progress::-moz-progress-bar { background: var(--gaugeFill); }
+#inventory .trader-standing .bar { margin: 6px 0; }
+#inventory .trader-contract .bar { margin: 8px 0 4px; }
+#inventory .trader-contract.ready { border-color: var(--red); }
 #inventory .trader-sections { display: flex; gap: 3px; padding-bottom: 3px; margin-bottom: 10px; border-bottom: 2px solid var(--rule); }
 #inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 #inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -550,6 +549,10 @@
 #inventory .item-slots i.on, #inventory .work-slots i.on, .inventory-pop .work-slots i.on { background-image: var(--inv-slot-on); }
 #inventory .work-slots { display: inline-flex; gap: 1px; vertical-align: middle; margin: -3px 0 -3px 3px; }
 #inventory .item-cell.modded { box-shadow: inset 0 0 0 2px var(--ochre); }
+/* rare finds (src/sim/rares.js RARITIES): the name tag in the rarity's color */
+#inventory .item-cell.rarity-rare .item-name { background: #2f5d9a; }
+#inventory .item-cell.rarity-epic .item-name { background: #6a3a8a; }
+#inventory .rarity, .inventory-pop .rarity { font-weight: normal; }
 /* on a quick bar socket waiting out a cooldown (coolRing in inventory.js): a status icon's ring (src/client/status.js) at
    twice the size, in red enamel over the dull groove, draining clockwise from the top as the seconds run out, with them
    in its middle, and beside it what it waits on. It runs down by itself: --cool animated from what is left (--from) to

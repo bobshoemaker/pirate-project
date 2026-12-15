@@ -26,6 +26,6 @@ test('home cove: a captain left at sea on the old open Caribbean comes home with
   const q = home.join(saved);
   assert.equal(q.inside, true);
   assert.equal(q.profile.inventory.raid, null);
-  assert.equal(q.profile.inventory.cargo.treasure, 40);
+  assert.equal(q.profile.gold, (saved.gold || 0) + 40, 'what she carried as a sum comes home as gold');
   assert.equal(q.profile.fleet.pendingLoss, null);
 });

@@ -38,7 +38,7 @@ test('PC-007 weighted branches preserve contents and basics-first pickup order',
 
 // The budgets PC-007 set for each source: what is found may change as equipment is added, but its worth stays near these
 test('PC-007 generated average value and area stay near source reward budgets',()=>{
-  for(const [source,value,cells] of [['Merchant ship',296.63,7.14],['Pirate ship',511.1,8.16],['Wreck',252.6,5.28]]) {
+  for(const [source,value,cells] of [['Merchant ship',296.63,7.14],['Pirate ship',511.1,4.68],['Wreck',252.6,5.19]]) {
     let v=0,c=0;
     for(let i=0;i<100;i++){const bag=raidLoot(source,(i+.5)/100);v+=sale(bag);c+=occupiedSlots(bag);}
     assert.ok(Math.abs(v/100/value-1)<0.03,`${source} value ${(v/100).toFixed(2)} against ${value}`);

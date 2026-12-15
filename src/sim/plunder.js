@@ -7,6 +7,10 @@
  */
 import { CLASSES } from '../ships.js';
 import { ITEMS, cargoLoot, goldEntries, bagOf, boxOf, entryValue, entryId, isGold, goldIn, entryLeft, lootBox, footprint, LOOT_REACH, LOOT_SPEED, add } from './inventory.js';
+import { rareFind } from './rares.js';
+
+/** Where in src/sim/rares.js an NPC's rare find comes from, by her role. */
+const RARE_SHIPS = Object.freeze({ trader: 'merchant', navy: 'warship', escort: 'warship', raider: 'pirate' });
 
 /** A merchantman's wealth is part coin, part goods; a pirate's, or a treasure ship's specie, is all coin. */
 export const TRADER_COIN = 0.6;
@@ -33,7 +37,12 @@ export const entriesOf = (bag) => Object.entries(bag || {}).flatMap(([id, n]) =>
 export function holdOf(ship) {
   if (ship.hold) return ship.hold;
   const source = sourceOf(ship), trader = ship.ai?.role === 'trader' && !ship.treasure;
-  const entries = [...entriesOf(ship.treasure || cargoLoot(source)), ...goldEntries((ship.cargo || 0) * (trader ? TRADER_COIN : 1))];
+  const goods = { ...(ship.treasure || cargoLoot(source)) };
+  // now and then a curiosity: what a ship of her kind carries (src/sim/rares.js), and the galleon always has one
+  const place = ship.owner || ship.adrift ? null : ship.ai?.treasure || ship.treasure ? 'galleon' : RARE_SHIPS[ship.ai?.role];
+  const r = place && rareFind(place);
+  if (r) goods[r] = (goods[r] || 0) + 1;
+  const entries = [...entriesOf(goods), ...goldEntries((ship.cargo || 0) * (trader ? TRADER_COIN : 1))];
   ship.cargo = 0; ship.treasure = null;
   ship.hold = { id: -ship.id, ship: ship.id, source: ship.name || source, items: bagOf(entries), box: boxOf(entries) };
   return ship.hold;

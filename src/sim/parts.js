@@ -12,7 +12,8 @@
  * A piece fitted to the ship is taken off first.
  */
 import { BATTERY, UPGRADES, WORK, GRADES, MOUNTS, workFits, withWork, workOf, gradeOf, baseOf, pieceId } from '../ships.js';
-import { ITEMS, item, add, entryId, isTurned, turnEntry, putLot } from './inventory.js';
+import { ITEMS, item, add, entryId, isTurned, turnEntry, putLot, plainItem } from './inventory.js';
+import { deed } from './deeds.js';
 
 export const PART = 'part_';
 /** The item a part is, by its key in WORK. */
@@ -72,6 +73,10 @@ export function partCommand(world, p, msg, say) {
     const why = fitWhy(id, msg.part);
     if (why) return say(why);
     const into = withPart(id, workOfPart(msg.part));
+    // a part fitted into a piece of a kind it has never gone into for this captain counts for the shipwright's
+    // contracts (src/sim/deeds.js): taking one out and fitting it again does not
+    const combo = plainItem(id) + '+' + workOfPart(msg.part), fitted = (p.profile.fitted ||= []);
+    if (!fitted.includes(combo)) { fitted.push(combo); deed(p, 'mod'); }
     pcells[pat] = null; add(inv[msg.partBag], msg.part, -1);
     cells[at] = turnEntry(into, isTurned(held)); add(inv[msg.bag], id, -1); add(inv[msg.bag], into, 1);
     return say(`Fitted: ${ITEMS[msg.part].name.toLowerCase()} in the ${ITEMS[id].name.toLowerCase()}`);

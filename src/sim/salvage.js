@@ -16,6 +16,8 @@
  * Everyone sees the same ones: the Voyage sends the lot as a 'flotsam' event
  * whenever something changes and every few seconds besides (the castaways move).
  */
+import { deed } from './deeds.js';
+import { rareFind } from './rares.js';
 import { NAMES, pick, rand } from './world.js';
 import { stow } from './settlements.js';
 import { cargoLoot, weight, stowGold } from './inventory.js';
@@ -48,6 +50,8 @@ export function placeWreck(world, near = null) {
     if ([...world.wrecks.values()].some((o) => Math.hypot(o.x - x, o.y - y) < 900)) continue;
     const cls = pick(['trader', 'fluyt', 'brig', 'sloop', 'schooner']);
     const items = cargoLoot(Math.random() < 0.6 ? 'Merchant ship' : 'Wreck');
+    const r = rareFind('wreck');
+    if (r) items[r] = (items[r] || 0) + 1;
     const wr = { id: nextId++, x, y, heading: rand(0, TAU), cls, name: pick(NAMES.trader), items, coin: Math.round(rand(70, 240)), emptied: 0, t0: world.t };
     world.wrecks.set(wr.id, wr);
     return wr;
@@ -100,6 +104,7 @@ export function updateSea(world, dt) {
       const take = Math.min(c.n, Math.floor(s.crewMax - s.crew));
       if (take <= 0) { if (!c.full) { c.full = true; world.emit({ t: 'toast', to: s.owner, text: 'No room aboard for them: she has all the hands she can berth' }); } continue; }
       s.crew += take; c.n -= take; changed = true;
+      deed(world.players.get(s.owner), 'recruit', take);
       world.emit({ t: 'toast', to: s.owner, text: `${take} of the ${c.from}'s people hauled aboard: they sign on` });
       world.emit({ t: 'rescue', to: s.owner, x: c.x, y: c.y });
       // now and then one of them knows where something lies
@@ -143,6 +148,7 @@ export function rumour(world, p, lead = 'They say the') {
 /** The boats are back from a wreck: what they found, into her hold as far as it goes. */
 export function salvaged(world, p, wr) {
   const s = p.ship;
+  if (!wr.salvagedBy?.includes(p.profile.uid)) { (wr.salvagedBy ||= []).push(p.profile.uid); deed(p, 'salvage'); }
   const items0 = { ...wr.items };
   const got = stow(p, wr.items);
   // her coin comes back in piles, as far as the hold has room for them

@@ -11,6 +11,7 @@ game lights them in the same flat steps as everything else at sea.
 
     python3 tools/build_supplies.py [out_dir]     # default assets/supplies
     python3 tools/build_supplies.py --icons       # bake the inventory icons from them
+    python3 tools/build_supplies.py --only rum,silver [--icons]   # just these, keeping the rest as they are
 
 Each is drawn in units and modeled RES (2) voxels to a unit, twice as fine as the ships' art pixels, so balls come out
 round, chain links and grape cords show, and boards have a grain; res in the manifest says so. Writes <name>.png,
@@ -754,6 +755,280 @@ def powder_keg() -> BA.Vol:
     return M.done()
 
 
+# --------------------------------------------------------------------------
+# Trade goods: what a captain carries home to sell, each wanted by one trader
+# at the hideout (src/sim/traders.js GOOD_BUYERS). Each model is about the size
+# of its footprint in the hold, 18 units to a cell, lying as it is stowed.
+# --------------------------------------------------------------------------
+MAHOGANY = ["#8a3f26", "#7a3620", "#96482c"]       # the heartwood, red-brown
+BARK = ["#4d3424", "#5a3d2a", "#43301f"]
+PITCH = ["#241d19", "#2e2520", "#1c1714"]          # pine tar: black, with a brown gloss
+SUGAR = ["#efe6cf", "#e6dbbd", "#f5eedb"]          # loaf sugar, white going to cream
+SUGAR_PAPER = ["#3d5a8c", "#355083", "#46639a"]    # the blue paper a sugar loaf is sold in
+PEPPER = ["#2b2420", "#3a302a"]
+CINNAMON = ["#9a5a2e", "#8a4e26", "#a8673a"]
+CLOVE = ["#5a3424", "#4d2c1e"]
+SILKS = [["#9e1f2e", "#b02a38", "#8c1a28"], ["#1f6e5a", "#277d67", "#1a604e"], ["#c9a23a", "#d6b04a", "#b8922f"]]
+INDIGO = ["#2a2f6e", "#232861", "#33397c"]
+BURLAP = ["#a8895a", "#9a7c50", "#b59664"]
+CACAO = ["#5a3320", "#4d2b1b", "#68402a"]
+POD = ["#b4652a", "#a85a24", "#c07232"]
+LEAF = ["#7a5428", "#6c4a22", "#86602e", "#5e3f1c"]  # cured tobacco
+PEARL = ["#f1ece0", "#e6e0d2", "#faf6ec"]
+VELVET = ["#4a1f2a", "#3f1a24"]
+SILVER = ["#cfd3d9", "#bfc4cc", "#dde0e5"]
+
+
+def ellipsoid(M, cx, cy, cz, rx, ry, rz, col, seed=0, amt=0.26):
+    m = ((M.CX - cx) / rx) ** 2 + ((M.CY - cy) / ry) ** 2 + ((M.CZ - cz) / rz) ** 2 <= 1
+    _shade(M, m, cx, cy, cz, max(rx, ry, rz), col, seed, amt)
+    return m
+
+
+def iron() -> BA.Vol:
+    # salvaged iron: two pigs of ballast iron, rusted, a bent bar across them and a few loose bolts
+    M = Model(36, 20, 9)
+    for k, (y, x0) in enumerate(((5.5, 3), (12.5, 5))):
+        m = (M.CX >= x0) & (M.CX < x0 + 26) & (np.abs(M.CY - y) < 3.2) & (M.CZ < 4.2 - np.abs(M.CY - y) * 0.35)
+        _shade(M, m, x0 + 13, y, 2, 4, IRON, seed=k, amt=0.2)
+        rust = m & (h3(M.IX // 2, M.IY // 2, M.IZ, k + 3) < 0.35)
+        M.paint(rust, RUST)
+    ang = 0.35
+    u = (M.CX - 6) * math.cos(ang) + (M.CY - 3) * math.sin(ang)
+    v = -(M.CX - 6) * math.sin(ang) + (M.CY - 3) * math.cos(ang)
+    bar = (u >= 0) & (u < 28) & (np.abs(v) < 0.9) & (np.abs(M.CZ - 4.6) < 0.9)
+    _shade(M, bar, 18, 9, 4.6, 1, CHAIN, seed=1, amt=0.2)
+    M.paint(bar & (h3(M.IX // 2, M.IY, M.IZ, 9) < 0.4), RUST[1])
+    for k, (x, y) in enumerate(((31, 4), (32.5, 16.5), (2.5, 17))):
+        _shade(M, (np.hypot(M.CX - x, M.CY - y) < 1.0) & (M.CZ < 1.2), x, y, 0.6, 1, RUST, seed=k)
+        _shade(M, (np.hypot(M.CX - x, M.CY - y) < 0.5) & (M.CZ < 2.6), x, y, 1.5, 1, IRON, seed=k)
+    return M.done()
+
+
+def mahogany() -> BA.Vol:
+    # three hewn logs of mahogany, two side by side and one on top, the red end grain in rings, the bark left in strips
+    M = Model(52, 18, 13)
+    for k, (y, z, x0, x1, r) in enumerate(((5, 3.6, 2, 49, 3.6), (12.6, 3.6, 3, 48, 3.6), (8.8, 9.6, 5, 47, 3.3))):
+        body = lying(M, x0, x1, y, z, r, MAHOGANY, seed=k, ends=["#b0603a", "#8e4628", "#a3563a"])
+        # hewn: the bark taken off in long strips, left where the adze missed it
+        d = np.hypot(M.CY - y, M.CZ - z)
+        skin = body & (d > r - 0.9) & (np.abs(M.CX - x0) > 0.8) & (np.abs(M.CX - x1) > 0.8)
+        strip = skin & (h3(np.floor(M.CX / 9), np.floor(np.arctan2(M.CZ - z, M.CY - y) * 3), 0, k) < 0.45)
+        M.paint(strip, BARK)
+    return M.done()
+
+
+def pine_tar() -> BA.Vol:
+    # a small barrel of pine tar on end, black and glossy, iron-hooped, pitch run down from under its lid
+    M = Model(20, 20, 17)
+    upright(M, 9.5, 9.5, 0, 13, 5.0, 5.0, STAVE, seed=2, bulge=0.9, bands=(1.2, 4.2, 8.8, 11.8))
+    ang = np.arctan2(M.CY - 9.5, M.CX - 9.5)
+    stave = (np.floor((ang + np.pi) / (2 * np.pi) * 14) % 2 == 0) & (M.a[..., 3] > 0) & (np.hypot(M.CX - 9.5, M.CY - 9.5) > 4.6)
+    M.a[stave, :3] = (M.a[stave, :3].astype(np.float32) * 0.88).astype(np.uint8)
+    # the lid, pitched black, and runs of tar down the staves
+    top = (np.hypot(M.CX - 9.5, M.CY - 9.5) < 5.2) & (M.CZ >= 12.6) & (M.CZ < 13.6)
+    _shade(M, top, 9.5, 9.5, 13, 5, PITCH, seed=0, amt=0.35)
+    for k, a in enumerate((0.9, 1.7, 2.5)):              # the runs on the side toward us, down from the lid
+        x, y = 9.5 + 5.3 * math.cos(a), 9.5 + 5.3 * math.sin(a)
+        run = (np.hypot(M.CX - x, M.CY - y) < 0.8) & (M.CZ < 13.2) & (M.CZ > 13.2 - (2 + 3 * h3(k, 1, 2)))
+        _shade(M, run, x, y, 11, 0.8, PITCH, seed=k, amt=0.35)
+    return M.done()
+
+
+def sugar() -> BA.Vol:
+    # three sugar loaves standing, each a tall cone wrapped to the shoulder in blue paper, the white sugar at its tip
+    M = Model(36, 18, 17)
+    for k, (x, y) in enumerate(((8, 9.5), (18, 8.5), (28, 9.5))):
+        t = np.clip(M.CZ / 15.5, 0, 1)
+        r = 4.4 * (1 - t) + 0.6 * t
+        cone = (np.hypot(M.CX - x, M.CY - y) <= r) & (M.CZ < 15.5)
+        _shade(M, cone & (M.CZ < 9.5), x, y, 5, 4.4, SUGAR_PAPER, seed=k, amt=0.3)
+        _shade(M, cone & (M.CZ >= 9.5), x, y, 12, 2.4, SUGAR, seed=k, amt=0.25)
+        M.paint(cone & (np.abs(M.CZ - 9.4) < 0.5) & (np.hypot(M.CX - x, M.CY - y) > r - 0.9), CORD)   # the string round its paper
+    return M.done()
+
+
+def spices() -> BA.Vol:
+    # a small chest open to show its spices: black pepper at one end, cloves at the other, cinnamon bark laid across,
+    # its lid thrown back behind it
+    M = Model(36, 20, 13)
+    M.crate(2, 33, 4, 18, 8, seed=3)
+    X, Y = M.cell(M.X), M.cell(M.Y)
+    inside = (X > 2) & (X < 33) & (Y > 4) & (Y < 18) & (M.CZ >= 1) & (M.CZ < 7.5 + 0.8 * h3(M.IX // 2, M.IY // 2, 0, 4))
+    M.paint(inside & (X < 17), PEPPER)
+    M.paint(inside & (X >= 17), CLOVE)
+    M.paint(inside & (X == 17), DARK)                     # the board between them
+    for k, (x, y) in enumerate(((10, 8.5), (12, 13), (24, 9.5), (26, 14))):
+        lying(M, x - 5, x + 5, y, 8.2, 0.9, CINNAMON, seed=k, ends=["#6e3a1a"])
+    # the lid, standing up behind it on its hinges
+    lid = (M.CX >= 2) & (M.CX < 34) & (Y >= 2) & (Y <= 3) & (M.CZ < 12)
+    _shade(M, lid, 18, 2.5, 6, 6, STAVE, seed=1, amt=0.2)
+    M.paint(lid & ((M.CX < 4) | (M.CX >= 32) | (M.CZ >= 11)), BRASS)
+    return M.done()
+
+
+def silk() -> BA.Vol:
+    # three bolts of silk side by side, crimson, green and gold, the cloth's layers showing at their ends
+    M = Model(52, 18, 7)
+    for k, y in enumerate((3.4, 9.0, 14.6)):
+        col, r = SILKS[k], 2.7
+        body = lying(M, 3 + k, 48 - k, y, r, r, col, seed=k, ends=[col[0], "#f0e6d0"])
+        # a sheen along the top of each, where the cloth catches the light
+        M.paint(body & (M.CZ > r * 1.55) & (np.abs(M.CY - y + 0.6) < 0.7), col[1])
+        # the paper band round its middle
+        M.paint(body & (np.abs(M.CX - 25.5) < 2.0) & (np.hypot(M.CY - y, M.CZ - r) > r - 0.8), SAILCLOTH)
+    return M.done()
+
+
+def indigo() -> BA.Vol:
+    # cakes of indigo, deep blue, stacked on a scrap of sacking, one broken to show the copper sheen inside
+    M = Model(20, 20, 10)
+    M.paint((M.CX > 1) & (M.CX < 19) & (M.CY > 1) & (M.CY < 19) & (M.CZ < 0.6), BURLAP)
+    for k, (x, y, z) in enumerate(((3, 3, 0.5), (10, 3, 0.5), (3, 10, 0.5), (10, 10, 0.5), (6.5, 6.5, 4.2))):
+        m = (M.CX >= x) & (M.CX < x + 6.6) & (M.CY >= y) & (M.CY < y + 6.6) & (M.CZ >= z) & (M.CZ < z + 3.6)
+        _shade(M, m, x + 3.3, y + 3.3, z + 1.8, 3.6, INDIGO, seed=k, amt=0.3)
+        M.paint(m & (M.CZ >= z + 3.2) & (h3(M.IX, M.IY, k, 2) < 0.12), "#4d4f8a")   # a bloom of dye on the top
+    # a broken piece lying by the stack
+    m = ellipsoid(M, 16, 16, 1.2, 2.0, 1.6, 1.2, INDIGO, seed=6)
+    M.paint(m & (M.CX > 16.6), "#6a5a7a")
+    return M.done()
+
+
+def cacao() -> BA.Vol:
+    # two sacks of cacao, tied at the neck, with a ripe pod and a few beans spilled beside them
+    M = Model(36, 18, 13)
+    for k, (x, y) in enumerate(((9, 9), (23, 8.5))):
+        sack = ellipsoid(M, x, y, 5.0, 6.2, 6.6, 5.0, BURLAP, seed=k, amt=0.3)
+        weave = sack & ((M.IX + M.IY + M.IZ) % 3 == 0)
+        M.a[weave, :3] = (M.a[weave, :3].astype(np.float32) * 0.9).astype(np.uint8)
+        neck = (np.hypot(M.CX - x, M.CY - y) < 1.6) & (M.CZ >= 9.5) & (M.CZ < 11.5)
+        _shade(M, neck, x, y, 10.5, 1.6, BURLAP, seed=k + 2)
+        M.paint((np.hypot(M.CX - x, M.CY - y) < 1.9) & (np.abs(M.CZ - 10) < 0.5), CORD)
+        M.paint(sack & (np.abs(M.CX - x) < 2.2) & (np.abs(M.CY - y + 4) < 1.4) & (M.CZ > 4) & (M.CZ < 6.5), "#6a4c2c")   # a stencilled mark
+    ellipsoid(M, 32, 14, 2.2, 3.4, 2.0, 2.0, POD, seed=0, amt=0.3)
+    for k, (x, y) in enumerate(((30.5, 4), (32.5, 5.5), (33.5, 3.4))):
+        ellipsoid(M, x, y, 0.6, 0.9, 0.7, 0.6, CACAO, seed=k)
+    return M.done()
+
+
+def rum() -> BA.Vol:
+    # a big cask of rum lying on its side, iron-hooped, with a bottle of it stood beside
+    M = Model(36, 36, 20)
+    cz, cy, r = 9.2, 16.5, 9.2
+    t = np.clip((M.CX - 3) / 28, 0, 1)
+    rr = r - 1.4 + 1.4 * np.sin(np.pi * t)
+    d = np.hypot(M.CY - cy, M.CZ - cz)
+    body = (d <= rr) & (M.CX >= 3) & (M.CX < 31)
+    _shade(M, body, 17, cy, cz, r, STAVE, seed=4)
+    ang = np.arctan2(M.CZ - cz, M.CY - cy)
+    stave = body & (np.floor((ang + np.pi) / (2 * np.pi) * 18) % 2 == 0) & (d > rr - 1.2)
+    M.a[stave, :3] = (M.a[stave, :3].astype(np.float32) * 0.88).astype(np.uint8)
+    for xb in (4.5, 9, 25, 29.5):
+        M.paint(body & (np.abs(M.CX - xb) < 0.7) & (d > rr - 1.4), HOOP)
+    for xe in (3, 30.5):
+        M.paint(body & (np.abs(M.CX - xe) < 0.75), ["#a07a4c", "#946e42"])
+    M.paint(body & (np.hypot(M.CY - cy, M.CX - 17) < 1.0) & (M.CZ > cz + rr.max() - 1.5), DARK)   # the bung
+    # the bottle: dark green glass, a cork
+    upright(M, 32, 31.5, 0, 7, 2.0, 2.0, GLASS, seed=1)
+    upright(M, 32, 31.5, 7, 10, 0.9, 0.9, GLASS, seed=1)
+    upright(M, 32, 31.5, 10, 11, 0.9, 0.9, "#c9b48c")
+    return M.done()
+
+
+def tobacco() -> BA.Vol:
+    # two bales of cured leaf, wrapped in sacking and bound with cord, the leaves' tips spilling out at their ends
+    M = Model(36, 18, 12)
+    for k, (x0, x1, h) in enumerate(((3, 16, 8.5), (20, 33, 10))):
+        m = (M.CX >= x0) & (M.CX < x1) & (M.CY >= 3) & (M.CY < 15) & (M.CZ < h)
+        _shade(M, m, (x0 + x1) / 2, 9, h / 2, 7, BURLAP, seed=k, amt=0.22)
+        weave = m & ((M.IX + M.IZ) % 3 == 0)
+        M.a[weave, :3] = (M.a[weave, :3].astype(np.float32) * 0.9).astype(np.uint8)
+        for xb in (x0 + 3.5, x1 - 3.5):
+            band = (np.abs(M.CX - xb) < 0.6) & (M.CY >= 2.5) & (M.CY < 15.5) & (M.CZ < h + 0.5) & ~m
+            M.paint(band, CORD)
+        # leaf tips out of each end, golden brown, in tufts
+        for xe, sgn in ((x0, -1), (x1, 1)):
+            for j, (y, z) in enumerate(((5, 2), (8.5, 4.5), (12, 2.5), (6.5, 6.5), (11, 6))):
+                if z > h - 1:
+                    continue
+                tip = ((M.CX - xe) * sgn >= 0) & ((M.CX - xe) * sgn < 2.4) & (np.abs(M.CY - y) < 1.6 - (M.CX - xe) * sgn * 0.4) & (np.abs(M.CZ - z) < 1.2)
+                _shade(M, tip, xe + sgn, y, z, 1.6, LEAF, seed=j + k, amt=0.3)
+    return M.done()
+
+
+def pearls() -> BA.Vol:
+    # a string of pearls coiled on a scrap of dark velvet, its gold clasp at one end
+    M = Model(20, 20, 5)
+    M.paint((np.hypot(M.CX - 10, M.CY - 10) < 8.6) & (M.CZ < 0.6), VELVET)
+    n = 26
+    for i in range(n):
+        a = i / n * 2 * math.pi * 1.4
+        rad = 6.6 - 2.6 * i / n
+        x, y = 10 + rad * math.cos(a), 10 + rad * math.sin(a)
+        m = (M.CX - x) ** 2 + (M.CY - y) ** 2 + (M.CZ - 1.5) ** 2 <= 1.05 ** 2
+        _shade(M, m, x, y, 1.5, 1.05, PEARL, seed=i, amt=0.35)
+    M.paint((np.hypot(M.CX - 16.6, M.CY - 10) < 0.9) & (M.CZ >= 0.6) & (M.CZ < 2), BRASS)
+    return M.done()
+
+
+def silver() -> BA.Vol:
+    # bars of cast silver stacked as a strongroom stacks them: three along, two across on top, each stamped
+    M = Model(20, 20, 9)
+    def bar(cx, cy, z0, along_x, seed):
+        u, v = (M.CX - cx, M.CY - cy) if along_x else (M.CY - cy, M.CX - cx)
+        k = (M.CZ - z0) * 0.45                              # the sides slope in: it was cast in an open mould
+        m = (np.abs(u) < 7.4 - k) & (np.abs(v) < 2.1 - k) & (M.CZ >= z0) & (M.CZ < z0 + 2.4)
+        _shade(M, m, cx, cy, z0 + 1.2, 2.5, SILVER, seed=seed, amt=0.45)
+        edge = m & ((np.abs(v) > 1.5 - k) | (np.abs(u) > 6.8 - k)) & (M.CZ < z0 + 2.0)
+        M.a[edge, :3] = (M.a[edge, :3].astype(np.float32) * 0.78).astype(np.uint8)
+        M.paint(m & (M.CZ >= z0 + 2.0) & (np.abs(u) < 1.6) & (np.abs(v) < 0.6), "#8c929b")   # the assay stamp
+    for k, y in enumerate((4.6, 10, 15.4)):
+        bar(10, y, 0, True, k)
+    for k, x in enumerate((6.8, 13.2)):
+        bar(x, 10, 2.4, False, k + 3)
+    return M.done()
+
+
+def fruit() -> BA.Vol:
+    # a shallow crate of fruit from the islands: a pineapple, mangoes, limes and a hand of bananas over the side
+    M = Model(36, 18, 13)
+    M.crate(2, 33, 2, 15, 4, seed=5)
+    # the pineapple, lying, its crown toward the end
+    pine = ellipsoid(M, 12, 8.5, 6.0, 5.2, 3.4, 3.4, ["#c08a2a", "#b07a22", "#cc9a36"], seed=0, amt=0.3)
+    M.paint(pine & ((np.floor(M.CX * 1.2) + np.floor(M.CY * 1.2)) % 3 == 0), "#7a5418")
+    for k, dy in enumerate((-1.4, 0, 1.4)):
+        leaf = (np.abs(M.CY - 8.5 - dy - (M.CX - 17) * dy * 0.25) < 0.6) & (M.CX >= 16.6) & (M.CX < 21.5) & (np.abs(M.CZ - 6.4 - (M.CX - 17) * 0.25) < 0.7)
+        M.paint(leaf, ["#3f7a34", "#4a8a3c"])
+    for k, (x, y, col) in enumerate(((25, 6, ["#e09a2a", "#d8842a", "#c8a030"]), (29, 10.5, ["#e09a2a", "#d07a2a"]), (24.5, 11.5, ["#7aa23a", "#6a9232"]), (5.5, 6, ["#7aa23a", "#6a9232"]))):
+        ellipsoid(M, x, y, 4.6, 2.6, 2.2, 2.0, col, seed=k + 1, amt=0.32)
+    # the bananas, curved, lying across the near side
+    for k in range(4):
+        t = np.clip((M.CX - 6) / 22, 0, 1)
+        y = 15.6 - k * 0.9 + 2.2 * np.sin(np.pi * t)
+        b = (M.CX >= 6) & (M.CX < 28) & (np.abs(M.CY - y) < 0.9) & (np.abs(M.CZ - 4.8 - k * 0.6) < 0.9)
+        _shade(M, b, 17, 15, 5, 1, ["#e8cc48", "#dcbc3c", "#f0d85a"], seed=k, amt=0.3)
+    return M.done()
+
+
+def jewels() -> BA.Vol:
+    # an emerald necklace on a scrap of dark velvet: a gold chain coiled round, a great green stone at its pendant
+    M = Model(20, 20, 5)
+    M.paint((np.hypot(M.CX - 10, M.CY - 10) < 8.6) & (M.CZ < 0.6), ["#1f3a2a", "#1a3224"])
+    n = 34
+    for i in range(n):
+        a = i / n * 2 * math.pi
+        x, y = 10 + 6.2 * math.cos(a), 9 + 5.6 * math.sin(a)
+        m = (M.CX - x) ** 2 + (M.CY - y) ** 2 + (M.CZ - 1.2) ** 2 <= 0.75 ** 2
+        _shade(M, m, x, y, 1.2, 0.75, COIN_GOLD, seed=i, amt=0.4)
+        if i % 6 == 3:
+            g = (M.CX - x) ** 2 + (M.CY - y) ** 2 + (M.CZ - 1.6) ** 2 <= 1.0 ** 2
+            _shade(M, g, x, y, 1.6, 1.0, ["#2f9a5a", "#3aae68"], seed=i, amt=0.45)
+    # the pendant: a big cut emerald in a gold setting, at the bottom of the loop
+    _shade(M, (np.hypot(M.CX - 10, M.CY - 16.2) < 2.3) & (M.CZ >= 0.6) & (M.CZ < 1.8), 10, 16.2, 1.2, 2.3, COIN_GOLD, seed=2, amt=0.3)
+    _shade(M, (np.abs(M.CX - 10) + np.abs(M.CY - 16.2) < 1.9) & (M.CZ >= 1.8) & (M.CZ < 3.2), 10, 16.2, 2.5, 1.9, ["#2a8a4e", "#34a05c", "#48c070"], seed=3, amt=0.5)
+    return M.done()
+
+
 ITEMS = {
     # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
     "round_shot_1": lambda: round_shot(1),
@@ -771,6 +1046,21 @@ ITEMS = {
     "smoke_pots": smoke_pots,
     "tallow": tallow,
     "powder_keg": powder_keg,
+    # trade goods
+    "iron": iron,
+    "mahogany": mahogany,
+    "pine_tar": pine_tar,
+    "sugar": sugar,
+    "spices": spices,
+    "silk": silk,
+    "indigo": indigo,
+    "cacao": cacao,
+    "rum": rum,
+    "tobacco": tobacco,
+    "pearls": pearls,
+    "silver": silver,
+    "fruit": fruit,
+    "jewels": jewels,
 }
 
 
@@ -841,7 +1131,7 @@ def bake_icon(col: np.ndarray, nrm: np.ndarray, w: int, h: int, n: int, deg: flo
     return img.crop(box), int(math.ceil(deep)), own
 
 
-def icons(src=ROOT / "assets/supplies"):
+def icons(src=ROOT / "assets/supplies", names=None):
     """Two views of each for the inventory: as stowed, and turned a quarter (<name>-turned.png), with
     assets/inventory/views.js giving each view's size and the depth of its foot, so the inventory can stand it in
     its cells. src is the folder of stacks to bake (tools/build_equipment.py --icons passes assets/equipment); what
@@ -852,6 +1142,8 @@ def icons(src=ROOT / "assets/supplies"):
     known = dest / "views.js"
     views = json.loads(known.read_text().split("export default ", 1)[1].rstrip().rstrip(";")) if known.exists() else {}
     for name, e in man.items():
+        if names and name not in names:
+            continue
         col = np.array(Image.open(src / e["file"]).convert("RGBA"))
         nrm = np.array(Image.open(src / e["normals"]).convert("RGBA"))
         views[name] = {}
@@ -867,13 +1159,26 @@ def icons(src=ROOT / "assets/supplies"):
         "export default " + json.dumps(views, indent=1) + ";\n")
 
 
+def only():
+    """--only a,b,c: the names to build or bake; None for all of them."""
+    for i, arg in enumerate(sys.argv):
+        if arg == "--only" and i + 1 < len(sys.argv):
+            return set(sys.argv[i + 1].split(","))
+    return None
+
+
 def main():
     if "--icons" in sys.argv:
-        return icons()
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/supplies"
+        return icons(names=only())
+    args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--only"]
+    out = Path(args[0]) if args else ROOT / "assets/supplies"
     out.mkdir(parents=True, exist_ok=True)
-    manifest = {}
+    names = only()
+    known = out / "manifest.json"
+    manifest = json.loads(known.read_text()) if names and known.exists() else {}
     for name, make in ITEMS.items():
+        if names and name not in names:
+            continue
         vol = make()
         vol.strip().save(out / f"{name}.png")
         BA.normals_strip(vol).save(out / f"{name}_n.png")

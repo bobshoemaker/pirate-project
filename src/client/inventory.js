@@ -3,6 +3,7 @@ import { performance, conditionCurve } from '../sim/performance.js';
 import { traderMenu, slotPips } from './traders.js';
 import { partsFor, fitWhy, workOfPart, partId } from '../sim/parts.js';
 import { ownerOf, TRADERS, sellPrice } from '../sim/traders.js';
+import { RARES, RARE_PLACES, RARE_FENCE, RARITIES } from '../sim/rares.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
 import { servicePrice, resaleValue } from '../sim/fleet.js';
@@ -383,6 +384,22 @@ export class Inventory {
     const ok = t && (t.target === 'loot' || t.target === 'cargo') && t.index !== undefined && this.accepts(src, t) ? this.fitsDrop(t) : null;
     this.mark(ok === null ? null : this.dragEntry(), Number(t?.index), ok, t?.target === 'loot');
   }
+  /** Who at the hideout buys a trade good, and for what: the trader who wants it, and Old Tom, who fences the rest for less. */
+  buyersCard(id) {
+    const owner = this.buyerOf(id), st = this.profile?.traders;
+    const row = (t, k) => `<dt>${k}</dt><dd>${esc(TRADERS[t].name)}, ${sellPrice(id, st, t)} gold</dd>`;
+    const found = RARES[id] ? `<dt>Found in</dt><dd>${esc(RARE_PLACES[RARES[id].from].name)}</dd>` : '';
+    if (!owner) {
+      // a rare find whose buyer the captain has yet to find out: say who has said no, and what Old Tom would give
+      const no = this.profile?.rares?.tried?.[id] || [];
+      return `<dt>Wanted by</dt><dd>Someone at the hideout: show it around</dd>${no.length ? `<dt>Not by</dt><dd>${no.map((t) => esc(TRADERS[t].name)).join(', ')}</dd>` : ''}<dt>Fenced</dt><dd>Old Tom, ${Math.floor(ITEMS[id].price * RARE_FENCE)} gold</dd>${found}`;
+    }
+    return row(owner, 'Wanted by') + (owner === 'tom' ? '' : row('tom', 'Fenced')) + found;
+  }
+  /** Who wants a trade good, as far as the captain knows: a rare find's buyer only once found out (src/sim/rares.js). */
+  buyerOf(id) {
+    return RARES[id] ? this.profile?.rares?.known?.[id] || null : ownerOf(id);
+  }
   /**
    * The card about the thing under the pointer: what it is, how many, its room and weight, what it would sell for. On a
    * quick bar socket waiting out a cooldown (data-pop-cool, "left/total" in seconds), a ring with the seconds in it too.
@@ -395,7 +412,7 @@ export class Inventory {
     // the card lies outside the ledger, so it is given the ledger's painted pieces too (the mod slots' sockets)
     const pop = this.pop ||= (() => { const el = Object.assign(document.createElement('div'), { className: 'inventory-pop' }); paintArt(el); return el; })();
     pop.setAttribute('role', 'tooltip');
-    pop.innerHTML = `<small>${esc(d.kind === 'part' ? 'mod' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}${el.dataset.popNote ? `<p class="pop-note">${esc(el.dataset.popNote)}</p>` : ''}${el.dataset.popCool ? coolRing(el.dataset.popCool, el.dataset.popWhy) : el.dataset.popWhy ? `<p class="pop-note why">${esc(el.dataset.popWhy)}</p>` : ''}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
+    pop.innerHTML = `<small${d.rarity ? ` class="rarity" style="color:${RARITIES[d.rarity].color}"` : ''}>${esc(d.kind === 'part' ? 'mod' : d.rarity ? RARITIES[d.rarity].name + ' find' : d.kind)} · ${w} × ${h} cells</small><strong>${esc(d.name)}</strong>${d.grade ? `<span class="pop-grade">${slotPips(id, 'work-slots')}<span>${GRADES[d.grade].name} · ${d.work.length ? d.work.map((w) => esc(WORK[w].name)).join(', ') : 'no mods yet'}</span></span>` : ''}${d.count ? `<em>${isGold(id) ? `${left} ${esc(d.unit)}, ${d.count} at most` : `${left < d.count ? `${left} of ${d.count}` : d.count} ${esc(d.unit)}${left < d.count ? ' left' : ''}`}</em>` : ''}${d.kind === 'part' ? this.partFits(d) : `<p>${esc(d.description)}</p>`}${el.dataset.popNote ? `<p class="pop-note">${esc(el.dataset.popNote)}</p>` : ''}${el.dataset.popCool ? coolRing(el.dataset.popCool, el.dataset.popWhy) : el.dataset.popWhy ? `<p class="pop-note why">${esc(el.dataset.popWhy)}</p>` : ''}<dl><dt>Weight</dt><dd>${wt}</dd>${isGold(id) ? `<dt>Worth</dt><dd>${left} gold at home</dd>` : d.kind === 'loot' ? this.buyersCard(id) : `<dt>Sells for</dt><dd>${sale} gold</dd>`}</dl>${this.fitCard(id, el.dataset.source === 'equipped')}`;
     document.body.append(pop);
     this.placePop();
   }
@@ -600,9 +617,10 @@ export class Inventory {
       if (d.action === 'tab') { this.tab = d.tab; this.selected = null; }
       else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.traderSection='stock'; this.selected=null; }
       else if (d.action === 'traderSection') this.traderSection=d.section;
-      else if (d.action === 'deliver') this.command({action:'deliver',trader:d.trader,contract:d.contract});
+      else if (d.action === 'claim') this.command({action:'claim',trader:d.trader,contract:d.contract});
       else if (d.action === 'tradeSell') this.command({action:'sell',trader:d.trader,item:d.item,qty:Number(d.qty||1)});
-      else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=ownerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
+      else if (d.action === 'visitSeller') {this.tab='merchant';this.trader=this.buyerOf(this.selected.item);this.traderSection='sell';this.selected=null;}
+      else if (d.action === 'showRare') this.command({action:'show',trader:d.trader,item:d.item});
       else if (d.action === 'page') this.page = Math.max(0, this.page + Number(d.step));
       else if (d.action === 'launch') { this.toggle(); this.onLaunch?.(); }     // the voyage picker (main.js)
       else if (d.action === 'splitStep') {      // − and + on the split bar: one at a time
@@ -672,7 +690,7 @@ export class Inventory {
     const id = entryId(entry), selected = this.selected?.source === source && this.selected.index === index;
     const name = id ? ITEMS[id].name : 'Empty slot', size = id ? footprint(entry) : null;
     const canDrag = id && this.allowedSource({ item: id, source });
-    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work?.length ? ' modded' : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${slotPips(id)}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
+    return `<button class="item-cell ${id ? 'filled ' + ITEMS[id].kind + (VIEWS[plainItem(id)] || isGold(id) ? ' stood' : '') + (ITEMS[id].work?.length ? ' modded' : '') + (ITEMS[id].rarity ? ' rarity-' + ITEMS[id].rarity : '') : 'empty'} ${selected ? 'selected' : ''}" data-target="${source}" data-source="${source}" data-index="${index}" ${id ? `data-item="${id}" data-turned="${isTurned(entry) ? 1 : 0}" data-left="${entryLeft(entry)}"` : ''} draggable="${!!canDrag}" aria-label="${esc(name)}${id && ITEMS[id].count ? ', ' + entryLeft(entry) + ' ' + ITEMS[id].unit : ''} · ${source} slot ${no}" ${extra}>${id ? image(entry) + `<b class="item-name">${esc(name)}</b>${ITEMS[id].count ? `<b class="item-count${entryLeft(entry) < ITEMS[id].count ? ' part' : ''}">×${entryLeft(entry)}</b>` : ''}${slotPips(id)}` : `<i>${String(no).padStart(2,'0')}</i>`}</button>`;
   }
   grid(bag, slots, start = 0, count = slots.length) {
     // a hold is drawn to its ship's own plan: only the cells that are hers, each on a board of her planking, numbered in her order
@@ -728,7 +746,8 @@ export class Inventory {
     if (!home && s.source === 'cargo' && this.openLoot()) out.push(button('Leave in the box', 'leave'));
     if (!home && s.source === 'cargo') out.push(button('Throw overboard', 'overboard'));
     if (s.source === 'cargo' || home) out.push(...this.splitControl(s, d));
-    if (home && s.source === 'stash' && TRADERS[ownerOf(s.item)]) out.push(button('Sell to ' + TRADERS[ownerOf(s.item)].name, 'visitSeller'));
+    if (home && s.source === 'stash' && TRADERS[this.buyerOf(s.item)]) out.push(button('Sell to ' + TRADERS[this.buyerOf(s.item)].name, 'visitSeller'));
+    else if (home && s.source === 'stash' && RARES[s.item]) out.push(button('Show it to the traders', 'visitSeller'));
     return out;
   }
   /** The entry (with what is left in it) of a thing picked where it lies. */

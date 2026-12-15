@@ -570,6 +570,7 @@ let coveSaved = null, shipAsked = false;
 function onMe(m) {
   const wasSinking = profile?.ship.sinking, prevMe = profile;
   profile = m;
+  if (map?.world) map.world.found = new Set(m.voyage?.found || []);     // the tribes' camps she has sighted: on her chart
   if (m.origin && captainKey(m.origin, m.voice) !== sound.audio.origin) sound.audio.setOrigin(m.origin, m.voice);   // chosen on another device
   // the captain marks the day they take a side, and the day the Crown names them outlaw
   sound.setSide(m.faction);
@@ -1768,6 +1769,7 @@ function drawLabels(renderer) {
   }
   for (const q of voyage.sites) {
     if (Math.abs(q.fx - cam.x) > 1500 || Math.abs(q.fy - cam.y) > 1500) continue;
+    if (q.kind === 'tribe' && !profile?.voyage?.found?.includes(q.id)) continue;      // not named till she has sighted it
     const [x, y] = renderer.project(cam, q.fx, q.fy, q.kind === 'castle' ? 40 : SITE_KINDS[q.kind]?.settled ? 22 : 30);
     if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
     const el = label();
@@ -2086,9 +2088,9 @@ function toggleVoyages() {
       const z = SIZES[size];
       html += `<h3>${size[0].toUpperCase() + size.slice(1)} · ${z.minutes} min · up to ${z.captains} captains</h3><div class="maps">`;
       for (const m of MAPS.filter((q) => q.size === size)) {
-        const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'tribe' && !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.filter((q) => q.kind === 'village').length, tribes = m.sites.filter((q) => q.kind === 'tribe').length;
+        const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'tribe' && !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.filter((q) => q.kind === 'village').length, tribes = m.tribes?.settled || 0;
         html += `<button class="map" data-voyage="${m.id}"${ready ? '' : ' disabled'}><b>${m.name}</b><small>${m.region}</small><span>${m.blurb}</span>`
-          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} tribe${tribes === 1 ? '' : 's'}` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
+          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} tribes to find` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
       }
       html += '</div>';
     }
@@ -2594,13 +2596,14 @@ async function boot() {
     const c = CLIMATES[VOYAGE.climate];
     const lay = layout(VOYAGE, chart);
     // the hamlets inland stand in clearings of their own, as the sites do (48 at most in all)
-    const siteRings = lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]);
-    voyage.hamlets = placeHamlets(VOYAGE, chart, drawnCoast(chart, siteRings, 1), c.cliffs, lay.places, Math.min(22, 48 - siteRings.length));
+    // ...and so do the spots where a tribe may have its camp, settled or not (the server says which: a glade otherwise)
+    const grounds = [...lay.places, ...lay.camps], siteRings = grounds.map((q) => [q.fort.x, q.fort.y, q.radius]);
+    voyage.hamlets = placeHamlets(VOYAGE, chart, drawnCoast(chart, siteRings, 1), c.cliffs, grounds, Math.min(22, 48 - siteRings.length));
     // what each site is and which way the sea lies from it, for its yard or its streets (siteGround in src/shaders.js)
     const what = (q) => (q.kind === 'town' ? 3 : q.kind === 'village' ? 2 : 1) + ((q.heading % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 0.999;
     const allRings = [...siteRings, ...voyage.hamlets.map((h) => [h.x, h.y, h.r * 0.8])];
     renderer.setChart(chart.bytes(), chart.w, chart.h, CELL, { terrain: true, clime: [c.moist, c.palms, c.cliffs], sea: c.sea,
-      sites: allRings.map((r, i) => [...r, i < lay.places.length ? what(lay.places[i]) : 0]) });
+      sites: allRings.map((r, i) => [...r, i < grounds.length ? what(grounds[i]) : 0]) });
     const drawnAll = drawnCoast(chart, allRings, renderer.chart.rough);
     siteEnv = { drawn: drawnAll, ground: (x, y) => groundHeight(drawnAll, c.cliffs, x, y) };
     ports = [];
@@ -2614,7 +2617,7 @@ async function boot() {
       chart, audio: sound.audio, homes: (q) => { siteStacks(q); return q.homes; }, ground: siteEnv.ground, crowd: theCrowd(renderer),
       texture: (img, meta, nrm) => renderer.texture(img, meta, nrm), dropTexture: (t) => renderer.dropTexture(t),
       camAngle: () => cam.angle,
-      coast: drawnCoast(chart, lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]), renderer.chart.rough),
+      coast: drawnCoast(chart, siteRings, renderer.chart.rough),
     });
   } else {
     chart = new Chart(polys);

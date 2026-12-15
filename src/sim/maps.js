@@ -17,8 +17,11 @@
  *   islands    islets too small for the 1:10m coastline, drawn in: { lon, lat, rx, ry (km), a (degrees) }
  *   edges      the ways in and out, on the chart's edge: captains start at one and must reach one to get out
  *   sites      what's ashore: castles, forts and outposts to silence and storm, and villages and towns,
- *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided,
- *              and here and there a tribe's camp, which can only be explored, and may welcome a party or drive it off
+ *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided
+ *   tribes     where tribes live on its coast: { spots, settled, names }. Their camps are not on the chart: each
+ *              map has spots places on its shore where a camp can stand (the same every time, src/sim/voyage.js
+ *              placeCamps), and each voyage settled of them, at random, are the camps of tribes drawn from names.
+ *              A captain finds one by sighting it; it can only be explored, and may welcome a party or drive it off
  *   lanes      the trade routes merchantmen sail, both ways: { name, via }, via a list of ways out and
  *              sites (by id) and [lon, lat] points, from one edge to another or to a harbour (src/sim/lanes.js)
  *   wants      the trade goods its villages and towns are short of: each wants a few of them, and pays well
@@ -79,6 +82,7 @@ export const MAPS = [
     bounds: { west: -6.1, east: -5.0, south: 35.72, north: 36.3 },
     climate: 'mediterranean', waters: ['mediterranean', 'atlantic'], walls: 'sand', houses: 'white',
     wants: ['spices', 'silk', 'pearls', 'iron', 'tobacco'],
+    tribes: { spots: 7, settled: 4, names: ['Anjra', 'Wadras', 'Beni Hozmar', 'Beni Messaouar', 'Beni Said', 'Haouz', 'Beni Ider'] },
     edges: [
       { id: 'atlantic', name: 'The Atlantic', lon: -6.1, lat: 35.98 },
       { id: 'med', name: 'The Mediterranean', lon: -5.0, lat: 36.02 },
@@ -96,7 +100,6 @@ export const MAPS = [
       { id: 'barbate', kind: 'village', name: 'Barbate', lon: -5.92, lat: 36.185 },
       { id: 'zahara', kind: 'village', name: 'Zahara de los Atunes', lon: -5.845, lat: 36.135 },
       { id: 'castillejos', kind: 'village', name: 'Castillejos', lon: -5.34, lat: 35.84 },
-      { id: 'anjra', kind: 'tribe', name: 'Anjra hill clan', lon: -5.47, lat: 35.885 },
     ],
     lanes: [
       { name: 'The Strait', via: ['atlantic', [-5.72, 35.955], [-5.4, 35.99], 'med'] },
@@ -181,6 +184,7 @@ export const MAPS = [
     bounds: { west: 49.2, east: 50.4, south: -17.8, north: -15.3 },
     climate: 'tropical', waters: ['indian'], walls: 'laterite', houses: 'thatch',
     wants: ['iron', 'rum', 'silk', 'indigo', 'silver'],
+    tribes: { spots: 10, settled: 6, names: ['Zafy Ibrahim', 'Zana-Malata', 'Antavaratra', 'Antatsimo', 'Ampasina forest clan', 'Mananara forest clan', 'Fenoarivo hill clan', 'Tamatave forest clan'] },
     edges: [
       { id: 'south', name: 'For the Mascarenes', lon: 49.95, lat: -17.8 },
       { id: 'east', name: 'The Indian Ocean', lon: 50.4, lat: -16.6 },
@@ -200,8 +204,6 @@ export const MAPS = [
       { id: 'soanierana', kind: 'village', name: 'Soanierana', lon: 49.585, lat: -16.92 },
       { id: 'lokintsy', kind: 'village', name: 'Lokintsy', lon: 49.92, lat: -16.75 },
       { id: 'manambolo', kind: 'village', name: 'Manambolo', lon: 49.8, lat: -15.75 },
-      { id: 'zafy', kind: 'tribe', name: 'Zafy Ibrahim', lon: 49.97, lat: -16.99 },
-      { id: 'ampasina', kind: 'tribe', name: 'Ampasina forest clan', lon: 49.67, lat: -16.66 },
     ],
     lanes: [
       { name: 'The Mascarene Run', via: ['south', [50.1, -17.3], [50.22, -16.55], 'east'] },
@@ -256,6 +258,7 @@ export const MAPS = [
     bounds: { west: 100.4, east: 104.4, south: 0.7, north: 3.6 },
     climate: 'tropical', waters: ['southchina', 'indian'], walls: 'laterite', houses: 'thatch',
     wants: ['iron', 'silver', 'silk', 'rum', 'indigo'],
+    tribes: { spots: 14, settled: 8, names: ['Orang Laut', 'Orang Seletar', 'Orang Kuala', 'Orang Akit', 'Orang Suku Laut', 'Jakun', 'Temuan', 'Duano', 'Orang Kanaq', 'Orang Mantang'] },
     edges: [
       { id: 'andaman', name: 'The Andaman Sea', lon: 100.4, lat: 3.3 },
       { id: 'china', name: 'The Singapore Strait', lon: 104.4, lat: 1.25 },
@@ -274,8 +277,6 @@ export const MAPS = [
       { id: 'dumai', kind: 'village', name: 'Dumai', lon: 101.45, lat: 1.67 },
       { id: 'klang', kind: 'town', name: 'Klang', lon: 101.35, lat: 3.0 },
       { id: 'rupat', kind: 'village', name: 'Rupat', lon: 101.6, lat: 1.87 },
-      { id: 'orang_laut', kind: 'tribe', name: 'Orang Laut', lon: 103.42, lat: 1.03 },
-      { id: 'jakun', kind: 'tribe', name: 'Jakun', lon: 103.12, lat: 1.72 },
       { id: 'pontian', kind: 'village', name: 'Pontian', lon: 103.39, lat: 1.49 },
       { id: 'selangor', kind: 'village', name: 'Kuala Selangor', lon: 101.25, lat: 3.34 },
       { id: 'siak', kind: 'town', name: 'Siak', lon: 102.15, lat: 1.2 },

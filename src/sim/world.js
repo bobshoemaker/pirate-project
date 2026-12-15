@@ -619,7 +619,7 @@ export class World {
       owner: prof.uid, name: prof.name, faction: prof.faction, warehouse: 0, raidedAt: 0, lastSeen: now, log: [],
       lv: prof.strongroom ? { strongroom: prof.strongroom } : null,     // the strongroom is the captain's, wherever they settle
     });
-    if (had === undefined && prof.base) this.emit({ t: 'toast', to: p.id, text: 'Your old cove was given up while you were away; your vault is safe' });
+    if (had === undefined && prof.base) this.emit({ t: 'toast', to: p.id, text: 'Your old shipyard was given up while you were away; your vault is safe' });
     prof.base = b.id;
     prof.region = b.region;
     this.emit({ t: 'base', all: true, base: this.publicBase(b) });
@@ -915,7 +915,7 @@ export class World {
     const s = p.ship, prof = p.profile, home = p.inside;
     if (home) {
       const own = p.atBase && this.bases.get(p.atBase)?.owner === prof.uid;
-      if (!p.atPort && !own) return say('There is a shipyard in any port that will have you, and at your own cove');
+      if (!p.atPort && !own) return say('There is a shipyard in any port that will have you, and your own at home');
     }
     if (!validLoadout(loadout)) return say('The yard can’t build that');
     loadout = { cls: loadout.cls, battery: loadout.battery, upgrades: loadout.upgrades.slice(0, 12) };
@@ -1133,15 +1133,15 @@ export class World {
   baseCommand(p, msg, say) {
     const s = p.ship, prof = p.profile;
     const b = p.atBase && this.bases.get(p.atBase);
-    if (!b) return say('You must be lying still off a cove');
+    if (!b) return say('You must be lying still off a shipyard');
     const amount = (want, most) => Math.max(0, Math.min(most, Math.floor(Number(want) || most)));
     if (b.owner !== prof.uid) {
-      if (msg.c !== 'raid') return say('That cove is not yours');
+      if (msg.c !== 'raid') return say('That shipyard is not yours');
       if (p.raid) return say('Your raiding party is already ashore');
       if ((prof.faction === 'crown' || prof.faction === 'pirate') && b.faction === prof.faction) {
         return say(prof.faction === 'crown' ? 'You do not raid a fellow servant of the Crown' : 'The Articles forbid robbing your own Brethren');
       }
-      if (Date.now() - b.raidedAt < RAID_COOLDOWN) return say('This cove was stripped lately; its people are watchful');
+      if (Date.now() - b.raidedAt < RAID_COOLDOWN) return say('This shipyard was stripped lately; its people are watchful');
       if (b.warehouse < 20) return say('Their warehouse is all but empty');
       if (s.cargo >= s.holdMax) return say('Your hold is full');
       p.raid = { base: b.id, t: 0 };
@@ -1151,10 +1151,10 @@ export class World {
         say('Piracy! The Crown has declared you an outlaw');
       }
       b.battery = 1;
-      say(`A raiding party goes ashore at ${b.name}’s cove. Hold her still for ${b.stats.raidTime} seconds`);
+      say(`A raiding party goes ashore at ${b.name}’s shipyard. Hold her still for ${b.stats.raidTime} seconds`);
       const owner = this.online(b.owner);
       if (owner) this.emit({ t: 'toast', to: owner.id, text: `${prof.name} is raiding your warehouse!` });
-      this.news(`${prof.name} is raiding ${b.name}’s cove`);
+      this.news(`${prof.name} is raiding ${b.name}’s shipyard`);
       return;
     }
     if (msg.c === 'stow') {
@@ -1211,7 +1211,7 @@ export class World {
       say(`Work begins on the ${next.name.toLowerCase()}`);
       this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     } else if (msg.c === 'move') {
-      if (!p.inside) return say('Go ashore to lay out your cove');
+      if (!p.inside) return say('Go ashore to lay out your shipyard');
       const layout = this.layoutOf(b);
       if (!layout[msg.b]) return say('That isn’t built yet');
       if (b.build?.id === msg.b) return say('Not while your people are at work on it');
@@ -1273,7 +1273,7 @@ export class World {
       if (!b || s.sinking || p.atBase !== b.id) {
         if (b && !s.sinking) say('Your raiding party scrambles back aboard empty-handed');
         const owner = b && this.online(b.owner);
-        if (owner) this.emit({ t: 'toast', to: owner.id, text: `The raid on your cove was beaten off` });
+        if (owner) this.emit({ t: 'toast', to: owner.id, text: `The raid on your shipyard was beaten off` });
         p.raid = null;
         continue;
       }
@@ -1282,7 +1282,7 @@ export class World {
         // from the battery where it stands at the cove as everyone at sea sees it
         const at = markOf(this.coveOf(b), b, this.chart, this.layoutOf(b)).placed.find((q) => q.id === 'battery');
         const [gx, gy] = at ? markToWorld(b, at.x, at.y) : plotAt(b, 'battery');
-        for (let g = 0; g < b.stats.guns; g++) this.fortFire({ fort: { x: gx, y: gy }, name: `${b.name}’s cove`, id: 'base:' + b.id }, s);
+        for (let g = 0; g < b.stats.guns; g++) this.fortFire({ fort: { x: gx, y: gy }, name: `${b.name}’s shipyard`, id: 'base:' + b.id }, s);
       }
       if ((p.raid.t += dt) < b.stats.raidTime) continue;
       const n = Math.min(Math.floor(b.warehouse * b.stats.raidShare), s.holdMax - s.cargo);
@@ -1294,7 +1294,7 @@ export class World {
       say(`Your party comes back with ${n} gold's worth of plunder`);
       const owner = this.online(b.owner);
       if (owner) this.emit({ t: 'toast', to: owner.id, text: `${p.profile.name} carried off ${n} from your warehouse` });
-      this.news(`${p.profile.name} plundered ${b.name}’s cove`);
+      this.news(`${p.profile.name} plundered ${b.name}’s shipyard`);
     }
   }
 
@@ -1312,7 +1312,7 @@ export class World {
       const owner = this.online(b.owner);
       if (owner) {
         if (id === 'strongroom') owner.profile.strongroom = to;
-        this.emit({ t: 'toast', to: owner.id, text: `At your cove: the ${def.levels[to].name.toLowerCase()} is finished` });
+        this.emit({ t: 'toast', to: owner.id, text: `At your shipyard: the ${def.levels[to].name.toLowerCase()} is finished` });
       }
       this.emit({ t: 'base', all: true, base: this.publicBase(b) });
     }

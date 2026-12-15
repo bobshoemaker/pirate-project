@@ -10,7 +10,7 @@
 export function codeMail(code, purpose = 'signin', known = true) {
   const what = purpose === 'delete' ? 'delete your Pirate Project account' : known ? 'sign in to Pirate Project' : 'create your Pirate Project account';
   const warn = purpose === 'delete'
-    ? 'Entering it deletes your account and your captain for good: their ships, gold and cove.'
+    ? 'Entering it deletes your account and your captain for good: their ships, gold and shipyard.'
     : 'If you did not ask for it, you can ignore this email: nobody can sign in without the code.';
   const text = `Your code to ${what} is ${code}.\n\nIt works for 10 minutes. ${warn}\n`;
   const html = `<div style="font:16px/1.5 Georgia,serif;color:#2b1d10;max-width:30em">`

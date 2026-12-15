@@ -408,7 +408,7 @@ export class Opening {
       const [x, y] = this.at(this.mine.x, this.mine.y), rx = Math.round(x), ry = Math.round(y);
       this.cross(pix, rx, ry);
       pix.ring(rx, ry, 7, C.red);
-      text(pix, 'YOUR COVE', rx, ry - 13, { col: C.red });
+      text(pix, 'YOUR SHIPYARD', rx, ry - 13, { col: C.red });
     }
     if (this.hover && this.hover !== this.pick) {
       const [x, y] = this.at(this.hover.x, this.hover.y);

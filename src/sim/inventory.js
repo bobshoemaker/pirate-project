@@ -6,14 +6,15 @@ import { STORE_USE } from './ship.js';
 import { RARE_ITEMS, LEGENDARY } from './rares.js';
 const PACKING = { battery_falconet: {size:[2,1],weight:20}, battery_culverin: {size:[3,2],weight:45}, upgrade_ribs: {size:[2,2]}, upgrade_ironbands: {size:[2,2]}, upgrade_racing: {size:[3,1]} };
 // Equipment with a model of its own (tools/build_equipment.py): its picture is assets/inventory/<id>.png, stood in its
-// cells like the supplies. The rest still show the shared icon iconFor() picks for their slot.
+// cells like the supplies. Every gun and fitting has one now; iconFor()'s shared icons are only a fallback.
 const MODELED = new Set(['battery_light', 'battery_falconet', 'battery_medium', 'battery_heavy', 'battery_long', 'battery_carronade', 'battery_culverin',
-  ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks', 'furnace', 'grapnels', 'mortar', 'hoist', 'ram'].map((id) => 'upgrade_' + id)]);
+  ...['ribs', 'ironbands', 'oak', 'copper', 'stern', 'bulkheads', 'pumps', 'magazine', 'maneuvering', 'sprinter', 'racing', 'canvas', 'studding', 'spars', 'slings', 'tight', 'chasers', 'swivels', 'locks', 'furnace', 'grapnels', 'mortar', 'hoist', 'ram',
+    'quarters', 'gunners', 'carpenter', 'sailmaker', 'surgeon', 'marines', 'bosun', 'hold', 'strongbox'].map((id) => 'upgrade_' + id)]);
 const modeled = (id) => MODELED.has(id) ? { icon: id } : {};
 const PLAIN_ITEMS = ({
-  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, description: 'Restores 30% of your hull. After using one, wait 15 seconds before the next repair kit.' },
-  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, description: 'Restores 55% of your hull. Uses the same 15-second wait as the small kit. Mends the hull only: not the crew, sails or masts.' },
-  boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, description: 'Your ship sails 25% faster for 20 seconds. Using a second one while it lasts does nothing.' },
+  repair: { name: 'Hull repair kit', kind: 'consumable', weight: 20, price: 35, icon: 'repair', description: 'Restores 30% of your hull. After using one, wait 15 seconds before the next repair kit.' },
+  repair_large: { name: 'Reinforced repair kit', kind: 'consumable', weight: 20, price: 95, icon: 'repair_large', description: 'Restores 55% of your hull. Uses the same 15-second wait as the small kit. Mends the hull only: not the crew, sails or masts.' },
+  boost: { name: 'Sail stimulant', kind: 'consumable', weight: 10, price: 45, icon: 'boost', description: 'Your ship sails 25% faster for 20 seconds. Using a second one while it lasts does nothing.' },
   // stores for what a fight does to her besides holing the hull (CONSUMABLES below; their numbers are STORE_USE in
   // src/sim/ship.js). Buckets, canvas, the chest and the spar keep the hands busy a while: one of them at a time
   fire_buckets: { name: 'Fire buckets', kind: 'consumable', weight: 12, price: 40, icon: 'fire_buckets', description: 'Puts out a small fire at once and cuts a big one nearly in half. For the next 20 seconds the wet deck makes the rest burn out faster, and new fires start half as often. Keeps the crew busy for 8 seconds.' },
@@ -248,6 +249,21 @@ export function stowGold(inv, n, limit = Infinity, hold = limit) {
     const k = Math.min(left, COIN_PILE);
     if (!putLot(inv, 'cargo', withLeft('coin', k), limit, hold)) break;
     left -= k;
+  }
+  return Math.round(n || 0) - left;
+}
+/** How much coin there is in a bag's piles. */
+export const coinAboard = (inv, bag = 'cargo') => goldIn(inv.layout?.[bag]);
+/** Coin taken out of a bag's piles, the last piles first, as much as there is up to n: returns how much. */
+export function spendCoin(inv, n, bag = 'cargo') {
+  const cells = inv.layout?.[bag] || [];
+  let left = Math.max(0, Math.round(n || 0));
+  for (let i = cells.length - 1; i >= 0 && left > 0; i--) {
+    const e = cells[i];
+    if (!e || !isGold(e)) continue;
+    const have = entryLeft(e), k = Math.min(have, left);
+    left -= k;
+    if (k === have) { cells[i] = null; add(inv[bag], entryId(e), -1); } else cells[i] = withLeft(e, have - k);
   }
   return Math.round(n || 0) - left;
 }

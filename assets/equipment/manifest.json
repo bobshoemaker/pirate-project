@@ -1070,5 +1070,77 @@
     "h": 34,
     "count": 3,
     "res": 2
+  },
+  "upgrade_quarters": {
+    "file": "upgrade_quarters.png",
+    "normals": "upgrade_quarters_n.png",
+    "w": 32,
+    "h": 58,
+    "count": 18,
+    "res": 2
+  },
+  "upgrade_gunners": {
+    "file": "upgrade_gunners.png",
+    "normals": "upgrade_gunners_n.png",
+    "w": 33,
+    "h": 67,
+    "count": 10,
+    "res": 2
+  },
+  "upgrade_carpenter": {
+    "file": "upgrade_carpenter.png",
+    "normals": "upgrade_carpenter_n.png",
+    "w": 33,
+    "h": 68,
+    "count": 20,
+    "res": 2
+  },
+  "upgrade_sailmaker": {
+    "file": "upgrade_sailmaker.png",
+    "normals": "upgrade_sailmaker_n.png",
+    "w": 31,
+    "h": 64,
+    "count": 11,
+    "res": 2
+  },
+  "upgrade_surgeon": {
+    "file": "upgrade_surgeon.png",
+    "normals": "upgrade_surgeon_n.png",
+    "w": 30,
+    "h": 66,
+    "count": 14,
+    "res": 2
+  },
+  "upgrade_marines": {
+    "file": "upgrade_marines.png",
+    "normals": "upgrade_marines_n.png",
+    "w": 31,
+    "h": 70,
+    "count": 8,
+    "res": 2
+  },
+  "upgrade_bosun": {
+    "file": "upgrade_bosun.png",
+    "normals": "upgrade_bosun_n.png",
+    "w": 35,
+    "h": 70,
+    "count": 7,
+    "res": 2
+  },
+  "upgrade_hold": {
+    "file": "upgrade_hold.png",
+    "normals": "upgrade_hold_n.png",
+    "w": 62,
+    "h": 30,
+    "count": 19,
+    "res": 2
+  },
+  "upgrade_strongbox": {
+    "file": "upgrade_strongbox.png",
+    "normals": "upgrade_strongbox_n.png",
+    "w": 62,
+    "h": 31,
+    "count": 19,
+    "res": 2
   }
 }

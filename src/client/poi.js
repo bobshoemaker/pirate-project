@@ -123,7 +123,6 @@ export class Flotsam {
     for (const w of sea.wrecks || []) {
       seen.add(w.id);
       const o = this.wrecks.get(w.id) || { phase: (w.id * 1.7) % TAU };
-      if (w.emptied && !o.emptied) o.emptiedAt = now;
       Object.assign(o, w);
       this.wrecks.set(w.id, o);
     }
@@ -156,8 +155,10 @@ export class Flotsam {
       if (Math.abs(w.x - cam.x) > 1500 || Math.abs(w.y - cam.y) > 1500) continue;
       const h = hullOf(w.cls), tx = tex[h.tex];
       if (!tx) continue;
-      // picked clean, she settles and goes down
-      const settle = w.emptiedAt != null ? Math.min(40, (t - w.emptiedAt) * 0.35) : 0;
+      // picked clean, she settles and goes down, from when she is first drawn so: timed by the clock she is drawn by
+      // (the game's, t), as one taken from another would leave her rising out of the water instead
+      if (w.emptied && w.emptiedAt == null) w.emptiedAt = t;
+      const settle = w.emptiedAt != null ? Math.max(0, Math.min(40, (t - w.emptiedAt) * 0.35)) : 0;
       w.stack ||= { tex: tx, x: w.x, y: w.y, heading: w.heading, ao: 3, foamRing: 0.38, shallows: false, mastCut: h.cut, holes: 0.55, deploy: [0, 0], anchorHide: [1, 1] };
       const s = w.stack;
       s.roll = 0.3 + Math.sin(t * 0.7 + w.phase) * 0.03;
@@ -175,7 +176,7 @@ export class Flotsam {
   draw(dot, foam, cam, t) {
     // wreckage round each derelict: planks and spars drifting about her
     for (const w of this.wrecks.values()) {
-      if (Math.abs(w.x - cam.x) > 1200 || Math.abs(w.y - cam.y) > 1200 || w.emptiedAt != null) continue;
+      if (Math.abs(w.x - cam.x) > 1200 || Math.abs(w.y - cam.y) > 1200 || w.emptied) continue;
       for (let i = 0; i < 9; i++) {
         const a = w.phase * 3 + i * 2.4, r = 22 + ((i * 37) % 23) + Math.sin(t * 0.3 + i) * 1.5;
         const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r * 0.8, z = 0.3 + Math.sin(t * 1.7 + i) * 0.2;
@@ -255,19 +256,21 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
   if (hit.kind === 'site') {
     const k = SITE_KINDS[q.kind], settled = k.settled;
     const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
-    const unwelcome = v?.unwelcome?.includes(q.id), explored = v?.explored?.includes(q.id);
+    const remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
     const lines = [], acts = [];
     if (settled) {
       lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, a few men who might go to sea.');
       if (sacked) lines.push('Burned out. There is nobody left.');
       else if (q.raider) lines.push('A landing party is fighting in the streets.');
-      else if (unwelcome) lines.push('They remember your last visit, and will not deal with you.');
+      else if (remembers) lines.push('They remember your last visit, and will not deal with you.');
+      else if (unwelcome) lines.push(`Word of what you did at ${v.raided} has reached them: they will not deal with you.`);
+      else if (q.wants?.length) lines.push(`Short of ${q.wants.map((id) => ITEMS[id]?.name.toLowerCase()).join(', ')}.`);
       else if (q.visitor) lines.push('A party is ashore, looking about.');
       if (!sacked) {
         const m = MARKETS[q.kind];
-        acts.push([`Trade: sell goods, hire men (${m.hire} gold each, ${q.people} willing), patch the hull to ${m.patchTo}%`, !unwelcome && !q.raider]);
+        acts.push([`Trade: sell goods for coin from their strongbox (about ${Math.round(q.loot)}), buy stores, hire men (${m.hire} gold each, ${q.people} willing), patch the hull to ${m.patchTo}%`, !unwelcome && !q.raider]);
         acts.push([explored ? 'Explore inland: your people have seen it all' : `Explore inland: a party of 6 goes ashore for ${m.explore} s`, !unwelcome && !explored && !q.raider]);
-        acts.push([`Raid (H): about ${q.loot} plunder, but they fight, and won't trade with you after`, !q.raider]);
+        acts.push([`Raid (H): what is in their strongbox, but they fight, and no village or town on this coast will deal with you after`, !q.raider]);
       }
     } else {
       const walls = q.walls === 'laterite' ? 'red stone' : q.walls;

@@ -232,7 +232,7 @@ export class Inventory {
       if (this.allowedSource(el.dataset)) this.command({ action: 'rotate', bag: el.dataset.source, index: Number(el.dataset.index) });
     });
     // the item's card stays by its item when the page moves under it
-    window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); standItems(this.root); } });
+    window.addEventListener('resize', () => { if (this.open) { this.placeCard(); this.matchLootCells(); standItems(this.root); this.fitSlots(); } });
     this.root.addEventListener('scroll', () => this.placeCard(), true);
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.code !== 'KeyR' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea')) return;
@@ -240,6 +240,17 @@ export class Inventory {
       if (this.dragSource) { this.dragTurned = !this.dragTurned; this.sizeGhost(); this.previewDrop(); }
       else if (this.selected && ['cargo', 'stash'].includes(this.selected.source) && this.allowedSource(this.selected)) this.command({ action: 'rotate', bag: this.selected.source, index: this.selected.index });
     });
+  }
+  /**
+   * Her slots fitted to the row as it is: drawn as they are, then a step smaller (.tight) and smaller again (.tighter)
+   * for as long as they would scroll. The container queries in inventory.css take the same steps by the row's height;
+   * this catches what they miss, a ship with many sockets or a browser whose letters stand taller.
+   */
+  fitSlots() {
+    const list = this.root.querySelector('.slot-list');
+    if (!list) return;
+    list.classList.remove('tight', 'tighter');
+    for (const step of ['tight', 'tighter']) if (list.scrollHeight > list.clientHeight + 1) list.classList.add(step);
   }
   /** The entry the dragged item would land as: turned or not, as R last left it. */
   dragEntry() { return turnEntry(this.dragSource.item, this.dragTurned); }
@@ -989,6 +1000,7 @@ export class Inventory {
     P.footer.innerHTML = `<span class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Get out by a way off the chart to bring these items home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     this.matchLootCells();
     standItems(this.root);
+    this.fitSlots();
     if (focus) [...this.root.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label') === focus)?.focus({preventScroll:true});
     if (this.selected) this.markTargets(this.selected);
     this.placeCard();

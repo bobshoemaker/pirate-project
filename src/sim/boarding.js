@@ -315,7 +315,7 @@ function win(world, b, struck) {
   // a merchant crew is quicker to strike than a man-of-war's, and a beaten one quicker than a fresh one
   // and one that had already struck her colours before the boarders came over all the more so
   const chance = clamp(0.15 + 0.4 * (1 - d.crew / Math.max(1, b.startD)) + (d.ai?.role === 'trader' ? 0.2 : 0) + (struck ? 0.2 : -0.1) + (d.ai?.struck ? 0.3 : 0), 0.1, 0.9);
-  const surrender = d.crew > 0 && Math.random() < chance;
+  const surrender = d.crew > 0 && !d.ai?.diehard && Math.random() < chance;   // a die-hard's people never do (src/sim/ai.js)
   // her stores and the ship's specie, found once she is carried: coin in her hold, with the rest of what she carries,
   // for the boarders to take from alongside (the ledger, I) or, sunk, for whoever searches her crates
   if (!d.plundered) addToHold(holdOf(d), goldEntries(STORES * (CLASSES[d.cls]?.value || 0)));

@@ -44,7 +44,7 @@ import { drawnCoast, groundHeight } from './client/coast.js';
 import { siteLayout, hamletLayout, wanted } from './client/sites.js';
 import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/poi.js';
 import { shipCard } from './client/shipcard.js';
-import { MARKETS, salePrice } from './sim/settlements.js';
+import { MARKETS, salePrice, buyPrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
 import { ITEMS, debugItems } from './sim/inventory.js';
 import { Opening } from './client/opening.js';
@@ -1981,7 +1981,7 @@ function siteSection(q) {
   const d = p ? Math.hypot(q.x - p.x, q.y - p.y) : Infinity, near = d < LAND_RANGE, slow = p && p.speed <= LAND_SPEED;
   const sh = profile?.ship, bag = profile?.inventory?.cargo || {};
   const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
-  const settled = !!k.settled, unwelcome = v?.unwelcome?.includes(q.id), explored = v?.explored?.includes(q.id);
+  const settled = !!k.settled, remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
   let html = `<h2>${esc(q.name)}</h2><small>${esc(q.kind === 'outpost' ? 'Outpost' : q.kind[0].toUpperCase() + q.kind.slice(1))} · ${near ? 'within hail' : miles(d) + ' off'}</small>`;
   if (v?.landing && v.landing.name === q.name) {
     html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>` + progress(v.landing.left, v.landing.total);
@@ -1993,27 +1993,43 @@ function siteSection(q) {
     html += `<p>${q.kind === 'town' ? 'A market town, with a yard and taverns.' : 'A fishing village.'} ${q.people ? `${q.people} ${q.people === 1 ? 'man' : 'men'} here would go to sea.` : ''}</p>`;
     if (task?.kind === 'explore' && task.id === q.id) html += '<p>Your party is ashore, looking about. Keep her lying here.</p>' + progress(task.left, task.total);
     else if (q.raider) html += '<p class="hint">A landing party is fighting in its streets.</p>';
-    else if (unwelcome) html += '<p class="hint">They remember your last visit and will not deal with you.</p>';
+    else if (remembers) html += '<p class="hint">They remember your last visit and will not deal with you.</p>';
+    else if (unwelcome) html += `<p class="hint">Word of what you did at ${esc(v.raided)} has reached them: nobody on this coast will deal with you.</p>`;
     else if (!near || !slow) html += `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to trade, hire men or send a party to look about.</p>`;
     else {
-      // the market: what they'll buy from the hold, hands to hire, the carpenters
-      const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q.kind, id) > 0);
+      // the market: what they'll buy from the hold (what they want first), what they sell, hands to hire, the carpenters
+      const purse = coinAboard() + (profile.gold || 0), wants = q.wants || [];
+      const nameOf = (id) => esc(ITEMS[id].name.toLowerCase());
+      html += `<p>${wants.length ? `Short of ${wants.map(nameOf).join(', ')}: they pay well for those. ` : ''}About ${Math.round(q.loot)} gold in their strongbox to pay with, in coin into your hold.</p>`;
+      const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q, id) > 0)
+        .sort(([a], [b]) => (wants.includes(b) - wants.includes(a)) || salePrice(q, b) - salePrice(q, a));
       html += '<div class="market">';
       for (const [id, n] of sells) {
-        const price = salePrice(q.kind, id), name = ITEMS[id].name.toLowerCase();
-        html += `<div class="row2">${btn(`Sell ${esc(name)} · ${price}`, { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 })}${n > 1 ? btn(`All ${n} · ${price * n}`, { c: 'deal', site: q.id, act: 'sell', item: id, n }, 'alt') : ''}</div>`;
+        const price = salePrice(q, id), broke = price > q.loot;
+        html += `<div class="row2">${btn(`Sell ${nameOf(id)} · ${price}${wants.includes(id) ? ' · wanted' : ''}`, { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 }, '', broke)}${n > 1 ? btn(`All ${n}`, { c: 'deal', site: q.id, act: 'sell', item: id, n }, 'alt', broke) : ''}</div>`;
       }
       if (!sells.length) html += '<p class="hint">Nothing in your hold they want to buy.</p>';
-      const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(profile.gold / m.hire));
+      // what they sell: a button each, two to a row, with how many they have left
+      const stock = Object.entries(q.stock || {}).filter(([, n]) => n > 0);
+      if (stock.length) {
+        html += '<h3>For sale</h3><div class="buys">';
+        for (const [id, n] of stock) {
+          const price = buyPrice(q, id);
+          html += btn(`${esc(ITEMS[id].name)} · ${price}<small>${n} left</small>`, { c: 'deal', site: q.id, act: 'buy', item: id, n: 1 }, 'alt', purse < price);
+        }
+        html += '</div>';
+      }
+      const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(purse / m.hire));
       html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
       const pts = Math.min(10, m.patchTo - sh.hull), cost = Math.ceil(Math.max(0, pts) * m.patch);
-      html += btn(pts > 0 ? `Patch her hull +${Math.ceil(pts)}% · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as they can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || profile.gold < cost);
+      html += btn(pts > 0 ? `Patch her hull +${Math.ceil(pts)}% · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as they can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || purse < cost);
+      html += '<p class="hint">You pay with the coin in your hold first, then your purse.</p>';
       html += '</div>';
       html += btn(explored ? 'Explored: nothing more to see' : `Send a party to look about · ${m.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || sh.crew < 6);
     }
     if (!task && !q.raider) {
       html += btn(near ? `Raid it · land an armed party · ${k.storm} s` : 'Bring her in closer to raid', { c: 'land' }, 'crown', !near || !slow);
-      html += `<p class="hint">About ${q.loot} in plunder, but its people fight, and it will never deal with you again.</p>`;
+      html += `<p class="hint">About ${Math.round(q.loot)} in its strongbox, but its people fight, and once you raid it no village or town on this coast will deal with you.</p>`;
     }
     return html;
   }

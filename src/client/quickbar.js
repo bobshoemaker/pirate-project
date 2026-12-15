@@ -91,9 +91,9 @@ export function quickState(id, profile, gone = 0) {
 }
 /** What a socket's card says while its kind waits out a cooldown. */
 function cooldownWhy(id) {
-  if (id === 'repair' || id === 'repair_large') return 'The carpenter is still at the last patch';
-  if (id === 'powder_keg') return 'The last keg is still going over';
-  return 'The hands are still at the last job';
+  if (id === 'repair' || id === 'repair_large') return 'Carpenter at the last patch';
+  if (id === 'powder_keg') return 'Last keg going over';
+  return 'Hands at the last job';
 }
 /** Seconds left as a socket shows them: whole seconds, rounded up, so it reads 1 until it is ready. */
 export const coolSeconds = (cool) => (cool ? Math.ceil(cool.left) : 0);

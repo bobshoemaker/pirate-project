@@ -71,7 +71,7 @@ test('a socket waiting out a cooldown counts its seconds down, and its card has 
   const profile = (s, cargo = { repair: 2, repair_large: 1, grog: 1 }) => ({ inventory: { cargo }, ship: s.state(), inside: false });
   let q = quickState('repair', profile(ship));
   assert.deepEqual(q.cool, { left: REPAIR_COOLDOWN, total: REPAIR_COOLDOWN });
-  assert.match(q.why, /carpenter/);
+  assert.match(q.why, /Carpenter/);
   assert.equal(coolSeconds(q.cool), REPAIR_COOLDOWN);
   assert.deepEqual(quickState('repair_large', profile(ship)).cool, q.cool, 'both kits wait on the same carpenter');
   assert.equal(quickState('grog', profile(ship)).cool, null, 'grog has no cooldown of its own');
@@ -88,7 +88,7 @@ test('a socket waiting out a cooldown counts its seconds down, and its card has 
   ship.fire = 0.6; CONSUMABLES.fire_buckets.apply(ship); ship.wounded = 3;
   const chest = quickState('surgeon_chest', profile(ship, { surgeon_chest: 1 }));
   assert.deepEqual(chest.cool, { left: STORE_USE.mend, total: STORE_USE.mend });
-  assert.match(chest.why, /hands/);
+  assert.match(chest.why, /Hands/);
   for (const id of Object.keys(COOLDOWNS)) assert.ok(Object.hasOwn(CONSUMABLES, id), id);
 });
 

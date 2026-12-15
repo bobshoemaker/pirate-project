@@ -167,19 +167,26 @@ function dropKegAstern(ship, foe, world, ai, d, al, ac) {
 }
 
 /**
- * A merchant crew is paid to carry cargo, not to die for it: a hit or two, or
- * the ship that fired on her closing to within hail (or hanging within gunshot for
- * a few seconds), and she strikes her colours. One that has
- * been stripped once runs for it next time rather than strike again.
+ * A merchant crew is paid to carry cargo, not to die for it, but some stand more than others: each has her own nerve
+ * (ai.nerve, 0 the most timid to 1 the stoutest, drawn the first time she is fired on). She strikes her colors once
+ * she is knocked about (hull under 80% for the most timid, down to 60% for the stoutest: a few broadsides), has lost
+ * a good part of her people (20 to 35%) or her rigging (30 to 50%), or once an armed pursuer has hung on her within
+ * gunshot long enough (MERCHANT_PRESSED seconds, more for a stout crew, twice as fast alongside within hail). A shot
+ * or two from close by is not enough by itself. One that has been stripped once runs for it next time rather than
+ * strike again.
  */
+export const MERCHANT_PRESSED = [10, 25];
 export function beaten(ship, foe) {
-  if (ship.ai.spared) return ship.hull < 25;
+  const ai = ship.ai;
+  if (ai.spared) return ship.hull < 25;
   // a treasure galleon is no shorthanded merchantman: she fights till she is badly knocked about
-  if (ship.ai.treasure) return ship.hull < 40 || ship.crew < ship.crewMax * 0.45;
+  if (ai.treasure) return ship.hull < 40 || ship.crew < ship.crewMax * 0.45;
+  const n = ai.nerve ??= Math.random();
   const d = Math.hypot(foe.x - ship.x, foe.y - ship.y);
-  // an armed pursuer she can't shake off, hanging on her quarter within gunshot, wears her down too
-  ship.ai.pressed = d < 170 ? (ship.ai.pressed || 0) + DT : Math.max(0, (ship.ai.pressed || 0) - DT * 0.5);
-  return ship.hull < 85 || ship.crew < ship.crewMax * 0.8 || ship.rigging < 0.75 || d < 130 || ship.ai.pressed > 8;
+  // an armed pursuer she can't shake off, hanging on her quarter within gunshot, wears her down
+  ai.pressed = d < 170 ? (ai.pressed || 0) + DT * (d < 100 ? 2 : 1) : Math.max(0, (ai.pressed || 0) - DT * 0.5);
+  return ship.hull < 80 - 20 * n || ship.crew < ship.crewMax * (0.8 - 0.15 * n) || ship.rigging < 0.7 - 0.2 * n
+    || ai.pressed > MERCHANT_PRESSED[0] + (MERCHANT_PRESSED[1] - MERCHANT_PRESSED[0]) * n;
 }
 
 /**

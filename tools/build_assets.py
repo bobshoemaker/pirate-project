@@ -335,7 +335,7 @@ FLUYT = dict(
         fore=((25, 13, 10.5, 11.5, 4.0, "B"), (38, 28, 7.5, 9.5, 3.2, "A", dict(patch=(-8, 5)))),
         main=((27, 12, 11.5, 12.5, 4.5, "B", dict(emblem=True)), (43, 30, 8.5, 10.5, 3.5, "A")),
     ),
-    gaffs=(dict(name="lateen", mast="mizzen", n=16, boom=19, throat=21, peak=38, lateen=True),),
+    gaffs=(dict(name="lateen", mast="mizzen", n=16, boom=19, throat=31, peak=46, lateen=True),),
     headsails=((9, 18, 12, 15, 27, 15),),
     pennant="main",
     drive=dict(fore=0.42, main=0.44, lateen=0.14),
@@ -369,7 +369,7 @@ GALLEON = dict(
         fore=((31, 17, 12, 13, 4.2, "B"), (46, 34, 8, 10.5, 3.2, "A")),
         main=((34, 16, 13, 14, 4.8, "B", dict(emblem=True)), (52, 37, 9, 11.5, 3.6, "A"), (59, 54, 5, 7, 2.0, "B")),
     ),
-    gaffs=(dict(name="lateen", mast="mizzen", n=18, boom=25, throat=27, peak=47, lateen=True),),
+    gaffs=(dict(name="lateen", mast="mizzen", n=18, boom=25, throat=40, peak=58, lateen=True),),
     headsails=((9, 22, 14, 18, 37, 18), (9, 8, 13, 17, 27, 17)),
     pennant="main",
     drive=dict(fore=0.38, main=0.48, lateen=0.14),
@@ -397,11 +397,11 @@ XEBEC = dict(
     capstan=None, wheel=None,
     sprit=0, beak=7, head=False, tops=False, shrouds=False, sheer=(1.4, 1.4),
     rake=dict(fore=-0.12, main=-0.03, mizzen=0.0),
-    masts=(("fore", 0.80, 40, 38, "waist"), ("main", 0.50, 48, 46, "waist"), ("mizzen", 0.17, 37, 35, "quarter")),
+    masts=(("fore", 0.80, 30, 28, "waist"), ("main", 0.50, 35, 33, "waist"), ("mizzen", 0.17, 29, 27, "quarter")),
     square=dict(),
-    gaffs=(dict(name="foresail", mast="fore", n=14, boom=7, throat=9, peak=34, lateen=True),
-           dict(name="mainsail", mast="main", n=18, boom=7, throat=9, peak=42, lateen=True),
-           dict(name="mizzensail", mast="mizzen", n=12, boom=10, throat=12, peak=32, lateen=True)),
+    gaffs=(dict(name="foresail", mast="fore", n=13, boom=11, throat=27, peak=42, lateen=True),
+           dict(name="mainsail", mast="main", n=17, boom=11, throat=32, peak=50, lateen=True),
+           dict(name="mizzensail", mast="mizzen", n=11, boom=12, throat=26, peak=38, lateen=True)),
     headsails=(),
     oars=dict(n=7, s0=0.27, s1=0.73, reach=8, rake=2),
     pennant="main",
@@ -430,10 +430,10 @@ DHOW = dict(
     capstan=None, wheel=None,
     sprit=0, head=False, tops=False, shrouds=False, sheer=(1.0, 2.6),
     rake=dict(main=-0.10, mizzen=-0.06),
-    masts=(("main", 0.58, 50, 48, "waist"), ("mizzen", 0.27, 38, 36, "waist")),
+    masts=(("main", 0.58, 33, 31, "waist"), ("mizzen", 0.27, 30, 28, "waist")),
     square=dict(),
-    gaffs=(dict(name="mizzensail", mast="mizzen", n=14, boom=15, throat=17, peak=36, lateen=True),
-           dict(name="mainsail", mast="main", n=22, boom=14, throat=16, peak=48, lateen=True)),
+    gaffs=(dict(name="mizzensail", mast="mizzen", n=13, boom=17, throat=27, peak=40, lateen=True),
+           dict(name="mainsail", mast="main", n=20, boom=13, throat=30, peak=50, lateen=True)),
     headsails=(),
     pennant="main",
     drive=dict(mainsail=0.68, mizzensail=0.32),
@@ -1465,7 +1465,24 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             h = (z - BOOM) / (PEAK - BOOM)
             return (n - 1) + (gn - 1 - (n - 1)) * h + roach * math.sin(math.pi * h)
 
-        for i in range(n):
+        lead, clew = 0, n - 1
+        if lateen:
+            # A lateen hangs from a long straight yard slung near the masthead: its heel low and well forward, its
+            # peak high aft. The sail is a triangle under the whole of it: the luff along the yard, from the tack
+            # (where the yard comes down to the foot, forward of the mast) up past the mast to the peak; a level
+            # foot from the tack aft to the clew; and the leech from the clew up and aft to the peak.
+            slope = (PEAK - THROAT) / (n - 1)
+            lead = int((THROAT - BOOM - 1) / slope)                       # columns forward of the first to the tack
+            clew = (n - 1) * g.get("clew", 0.78)
+
+            def head(i):                                                  # the yard, over column i (forward is negative)
+                return THROAT + slope * i
+
+            def leech(z):
+                h = (z - BOOM) / (PEAK - BOOM)
+                return clew + (n - 1 - clew) * h + roach * math.sin(math.pi * h)
+
+        for i in range(-lead, n):
             y = zy - 3 - i
             x = cx + 0.5
             if not lateen:
@@ -1473,6 +1490,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             top = int(round(head(i))) if i < gn else PEAK
             frac = round(i / (n - 1) * 255)                                # brailed in to the mast, so it sets outwards
             for z in range(BOOM + 1, top + 1):
+                if lateen:                                                 # loosed from its yard, it drops to its foot
+                    frac = round((top - z) / max(1, top - BOOM - 1) * 255)
                 lz = leech(z)
                 if i > lz + 0.5:
                     continue
@@ -1494,20 +1513,19 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             if i < gn:
                 line((x, y - rk(top + 1), top + 1), (x, y - rk(top + 1), top + 1), C["spar"])   # the gaff along the head
         if lateen:
-            # the yard runs on down past the mast to its tack, well forward
-            slope = (PEAK - THROAT) / (n - 1)
-            for j in range(1, int(n * 0.45)):
-                z = int(round(THROAT - slope * j))
-                if z <= BOOM - 2 * R:
-                    break
-                line((cx + 0.5, zy - 3 + j - rk(z), z), (cx + 0.5, zy - 3 + j - rk(z), z), C["spar"])
+            # the yard's heel runs on a little past the tack, down toward the deck it is made fast to
+            for j in range(1, 3 * R + 1):
+                i = -lead - j
+                z = int(round(head(i))) + 1
+                line((cx + 0.5, zy - 3 - i - rk(z), z), (cx + 0.5, zy - 3 - i - rk(z), z), C["spar"])
 
         gx, gy = cx + 0.5, zy - 3 - (gn - 1) - rk(PEAK)
         flag_z = None
-        def gaff_slings(zy=zy, THROAT=THROAT, PEAK=PEAK, gn=gn):
-            # a chain from the mast down to the jaws of the gaff (a lateen's yard), iron bands at the jaws and the peak
-            for k in range(9):
-                z = THROAT + 10 - k
+        def gaff_slings(zy=zy, THROAT=THROAT, PEAK=PEAK, gn=gn, lateen=lateen, mtop=masts[g["mast"]][3 if K.get("tops", True) else 1]):
+            # a chain from the mast down to the jaws of the gaff (a lateen's yard, from its masthead or top), iron
+            # bands at the jaws and the peak
+            for k in range(min(9, mtop - THROAT - 1) if lateen else 9):
+                z = (mtop if lateen else THROAT + 10) - k
                 for dx in (-1, 1):
                     line((cx + 0.5 + dx, zy - 1 - k * 0.25 - rk(z), z), (cx + 0.5 + dx, zy - 1 - k * 0.25 - rk(z), z),
                          FIT_IRON if k % 2 else FIT_IRON_B, thick=1)
@@ -1538,7 +1556,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                     line((gx, y, z), (gx, y, z), col)
         # for the shader: boom, throat and peak heights, the gaff's and the boom's
         # reach aft of the mast, and which sail group it is
-        gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=n + 3, group=0 if grp == A else 1)
+        # (a lateen's boom is its foot, out to the clew, and lead how far forward of the mast its tack is)
+        gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=int(round(clew)) + 3, group=0 if grp == A else 1)
+        if lateen:
+            gaff["lead"] = lead - 3
         end_rig(g["name"], zy, "foreaft", [(PEAK + 1, BOOM)], reach=gn + 4, mast_name=g["mast"], gaff=gaff)
 
     # headsails from the jib boom back towards the foremost mast. Their after edges
@@ -1683,7 +1704,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         length=K["HL"], beam=K["beam"], rail=tops,
         guns=[round((y_at(gs) + 0.5 - L / 2) / R, 2) for gs in gun_s],
         bow=round((bow - L / 2) / R, 2), stern=round((y0 - L / 2) / R, 2),
-        masthead=max(m[2] for m in K["masts"]),
+        # the top of her rig: her tallest mast, or a lateen yard's peak standing higher than it
+        masthead=max([m[2] for m in K["masts"]] + [g["peak"] for g in K["gaffs"] if g.get("lateen")]),
     )
     # the shell where nothing has since been built on it or cut out of it
     hull.shell = dict(mat=np.where((hull.a == bare).all(-1), mat, 0), strake=strake)
@@ -2491,7 +2513,7 @@ def crop_rig(rig: dict, L: int) -> tuple[Vol, dict]:
     if rig["reach"]:
         meta["reach"] = rig["reach"]
     if g:
-        meta["gaff"] = [g["boom"] - z0, g["throat"] - z0, g["peak"] - z0, g["gaffLen"], g["boomLen"]]
+        meta["gaff"] = [g["boom"] - z0, g["throat"] - z0, g["peak"] - z0, g["gaffLen"], g["boomLen"]] + ([g["lead"]] if "lead" in g else [])
         meta["group"] = g["group"]
     return out, meta
 
@@ -4825,6 +4847,8 @@ def main():
                     help="build the ships' fine models (assets/hd) and nothing else: all of them, or those named, comma separated")
     ap.add_argument("--flotsam", action="store_true",
                     help="build only the cargo adrift (flotsam_*) and update their entries in the existing manifest")
+    ap.add_argument("--ships", default=None,
+                    help="build only the ships named, comma separated (hull, rigs and fittings), and update their entries in the existing manifest")
     ap.add_argument("--poi", action="store_true",
                     help="build only what stands at a voyage's places (poi_*) and update their entries in the existing manifest")
     args = ap.parse_args()
@@ -4857,7 +4881,10 @@ def main():
 
     items: dict[str, Vol] = {}
     extra: dict[str, dict] = {}
+    only_ships = args.ships.split(",") if args.ships else None
     for name in CLASSES:
+        if only_ships and name not in only_ships:
+            continue
         # a ship as built is bare timber; the merchantman keeps her company's livery
         if name == "trader":
             hull, rigs = build_ship(MERCHANT, CLASSES[name], dress=FULL_DRESS)
@@ -4920,6 +4947,23 @@ def main():
             size = write_fine(name, parts, OUT / "hd")
             print(f"{name:16s} fine: {parts[0][1].W}x{parts[0][1].L} x{parts[0][1].H} slices, {size / 1e6:.2f} MB")
     if args.fine is not None:
+        return
+    if only_ships:
+        # just these ships: their entries rewritten where they stand in the manifest, any of theirs no longer built
+        # taken out, and new ones added at the end
+        text = (OUT / "manifest.js").read_text()
+        old = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))
+        ours = lambda k: any(k == s_ or k.startswith(s_ + "_") for s_ in only_ships)
+        built = {}
+        for name, vol in items.items():
+            write_entry(built, name, vol, **extra.get(name, {}))
+            if vol.has_tags():
+                cols = built[name]["cols"]
+                atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
+                built[name]["tags"] = f"assets/{name}_t.png"
+        manifest = {k: built.get(k, v) for k, v in old.items() if k in built or not ours(k)}
+        manifest.update({k: v for k, v in built.items() if k not in manifest})
+        write_manifest(manifest)
         return
     items["island_a"] = build_island(7, 121, 26)
     items["island_b"] = build_island(23, 91, 20)

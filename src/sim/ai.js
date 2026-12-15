@@ -176,6 +176,13 @@ function dropKegAstern(ship, foe, world, ai, d, al, ac) {
  * strike again.
  */
 export const MERCHANT_PRESSED = [10, 25];
+/**
+ * Now and then a merchant master would sooner go down than give up his ship: DIEHARD_SHARE of merchantmen (ai.diehard,
+ * drawn the first time one is fired on; never the treasure galleon, who has her own rule) never strike at sea. She runs
+ * out her guns and turns to fight whoever fired on her till she sinks, and boarded, her people fight to the last man
+ * (src/sim/boarding.js).
+ */
+export const DIEHARD_SHARE = 0.15;
 export function beaten(ship, foe) {
   const ai = ship.ai;
   if (ai.spared) return ship.hull < 25;
@@ -280,6 +287,11 @@ export function think(ship, world, env) {
   if (ai.role === 'escort') { escort(ship, world, env, ai, foe); return; }
   if (ai.role === 'trader') {
     if (ai.struck) { heaveTo(ship, world, env, ai); return; }
+    if (foe && !ai.treasure && (ai.diehard ??= Math.random() < DIEHARD_SHARE)) {
+      if (!ai.defiant) { ai.defiant = true; world.feed(ship, foe, `The ${ship.name} runs out her guns: she will not strike!`, true); }
+      engage(ship, foe, env, world, ai); ai.fled = true;
+      return;
+    }
     if (foe && beaten(ship, foe)) { world.strike(ship, foe); return; }
     if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
     if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }

@@ -190,7 +190,7 @@ test('a merchantman does not strike to one shot from close by: her nerve decides
   for (const nerve of [0, 1]) {
     const { w, p } = atSea();
     const m = merchant(w, p, 300, 90);
-    m.ai.nerve = nerve;
+    m.ai.nerve = nerve; m.ai.diehard = false;
     // fired on from within hail: a hit or two takes a little off her, and she runs on
     m.aggro = { by: p.ship.id, t: w.t }; m.hull = 93;
     for (let i = 0; i < 2 / DT; i++) { m.x = p.ship.x + 90; m.y = p.ship.y; m.aggro.t = w.t; w.tick(); }
@@ -205,7 +205,7 @@ test('a merchantman does not strike to one shot from close by: her nerve decides
   for (const [nerve, hull, strikes] of [[0, 79, true], [1, 70, false], [1, 59, true]]) {
     const { w, p } = atSea();
     const m = merchant(w, p, 300, 600);
-    Object.assign(m.ai, { nerve }); m.hull = hull; m.aggro = { by: p.ship.id, t: w.t };
+    Object.assign(m.ai, { nerve, diehard: false }); m.hull = hull; m.aggro = { by: p.ship.id, t: w.t };
     w.tick();
     assert.equal(!!m.ai.struck, strikes, `nerve ${nerve} at hull ${hull}`);
   }

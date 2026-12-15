@@ -1648,8 +1648,11 @@ export class World {
   struck(target, b) {
     const from = b.from;
     if (from && from !== target) {      // not her own keg come back on her
-      target.aggro = { by: from.id, t: this.t };
       target.lastHit = { by: from.id, t: this.t };
+      // a ball gone astray from a ship on her own side (an escort firing past her charge or her consort): no grudge, and
+      // no outlawry, for neither is a captain's
+      if (!from.owner && !from.prizeOf && !target.owner && !target.prizeOf && !hostile(from, target, this.t) && !hostile(target, from, this.t)) return;
+      target.aggro = { by: from.id, t: this.t };
       // captain against captain: both are in a fight now, and neither may slip away while it is on (src/sim/voyage.js)
       if (from.owner && target.owner && from !== target) from.engagedUntil = target.engagedUntil = this.t + ENGAGE_TIME;
       // a Crown captain who fires on merchantmen or the Crown's own ships is a pirate in all but name

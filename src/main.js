@@ -64,7 +64,7 @@ import { Compass, WindVane, windFoul, parchmentURL } from './client/hudart.js';
 import { ShipPlan } from './client/shipplan.js';
 import { gaugeURL, ringURL, sheetURL, brassURL } from './client/gilt.js';
 import { CONDITION_ICONS, SHOT_ICONS, ANCHOR_ICON } from './client/pixicons.js';
-import { statusesOf, showStatuses, StatusTip } from './client/status.js';
+import { statusesOf, showStatuses, StatusTip, RING_SMALL } from './client/status.js';
 import { Soundscape } from './client/soundscape.js';
 import { useSaber } from './client/saber.js';
 
@@ -1553,6 +1553,7 @@ document.documentElement.style.setProperty('--gauge', `url(${gaugeURL()})`);
 document.documentElement.style.setProperty('--brass', `url(${brassURL()})`);   // the quick bar's sockets (src/client/quickbar.js)
 document.documentElement.style.setProperty('--sheet', `url(${sheetURL()})`);   // the cards under the pointer are loose sheets of parchment (.inventory-pop)
 for (const kind of ['buff', 'nerf', 'off']) document.documentElement.style.setProperty('--ring-' + kind, `url(${ringURL(kind)})`);   // the status icons' rings
+for (const kind of ['nerf', 'off']) document.documentElement.style.setProperty('--ring-small-' + kind, `url(${ringURL(kind, RING_SMALL)})`);   // and the quick bar card's cooldown ring
 for (const el of document.querySelectorAll('#damage .ico')) el.innerHTML = CONDITION_ICONS[el.dataset.icon] || '';
 // a button for each kind of shot, its picture and how much of it is left: pressed, it is loaded (as 1, 2 or 3 is)
 hud.ammo.innerHTML = AMMO_ORDER.map((id) => `<button type="button" data-shot="${id}" title="${AMMO[id].name} (C changes the shot)">${SHOT_ICONS[id]}<b>0</b></button>`).join('');

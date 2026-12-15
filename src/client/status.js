@@ -36,20 +36,25 @@ const BOOST_TIME = 20;     // a sail stimulant's run (CONSUMABLES, src/sim/inven
  * drained, which also carries the dark disc the picture sits on.
  */
 export const RING = { size: 28, band: 3 };
+/** The smaller ring a quick bar socket's card shows its cooldown in, a fifth smaller (src/client/inventory.js coolRing). */
+export const RING_SMALL = { size: 22, band: 2 };
 export const RING_RAMPS = {
   buff: [[22, 48, 15], [42, 82, 24], [63, 122, 36], [92, 158, 52], [127, 191, 74], [168, 220, 108], [220, 245, 168]],
   nerf: [[58, 12, 8], [106, 20, 14], [152, 30, 20], [192, 50, 32], [222, 82, 54], [243, 132, 96], [255, 200, 172]],
   off: [[26, 20, 14], [36, 27, 19], [46, 35, 24], [58, 45, 31], [70, 55, 38], [82, 66, 46], [94, 76, 54]],
 };
-/** What the ring is at (x, y): null (clear), 'ink', 'disc', or how brightly its band is lit there, 0 to 1. */
+/**
+ * What the ring is at (x, y): null (clear), 'ink', 'disc', or how brightly its band is lit there, 0 to 1. A ring of
+ * another size (`size`, `band`, in px) is made the same way: the quick bar's card has a smaller one (RING_SMALL).
+ */
 const LIGHT = (() => { const v = [-0.5, -0.7, 0.85], l = Math.hypot(...v); return v.map((c) => c / l); })();   // the gilt's light (src/client/gilt.js)
-export function ringAt(x, y, L = LIGHT) {
-  const N = RING.size, c = (N - 1) / 2, Ro = N / 2, dx = x - c, dy = y - c, d = Math.hypot(dx, dy);
+export function ringAt(x, y, L = LIGHT, { size: N = RING.size, band = RING.band } = {}) {
+  const c = (N - 1) / 2, Ro = N / 2, dx = x - c, dy = y - c, d = Math.hypot(dx, dy);
   if (d > Ro - 0.05) return null;
-  const inner = Ro - 1 - RING.band;
+  const inner = Ro - 1 - band;
   if (d > Ro - 1 || (d <= inner && d > inner - 1)) return 'ink';
   if (d <= inner) return 'disc';
-  const t = (Ro - 1 - d) / RING.band, nr = Math.cos(Math.PI * t), nz = Math.sin(Math.PI * t);
+  const t = (Ro - 1 - d) / band, nr = Math.cos(Math.PI * t), nz = Math.sin(Math.PI * t);
   return Math.max(0, Math.min(1, (nr * (dx / d) * L[0] + nr * (dy / d) * L[1] + nz * L[2] + 0.35) / 1.3));
 }
 /**

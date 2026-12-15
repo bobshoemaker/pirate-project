@@ -14,11 +14,11 @@ async function ashore(m) {
   const chart = new Chart((await import(`../assets/maps/${m.id}.js`)).default, mapFrame(m));
   const lay = layout(m, chart);
   const c = CLIMATES[m.climate];
-  const rings = lay.places.map((q) => [q.fort.x, q.fort.y, q.radius]);
-  const hamlets = placeHamlets(m, chart, drawnCoast(chart, rings, 1), c.cliffs, lay.places, Math.min(22, 48 - rings.length));
+  const grounds = [...lay.places, ...lay.camps], rings = grounds.map((q) => [q.fort.x, q.fort.y, q.radius]);
+  const hamlets = placeHamlets(m, chart, drawnCoast(chart, rings, 1), c.cliffs, grounds, Math.min(22, 48 - rings.length));
   const drawn = drawnCoast(chart, [...rings, ...hamlets.map((h) => [h.x, h.y, h.r * 0.8])], 1);
   const env = { drawn, ground: (x, y) => groundHeight(drawn, c.cliffs, x, y) };
-  const sites = lay.places.map((q) => ({ id: q.id, kind: q.kind, fx: q.fort.x, fy: q.fort.y, heading: q.heading, radius: q.radius, seed: q.seed, walls: q.walls, houses: q.houses }));
+  const sites = grounds.map((q) => ({ id: q.id, kind: q.kind, fx: q.fort.x, fy: q.fort.y, heading: q.heading, radius: q.radius, seed: q.seed, walls: q.walls, houses: q.houses }));
   return { sites, hamlets, env, styles: [[m.walls, ...sites.map((q) => q.walls)], [m.houses]] };
 }
 

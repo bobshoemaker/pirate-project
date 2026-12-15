@@ -199,6 +199,7 @@ export class MapView extends Opening {
     }
     for (const q of sites) {
       const [x, y] = P(q.fx, q.fy), bare = q.sacked || (q.loot < 10 && q.people <= 0), settled = q.kind === 'village' || q.kind === 'town';
+      if (q.kind === 'tribe' && !this.world.found?.has(q.id)) continue;      // a camp is a discovery: on the chart once sighted
       if (q.kind === 'tribe') {
         // a little hut: a cone of thatch over a doorway, in ink
         for (let r = 0; r <= 4; r++) for (let i = -r; i <= r; i++) pix.plot(x + i, y - 4 + r, r === 4 || Math.abs(i) === r ? C.ink : C.faded);
@@ -311,7 +312,7 @@ export class MapView extends Opening {
     // your cove, ringed and named
     if (own) { const [x, y] = P(own.bx, own.by); taken.push(box(x - 26, y - 18, 52, 26)); }
     // a voyage's marks are drawn over the chart, not painted into it: keep clear of them too
-    for (const q of this.world.voyage ? this.world.sites || [] : []) { const [x, y] = P(q.fx, q.fy); taken.push(box(x - 5, y - 8, measure(q.name.toUpperCase(), 8, 0) + 14, 22)); }
+    for (const q of this.world.voyage ? (this.world.sites || []).filter((q) => q.kind !== 'tribe' || this.world.found?.has(q.id)) : []) { const [x, y] = P(q.fx, q.fy); taken.push(box(x - 5, y - 8, measure(q.name.toUpperCase(), 8, 0) + 14, 22)); }
     for (const e of this.world.voyage ? this.world.edges || [] : []) {
       const [x, y] = P(e.x, e.y), r = Math.max(4, Math.round(e.r * this.k)), w = measure(e.name.toUpperCase(), 8, 0);
       taken.push(box(x - r, y - r, 2 * r, 2 * r), box(x - w / 2, y + r + 1, w, 11));

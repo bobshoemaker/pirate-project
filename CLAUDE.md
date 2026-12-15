@@ -68,3 +68,15 @@ worse in the ledger's stats comparison, the prize crew's mood, the wounded on th
 ships at sea (`src/client/status.js`): the owner asked for them round, each in a ring made like the gauges' gold rim (lit at
 the top left, shaded at the bottom right, ink round it) but green for a buff and red for a nerf, that drains as its
 time runs out. Keep them that way, and keep their pictures sober: plain objects, no faces or jokes.
+
+## Review player-facing changes for UI clarity
+
+For every new player-facing feature or change, apply
+[the pirate UI review skill](.agents/skills/pirate-ui-review/SKILL.md) before
+implementation and when verifying the result. This also applies when a gameplay
+rule changes what players need to understand. Keep essential actions, costs,
+risks and feedback clear; reveal advanced details on demand; follow existing
+visual conventions and avoid upfront information overload. Match review depth
+to the change, and assess backend-only work for UI impact rather than requiring
+unrelated visual changes. Report unresolved usability issues at the milestone
+handoff so the owner can review them personally.

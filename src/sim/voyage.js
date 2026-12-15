@@ -38,7 +38,7 @@ import { planWeather, fogAt, sightRange, windward, rolledFor, DEBUG_ROLL, WARN a
 import { engage, flee, steer, avoid } from './ai.js';
 import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, dismissFleet, homePrize } from './boarding.js';
-import { MARKETS, refusal, deal, exploreFind, stow } from './settlements.js';
+import { MARKETS, refusal, deal, exploreFind, stow, market } from './settlements.js';
 import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
@@ -123,7 +123,7 @@ function placeSite(chart, map, s) {
   }
   fx = lx; fy = ly;
   const rnd = seeded(s.id.length * 7919 + Math.round(tx));
-  return {
+  const site = {
     id: s.id, kind: s.kind, name: s.name, x, y, fort: { x: fx, y: fy }, heading: Math.atan2(ny, nx),
     walls: s.walls || map.walls, houses: map.houses, snap: Math.round(bd),
     hpMax: kind.hp, hp: kind.hp, guns: kind.guns, range: kind.range, reload: kind.reload, radius: kind.radius,
@@ -131,6 +131,9 @@ function placeSite(chart, map, s) {
     people: Math.round(kind.people[0] + rnd() * (kind.people[1] - kind.people[0])),
     storm: kind.storm, fortClock: rnd() * 3, seed: Math.floor(rnd() * 1e6), warn: `${s.name} opens fire!`,
   };
+  // a village or a town: what it wants of the goods its coast is short of, and what it has to sell (src/sim/settlements.js)
+  if (kind.settled) Object.assign(site, market(s.kind, SITE_GOODS[s.kind]?.goods || [], map.wants, rnd));
+  return site;
 }
 
 /** A way in and out, on the chart's edge: the open water nearest where the map puts it. */
@@ -188,7 +191,11 @@ const ROLE_CLASSES = {
   raider: ['piragua', 'sloop', 'schooner', 'xebec', 'dhow', 'brigantine', 'brig', 'junk'],
   navy: ['frigate', 'galleon', 'brig', 'xebec', 'junk'],
 };
-const FALLBACK = { trader: 'trader', raider: 'brig', navy: 'frigate' };
+const FALLBACK = { trader: 'trader', raider: 'brig', navy: 'frigate', fisher: 'sloop' };
+ROLE_CLASSES.fisher = ['piragua', 'sloop'];        // the smallest craft of her waters: a canoe or a sloop
+const FISHER_SPEED = 0.7;                           // a fishing boat sails slow and deep with her nets
+const FISHER_NAMES = ['Little Mary', 'Two Sisters', 'Herring', 'Saint Peter', 'Good Intent', 'Gull', 'Faithful', 'Patience',
+  'Saint Andrew', 'Mackerel', 'Brothers', 'Content', 'Sea Pie', 'Kittiwake', 'Plover', 'Jenny'];
 const RICHES = { galleon: 2, fluyt: 1.6, junk: 1.2, dhow: 0.8 };
 
 /** A loadout for one of a map's ships: role is trader, raider or navy (patrols and escorts). */
@@ -231,6 +238,7 @@ export class Voyage extends World {
     this.over = false;
     this.created = Date.now();
     this.results = [];            // how each captain's voyage ended, for the news
+    this.raided = new Map();      // captain's uid -> the village or town she raided first: no settlement will deal with her
     // the treasure galleon: when she is sighted (opts.treasureAt in seconds, or false for none), and once she is, how she fares
     this.treasureAt = opts.treasureAt === false ? Infinity : opts.treasureAt ?? this.length * TREASURE_AT;
     this.treasure = null;
@@ -291,7 +299,7 @@ export class Voyage extends World {
     this.entries = placeEntries(chart, this.edges, this.places);
     this.lanes = map.lanes.map((l) => placeRoute(l, chart, this.nav, (id) => this.points.get(id), (lon, lat) => chart.frame.project(lon, lat)));
     const t = map.traffic;
-    this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders };
+    this.npcCounts = { trader: t.traders, navy: t.patrols, raider: t.raiders, fisher: t.fishers || 0 };
   }
 
   // -------------------------------------------------------------------------
@@ -303,6 +311,7 @@ export class Voyage extends World {
   }
 
   spawnNpc(role, anywhere = false) {
+    if (role === 'fisher') return this.spawnFisher(anywhere);
     const loadout = fleetLoadout(this.map, role);
     const ship = new Ship(loadout);
     ship.ai = { role };
@@ -367,6 +376,37 @@ export class Voyage extends World {
     return ship;
   }
 
+  /**
+   * A fishing boat out of a village or town still standing: a small craft that sails out to its grounds a mile or so
+   * off, works them, and comes home, where she is gone and another puts out. She sails as a merchantman does (src/sim/
+   * ai.js): she runs from trouble and strikes when caught, and the pirates are glad of her, though she carries little.
+   */
+  spawnFisher(anywhere = false) {
+    const homes = this.places.filter((q) => SITE_KINDS[q.kind].settled && !q.sacked && !q.raider);
+    if (!homes.length) return null;
+    const home = pick(homes);
+    const ship = new Ship(fleetLoadout(this.map, 'fisher'));
+    ship.ai = { role: 'trader', fisher: true, dest: home.id, home: home.id };
+    ship.faction = 'trade';
+    ship.name = pick(FISHER_NAMES);
+    ship.cargo = Math.round(rand(30, 90));
+    ship.maxSpeed *= FISHER_SPEED;
+    // out to her grounds, a few casts there, and home
+    const grounds = this.openNear(home.x, home.y, 1100), way = [];
+    for (let k = 0; k < 3; k++) way.push(this.openNear(grounds[0], grounds[1], 350));
+    const out = this.nav.route(home.x, home.y, way[0][0], way[0][1]) || [way[0]];
+    const back = this.nav.route(way[2][0], way[2][1], home.x, home.y) || [[home.x, home.y]];
+    const route = [...out, ...way.slice(1), ...back];
+    let k = 0;
+    if (anywhere) k = Math.floor(rand(0, route.length - 1));
+    const [x, y] = k ? route[k - 1] : [home.x, home.y], [bx, by] = route[k];
+    ship.ai.route = route.slice(k);
+    ship.refit(x, y, Math.atan2(by - y, bx - x));
+    ship.sail = 1; ship.set = [1, 1]; ship.speed = 12;
+    this.ships.set(ship.id, ship);
+    return ship;
+  }
+
   /** Open water within r of a point, clear of the land and the edge. */
   openNear(x0, y0, r) {
     const { w, h } = this.chart.frame;
@@ -378,10 +418,17 @@ export class Voyage extends World {
     return [x0, y0];
   }
 
-  /** Where a pirate cruises next: somewhere off a lane, lying in wait. (src/sim/ai.js asks.) */
+  /**
+   * Where a pirate cruises next (src/sim/ai.js asks): half the time somewhere off a lane, lying in wait; otherwise a
+   * sweep to open water anywhere on the chart, the bays and the channels away from the lanes too.
+   */
   cruise(ship) {
-    const p = pick(pick(this.lanes).route);
-    const [x, y] = this.openNear(p[0], p[1], 900);
+    let x, y;
+    if (Math.random() < 0.5) { const p = pick(pick(this.lanes).route); [x, y] = this.openNear(p[0], p[1], 900); }
+    else {
+      const { w, h } = this.chart.frame;
+      [x, y] = this.openNear(rand(500, w - 500), rand(500, h - 500), 1500);
+    }
     return this.nav.route(ship.x, ship.y, x, y) || [[x, y]];
   }
 
@@ -565,8 +612,11 @@ export class Voyage extends World {
   }
 
   restock() {
-    const have = { trader: 0, navy: 0, raider: 0 };
-    for (const s of this.ships.values()) if (s.ai && !s.sinking && !s.ai.debug && !s.ai.extra && have[s.ai.role] !== undefined) have[s.ai.role]++;
+    const have = { trader: 0, navy: 0, raider: 0, fisher: 0 };
+    for (const s of this.ships.values()) {
+      const role = s.ai?.fisher ? 'fisher' : s.ai?.role;
+      if (s.ai && !s.sinking && !s.ai.debug && !s.ai.extra && have[role] !== undefined) have[role]++;
+    }
     if (this.over) return;
     for (const role of Object.keys(have)) if (have[role] < this.npcCounts[role]) { this.spawnNpc(role); break; }
   }
@@ -813,7 +863,14 @@ export class Voyage extends World {
     if (s.crew < s.crewMax * 0.3) return say('Too few hands to spare for a landing party');
     if (v.task) this.endTask(p);
     v.landing = { site: site.id, t: 0, clock: 0 };
-    if (SITE_KINDS[site.kind].settled) (site.foes ||= new Set()).add(p.profile.uid);     // they won't deal with her again
+    if (SITE_KINDS[site.kind].settled) {
+      (site.foes ||= new Set()).add(p.profile.uid);     // they won't deal with her again,
+      // and word goes round: no village or town on this coast will deal with her for the rest of the voyage
+      if (!this.raided.has(p.profile.uid)) {
+        this.raided.set(p.profile.uid, site.name);
+        this.emit({ t: 'toast', to: p.id, text: `Word of the raid on ${site.name} will spread: no village or town on this coast will deal with you now` });
+      }
+    }
     site.raider = s.id; site.raidEnd = null;     // everyone in sight sees the boats go in and the fight (src/client/raid.js)
     this.siteChanged(site);
     this.alarm(site, s);
@@ -826,7 +883,7 @@ export class Voyage extends World {
     if (!q || !SITE_KINDS[q.kind]?.settled) return [null, 'There is nobody there to deal with'];
     if (Math.hypot(q.x - s.x, q.y - s.y) > LAND_RANGE) return [null, `Bring her in within hail of ${q.name}`];
     if (s.speed > LAND_SPEED) return [null, 'Heave to or let go the anchor first'];
-    const why = refusal(q, p);
+    const why = refusal(q, p, this.raided.get(p.profile.uid));
     return why ? [null, why] : [q, null];
   }
 
@@ -879,10 +936,21 @@ export class Voyage extends World {
     at.explored.add(p.profile.uid);
     deed(p, 'explore');
     const f = exploreFind(at, s);
-    if (f.items) { const got = stow(p, f.items); if (!got) f.text += ', but there was no room for it in the hold'; }
-    if (f.men) { const was = s.crew; s.crew = Math.min(s.crewMax, s.crew + f.men); deed(p, 'recruit', s.crew - was); }
+    // what the party is given the place no longer has: what a find is worth comes out of its strongbox, the men who go
+    // with her out of its people, and the coin is put aboard as coin, hers if she gets it home
+    if (f.items) {
+      const items = { ...f.items }, got = stow(p, f.items);
+      if (!got) f.text += ', but there was no room for it in the hold';
+      else for (const [id] of Object.entries(items)) if (!ITEMS[id]?.rare) at.loot = Math.max(0, at.loot - ITEMS[id].price);
+    }
+    if (f.men) { const was = s.crew; s.crew = Math.min(s.crewMax, s.crew + f.men); at.people = Math.max(0, at.people - (s.crew - was)); deed(p, 'recruit', s.crew - was); }
     if (f.heal) { s.crew = Math.min(s.crewMax, s.crew + s.wounded); s.wounded = 0; }
-    if (f.gold) p.profile.gold += f.gold;
+    if (f.gold) {
+      const coin = stowGold(p.profile.inventory, f.gold, s.holdMax - s.cargo, s);
+      at.loot = Math.max(0, at.loot - coin);
+      if (coin < f.gold) f.text += coin ? `, but only ${coin} of it would go in the hold` : ', but there was no room in the hold for the coin';
+    }
+    this.siteChanged(at);
     this.emit({ t: 'toast', to: p.id, text: f.text });
     if (f.rumour) rumour(this, p, 'The');
   }
@@ -1160,7 +1228,8 @@ export class Voyage extends World {
 
   siteState(q) {
     return { id: q.id, hp: Math.round(q.hp), loot: Math.round(q.loot), people: q.people, raider: q.raider || 0, raidEnd: q.raidEnd || null, storm: q.storm,
-      sacked: !!q.sacked, visitor: q.visitor || 0, visitEnd: q.visitEnd || null };
+      sacked: !!q.sacked, visitor: q.visitor || 0, visitEnd: q.visitEnd || null,
+      ...(q.wants ? { wants: q.wants, stock: q.stock, sold: q.sold } : {}) };
   }
 
   /** The voyage as a captain first needs it: the map, its sites and ways out. */
@@ -1199,6 +1268,7 @@ export class Voyage extends World {
       task: v.task ? { kind: v.task.kind, id: v.task.id, left: Math.ceil(v.task.need - v.task.t), total: v.task.need } : null,
       // the places that won't deal with her, and those her people have explored
       unwelcome: this.places.filter((q) => q.foes?.has(p.profile.uid)).map((q) => q.id),
+      raided: this.raided.get(p.profile.uid) || null,       // the place she raided: word of it shuts every settlement to her
       explored: this.places.filter((q) => q.explored?.has(p.profile.uid)).map((q) => q.id),
       done: v.done,
     };

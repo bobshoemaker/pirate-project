@@ -251,6 +251,21 @@ export function stowGold(inv, n, limit = Infinity, hold = limit) {
   }
   return Math.round(n || 0) - left;
 }
+/** How much coin there is in a bag's piles. */
+export const coinAboard = (inv, bag = 'cargo') => goldIn(inv.layout?.[bag]);
+/** Coin taken out of a bag's piles, the last piles first, as much as there is up to n: returns how much. */
+export function spendCoin(inv, n, bag = 'cargo') {
+  const cells = inv.layout?.[bag] || [];
+  let left = Math.max(0, Math.round(n || 0));
+  for (let i = cells.length - 1; i >= 0 && left > 0; i--) {
+    const e = cells[i];
+    if (!e || !isGold(e)) continue;
+    const have = entryLeft(e), k = Math.min(have, left);
+    left -= k;
+    if (k === have) { cells[i] = null; add(inv[bag], entryId(e), -1); } else cells[i] = withLeft(e, have - k);
+  }
+  return Math.round(n || 0) - left;
+}
 /** Coin put in the storehouse at home is banked: it is gold to the captain's name, and is gone from the stash. */
 export function bankCoin(profile) {
   const inv = profile.inventory;

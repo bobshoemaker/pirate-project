@@ -1560,7 +1560,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         # for the shader: boom, throat and peak heights, the gaff's and the boom's
         # reach aft of the mast, and which sail group it is
         # (a lateen's boom is its foot, out to the clew, and lead how far forward of the mast its tack is)
-        gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=int(round(clew)) + 3, group=0 if grp == A else 1)
+        gaff = dict(boom=BOOM, throat=THROAT, peak=PEAK, gaffLen=gn + 3, boomLen=int(round(clew)) + 3 if lateen else n + 3, group=0 if grp == A else 1)
         if lateen:
             gaff["lead"] = lead - 3
             gaff["bow"] = round(sag, 2)
@@ -1572,9 +1572,13 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     fn = max(masts, key=lambda m: masts[m][0])                          # the foremost mast
     fm = masts[fn]
     fy = fm[0]
+    jibs = []
     for (clear, past, zl0, zl1, zh0, zh1) in K["headsails"]:
         ya_, yb_ = fy + clear * R, bow + past
         zl0, zl1, zh0, zh1 = zl0 * R, zl1 * R, zh0 * R, zh1 * R
+        # for the shader, which bellies them out like the rest of her canvas though they stay on the hull: the
+        # clew's and the tack's y, and the clew's, the head's and the tack's heights (a triangle: zh1 is zl1)
+        jibs.append([ya_, yb_, zl0, zh0, zl1])
         for y in range(ya_, yb_ + 1):
             t = (y - ya_) / (yb_ - ya_)
             frac = round((1 - t) * 255)                                  # hoisted from the tack, up the stay
@@ -1697,6 +1701,7 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
 
     hull.catheads = catheads
     hull.oars = oars
+    hull.jibs = jibs
     # for the game's hit tests: the hull's length and beam, and where her rail stands along her
     edges = sorted({0.0, 1.0} | {d[0] for k, d in DK.items() if k != "waist"})
     tops = []
@@ -4924,6 +4929,8 @@ def main():
         extra[name] = dict(catheads=hull.catheads, mastBase=hull.mast_base, hull=hull.info)
         if hull.oars:
             extra[name]["oars"] = hull.oars
+        if hull.jibs:
+            extra[name]["jibs"] = [[round(float(x), 2) for x in j] for j in hull.jibs]
         # the game stands figures on her deck (src/client/deckcrew.js), so the hull is written with nobody aboard:
         # what was under each sculpted hand is put back
         bare = items[name]

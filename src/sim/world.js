@@ -47,7 +47,9 @@ const FORT_POWER = 1.8;                  // a fort's heavy guns: fewer of their 
 const HEAT_FIRE = 5;                     // red-hot shot (a shot furnace) starts fires this many times as often
 // what a mortar's bomb does bursting on a deck, and near one: hull points (through any armor), mean hands lost (on a
 // full deck), the chance of a fire
-export const BOMB = { direct: 6, near: 1.5, crew: 1, nearCrew: 0.3, fire: 0.25, nearFire: 0.05 };
+export const BOMB = { direct: 6, near: 1.5, crew: 1, nearCrew: 0.3, fire: 0.25, nearFire: 0.05,
+  // and on a fort's walls, as so many round shot would: bursting on them, and bursting within BOMB_R outside them
+  walls: 10, nearWalls: 5 };
 // and a powder keg's (STORE_USE.keg in src/sim/ship.js), in the same terms: it goes off against her side at the waterline
 const KEG_BLOW = (() => { const k = STORE_USE.keg; return { direct: k.hull, near: k.near, crew: k.crew, nearCrew: k.nearCrew, fire: k.fire, nearFire: k.nearFire, text: 'A powder keg goes off against her side!' }; })();
 const WARNING_SHOT = 60;                 // art px: a ball landing this close to a merchantman is a shot across her bows
@@ -1672,10 +1674,12 @@ export class World {
             const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = b.x - s.x, dy = b.y - s.y;
             return Math.abs(dx * fx + dy * fy) < s.half - 1 && Math.abs(-dx * fy + dy * fx) < s.info.beam - 0.5;
           })());
-          // on a fort (a voyage's), it bursts on its walls as three balls would
-          const site = !on && this.hitSite ? this.hitSite({ ...b, power: (b.power ?? 1) * 3 }) : null;
+          // on a fort (a voyage's), it bursts on its walls as BOMB.walls balls would (more with a heavier charge)
+          const site = !on && this.hitSite ? this.hitSite({ ...b, power: (b.power ?? 1) * BOMB.walls * (b.bombHull ?? 1) }) : null;
           const land = !on && (site || this.chart.dist(b.x, b.y) < 0 || this.cays.near(b.x, b.y).some((o) => Math.hypot(b.x - o.x, b.y - o.y) < o.r * 0.95));
           if (on || land || b.z <= 0) {
+            // bursting just outside a fort's walls, it still shakes them: half as hard
+            if (!on && !site && this.hitSite) this.hitSite({ ...b, power: (b.power ?? 1) * BOMB.nearWalls * (b.bombHull ?? 1) }, BOMB_R);
             this.burst(b, b.x, b.y, on);
             this.emit({ t: 'hit', id: b.id, x: r1(b.x), y: r1(b.y), z: r1(Math.max(0, b.z)), k: 'bomb', on: on ? on.id : 0, ...(on ? { ship: on.id } : {}) });
             this.balls.splice(i, 1);

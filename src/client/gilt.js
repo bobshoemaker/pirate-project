@@ -416,13 +416,13 @@ export function gaugeURL() {
 }
 /**
  * The ring round a status icon as an image: its shape and colors are in src/client/status.js (ringAt, RING_RAMPS).
- * `kind`: 'buff', 'nerf' or 'off'; only 'off' carries the dark disc the picture sits on.
+ * `kind`: 'buff', 'nerf' or 'off'; only 'off' carries the dark disc the picture sits on. `shape`: RING, or RING_SMALL.
  */
-export function ringURL(kind) {
-  const ramp = RING_RAMPS[kind], N = RING.size;
+export function ringURL(kind, shape = RING) {
+  const ramp = RING_RAMPS[kind], N = shape.size;
   return toURL(N, N, (put) => {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const v = ringAt(x, y, L);
+      const v = ringAt(x, y, L, shape);
       if (v === null) continue;
       if (v === 'ink') put(x, y, [28, 18, 10]);
       else if (v === 'disc') { if (kind === 'off') put(x, y, [24, 19, 14], 235); }

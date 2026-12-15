@@ -30,6 +30,12 @@ than going on with an old one.
 More than one Claude session works on this repository at the same time, so
 expect `master` to have moved since you started.
 
+## Keep the chat's title on what it is doing
+
+Standing instruction from the repo owner: when a session starts making changes,
+rename the chat (the session's title) to say what it is working on, and rename
+it again when the work moves on to something else.
+
 ## Write in American English
 
 Standing instruction from the repo owner: everything players read in the game is in

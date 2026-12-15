@@ -1350,6 +1350,176 @@ PART_ICONS = {
 }
 
 
+
+# --------------------------------------------------------------------------
+# The crew's fittings (one cell across, two along: x 0..18, y 0..36) and the hold's (two across, one along), each
+# laid out as what the men it stands for bring aboard
+# --------------------------------------------------------------------------
+HAMMOCK = ["#d8ccae", "#cfc2a2"]
+IVORY = ["#e6d8b4", "#d8c8a0", "#eee2c2"]           # a powder horn, scraped thin
+TWINE = ["#b89c6a", "#a88c5a"]
+LINEN = ["#ece6d6", "#ddd6c4"]
+REDCOAT = ["#a3262a", "#8e2024", "#b02e30"]
+LANYARD = ["#2e3a5a", "#26324e"]
+SAILCLOTH = ["#e0d2b0", "#d4c6a2", "#e8dcbe"]
+CASE = ["#3e2a1a", "#46301e"]
+
+
+def extra_quarters() -> BA.Vol:
+    # a hammock rolled and lashed for the day, and a seaman's chest with his blanket folded on its lid
+    M = Model(18, 36, 11)
+    seg(M, (1.5, 9, 2.8), (16.5, 9, 2.8), 2.8, HAMMOCK)
+    for x in (4.5, 9, 13.5):
+        M.paint((np.abs(M.CX - x) < 0.55) & (np.hypot(M.CY - 9, M.CZ - 2.8) <= 3.3) & (np.hypot(M.CY - 9, M.CZ - 2.8) > 2.6), ROPE)
+    M.paint((np.hypot(M.CY - 9, M.CZ - 2.8) <= 2.8) & ((np.abs(M.CX - 1.7) < 0.4) | (np.abs(M.CX - 16.3) < 0.4)), ["#bfb294", "#b3a688"])
+    chest(M, 2, 16, 18, 34, 7, OAK, BRASS)
+    for k in range(3):
+        m = slab(M, 4 + 0.4 * k, 14 - 0.4 * k, 20.5 + 0.3 * k, 31 - 0.3 * k, 7 + 0.6 * k, 7.6 + 0.6 * k, WOOL)
+        M.paint(m & (M.Z < 7 + 0.6 * k + 0.26), [hexs(c, 0.82) for c in WOOL])
+    return M.done()
+
+
+def master_gunner() -> BA.Vol:
+    # his linstock, a powder horn on its cord, a copper powder measure and his brass quadrant
+    M = Model(18, 36, 10)
+    seg(M, (15, 6, 0.8), (15, 34, 0.8), 0.55, OAK_LIGHT)
+    for dx in (-1.4, 1.4):
+        seg(M, (15, 6, 0.8), (15 + dx, 2.2, 0.8), 0.4, GUN)
+        M.paint((np.hypot(M.CX - 15 - dx, M.CY - 2.4) < 0.9) & (M.Z < 1.8), ROPE)       # slow match wound on the fork
+    seg(M, (3, 3, 1.6), (6, 9, 1.8), lambda t: 0.5 + 0.9 * t, IVORY)
+    seg(M, (6, 9, 1.8), (9.5, 15, 2.0), lambda t: 1.4 + 0.8 * t, IVORY)
+    disc_y(M, 9.6, 15.2, 2.0, 2.3, 0.5, BRASS)
+    seg(M, (3, 3, 1.0), (10, 16, 0.4), 0.28, TAR)                                         # its cord
+    d = np.hypot(M.CX - 8.5, M.CY - 21)
+    M.paint((d <= 2.2) & (M.Z < 4.5), COPPER)
+    M.a[(d < 1.6) & (M.Z >= 3.9)] = 0
+    M.paint((d < 1.6) & (M.Z >= 3.4) & (M.Z < 3.9), SOOT)
+    r = np.hypot(M.CX - 2, M.CY - 34)
+    M.paint((M.CX >= 2) & (M.CY <= 34) & (r > 6.8) & (r < 8.6) & (M.Z < 0.8), BRASS)
+    slab(M, 2, 11, 33, 34, 0, 0.8, BRASS)
+    slab(M, 2, 3, 25, 34, 0, 0.8, BRASS)
+    seg(M, (2.5, 33.5, 0.6), (8, 28.5, 0.6), 0.2, GUN)                                    # the plummet's line
+    sphere(M, 8.2, 28.3, 0.8, 0.8, GUN)
+    return M.done()
+
+
+def carpenters_crew() -> BA.Vol:
+    # a maul and an axe laid by, and the carpenter's chest with a saw on its lid
+    M = Model(18, 36, 10)
+    slab(M, 1.5, 6, 1, 6, 0, 4.2, OAK)
+    M.paint((M.X >= 1.5) & (M.X < 6) & (M.Y >= 1) & (M.Y < 6) & ((np.abs(M.X - 1.8) < 0.3) | (np.abs(M.X - 5.7) < 0.3)), GUN)
+    seg(M, (6, 3.5, 2.0), (16.5, 3.5, 1.0), 0.55, PINE)
+    axe(M, 2, 9.2, L=13.0)
+    chest(M, 2, 16, 18, 34, 6, OAK_LIGHT, GUN)
+    m = slab(M, 3.5, 12.5, 22, 25, 6, 6.4, STEEL)
+    M.paint(m & (M.Y >= 24.5), GUN)                                                       # its teeth
+    slab(M, 12.5, 15.5, 21.4, 25.6, 6, 6.9, OAK)
+    M.a[(M.X >= 13.4) & (M.X < 14.6) & (M.Y >= 22.6) & (M.Y < 24.4) & (M.Z >= 6)] = 0   # the hand hole
+    for x, y in ((4, 29), (6, 30), (5, 31)):
+        slab(M, x, x + 0.6, y, y + 0.6, 6, 6.6, RAW)                                      # a few treenails
+    return M.done()
+
+
+def sailmaker() -> BA.Vol:
+    # a ball of twine, his palm and a fid, and a stack of sailcloth folded, needles stuck in it
+    M = Model(18, 36, 10)
+    sphere(M, 13.5, 5.5, 2.4, 2.6, TWINE)
+    M.paint(((M.CX - 13.5) ** 2 + (M.CY - 5.5) ** 2 + (M.CZ - 2.4) ** 2 <= 2.6 ** 2) & ((M.IX + M.IZ) % 3 == 0), "#8e7448")
+    seg(M, (11.5, 6.5, 0.4), (7, 16, 0.4), 0.25, TWINE)
+    M.paint((((M.CX - 5) / 3.6) ** 2 + ((M.CY - 5.5) / 2.8) ** 2 <= 1) & (M.Z < 1.2), LEATHER)
+    disc_z(M, 5, 4.4, 1.0, 1.0, 0.5, BRASS)
+    seg(M, (2, 12.5, 1.0), (15, 12.5, 1.0), lambda t: 1.1 - 0.85 * t, PINE)
+    for k in range(5):
+        m = slab(M, 2 + 0.3 * k, 16 - 0.3 * k, 17 + 0.25 * k, 34 - 0.25 * k, k * 0.8, (k + 1) * 0.8, SAILCLOTH)
+        M.paint(m & (M.Z < k * 0.8 + 0.26), [hexs(c, 0.8) for c in SAILCLOTH])
+    M.paint((M.Y >= 32) & (M.Y < 33.6) & (M.X >= 3) & (M.X < 15) & (M.Z >= 3.8) & (M.Z < 4.2), "#b7a684")   # the bolt-rope seam
+    for y, x0 in ((21, 5), (24, 7)):
+        seg(M, (x0, y, 4.3), (x0 + 6, y + 1, 4.3), 0.22, STEEL)
+    return M.done()
+
+
+def ships_surgeon() -> BA.Vol:
+    # a bone saw, a roll of lint and a bottle of laudanum, and his instrument case, shut
+    M = Model(18, 36, 10)
+    m = slab(M, 2, 11.5, 3.5, 7, 0, 0.5, STEEL)
+    M.paint(m & (M.Y >= 6.5), GUN)
+    seg(M, (2, 2.5, 0.3), (2, 2.5, 3.2), 0.3, STEEL)
+    seg(M, (2, 2.5, 3.2), (11.5, 2.5, 3.2), 0.3, STEEL)                                   # the bow of the saw
+    slab(M, 11.5, 15.5, 2, 7.5, 0, 1.4, OAK)
+    seg(M, (2.5, 12.5, 1.3), (9.5, 12.5, 1.3), 1.3, LINEN)
+    M.paint((np.hypot(M.CY - 12.5, M.CZ - 1.3) <= 1.3) & (np.abs(M.CX - 2.6) < 0.4) & ((np.floor(np.hypot(M.CY - 12.5, M.CZ - 1.3) * 2) % 2) == 0), "#cfc8b3")
+    bottle(M, 13.5, 13, 1.7, 6.0, ["#3d6b4a", "#47795a"])
+    chest(M, 2, 16, 20, 34, 5, CASE, BRASS)
+    M.paint((M.X >= 2) & (M.X < 16) & (M.Y >= 20) & (M.Y < 34) & (np.abs(M.Z - 4.8) < 0.3) & (np.abs(M.Y - 27) < 0.5), BRASS)
+    return M.done()
+
+
+def marines() -> BA.Vol:
+    # two muskets, a red coat folded with its buttons and white facings, and a black cartridge box
+    M = Model(18, 36, 8)
+    for x in (4, 9.5):
+        seg(M, (x, 1, 1.0), (x, 25, 1.0), 0.45, GUN)
+        stock = (M.CY >= 20) & (M.CY < 35) & (np.abs(M.CX - x) < 0.8 + 0.07 * np.clip(M.CY - 20, 0, 15)) & (M.Z < 1.8)
+        M.paint(stock, OAK_LIGHT)
+        M.paint(stock & (M.CY >= 33.8), GUN)                                              # the butt plate
+        slab(M, x + 0.6, x + 1.8, 23, 25.5, 0.4, 1.6, BRASS)                                # the lock
+    for k in range(3):
+        m = slab(M, 12 + 0.3 * k, 17 - 0.3 * k, 2 + 0.3 * k, 17 - 0.3 * k, k * 0.8, (k + 1) * 0.8, REDCOAT)
+        M.paint(m & (M.Z < k * 0.8 + 0.26), [hexs(c, 0.8) for c in REDCOAT])
+    slab(M, 12.6, 13.8, 2.6, 16.4, 2.4, 2.7, LINEN)                                         # the facings
+    for y in (4, 7, 10, 13):
+        slab(M, 14.6, 15.4, y, y + 0.8, 2.4, 2.9, BRASS)
+    slab(M, 12, 17, 21, 30, 0, 3.2, ["#24201c", "#2c2722"])
+    slab(M, 12, 17, 28.6, 30, 3.2, 3.5, ["#24201c"])
+    disc_z(M, 14.5, 25, 3.2, 1.3, 0.4, BRASS)
+    return M.done()
+
+
+def bosun() -> BA.Vol:
+    # his silver call on its lanyard, a rope's end knotted for a starter, and a coil of new rope
+    M = Model(18, 36, 8)
+    seg(M, (3.5, 6, 1.1), (11.5, 6, 1.1), 0.6, SILVER)
+    sphere(M, 12.6, 6, 1.4, 1.6, SILVER)
+    seg(M, (6, 6, 0.6), (6, 8.5, 0.4), 0.35, SILVER)
+    r = np.hypot(M.CX - 5.5, M.CY - 3.6)
+    M.paint((np.abs(r - 2.6) < 0.4) & (M.Z < 0.7) & ~((M.CX > 4) & (M.CX < 7) & (M.CY > 5)), LANYARD)
+    seg(M, (2.5, 13.5, 0.7), (15, 12.5, 0.7), 0.6, TAR)
+    sphere(M, 15.4, 12.4, 0.9, 1.3, TAR)
+    sphere(M, 9, 13, 0.9, 1.0, TAR)
+    r = np.hypot(M.CX - 9, M.CY - 26)
+    for k in range(7):                                                                     # its turns, each its own shade
+        ring = (np.abs(r - (0.9 + 1.15 * k)) < 0.5) & (M.Z < 1.4 + 0.6 * (k < 5))
+        M.paint(ring, ROPE if k % 2 else ["#8a6a40", "#7e5f38"])
+    return M.done()
+
+
+def extra_hold() -> BA.Vol:
+    # an empty crate, ready for more cargo, its lid boards laid loose across it (one off), and a cask lying by it
+    M = Model(36, 18, 11)
+    M.crate(1, 17, 2, 15, 7)
+    for k, y in enumerate((7.5, 10.5, 13.5)):
+        M.board(1.2 + 0.4 * k, y, 8, 16.2, 2.8, 0.8, seed=k, ang=0.02 * (k - 1))
+    keg(M, 26, 9, 4.6, 4.6, 13, seed=1)
+    return M.done()
+
+
+def strongbox() -> BA.Vol:
+    # an oak chest bound all round in iron, studded, with a padlock hanging from its hasp
+    M = Model(36, 18, 12)
+    m = chest(M, 3, 33, 3, 15, 9, OAK, GUN, lock=False)
+    for x in (6, 17, 28):
+        band = (M.X >= x) & (M.X < x + 2) & (M.Y >= 2.7) & (M.Y < 15.3) & (M.Z < 9.3)
+        M.paint(band, GUN)
+        dots(M, band, 2, "#5a5e66")
+    edge = m & ((M.Y >= 14.5) | (M.Y < 3.5)) & ((M.Z < 0.6) | (np.abs(M.Z - 8.0) < 0.4))
+    M.paint(edge, GUN)
+    slab(M, 16.6, 19.4, 15, 15.8, 4.2, 8.2, GUN)                                             # the hasp
+    r = np.hypot(M.CX - 18, M.CZ - 3.4)
+    M.paint((np.abs(M.CY - 16.4) < 0.5) & (r < 1.9) & (M.CZ < 3.4), ["#4a4e56"])            # the padlock's body
+    M.paint((np.abs(M.CY - 16.4) < 0.4) & (np.abs(r - 1.3) < 0.35) & (M.CZ >= 3.4) & (M.CZ < 5), STEEL)
+    M.paint((np.abs(M.CY - 16.9) < 0.3) & (np.abs(M.CX - 18) < 0.3) & (np.abs(M.CZ - 2.4) < 0.5), BRASS)
+    return M.done()
+
 ITEMS = {
     "battery_light": light_guns,
     "battery_falconet": falconets,
@@ -1382,6 +1552,15 @@ ITEMS = {
     "upgrade_mortar": mortar,
     "upgrade_hoist": powder_hoist,
     "upgrade_ram": iron_ram,
+    "upgrade_quarters": extra_quarters,
+    "upgrade_gunners": master_gunner,
+    "upgrade_carpenter": carpenters_crew,
+    "upgrade_sailmaker": sailmaker,
+    "upgrade_surgeon": ships_surgeon,
+    "upgrade_marines": marines,
+    "upgrade_bosun": bosun,
+    "upgrade_hold": extra_hold,
+    "upgrade_strongbox": strongbox,
     "part_bored": full_charge_ladles,
     "part_sights": sights_and_quoins,
     "part_tackle": quick_tackle,

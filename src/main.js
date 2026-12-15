@@ -1774,7 +1774,8 @@ function drawLabels(renderer) {
     if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
     const el = label();
     el.classList.add('port');
-    if (el._t !== q.name) { el._t = q.name; el.name.textContent = q.name; }
+    const title = siteTitle(q);
+    if (el._t !== title) { el._t = title; el.name.textContent = title; }
     const sub = siteWords(q);
     if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = SITE_KINDS[q.kind]?.native ? '#d9cf9a' : SITE_KINDS[q.kind]?.settled ? (profile?.voyage?.unwelcome?.includes(q.id) ? '#e0866e' : '#f3e9cf') : q.hp > 0 ? FACTIONS.crown.color : '#e8b84a';
@@ -1935,9 +1936,11 @@ function closesIn(e) {
   const left = profile?.voyage?.left;
   return e.closed || !e.warned || e.shutLeft == null || left == null ? null : Math.max(0, left - e.shutLeft);
 }
+/** A site's name as a title: a camp's people may be named in plain words ("charcoal burners"). */
+const siteTitle = (q) => (q.name ? q.name[0].toUpperCase() + q.name.slice(1) : '');
 /** A site's state, in a few words. */
 function siteWords(q) {
-  if (SITE_KINDS[q.kind]?.native) return `Tribe${profile?.voyage?.explored?.includes(q.id) ? '' : ' · explore'}`;
+  if (SITE_KINDS[q.kind]?.native) return `${q.noun || 'Tribe'}${profile?.voyage?.explored?.includes(q.id) ? '' : ' · explore'}`;
   if (q.sacked || (q.loot < 10 && q.people <= 0)) return 'Sacked';
   if (SITE_KINDS[q.kind]?.settled) {
     const kind = q.kind === 'town' ? 'Town' : 'Village';
@@ -1985,14 +1988,14 @@ function siteSection(q) {
   const sh = profile?.ship, bag = profile?.inventory?.cargo || {};
   const sacked = q.sacked || (q.loot < 10 && q.people <= 0);
   const settled = !!k.settled, remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
-  let html = `<h2>${esc(q.name)}</h2><small>${esc(q.kind === 'outpost' ? 'Outpost' : q.kind[0].toUpperCase() + q.kind.slice(1))} · ${near ? 'within hail' : miles(d) + ' off'}</small>`;
+  let html = `<h2>${esc(siteTitle(q))}</h2><small>${esc(q.noun || (q.kind === 'outpost' ? 'Outpost' : q.kind[0].toUpperCase() + q.kind.slice(1)))} · ${near ? 'within hail' : miles(d) + ' off'}</small>`;
   if (v?.landing && v.landing.name === q.name) {
     html += `<p>Your landing party is ashore. Keep her lying here and keep your crew alive.</p>` + progress(v.landing.left, v.landing.total);
     return html + btn('Call the party back (H)', { c: 'land' }, 'alt');
   }
   if (k.native) {
-    // a tribe's camp: only a party sent to explore, and a gamble
-    html += `<p>A camp of round huts back from the beach. They have nothing to trade and nothing worth a raid. A party sent ashore may be made welcome and come back with gifts, find the camp empty, or be driven off with men lost${v?.raided ? ': word of your raid may have reached them, and makes that likelier' : ''}.</p>`;
+    // a tribe's camp, or the camp of others who live along a coast where no tribes did: only a party sent to explore, and a gamble
+    html += `<p>A camp of huts back from the beach. They have nothing to trade and nothing worth a raid. A party sent ashore may be made welcome and come back with gifts, find the camp empty, or be driven off with men lost${v?.raided ? ': word of your raid may have reached them, and makes that likelier' : ''}.</p>`;
     if (task?.kind === 'explore' && task.id === q.id) return html + '<p>Your party is ashore at their camp. Keep her lying here.</p>' + progress(task.left, task.total);
     if (!near || !slow) return html + `<p class="hint">${near ? 'Heave to or anchor' : 'Come within hail and heave to'} to send a party ashore.</p>`;
     return html + btn(explored ? 'Explored: they have seen your people' : `Send a party ashore, unarmed · ${TRIBE.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || !!v?.landing || sh.crew < 6);
@@ -2090,7 +2093,7 @@ function toggleVoyages() {
       for (const m of MAPS.filter((q) => q.size === size)) {
         const n = live[m.id], forts = m.sites.filter((q) => q.kind !== 'tribe' && !SITE_KINDS[q.kind].settled).length, towns = m.sites.filter((q) => q.kind === 'town').length, villages = m.sites.filter((q) => q.kind === 'village').length, tribes = m.tribes?.settled || 0;
         html += `<button class="map" data-voyage="${m.id}"${ready ? '' : ' disabled'}><b>${m.name}</b><small>${m.region}</small><span>${m.blurb}</span>`
-          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} tribes to find` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
+          + `<small>${forts} strongholds · ${towns ? `${towns} town${towns === 1 ? '' : 's'} · ` : ''}${villages} villages${tribes ? ` · ${tribes} ${(m.tribes.noun || 'Tribe').toLowerCase()}s to find` : ''}${n ? ` · ${n} captain${n === 1 ? '' : 's'} out now` : ''}</small></button>`;
       }
       html += '</div>';
     }

@@ -18,7 +18,8 @@
  *   edges      the ways in and out, on the chart's edge: captains start at one and must reach one to get out
  *   sites      what's ashore: castles, forts and outposts to silence and storm, and villages and towns,
  *              which deal peaceably with a captain who comes in peace (src/sim/settlements.js) or can be raided
- *   tribes     where tribes live on its coast: { spots, settled, names }. Their camps are not on the chart: each
+ *   tribes     where tribes live on its coast, or, where none did, others who camp along it (charcoal burners,
+ *              shepherds, smugglers): { spots, settled, names, noun (what one is called: Tribe, or Camp), gifts }. Their camps are not on the chart: each
  *              map has spots places on its shore where a camp can stand (the same every time, src/sim/voyage.js
  *              placeCamps), and each voyage settled of them, at random, are the camps of tribes drawn from names.
  *              A captain finds one by sighting it; it can only be explored, and may welcome a party or drive it off
@@ -115,6 +116,7 @@ export const MAPS = [
     bounds: { west: 12.3, east: 13.1, south: 55.5, north: 56.2 },
     climate: 'northern', waters: ['atlantic'], walls: 'stone', houses: 'timber',
     wants: ['spices', 'fruit', 'sugar', 'rum', 'tobacco', 'silk'],
+    tribes: { spots: 6, settled: 4, noun: 'Camp', gifts: ['pine_tar', 'iron', 'fruit', 'rum', 'tobacco'], names: ['charcoal burners', 'peat cutters', 'seal hunters', 'smugglers', 'wreckers', 'eel fishers', 'deserters'] },
     islands: [{ lon: 12.69, lat: 55.907, rx: 2.4, ry: 1.3, a: 35 }, { lon: 12.73, lat: 55.62, rx: 1.2, ry: 0.7, a: 10 }],
     edges: [
       { id: 'kattegat', name: 'The Kattegat', lon: 12.5, lat: 56.2 },
@@ -148,6 +150,7 @@ export const MAPS = [
     bounds: { west: 113.0, east: 114.5, south: 21.75, north: 22.85 },
     climate: 'subtropical', waters: ['southchina'], walls: 'brick', houses: 'tile',
     wants: ['iron', 'silver', 'spices', 'pine_tar', 'pearls'],
+    tribes: { spots: 10, settled: 6, noun: 'Camp', gifts: ['pearls', 'silk', 'spices', 'fruit', 'sugar'], names: ['Hakka hill clan', 'Yao hill people', 'oyster farmers', 'salt makers', 'charcoal burners', 'lime burners', 'pearl divers', 'bamboo cutters'] },
     edges: [
       { id: 'scs', name: 'The South China Sea', lon: 113.65, lat: 21.75 },
       { id: 'lema', name: 'The Lema Channel', lon: 114.5, lat: 22.05 },
@@ -219,6 +222,7 @@ export const MAPS = [
     bounds: { west: 24.3, east: 26.1, south: 36.3, north: 37.65 },
     climate: 'mediterranean', waters: ['mediterranean'], walls: 'sand', houses: 'white',
     wants: ['spices', 'silk', 'sugar', 'iron', 'tobacco', 'pine_tar'],
+    tribes: { spots: 14, settled: 8, noun: 'Camp', gifts: ['fruit', 'silk', 'spices', 'tobacco', 'sugar'], names: ['shepherds', 'goatherds', 'sponge divers', 'klephts', 'charcoal burners', 'Maniot exiles', 'lime burners', 'salt gatherers', 'beekeepers'] },
     edges: [
       { id: 'smyrna', name: 'For Smyrna', lon: 25.75, lat: 37.65 },
       { id: 'morea', name: 'The Myrtoan Sea', lon: 24.3, lat: 37.3 },

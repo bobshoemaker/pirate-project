@@ -205,7 +205,7 @@ export class MapView extends Opening {
         for (let r = 0; r <= 4; r++) for (let i = -r; i <= r; i++) pix.plot(x + i, y - 4 + r, r === 4 || Math.abs(i) === r ? C.ink : C.faded);
         for (const dx of [-2, 2]) pix.plot(x + dx, y + 1, C.ink);
         text(pix, q.name.toUpperCase(), x + 7, y, { align: 'left', col: C.ink });
-        text(pix, 'TRIBE', x + 7, y + 9, { align: 'left', col: C.faded });
+        text(pix, (q.noun || 'Tribe').toUpperCase(), x + 7, y + 9, { align: 'left', col: C.faded });
         continue;
       }
       if (q.kind === 'town') { pix.sprite('town', x - 4, y - 3); pix.sprite('town', x + 1, y - 1); }

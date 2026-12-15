@@ -259,10 +259,10 @@ export function describePoi(hit, { me, profile, landRange, landSpeed, closesIn =
     const remembers = v?.unwelcome?.includes(q.id), unwelcome = remembers || !!v?.raided, explored = v?.explored?.includes(q.id);
     const lines = [], acts = [];
     if (k.native) {
-      lines.push('A tribe’s camp of round huts. Nothing to trade, nothing worth a raid.');
+      lines.push(`${q.noun === 'Camp' ? 'A camp' : 'A tribe’s camp'} of huts back from the beach. Nothing to trade, nothing worth a raid.`);
       if (q.visitor) lines.push('A party is ashore at their camp.');
       acts.push([explored ? 'Explore their camp: your people have been' : `Explore their camp: a party of 6 goes ashore, unarmed, for ${TRIBE.explore} s. They may give you gifts, or drive it off${v?.raided ? ' (likelier now word of your raid is about)' : ''}`, !explored]);
-      return { title: q.name, kind: `Tribe · ${far(q.x, q.y, landRange)}`, lines, acts, hint: `Come within hail and heave to (under ${Math.round(landSpeed * KN)} kn) to send a party.` };
+      return { title: cap(q.name), kind: `${q.noun || 'Tribe'} · ${far(q.x, q.y, landRange)}`, lines, acts, hint: `Come within hail and heave to (under ${Math.round(landSpeed * KN)} kn) to send a party.` };
     }
     if (settled) {
       lines.push(q.kind === 'town' ? 'A market town: a yard, taverns, men looking for a ship.' : 'A fishing village: a few boats, no men to spare and no yard, but it trades.');

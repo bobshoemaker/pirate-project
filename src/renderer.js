@@ -710,7 +710,7 @@ export class Renderer {
     gl.uniform1f(u.uReach, t.reach || 1);
     if (t.ripple === 2) {
       gl.uniform4f(u.uGaff, t.gaff[0], t.gaff[1], t.gaff[2], t.gaff[3]);
-      gl.uniform2f(u.uGaff2, t.gaff[4], s.belly || 0);
+      gl.uniform3f(u.uGaff2, t.gaff[4], s.belly || 0, t.gaff[5] || 0);
     }
     gl.uniform1f(u.uFlap, s.flap || 0);
     gl.uniform1f(u.uPhase, s.phase || 0);

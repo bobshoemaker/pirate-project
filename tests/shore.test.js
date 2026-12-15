@@ -288,6 +288,38 @@ test('shore: a tribe’s camp can only be explored, and it is a gamble', () => {
   assert.deepEqual([...outcomes].sort(), ['attack', 'empty', 'gift', 'heal', 'rumour']);
 });
 
+test('shore: tribes’ camps are discoveries: settled at random each voyage, on the chart once sighted', async () => {
+  const m = MAPS.find((o) => o.id === 'strait'), T = m.tribes;
+  const chart = new Chart(polys, mapFrame(m));
+  const a = layout(m, chart), b = layout(m, chart);
+  assert.ok(a.camps.length > T.settled, `more spots (${a.camps.length}) than camps, so where they are is not known beforehand`);
+  assert.deepEqual(a.camps.map((q) => [q.x, q.y]), b.camps.map((q) => [q.x, q.y]), 'the spots are the same every time');
+  for (const q of a.camps) {
+    assert.ok(chart.dist(q.fort.x, q.fort.y) < -q.radius * 0.85, 'room ashore for the huts');
+    for (const o of [...a.places, ...a.edges]) assert.ok(Math.hypot(o.x - q.x, o.y - q.y) > 700, `clear of ${o.name}`);
+  }
+  const settled = new Set();
+  for (let k = 0; k < 6; k++) {
+    const w = new Voyage('strait', polys, { ...quiet, debug: true });
+    const camps = w.places.filter((q) => q.kind === 'tribe');
+    assert.equal(camps.length, T.settled);
+    assert.equal(new Set(camps.map((q) => q.name)).size, camps.length, 'each a different tribe');
+    for (const q of camps) { assert.ok(T.names.includes(q.name)); assert.ok(a.camps.some((o) => o.id === q.id && o.x === q.x)); }
+    settled.add(camps.map((q) => q.id).sort().join());
+    // not on her chart till she sights it
+    const p = w.join({ name: 'T' });
+    w.tick();
+    assert.deepEqual(w.me(p).voyage.found, []);
+    const q = camps[0];
+    off(w, p, q);
+    w.drain();
+    for (let i = 0; i < 1.5 / DT; i++) { off(w, p, q); w.tick(); }
+    assert.deepEqual(w.me(p).voyage.found, [q.id]);
+    assert.ok(said(w, p).some((t) => t.includes(`the ${q.name}`)));
+  }
+  assert.ok(settled.size > 1, 'which spots are settled changes from voyage to voyage');
+});
+
 test('shore: coasters run between the villages and towns, and another sets out when one is in', () => {
   const w = new Voyage('strait', polys, { debug: true });
   const coasters = () => [...w.ships.values()].filter((s) => s.ai?.coaster && !s.ai.extra && !s.sinking);

@@ -97,6 +97,12 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const treasureWorth = (bag) => Object.entries(bag).reduce((a, [id, n]) => a + (ITEMS[id]?.price || 0) * n, 0);
 
 /** The deterministic random numbers a voyage places things with: the same map comes out the same. */
+function shuffled(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
 function seeded(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -105,7 +111,7 @@ function seeded(seed) {
 /** A site on the shore nearest its real place: its anchorage off the shore, its walls on the land behind. */
 function placeSite(chart, map, s) {
   const kind = SITE_KINDS[s.kind];
-  const [tx, ty] = chart.frame.project(s.lon, s.lat);
+  const [tx, ty] = s.at || chart.frame.project(s.lon, s.lat);
   let best = null, bd = Infinity;
   for (let r = 0; r <= 4000 && !best; r += 30) {
     for (let a = 0; a < TAU; a += 0.1) {
@@ -223,8 +229,34 @@ export function layout(map, chart) {
   const edges = map.edges.map((e) => placeEdge(chart, map, e));
   const points = new Map();      // id -> { x, y }: every site and way out, for routes
   for (const p of [...places, ...edges]) points.set(p.id, p);
-  const cays = placeCays(chart, [...places, ...edges], Math.round(chart.frame.w * chart.frame.h / 4e6));
-  return { places, edges, points, cays };
+  const camps = placeCamps(chart, map, [...places, ...edges]);
+  const cays = placeCays(chart, [...places, ...edges, ...camps], Math.round(chart.frame.w * chart.frame.h / 4e6));
+  return { places, edges, points, cays, camps };
+}
+
+const CAMP_CLEAR = 750;      // art px a camp's spot keeps from the map's places and ways out
+const CAMP_APART = 900;      // ...and from another camp's
+export const CAMP_SIGHT = 900;   // art px off (less in fog) at which a captain sights a camp ashore, and it goes on her chart
+
+/**
+ * Where a tribe's camp can stand on a map (maps.js, tribes): spots on the shore with room ashore for the huts, well
+ * clear of its towns, villages, forts and ways out, the same every time, so the browser clears the ground for them as
+ * the server does. Each voyage settles some of them (Voyage, constructor); the rest are only a glade by the shore.
+ */
+function placeCamps(chart, map, taken) {
+  const T = map.tribes;
+  if (!T) return [];
+  const rnd = seeded([...map.id].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 17));
+  const { w, h } = chart.frame, out = [];
+  for (let tries = 0; out.length < T.spots && tries < 8000; tries++) {
+    const x = 600 + rnd() * (w - 1200), y = 600 + rnd() * (h - 1200), d = chart.dist(x, y);
+    if (d < 120 || d > 210) continue;
+    if (taken.some((o) => Math.hypot(o.x - x, o.y - y) < CAMP_CLEAR) || out.some((o) => Math.hypot(o.x - x, o.y - y) < CAMP_APART)) continue;
+    const q = placeSite(chart, map, { id: `camp${out.length}`, kind: 'tribe', name: '', at: [x, y] });
+    if (chart.dist(q.fort.x, q.fort.y) > -(q.radius * 0.85 + 6)) continue;     // no room ashore: a sandbar, a spit
+    out.push(q);
+  }
+  return out;
 }
 
 export class Voyage extends World {
@@ -301,6 +333,16 @@ export class Voyage extends World {
     this.ports = []; this.portById = new Map(); this.sites = [];
     const L = layout(map, chart);
     this.places = L.places; this.edges = L.edges; this.points = L.points; this.cays = L.cays;
+    // which of the map's camp spots have a tribe living there this voyage, and who: off the chart till sighted
+    const T = map.tribes;
+    if (T && L.camps.length) {
+      const spots = shuffled(L.camps), names = shuffled(T.names);
+      for (const q of spots.slice(0, Math.min(T.settled, names.length))) {
+        q.name = names.pop();
+        this.places.push(q);
+        this.points.set(q.id, q);
+      }
+    }
     this.nav = new Nav(chart);
     this.entries = placeEntries(chart, this.edges, this.places);
     this.lanes = map.lanes.map((l) => placeRoute(l, chart, this.nav, (id) => this.points.get(id), (lon, lat) => chart.frame.project(lon, lat)));
@@ -1150,6 +1192,7 @@ export class Voyage extends World {
       this.updateLanding(p);
       this.updateTask(p);
       this.lonely(p);
+      this.sightCamps(p);
       // a captain away: only a count already running goes on (steerAway keeps her in the ring)
       if (!p.away || p.away.counting) this.updateExit(p);
     }
@@ -1231,6 +1274,17 @@ export class Voyage extends World {
     if (pb?.ai && !pb.sinking && !pb.ai.met) return;
     const passer = this.passerBy(s, mx, my);
     if (passer) v.passer = passer.id;
+  }
+
+  /** A tribe's camp ashore within sight of her (once a second): she has found it, and it goes on her chart. */
+  sightCamps(p) {
+    if (Math.floor(this.t) === Math.floor(this.t - DT)) return;
+    const v = p.voyage, s = p.ship, r = Math.min(CAMP_SIGHT, this.sightRange());
+    for (const q of this.places) {
+      if (q.kind !== 'tribe' || v.found?.has(q.id) || Math.hypot(q.fort.x - s.x, q.fort.y - s.y) > r) continue;
+      (v.found ||= new Set()).add(q.id);
+      this.emit({ t: 'toast', to: p.id, text: `A camp ashore: the ${q.name}. It is on your chart now. Lie off it to send a party` });
+    }
   }
 
   /** A coaster over the horizon from a ship, routed by a point (mx, my) near her and on to a village or town. */
@@ -1443,6 +1497,7 @@ export class Voyage extends World {
       unwelcome: this.places.filter((q) => q.foes?.has(p.profile.uid)).map((q) => q.id),
       raided: this.raided.get(p.profile.uid) || null,       // the place she raided: word of it shuts every settlement to her
       explored: this.places.filter((q) => q.explored?.has(p.profile.uid)).map((q) => q.id),
+      found: [...(v.found || [])],     // the tribes' camps she has sighted
       done: v.done,
     };
     return out;

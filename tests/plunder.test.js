@@ -185,3 +185,28 @@ test('debug: home to the cove ends the voyage at once as if she got out, her coi
   off.command(q.id, { c: 'debugHome' });
   assert.ok(!q.voyage.done, 'not with debug orders switched off');
 });
+
+test('a merchantman does not strike to one shot from close by: her nerve decides how much she stands', () => {
+  for (const nerve of [0, 1]) {
+    const { w, p } = atSea();
+    const m = merchant(w, p, 300, 90);
+    m.ai.nerve = nerve;
+    // fired on from within hail: a hit or two takes a little off her, and she runs on
+    m.aggro = { by: p.ship.id, t: w.t }; m.hull = 93;
+    for (let i = 0; i < 2 / DT; i++) { m.x = p.ship.x + 90; m.y = p.ship.y; m.aggro.t = w.t; w.tick(); }
+    assert.ok(!m.ai.struck, `nerve ${nerve}: struck to a shot`);
+    // hanging on her within hail wears her down: sooner for a timid crew than a stout one
+    let t = 0;
+    while (!m.ai.struck && t < 30) { m.x = p.ship.x + 90; m.y = p.ship.y; m.aggro.t = w.t; w.tick(); t += DT; }
+    assert.ok(m.ai.struck, `nerve ${nerve}: never struck`);
+    if (nerve === 0) assert.ok(t > 2 && t < 6, `timid: ${t}`); else assert.ok(t > 9 && t < 13, `stout: ${t}`);
+  }
+  // knocked about, she strikes at once: a timid crew at 79% hull, a stout one only under 60%
+  for (const [nerve, hull, strikes] of [[0, 79, true], [1, 70, false], [1, 59, true]]) {
+    const { w, p } = atSea();
+    const m = merchant(w, p, 300, 600);
+    Object.assign(m.ai, { nerve }); m.hull = hull; m.aggro = { by: p.ship.id, t: w.t };
+    w.tick();
+    assert.equal(!!m.ai.struck, strikes, `nerve ${nerve} at hull ${hull}`);
+  }
+});

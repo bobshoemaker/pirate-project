@@ -10,9 +10,11 @@ import { salePrice, buyPrice, MARKETS, GLUT, GLUT_FLOOR } from '../src/sim/settl
 import { coinAboard, ITEMS } from '../src/sim/inventory.js';
 import { WRECK_SPEED } from '../src/sim/salvage.js';
 import { DT } from '../src/sim/ship.js';
+import { VIEW } from '../src/sim/protocol.js';
 import { drawnCoast } from '../src/client/coast.js';
 import { placeHamlets } from '../src/client/poi.js';
 import polys from '../assets/maps/strait.js';
+import cyclades from '../assets/maps/cyclades.js';
 
 const quiet = { npcs: { trader: 0, navy: 0, raider: 0 } };
 function off(w, p, q) { const s = p.ship; s.x = q.x; s.y = q.y; s.speed = 0; s.sail = 0; s.set = [0, 0]; }
@@ -205,6 +207,57 @@ test('shore: every find an exploring party can bring back is a real item', async
       for (const id of Object.keys(f.items || {})) assert.ok(ITEMS[id], `${kind}: ${id}`);
     }
   }
+});
+
+test('shore: coasters run between the villages and towns, and another sets out when one is in', () => {
+  const w = new Voyage('strait', polys, { debug: true });
+  const coasters = () => [...w.ships.values()].filter((s) => s.ai?.coaster && !s.ai.extra && !s.sinking);
+  const want = MAPS.find((m) => m.id === 'strait').traffic.coasters;
+  assert.ok(want > 0);
+  assert.equal(coasters().length, want);
+  for (const c of coasters()) {
+    const to = w.points.get(c.ai.dest);
+    assert.ok(SITE_KINDS_SETTLED(to), `${c.name} is bound for a village or town`);
+    assert.equal(c.faction, 'trade');
+    assert.equal(c.ai.role, 'trader');
+    const end = c.ai.route.at(-1);
+    assert.ok(Math.hypot(end[0] - to.x, end[1] - to.y) < 200, 'her way ends there');
+  }
+  const one = coasters()[0];
+  one.ai.arrived = true;
+  for (let i = 0; i < 3 / DT; i++) w.tick();
+  assert.ok(!w.ships.has(one.id));
+  assert.equal(coasters().length, want);
+});
+
+test('shore: a captain long alone at sea has a ship come over the horizon to her', () => {
+  const w = new Voyage('cyclades', cyclades, { debug: true });
+  for (const k of Object.keys(w.npcCounts)) w.npcCounts[k] = 0;
+  for (const s of [...w.ships.values()]) if (s.ai) w.ships.delete(s.id);
+  const p = w.join({ name: 'T' });
+  // well out on open water
+  let at = null;
+  for (let k = 0; k < 4000 && !at; k++) {
+    const x = Math.random() * w.chart.frame.w, y = Math.random() * w.chart.frame.h;
+    if (w.chart.dist(x, y) > 900 && !w.offChart(x, y) && x > 3000 && y > 3000 && x < w.chart.frame.w - 3000 && y < w.chart.frame.h - 3000) at = [x, y];
+  }
+  assert.ok(at);
+  const s = p.ship, others = () => [...w.ships.values()].filter((o) => o !== s && o.ai && !o.sinking);
+  const hold = () => { s.x = at[0]; s.y = at[1]; s.heading = 0; s.speed = 40; s.sail = 0; };
+  for (let i = 0; i < 40 / DT; i++) { hold(); w.tick(); }
+  assert.equal(others().length, 0, 'nothing yet');
+  for (let i = 0; i < 6 / DT; i++) { hold(); w.tick(); }
+  const [b] = others();
+  assert.ok(b?.ai.coaster && b.ai.extra, 'a coaster comes');
+  assert.ok(Math.hypot(b.x - s.x, b.y - s.y) > VIEW, 'from out of her sight');
+  let near = Infinity;
+  for (let i = 0; i < 90 / DT && near > 1000; i++) { hold(); w.tick(); near = Math.min(near, Math.hypot(b.x - s.x, b.y - s.y)); }
+  assert.ok(near <= 1000, `she comes within hail (${Math.round(near)})`);
+  // one at a time, and not counted against the map's traffic
+  assert.equal(others().length, 1);
+  w.npcCounts.coaster = 1;
+  w.restock();
+  assert.equal(others().filter((o) => o.ai.coaster && !o.ai.extra).length, 1, 'the map still has its own coaster');
 });
 
 test('shore: fishing boats put out from the villages and towns, work their grounds and come home', () => {

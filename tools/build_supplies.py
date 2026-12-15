@@ -1029,6 +1029,66 @@ def jewels() -> BA.Vol:
     return M.done()
 
 
+
+# --------------------------------------------------------------------------
+# Kits for the hull, and the sail stimulant (consumables in src/sim/inventory.js)
+# --------------------------------------------------------------------------
+OAKUM = ["#8a6a40", "#7a5c36", "#94744a"]          # old rope picked to fiber and tarred, for the seams
+FLASK = ["#2f6a7a", "#357686", "#2a5f6e"]          # the stimulant's bottle, blue-green glass
+PENNANT = ["#b02a2a", "#c43a34"]
+LABEL = ["#e8dcc0", "#d9cba8"]
+
+
+def mallet(M, x0, x1, y, z, head=2.2):
+    """A caulking mallet lying along x: its head at x0, the handle running on to x1."""
+    lying(M, x0, x0 + 4.4, y, z, head, STAVE, seed=2, ends=["#5e3f24"])
+    lying(M, x0 + 4.4, x1, y, z - 0.6, 0.65, SPAR, seed=1)
+    for xe in (x0 + 0.5, x0 + 3.9):
+        M.paint((np.abs(M.CX - xe) < 0.4) & (np.hypot(M.CY - y, M.CZ - z) <= head + 0.25) & (np.hypot(M.CY - y, M.CZ - z) > head - 0.4), HOOP)
+
+
+def repair() -> BA.Vol:
+    # a few short boards, a caulking mallet laid across them, a hank of oakum and some nails
+    M = Model(18, 18, 9)
+    M.board(1.5, 5, 0, 14, 4.2, 1.0, seed=0)
+    M.board(1.5, 9.6, 0, 14, 4.2, 1.0, seed=1)
+    M.board(2.5, 7.3, 1.0, 12, 4.0, 1.0, seed=2, ang=0.08)
+    ellipsoid(M, 12.5, 8.2, 3.2, 3.0, 2.4, 1.3, OAKUM, seed=1, amt=0.3)
+    mallet(M, 1.5, 15, 14.5, 2.2)
+    for x, y in ((4, 3.4), (5.5, 3.0), (13.5, 3.6)):
+        M.paint((np.abs(M.CX - x) < 0.5) & (np.abs(M.CY - y) < 0.3) & (M.CZ < 0.6), "#2a2622")
+    return M.done()
+
+
+def repair_large() -> BA.Vol:
+    # a crate of boards bound with iron, a sheet of lead and the mallet on top, oakum spilling over its side
+    M = Model(18, 18, 13)
+    M.crate(1, 16, 2, 15, 6)
+    for k, y in enumerate((5, 8.5, 12)):
+        M.board(0.6, y, 6.5 + 0.2 * k, 17, 3.4, 1.0, seed=k, ang=0.03 * (k - 1))
+    M.box(4, 12, 5, 11, 8, 8, ["#6c7078", "#5f636b"])                    # the sheet of lead, for a patch below the line
+    mallet(M, 3, 16.5, 11.5, 10.2, head=1.9)
+    ellipsoid(M, 15.5, 16.2, 2.0, 2.4, 1.6, 2.0, OAKUM, seed=3, amt=0.3)
+    return M.done()
+
+
+def boost() -> BA.Vol:
+    # a squat bottle of the stimulant, corked and labeled, a red pennant tied round its neck and streaming
+    M = Model(20, 18, 17)
+    upright(M, 8, 9, 0, 7, 3.8, 3.8, FLASK, seed=0)
+    upright(M, 8, 9, 7, 9.4, 3.8, 1.4, FLASK, seed=1)
+    upright(M, 8, 9, 9.4, 12, 1.2, 1.2, FLASK, seed=2)
+    upright(M, 8, 9, 12, 13.6, 1.35, 1.2, ["#b08a5a", "#a07a4c"], seed=0)
+    d = np.hypot(M.CX - 8, M.CY - 9)
+    M.paint((d > 3.2) & (d <= 3.9) & (M.CY > 9.4) & (M.CZ >= 2) & (M.CZ < 5.6), LABEL)
+    M.paint((d > 3.2) & (d <= 3.9) & (M.CY > 9.4) & (np.abs(M.CX - 8) < 1.2) & (M.CZ >= 2.8) & (M.CZ < 4.8), PENNANT[0])
+    M.paint((d > 1.1) & (d <= 1.7) & (np.abs(M.CZ - 10.6) < 0.5), ROPE[0])
+    t = (M.CX - 9.2) / 7.8                                      # along the pennant, 0 at the neck
+    fly = (t >= 0) & (t <= 1) & (np.abs(M.CY - 9) < 0.55) & (np.abs(M.CZ - 10.9 + 0.8 * t * t) < 1.8 * (1 - 0.7 * t))
+    fly &= ~((t > 0.78) & (np.abs(M.CZ - 10.9 + 0.8 * t * t) < 0.35 * (t - 0.7) / 0.3))     # a swallowtail
+    M.paint(fly, PENNANT)
+    return M.done()
+
 ITEMS = {
     # shot comes in lots of one cell each (src/sim/inventory.js): the trays and crates of it are no longer drawn
     "round_shot_1": lambda: round_shot(1),
@@ -1046,6 +1106,9 @@ ITEMS = {
     "smoke_pots": smoke_pots,
     "tallow": tallow,
     "powder_keg": powder_keg,
+    "repair": repair,
+    "repair_large": repair_large,
+    "boost": boost,
     # trade goods
     "iron": iron,
     "mahogany": mahogany,

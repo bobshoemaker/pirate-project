@@ -3,7 +3,9 @@
  * ledger (the hold, the storehouse or a loot box) onto a socket and that key uses one of them, as the ledger's Use button
  * does; clicking the socket does the same. The bar holds the kind of thing, not the thing itself: what is in the hold
  * stays where it is, and the socket shows how many of them are aboard, grayed while there are none or while it can't be
- * used (the repair kit's cooldown, a boost already running), with the reason on its tip.
+ * used (a boost already running, nothing to mend), with the reason on its tip. While one waits out its cooldown (the
+ * repair kit's, the hands' at their last job, the last powder keg's) the socket counts the seconds down, and its card
+ * has a ring that drains as they run out, like the status icons' over the ship (src/client/status.js).
  *
  * Dragging a socket onto another swaps them; dragging it off the bar, or a right-click, empties it. The bar is kept in
  * the browser (localStorage) between visits. Until it has been set up, it fills itself with the consumables in the hold
@@ -11,7 +13,7 @@
  *
  * The helpers at the top work on a plain list of six ids (or null) and are what the tests check; the class draws it.
  */
-import { ITEMS, iconFor, plainItem, useBlocked, CONSUMABLES } from '../sim/inventory.js';
+import { ITEMS, iconFor, plainItem, useBlocked, cooldownOf, COOLDOWNS, CONSUMABLES } from '../sim/inventory.js';
 
 export const QUICK_SLOTS = 6;
 export const QUICK_SAVE = 'pirate.quickbar';
@@ -72,15 +74,29 @@ export function seedQuick(cargo) {
 }
 
 /**
- * What a socket shows: how many of its kind are aboard, and why it can't be used now (null when it can). Read from the
- * server's word on the captain (`profile`): her hold, her ship, and whether she is home at the cove.
+ * What a socket shows: how many of its kind are aboard, why it can't be used now (null when it can), and the cooldown it
+ * is waiting out ({ left, total } in seconds, or null; cooldownOf). Read from the server's word on the captain
+ * (`profile`): her hold, her ship, and whether she is home at the cove; `gone` is how long ago that was, in seconds.
  */
-export function quickState(id, profile) {
-  if (!id) return { count: 0, why: null };
+export function quickState(id, profile, gone = 0) {
+  if (!id) return { count: 0, why: null, cool: null };
   const count = profile?.inventory?.cargo?.[id] || 0;
-  if (!count) return { count, why: `No ${ITEMS[id]?.name || id} aboard` };
-  return { count, why: profile?.ship ? useBlocked(id, profile.ship, !!profile.inside) : null };
+  if (!count) return { count, why: `No ${ITEMS[id]?.name || id} aboard`, cool: null };
+  const ship = profile?.ship;
+  if (!ship) return { count, why: null, cool: null };
+  const cool = cooldownOf(id, ship, gone), field = COOLDOWNS[id]?.left;
+  // a cooldown the server last saw running may have run out since: then what else holds it up, if anything
+  const why = cool ? cooldownWhy(id) : useBlocked(id, field ? { ...ship, [field]: 0 } : ship, !!profile.inside);
+  return { count, why, cool };
 }
+/** What a socket's card says while its kind waits out a cooldown. */
+function cooldownWhy(id) {
+  if (id === 'repair' || id === 'repair_large') return 'Carpenter at the last patch';
+  if (id === 'powder_keg') return 'Last keg going over';
+  return 'Hands at the last job';
+}
+/** Seconds left as a socket shows them: whole seconds, rounded up, so it reads 1 until it is ready. */
+export const coolSeconds = (cool) => (cool ? Math.ceil(cool.left) : 0);
 
 export class QuickBar {
   /**
@@ -97,7 +113,7 @@ export class QuickBar {
     this.root = document.createElement('div'); this.root.id = 'quickbar';
     this.root.setAttribute('aria-label', 'Quick bar: keys 1 to 6');
     this.root.innerHTML = Array.from({ length: QUICK_SLOTS }, (_, i) =>
-      `<button type="button" class="quick-slot" data-target="quick" data-index="${i}"><b class="quick-key">${i + 1}</b><span class="quick-pic"></span><span class="quick-count"></span></button>`).join('');
+      `<button type="button" class="quick-slot" data-target="quick" data-index="${i}"><b class="quick-key">${i + 1}</b><span class="quick-pic"></span><span class="quick-cool"></span><span class="quick-count"></span></button>`).join('');
     this.cells = [...this.root.querySelectorAll('.quick-slot')];
     document.body.append(this.root);
     this.root.addEventListener('click', (e) => {
@@ -181,20 +197,28 @@ export class QuickBar {
     if (!count) { this.sound('deny'); this.say(`No ${ITEMS[id]?.name || id} aboard`); return; }
     this.useItem(id);
   }
-  /** Each frame the HUD is drawn: the sockets redrawn when what they show has changed. */
-  update(profile) {
+  /**
+   * Each frame the HUD is drawn: the sockets redrawn when what they show has changed. `gone`: seconds since the server
+   * last told of her, for the cooldowns to count down between its word.
+   */
+  update(profile, gone = 0) {
     this.profile = profile;
     if (!profile) return;
     // never set up in this browser: the consumables in the hold, as soon as there are any
     if (!this.seeded && profile.inventory) { const first = seedQuick(profile.inventory.cargo); if (first.some(Boolean)) this.set(first); }
-    const states = this.slots.map((id) => quickState(id, profile));
-    const key = JSON.stringify([this.slots, states]);
+    const states = this.slots.map((id) => quickState(id, profile, gone));
+    // a cooldown counts in whole seconds: the socket is drawn again as each goes by, not every frame
+    const key = JSON.stringify([this.slots, states.map(({ count, why, cool }) => [count, why, coolSeconds(cool)])]);
     if (key === this.key) return;
     this.key = key;
     this.slots.forEach((id, i) => {
-      const el = this.cells[i], { count, why } = states[i], name = id ? ITEMS[id]?.name || id : '';
+      const el = this.cells[i], { count, why, cool } = states[i], name = id ? ITEMS[id]?.name || id : '';
       el.classList.toggle('filled', !!id);
       el.classList.toggle('blocked', !!id && !!why);
+      el.classList.toggle('cooling', !!cool);
+      // the seconds of its cooldown, over its grayed picture; its card has them in a ring (Inventory.popItem)
+      el.querySelector('.quick-cool').textContent = cool ? String(coolSeconds(cool)) : '';
+      el.dataset.popCool = cool ? `${cool.left.toFixed(2)}/${cool.total}` : '';
       el.dataset.item = id || '';
       el.querySelector('.quick-pic').innerHTML = id ? `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">` : '';
       el.querySelector('.quick-count').textContent = id ? String(count) : '';
@@ -203,7 +227,7 @@ export class QuickBar {
       el.dataset.popWhy = id && why ? why : '';
       if (id) el.removeAttribute('title'); else el.title = `Key ${i + 1}: drag a consumable here from the ledger (I)`;
       if (el === this.hovered && !id) { this.hovered = null; this.pop(null); }
-      el.setAttribute('aria-label', id ? `${i + 1}: ${name}, ${count} aboard` : `${i + 1}: empty`);
+      el.setAttribute('aria-label', id ? `${i + 1}: ${name}, ${count} aboard${cool ? `, ready in ${coolSeconds(cool)} s` : ''}` : `${i + 1}: empty`);
     });
     if (this.hovered) this.pop(this.hovered, ...this.hoverAt, true);      // its card says the new count, or the new reason
   }

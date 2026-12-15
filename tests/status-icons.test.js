@@ -16,7 +16,7 @@ test('her own ship shows each thing in effect on her, with the seconds it has le
   for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
   s.fire = 0.2; s.wounded = 3; s.mendCooldown = 5; s.repairCooldown = 9; s.boostLeft = 12; s.douseLeft = 4;
   const list = statusesOf(JSON.parse(JSON.stringify(s.state())), true);
-  assert.deepEqual(keys(list), ['fire', 'smoke', 'grog', 'tallow', 'boost', 'douse', 'busy', 'repair'], 'what hurts first, then her stores, then the cooldowns (her wounded are on the crew gauge, not here)');
+  assert.deepEqual(keys(list), ['fire', 'smoke', 'grog', 'tallow', 'boost', 'douse'], 'what hurts first, then her stores (her wounded are on the crew gauge, and her cooldowns on the quick bar, not here)');
   assert.equal(list.find((q) => q.key === 'grog').left, STORE_USE.grog.time);
   assert.equal(list.find((q) => q.key === 'fire').left, null, 'a fire has no time to run');
   const c = statusCard('grog', s, true, 12.3);
@@ -45,7 +45,7 @@ test('every status has a picture, a name and words for both her own ship and, if
     assert.match(d.icon, /^<svg/, d.key);
     assert.ok(d.title, d.key);
     assert.ok(d.own, d.key);
-    if (!d.mine) assert.ok(d.theirs, `${d.key} shows on other ships, so it needs words for them`);
+    assert.ok(d.theirs, `${d.key} shows on other ships, so it needs words for them`);
   }
 });
 
@@ -56,15 +56,14 @@ test('each sits in a ring, green for a buff and red for a nerf, that drains as i
   const by = Object.fromEntries(statusesOf(s.state(), true).map((q) => [q.key, q]));
   assert.equal(by.grog.kind, 'buff');
   assert.ok(Math.abs(by.grog.ring - 0.25) < 1e-9, 'a quarter of its time left, a quarter of its ring');
-  assert.equal(by.busy.kind, 'nerf');
-  assert.equal(by.busy.ring, 1, 'just begun');
   assert.equal(by.fire.kind, 'nerf');
   assert.ok(Math.abs(by.fire.ring - 0.3) < 1e-9, 'a fire has no time to run: its ring is how far it has spread');
   assert.equal(statusCard('fire', s, true, null).left, '30% spread');
   for (const d of STATUSES) assert.ok(d.kind === 'buff' || d.kind === 'nerf', d.key);
-  // a hull repair kit has just patched her: its ring is green, though what it counts down is the wait for the next
-  const k = ship(); k.hull = 40; CONSUMABLES.repair.apply(k);
-  assert.equal(statusesOf(k.state(), true).find((q) => q.key === 'repair').kind, 'buff');
+  // the waits before a store can be used again show on the quick bar's sockets, not over her
+  const k = ship(); k.hull = 40; CONSUMABLES.repair.apply(k); CONSUMABLES.fire_buckets.apply(Object.assign(k, { fire: 0.4 }));
+  assert.ok(k.repairCooldown > 0 && k.mendCooldown > 0);
+  assert.deepEqual(keys(statusesOf(k.state(), true)), k.fire > 0 ? ['fire', 'douse'] : ['douse'], 'the wet deck (and what is left of the fire), no cooldowns');
 });
 
 test('another ship\'s rings drain too, from the seconds the server sends with what is in sight', () => {
@@ -94,41 +93,41 @@ test('each picture is 16 by 16 and stays inside the disc its ring leaves; the ri
   assert.ok(at(-Math.PI * 0.75, crest) > at(Math.PI * 0.25, crest) + 0.3, 'bright at the top left, in shade at the bottom right');
 });
 
-test('a row holds four: more fold into a "+N", the cooldowns first, and one about to run out takes a place to be seen out', async () => {
+test('a row holds four: more fold into a "+N", and one about to run out takes a place to be seen out', async () => {
   const { foldStatuses, moreCard, STATUS_ROW, STATUS_SOON } = await import('../src/client/status.js');
   const s = ship();
   s.fire = 0.3; s.wounded = 4; s.mendCooldown = STORE_USE.mend; s.repairCooldown = 12;
   for (const id of ['grog', 'smoke_pots', 'tallow']) CONSUMABLES[id].apply(s);
   s.douseLeft = 8; s.boostLeft = 15;
   const all = statusesOf(s.state(), true);
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 6);
   const { shown, more } = foldStatuses(all);
   assert.equal(shown.length, STATUS_ROW);
   assert.deepEqual(keys(shown), ['fire', 'smoke', 'grog', 'tallow'], 'what hurts, then her stores at work');
-  assert.deepEqual(keys(more), ['boost', 'douse', 'busy', 'repair']);
+  assert.deepEqual(keys(more), ['boost', 'douse']);
   const card = moreCard(more, s, true);
-  assert.equal(card.title, '4 more in effect');
-  assert.deepEqual(card.rows.map((r) => r.title), ['Sail stimulant', 'Deck awash', 'Hands busy', 'Repair kit cooling']);
+  assert.equal(card.title, '2 more in effect');
+  assert.deepEqual(card.rows.map((r) => r.title), ['Sail stimulant', 'Deck awash']);
   assert.equal(card.rows[0].left, '15 s left');
   assert.equal(card.rows[0].kind, 'buff');
 
   // up to one past the row, all show: a "+1" would take the room of the picture it hides
   assert.deepEqual(foldStatuses(all.slice(0, 5)), { shown: all.slice(0, 5), more: [] });
-  assert.equal(foldStatuses(all.slice(0, 6)).more.length, 2);
+  assert.equal(foldStatuses(all).more.length, 2);
   assert.deepEqual(foldStatuses([]), { shown: [], more: [] });
 
-  // the repair kit's cooldown nearly out: it takes the place of the last in the row with time to spare
-  s.repairCooldown = STATUS_SOON - 1;
+  // the wet deck nearly dry: it takes the place of the last in the row with time to spare
+  s.douseLeft = STATUS_SOON - 1;
   let f = foldStatuses(statusesOf(s.state(), true));
-  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'repair']);
-  assert.deepEqual(keys(f.more), ['tallow', 'boost', 'douse', 'busy']);
-  // three more nearly out: only those with time to run give up their places, never the fire
+  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'douse']);
+  assert.deepEqual(keys(f.more), ['tallow', 'boost']);
+  // three nearly out: only those with time to run give up their places, never the fire
   s.douseLeft = 2; s.boostLeft = 3; s.tallowLeft = 4;
   f = foldStatuses(statusesOf(s.state(), true));
   assert.deepEqual(keys(f.shown), ['fire', 'tallow', 'boost', 'douse']);
-  assert.equal(f.shown.length + f.more.length, 8, 'none lost');
+  assert.equal(f.shown.length + f.more.length, 6, 'none lost');
   // one in the row already running out keeps its place
-  s.douseLeft = 8; s.boostLeft = 15; s.tallowLeft = 30; s.repairCooldown = 12; s.grogLeft = 2; s.mendCooldown = 1;
+  s.douseLeft = 1; s.boostLeft = 15; s.tallowLeft = 30; s.grogLeft = 2;
   f = foldStatuses(statusesOf(s.state(), true));
-  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'busy']);
+  assert.deepEqual(keys(f.shown), ['fire', 'smoke', 'grog', 'douse']);
 });

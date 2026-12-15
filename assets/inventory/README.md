@@ -24,6 +24,7 @@ rum, tobacco, emeralds, pearls, silver). `--only name,name` builds or bakes just
 python3 tools/build_supplies.py --only rum,silver && python3 tools/build_supplies.py --icons --only rum,silver
 ```
 
-The other pictures here (`repair.png`, the shared `cannon.png`, `hull.png` and `crew.png` icons
-for equipment that has no model yet, and the ships' `*-deck.png`) are kept as they are; the pipeline that made them has
-been removed, and they are to be replaced by models in turn.
+Every item has a model of its own now: the stores and kits (repair kits, the sail stimulant, fire buckets and the rest)
+in `tools/build_supplies.py`, and every gun battery and every hull, rigging, gun, crew and hold fitting in
+`tools/build_equipment.py`. The shared `cannon.png`, `hull.png` and `crew.png` icons are kept only as the fallback
+`iconFor()` gives a thing with no picture of its own, and the ships' `*-deck.png` are kept as they are.

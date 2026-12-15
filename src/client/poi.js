@@ -123,7 +123,6 @@ export class Flotsam {
     for (const w of sea.wrecks || []) {
       seen.add(w.id);
       const o = this.wrecks.get(w.id) || { phase: (w.id * 1.7) % TAU };
-      if (w.emptied && !o.emptied) o.emptiedAt = now;
       Object.assign(o, w);
       this.wrecks.set(w.id, o);
     }
@@ -156,8 +155,10 @@ export class Flotsam {
       if (Math.abs(w.x - cam.x) > 1500 || Math.abs(w.y - cam.y) > 1500) continue;
       const h = hullOf(w.cls), tx = tex[h.tex];
       if (!tx) continue;
-      // picked clean, she settles and goes down
-      const settle = w.emptiedAt != null ? Math.min(40, (t - w.emptiedAt) * 0.35) : 0;
+      // picked clean, she settles and goes down, from when she is first drawn so: timed by the clock she is drawn by
+      // (the game's, t), as one taken from another would leave her rising out of the water instead
+      if (w.emptied && w.emptiedAt == null) w.emptiedAt = t;
+      const settle = w.emptiedAt != null ? Math.max(0, Math.min(40, (t - w.emptiedAt) * 0.35)) : 0;
       w.stack ||= { tex: tx, x: w.x, y: w.y, heading: w.heading, ao: 3, foamRing: 0.38, shallows: false, mastCut: h.cut, holes: 0.55, deploy: [0, 0], anchorHide: [1, 1] };
       const s = w.stack;
       s.roll = 0.3 + Math.sin(t * 0.7 + w.phase) * 0.03;
@@ -175,7 +176,7 @@ export class Flotsam {
   draw(dot, foam, cam, t) {
     // wreckage round each derelict: planks and spars drifting about her
     for (const w of this.wrecks.values()) {
-      if (Math.abs(w.x - cam.x) > 1200 || Math.abs(w.y - cam.y) > 1200 || w.emptiedAt != null) continue;
+      if (Math.abs(w.x - cam.x) > 1200 || Math.abs(w.y - cam.y) > 1200 || w.emptied) continue;
       for (let i = 0; i < 9; i++) {
         const a = w.phase * 3 + i * 2.4, r = 22 + ((i * 37) % 23) + Math.sin(t * 0.3 + i) * 1.5;
         const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r * 0.8, z = 0.3 + Math.sin(t * 1.7 + i) * 0.2;

@@ -1466,7 +1466,7 @@ function showAtSea(msg) {
   el.classList.add('atSea');
   el.innerHTML = `<h2>Your ship is still at sea</h2>`
     + `<p>Your ${esc(ship)} is out in ${esc(msg.name)}, with about ${mins} minute${mins === 1 ? '' : 's'} of the voyage left. While you were away her crew kept her where she was and fought back if attacked, but they won't take her out on their own.</p>`
-    + `<p>Go back aboard and finish the voyage, or give her up: she sinks where she lies, everything in her hold goes down into her wreck, and you are back at your cove with your beginner boat.</p>`
+    + `<p>Go back aboard and finish the voyage, or give her up: she sinks where she lies, everything in her hold goes down into her wreck, and you are back at your shipyard with your beginner boat.</p>`
     + `<div class="row"><button data-at-sea="rejoin">Rejoin the voyage</button><button data-at-sea="abandon" class="alt">Abandon her</button></div>`;
   el.hidden = false;
   el.onclick = (e) => {
@@ -1476,7 +1476,7 @@ function showAtSea(msg) {
     if (b.dataset.atSea === 'abandon' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Give her up for good?'; return; }
     el.onclick = null;
     el.classList.remove('atSea');
-    el.textContent = 'She goes down. Making for your cove…';
+    el.textContent = 'She goes down. Making for your shipyard…';
     net.send({ t: 'abandon' });
   };
 }
@@ -1616,7 +1616,7 @@ function drawExitCount() {
 
 /** Keep the next useful action in the folded controls, without revealing unsurveyed cargo. */
 function raidHint(p, v) {
-  if (p.sinking) return 'Sinking · Return to your cove';
+  if (p.sinking) return 'Sinking · Return to your shipyard';
   if (p.fire > 0) return 'On fire · Check supplies (I)';
   if (v.exit?.blocked) return 'Break off combat to extract';
   if (v.exit) return 'Stay inside the ring to extract';
@@ -1856,7 +1856,7 @@ function drawLabels(renderer) {
     if (x < -60 || y < -20 || x > W + 60 || y > H + 40) continue;
     const el = label();
     el.classList.add('port');
-    const text = b.id === mine ? 'Your cove' : `${b.name}’s cove`;
+    const text = b.id === mine ? 'Your shipyard' : `${b.name}’s shipyard`;
     if (el._t !== text) { el._t = text; el.name.textContent = text; }
     const f = FACTIONS[b.faction] || FACTIONS.none;
     const sub = b.id === mine ? 'Home' : f.short;
@@ -2168,7 +2168,7 @@ function chooseMap(previous) {
 }
 function toggleVoyages() {
   if (voyagePicker.open) { voyagePicker.close(); voyagePicker.hidden = true; sound.ui('page', 0.8); return; }
-  if (VOYAGE || !profile?.inside || profile.ship.sinking) return toast('Choose a voyage at your cove.');
+  if (VOYAGE || !profile?.inside || profile.ship.sinking) return toast('Choose a voyage at your shipyard.');
   held.clear(); inside?.keys.clear(); sound.ui('page', 0.8);
   voyagePicker.hidden = false;
   voyagePicker.showModal();
@@ -2225,7 +2225,7 @@ function toggleDebugPanel() {
   if (!el.hidden) { el.hidden = true; sound.ui('page', 0.6); return; }
   if (shipyard?.open) shipyard.close();
   const cur = me?.cls, here = VOYAGE ? VOYAGE.id : 'home', ashore = !!inside?.active;
-  const mapName = (id) => (id === 'home' ? 'Your cove' : MAP_BY_ID[id].name);
+  const mapName = (id) => (id === 'home' ? 'Your shipyard' : MAP_BY_ID[id].name);
   el.innerHTML = '<h2>Debug: ship, map and equipment</h2>'
     + '<p class="hint">Change ship on the spot: she is swapped in where she lies, sound, with her standard guns. Change map and the page reloads on it in the same ship.</p>'
     + `<h3>Ship · now ${esc(cur ? CLASSES[cur].name : '–')}</h3><div class="row">`
@@ -2245,7 +2245,7 @@ function toggleDebugPanel() {
       const ids = debugItems().filter((id) => test(ITEMS[id]));
       return ids.length ? `<div class="row dbgItems"><span>${h}</span>` + ids.map((id) => `<button data-dbg-item="${id}">${esc(ITEMS[id].name)}</button>`).join('') + '</div>' : '';
     }).join('')
-    + '<div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the cove</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
+    + '<div class="foot">' + (VOYAGE ? '<button data-dbg-home>Home to the shipyard</button>' : '') + '<button data-dbg-menu>Main menu</button><button data-dbg-close>Close (B)</button></div>';
   el.hidden = false;
   sound.ui('page', 0.6);
 }
@@ -2314,9 +2314,9 @@ function voyageEnd(ev) {
   const title = { escaped: 'Clear away!', sunk: 'She went down', lost: 'Too late', abandoned: 'Voyage given up' }[ev.result] || 'The voyage is over';
   const words = {
     escaped: `You got out of ${VOYAGE.name} with <b>${ev.haul.toLocaleString('en')}</b> gold, now in your purse. She takes home what is in her hold.`,
-    sunk: 'She went to the bottom with her gear and her hold. A boat waits for you at your cove.',
-    lost: 'The time ran out with you still on the chart: the ship and her hold are lost. A boat waits for you at your cove.',
-    abandoned: 'You left the voyage, and the ship and her hold with it. A boat waits for you at your cove.',
+    sunk: 'She went to the bottom with her gear and her hold. A boat waits for you at your shipyard.',
+    lost: 'The time ran out with you still on the chart: the ship and her hold are lost. A boat waits for you at your shipyard.',
+    abandoned: 'You left the voyage, and the ship and her hold with it. A boat waits for you at your shipyard.',
   }[ev.result] || '';
   const taken = ev.taken?.length ? `<p class="hint">Taken: ${ev.taken.join(', ')}.</p>` : '';
   // prizes brought out: each joined the fleet, or was sold with the fleet full; what would not go in a hold is in the storehouse
@@ -2329,7 +2329,7 @@ function voyageEnd(ev) {
   // contracts this voyage finished: their reputation waits for her captain at the traders
   const done = ev.contracts?.length ? `<p class="hint">Contracts done: ${ev.contracts.map((c) => `${esc(c.name)} (${esc(c.trader)})`).join(', ')}. Claim them from the traders at home.</p>` : '';
   el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}${done}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
-    + '<div class="row"><button data-home class="crown">Home to your cove</button></div>';
+    + '<div class="row"><button data-home class="crown">Home to your shipyard</button></div>';
   el.hidden = false;
   el.oncancel = (e) => e.preventDefault();
   el.showModal();
@@ -2481,12 +2481,12 @@ function drawBase() {
   let html;
   if (raid) {
     const target = bases.get(raid.id);
-    html = `<h2>Raiding ${target ? target.name + '’s' : 'a'} cove</h2><p>Hold her still while the party is ashore. Their battery is firing on you.</p>`;
+    html = `<h2>Raiding ${target ? target.name + '’s' : 'a'} shipyard</h2><p>Hold her still while the party is ashore. Their battery is firing on you.</p>`;
     html += `<div class="raid"><i style="width:${Math.round(100 * (1 - raid.left / (raid.total || 20)))}%"></i></div><p>${raid.left} s to go</p>`;
   } else if (other) {
     const f = FACTIONS[other.faction] || FACTIONS.none;
     const same = (profile.faction === 'crown' || profile.faction === 'pirate') && other.faction === profile.faction;
-    html = `<h2>${other.name}’s cove</h2><p>${f.name}. Their warehouse looks ${other.stores}.${other.walls ? ` It stands behind ${other.walls}.` : ''}</p>`;
+    html = `<h2>${other.name}’s shipyard</h2><p>${f.name}. Their warehouse looks ${other.stores}.${other.walls ? ` It stands behind ${other.walls}.` : ''}</p>`;
     if (same) html += '<p class="hint">They sail for your side: you may not raid them.</p>';
     else if (other.cool) html += `<p class="hint">Raided lately; the people are watchful for another ${other.cool} min.</p>`;
     html += btn('Send a raiding party ashore', { c: 'raid' }, 'crown', same || other.cool > 0 || other.stores === 'bare' || room <= 0);
@@ -2494,7 +2494,7 @@ function drawBase() {
   } else if (b && profile.inside) {
     html = inside.panel(profile, btn, bar);
   } else if (b) {
-    html = `<h2>Your cove</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
+    html = `<h2>Your shipyard</h2><p>${REGIONS.find((r) => r.id === b.region)?.name || ''}</p>`;
     html += `<div class="store"><span>Warehouse</span><span>${b.warehouse} / ${b.max}</span></div>${bar(b.warehouse, b.max)}`;
     html += `<div class="store"><span>Strongroom</span><span>${profile.vault} / ${profile.vaultMax}</span></div>${bar(profile.vault, profile.vaultMax, 'vault')}`;
     html += `<div class="store"><span>In your hold</span><span>${cargo} / ${profile.ship.holdMax}</span></div>`;
@@ -2522,7 +2522,7 @@ function toggleShipyard() {
   if (shipyard.open) { shipyard.close(); sound.ui('page', 0.8); return; }
   if (!me || !profile) return;
   const home = profile.base && profile.atBase === profile.base.id;
-  if (!profile.atPort && !home) { toast('There is a shipyard in any port that will have you, and at your own cove'); return; }
+  if (!profile.atPort && !home) { toast('There is a shipyard in any port that will have you, and your own at home'); return; }
   if (me.sinking) { toast('Too late for a refit: she’s going down'); return; }
   held.clear();
   sound.ui('page', 0.8);
@@ -2586,15 +2586,15 @@ async function askName() {
     const held = port.stronghold ? `the ${port.stronghold === 'crown' ? 'Crown’s' : 'Brethren’s'} stronghold`
       : owner === 'crown' ? 'held for the Crown' : owner === 'pirate' ? 'held by the Brethren' : 'a free port';
     const near = opening.coves.filter((c) => Math.hypot(c.x - s.x, c.y - s.y) < 3000).length;
-    const who = near === 0 ? 'No captains live nearby yet.' : near === 1 ? 'One captain has a cove nearby.' : `${near} captains have coves nearby.`;
+    const who = near === 0 ? 'No captains live nearby yet.' : near === 1 ? 'One captain has a shipyard nearby.' : `${near} captains have shipyards nearby.`;
     // a degree of latitude is twenty leagues, and 2000 art px
     return `<h2>${r.name}</h2><div>${r.blurb}</div><div class="dim">${Math.max(1, Math.round(pd / 100))} leagues from ${port.name}, ${held}. ${who}</div>`;
   };
   if (fresh) {
-    info.innerHTML = '<span class="dim">Mark the chart where you’ll make your home. You’ll be given the nearest free cove.</span>';
+    info.innerHTML = '<span class="dim">Mark the chart where you’ll make your home. You’ll be given the nearest free shipyard.</span>';
     hud.sail.textContent = 'Let the wind decide';
   } else {
-    info.innerHTML = `<span class="dim">${opening.mine ? 'Your cove is marked on the chart.' : 'Your cove awaits.'}</span>`;
+    info.innerHTML = `<span class="dim">${opening.mine ? 'Your shipyard is marked on the chart.' : 'Your shipyard awaits.'}</span>`;
     hud.sail.textContent = 'Set sail';
   }
   opening.onPick = (s) => { sound.ui('quill', 0.9); chosen = s; info.innerHTML = describe(s); hud.sail.textContent = 'Set sail'; };
@@ -2829,7 +2829,7 @@ async function boot() {
   // a voyage is sailed by the captain the open sea already knows
   const { name, origin, voice, region, at } = VOYAGE ? { name: params.get('name') || localStorage.getItem('pirate.name') || 'Captain', origin: originOf(localStorage.getItem('pirate.origin')), voice: voiceOf(localStorage.getItem('pirate.voice')), region: null, at: null } : await askName();
   sound.mode = 'sea';
-  showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your cove…');
+  showMsg(VOYAGE ? `Sailing for ${VOYAGE.name}…` : 'Home to your shipyard…');
   net = await connect({
     message: onMessage,
     close: (why) => {

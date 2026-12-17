@@ -578,7 +578,7 @@
 </div>
 <div hidden id="debugBox" class="panel min" aria-label="Debug tools">
   <button id="debugToggle" data-tap="debugBox" aria-expanded="false" title="Show or hide the debug tools">DEBUG ▸</button>
-  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="debugAssort" data-tap="debugAssort" title="Debug: a random mix of plunder, shot, planks, stores, guns, fittings, parts and coin into the hold (the storehouse at the cove)">Debug: assorted items</button><button id="debugFog" data-tap="debugFog" title="Debug: fog rolls in for two minutes; again to clear it">Debug: fog</button><button id="debugContracts" data-tap="debugContracts" title="Debug: every contract open with the traders is done, ready to claim at home">Debug: finish contracts</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to the cove at once, with her hold, as if she had got out">Debug: home to the cove</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
+  <div id="debug"><button id="spawnEnemy" data-tap="spawnEnemy" title="Debug: spawn an enemy ship nearby (K)">Debug: spawn enemy</button><button id="debugWreck" data-tap="debugWreck" title="Debug: set a sunk ship's cargo adrift alongside, to search">Debug: drop loot</button><button id="debugAssort" data-tap="debugAssort" title="Debug: a random mix of plunder, shot, planks, stores, guns, fittings, parts and coin into the hold (the storehouse at your shipyard)">Debug: assorted items</button><button id="debugFog" data-tap="debugFog" title="Debug: fog rolls in for two minutes; again to clear it">Debug: fog</button><button id="debugContracts" data-tap="debugContracts" title="Debug: every contract open with the traders is done, ready to claim at home">Debug: finish contracts</button><button id="goHome" data-tap="goHome" hidden title="Debug: end the voyage and go home to your shipyard at once, with her hold, as if she had got out">Debug: home to the shipyard</button><button id="windAstern" data-tap="windAstern" title="Debug: bring the wind round to blow the way your ship is heading">Debug: wind astern</button><button id="freeCam" data-tap="freeCam" title="Debug: free camera, to look around the land and sea (G). WASD or drag to pan, Shift for faster, Q / E to turn, wheel to zoom, Esc or G to go back to the ship">Debug: free camera</button><button id="debugBtn" data-tap="debugPanel" hidden title="Debug: change ship or map (B)">Debug: ship &amp; map (B)</button><button id="voyageBtn" data-tap="voyages" title="Voyages: sail out to a far sea to plunder its forts, villages and shipping, and get out before time runs out (V)">Voyages (V)</button><button id="mute" data-tap="mute" title="Sound on or off (N)">Sound: on</button></div>
 </div>
 </div>
 
@@ -587,7 +587,7 @@
 <div id="labels"></div>
 <div id="poiCard" class="panel" hidden aria-live="polite"></div>
 
-<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span id="purseGold">Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span class="at-cove">Cove <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
+<div id="purse" class="panel" aria-label="Your captain"><span id="who">Captain</span><span id="fac" class="fac">Unaligned</span><span id="purseGold">Gold <b id="gold">0</b></span><span>Hold <b id="cargo">0</b></span><span class="at-cove">Shipyard <b id="stores">–</b></span><span id="outlaw" class="outlaw"></span></div>
 
 <div id="news" class="panel" hidden aria-live="polite"></div>
 <div id="exitCount" class="panel" hidden aria-live="polite"><div class="what"></div><b></b><div class="bar"><i></i></div></div>
@@ -597,7 +597,7 @@
 <div id="map" hidden>
   <div class="sheet">
     <canvas class="base"></canvas>
-    <canvas class="pins" aria-label="Chart of the Caribbean: who holds each port, the captains' coves and your ship"></canvas>
+    <canvas class="pins" aria-label="Chart of the Caribbean: who holds each port, the captains' shipyards and your ship"></canvas>
   </div>
 </div>
 

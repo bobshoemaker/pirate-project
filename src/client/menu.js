@@ -60,7 +60,7 @@ export function showMenu(el, { sound } = {}) {
   const mapCard = (id) => {
     const on = id === state.map ? ' on' : '';
     if (id === 'home') {
-      return `<button class="map${on}" data-map="home"><b>Your cove</b><small>Your hideout on the Caribbean shore · safe</small>`
+      return `<button class="map${on}" data-map="home"><b>Your shipyard</b><small>Home on the Caribbean shore · safe</small>`
         + '<span>Your stash, your fleet, the traders and the shipyard. Fit out a ship, then choose a voyage to put to sea on (V). '
         + 'What you bring back out is yours; sink or run out of time and the ship and her hold are lost.</span></button>';
     }
@@ -75,12 +75,12 @@ export function showMenu(el, { sound } = {}) {
   const render = () => {
     const c = CLASSES[state.ship];
     if (!state.debug && state.map !== 'home') state.map = 'home';      // only debug goes straight to a voyage
-    const groups = !state.debug ? '' : '<p class="dim">Debug: straight to a voyage, without calling at your cove.</p>' + Object.keys(SIZES).map((size) => {
+    const groups = !state.debug ? '' : '<p class="dim">Debug: straight to a voyage, without calling at your shipyard.</p>' + Object.keys(SIZES).map((size) => {
       const maps = MAPS.filter((m) => m.size === size);
       return maps.length ? `<h3>${SIZES[size].name} voyages</h3><div class="maps">${maps.map((m) => mapCard(m.id)).join('')}</div>` : '';
     }).join('');
     el.innerHTML = `
-      <div class="menu-head"><h1>Set a course</h1><span class="dim">Home to your cove, and from there out on a voyage</span></div>
+      <div class="menu-head"><h1>Set a course</h1><span class="dim">Home to your shipyard, and from there out on a voyage</span></div>
       <div class="menu-body">
         <div class="menu-left">
           <h3>Home</h3><div class="maps one">${mapCard('home')}</div>
@@ -100,7 +100,7 @@ export function showMenu(el, { sound } = {}) {
           </div>` : ''}
           <details${state.debug ? ' open' : ''}><summary>Advanced options</summary><label class="check"><input type="checkbox" id="menuDebug"${state.debug ? ' checked' : ''}> Debug: change ship and map in the session, and go straight to a voyage</label></details>
           <label class="check"><input type="checkbox" id="menuOffline"${state.offline ? ' checked' : ''}> Sail alone (offline, in this browser)</label>
-          <button class="go" id="menuGo">${state.map === 'home' ? 'Home to your cove' : 'Launch: ' + esc(MAPS.find((m) => m.id === state.map).name)}</button>
+          <button class="go" id="menuGo">${state.map === 'home' ? 'Home to your shipyard' : 'Launch: ' + esc(MAPS.find((m) => m.id === state.map).name)}</button>
         </div>
       </div>`;
     el.querySelector('.menu-right').prepend(acctEl);

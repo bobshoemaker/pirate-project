@@ -55,15 +55,15 @@ export function shipReport(p) {
 
   // the one thing most worth knowing, worst first
   let advice = '', state = 'Seaworthy', stateLvl = 'ok';
-  if (p.sinking) { advice = 'She is going down. A new ship waits at your cove.'; state = 'Sinking'; stateLvl = 'bad'; }
+  if (p.sinking) { advice = 'She is going down. A new ship waits at your shipyard.'; state = 'Sinking'; stateLvl = 'bad'; }
   else if (p.fire > 0 && trend > 0) { advice = 'Fire spreading: too few hands to fight it. If it reaches the magazine she blows up.'; state = 'On fire'; stateLvl = 'bad'; }
-  else if (p.hull < 25) { advice = 'Hull shattered: get her to a shipyard or your cove to be patched.'; state = 'In danger'; stateLvl = 'bad'; }
+  else if (p.hull < 25) { advice = 'Hull shattered: get her to a port’s yard or your own shipyard to be patched.'; state = 'In danger'; stateLvl = 'bad'; }
   else if (p.fire > 0) { advice = 'Fire! The crew is fighting it.'; state = 'On fire'; stateLvl = 'warn'; }
   else if (down.length) { advice = 'A mast is down. Masts are mended in port' + (p.spares ? ', or rig a jury mast from your spare spars.' : '.'); state = 'Damaged'; stateLvl = 'warn'; }
   else if (p.wear > 0.04) {
     const mending = [];
     if (p.gunsReady(1) + p.gunsReady(-1) < p.guns.length * 2) mending.push('guns');
-    advice = (mending.length ? `The carpenter is mending the ${mending.join(' and ')}. ` : '') + 'Hull and sails are mended in port or at your cove. Recruit replacement crew separately at home.';
+    advice = (mending.length ? `The carpenter is mending the ${mending.join(' and ')}. ` : '') + 'Hull and sails are mended in port or at your shipyard. Recruit replacement crew separately at home.';
     state = 'Damaged'; stateLvl = p.wear > 0.3 ? 'bad' : 'warn';
   }
   return { rows, advice, state, stateLvl };

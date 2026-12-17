@@ -1454,7 +1454,7 @@ function drawLog() {
   const floor = net.height && net.top > top ? net.top - 8 : innerHeight - 12;
   const root = document.documentElement.style;
   root.setProperty('--logTop', top + 'px');
-  root.setProperty('--logWidth', Math.max(200, Math.round(nav.width)) - 38 + 'px');   // as wide as the compass's panel
+  root.setProperty('--logWidth', Math.max(270, Math.round(nav.width)) - 38 + 'px');   // as wide as the compass's panel, and room for pixel text on small screens
   root.setProperty('--logHeight', Math.max(54, Math.min(220, floor - top - 58)) + 'px');
 }
 /** Folds the log down to its heading, or opens it again; remembered between visits. */

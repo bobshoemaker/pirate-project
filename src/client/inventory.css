@@ -609,11 +609,11 @@
 #inventory .trader-room, #inventory .trader-room p, #inventory .trader-intro p, #inventory .trader-room blockquote,
 #inventory .loot-body p, #inventory .overboard small, #inventory .fleet-list p, .inventory-pop[role=tooltip] p,
 #inventory .purchase, #inventory .trader-door em, #inventory .trader-door small {
-  font: 14px/1.35 system-ui, sans-serif; text-transform: none; letter-spacing: normal; color: var(--ink);
+  font: 10px/1.6 Silkscreen, monospace; text-transform: none; letter-spacing: normal; color: var(--ink);
 }
 #inventory .trader-room button:not(.item-cell), #inventory .purchase button, #inventory .trader-room summary,
 #inventory .trader-room small, #inventory .trader-room .page-controls, #inventory .inventory-tabs button {
-  font: 600 13px/1.3 system-ui, sans-serif; letter-spacing: normal; text-transform: none;
+  font: 10px/1.4 Silkscreen, monospace; letter-spacing: normal; text-transform: none;
 }
 #inventory .trader-room summary { padding: 8px 2px; cursor: var(--saber-hot, pointer); color: var(--val); }
 #inventory .trader-room details { margin-top: 8px; border-top: 1px solid var(--rule); }
@@ -641,7 +641,7 @@
 }
 #inventory .trade-board .page-controls { margin: 6px 0 0; }
 #inventory .trade-board .drop-ghost { display: grid; place-items: center; color: var(--ink); font-size: 24px; font-weight: bold; }
-#inventory .trade-board .item-cell :is(.item-name,.item-count) { font: 600 11px/1.2 system-ui,sans-serif; letter-spacing: normal; }
+#inventory .trade-board .item-cell :is(.item-name,.item-count) { font: 8px/1.25 Silkscreen, monospace; letter-spacing: normal; }
 #inventory .trade-bag .berth { padding: 8px; background: var(--paperHi); border: 1px solid var(--rule); }
 #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); }
 #inventory .trader-offer { gap: 7px; padding: 10px; }
@@ -673,4 +673,4 @@
 #inventory .trade-board .hold-board { --cellpx: 64px; }
 #inventory .trade-board [data-target=cargo].empty i { color: var(--paperHi); }
 body:has(#inventory.trading:not([hidden])) #quickbar.over { display: none; }
-#inventory .purchase small { font-size: 13px; letter-spacing: normal; }
+#inventory .purchase small { font-size: 10px; letter-spacing: normal; }

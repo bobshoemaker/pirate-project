@@ -12,7 +12,7 @@ import { REGIONS, placeSites } from '../sim/places.js';
 import { C, BAYER, hash, vnoise, fbm, Pix as BasePix, measure, text } from './pix.js';
 
 // hand-coloured coasts, a wash for each stretch of the sea
-const WASH = {
+export const WASH = {
   bahamas: [140, 178, 162], cuba: [156, 176, 104], hispaniola: [206, 140, 118], jamaica: [222, 180, 88],
   antilles: [172, 146, 172], main: [212, 152, 90], honduras: [178, 170, 98],
   // a voyage's chart is washed by its climate (src/sim/maps.js)

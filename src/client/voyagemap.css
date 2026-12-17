@@ -11,8 +11,9 @@
 .voyage-sheet {
   position: relative;
   min-height: 414px;
-  aspect-ratio: 414 / 252;
-  width: 100%;
+  aspect-ratio: 416 / 254;       /* the canvas, 414 by 252, inside its border */
+  width: min(100%, 832px);       /* the chart at exactly two screen pixels to its pixel, where there's room */
+  justify-self: center;
   box-sizing: border-box;
   border: 2px solid var(--ink);
   outline: 2px solid var(--faded);
@@ -21,15 +22,6 @@
   container-type: inline-size;
 }
 .voyage-sheet canvas { width: 100%; height: 100%; position: absolute; inset: 0; image-rendering: pixelated; }
-.chart-labels span {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  color: var(--ink);
-  opacity: 0.65;
-  white-space: nowrap;
-  font: 14px Silkscreen, monospace;
-  letter-spacing: 0.26em;
-}
 #voyages .voyage-sheet button[data-pin] {
   position: absolute;
   display: flex;
@@ -112,7 +104,6 @@
 }
 @container (max-width: 720px) {
   .chart-caption { font-size: 10px; padding: 4px; }
-  .chart-labels span { font-size: 11px; }
   #voyages .voyage-sheet button[data-pin="strait"] { flex-direction: column; transform: translate(-50%, -17px); }
 }
 @media (max-width: 660px) {
@@ -122,7 +113,6 @@
   #voyages .voyage-brief dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #voyages .voyage-brief h3 { max-width: none; font-size: 14px; }
   #voyages button.chart-review { position: static; }
-  .chart-labels { display: none; }
   .voyage-sheet { min-height: 340px; }
 }
 @container (max-width: 460px) {

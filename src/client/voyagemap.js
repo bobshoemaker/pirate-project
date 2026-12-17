@@ -1,7 +1,7 @@
 // The chart only chooses a destination. The existing departure review owns deployment.
 import { bounds, spans, width } from '../../assets/voyage-chart.js';
-import { C, fbm, hash } from './pix.js';
-import { Opening, Pix } from './opening.js';
+import { C, BAYER, fbm, hash, text } from './pix.js';
+import { Opening, Pix, WASH } from './opening.js';
 import { CONDITION_ICONS } from './pixicons.js';
 
 const labels = {
@@ -11,57 +11,170 @@ const labels = {
 const height = spans.length;
 const project = (lon, lat) => [(lon - bounds.west) / (bounds.east - bounds.west), (bounds.north - lat) / (bounds.north - bounds.south)];
 
-// Reuse the in-game chart's ink, grain, compass rose and ship. The only data
-// baked for the overview is its coastline (tools/build_voyage_chart.mjs).
+// The overview is drawn as a chart of 1715, the year the game is set: the coasts as
+// Europeans then knew them, inked and hand-coloured on paper, in the game's pixels.
+// Only the coastline is baked (tools/build_voyage_chart.mjs); what was not yet known
+// is taken off it here.
+const lonAt = (x) => bounds.west + (x + 0.5) / width * (bounds.east - bounds.west);
+const latAt = (y) => bounds.north - (y + 0.5) / height * (bounds.north - bounds.south);
+const xAt = (lon) => Math.round(project(lon, 0)[0] * width), yAt = (lat) => Math.round(project(0, lat)[1] * height);
+
+/** How well a coast was charted in 1715: 2 surveyed, 1 guessed at (drawn dotted), 0 not at all. */
+function charted(lon, lat) {
+  if (lat < -10.5 && lon > 142.5) return 0;                 // New Holland's east coast: Cook, 1770
+  if (lat < -31 && lon > 134) return 0;                     // its south coast beyond Nuyts' landfall
+  if (lat < -6 && lon > 141) return 0;                      // Torres Strait, unknown, so New Guinea runs into New Holland
+  if (lat > 50 && lon > 128) return 1;                      // Okhotsk and Kamchatka, before Bering
+  if (lat > 41.3 && lon > 139.6) return 1;                  // Yesso and the isles beyond Japan
+  if (lat > 69 && lon > 60) return 1;                       // the Arctic shore of Tartary
+  return 2;
+}
+/** Each coast's wash of colour, as the chart-maker's colourist laid it on (see WASH in opening.js). */
+function washOf(lon, lat) {
+  if (lat < -8 && lon > 110) return WASH.antilles;                                    // New Holland
+  if (lat > 35.5 && (lon < 26 || (lat > 44 && lon < 52))) return WASH.hispaniola;      // Europe
+  if (lat < 12 ? lon < 52 : lat < 37.2 && lon < 43.3 - 0.6 * (lat - 12)) return WASH.jamaica;   // Africa
+  if (lon < 60 && lat < 32) return WASH.main;                                         // Arabia
+  return WASH.cuba;                                                                   // Asia and the Indies
+}
+
 let background;
 function paintChart() {
   if (background) return background;
-  const pix = new Pix(width, height);
-  const earth = new Uint8Array(width * height);
+  const W = width, H = height, B = 4;                       // B: the frame with its degrees
+  const pix = new Pix(W, H);
+  const earth = new Uint8Array(W * H);
   spans.forEach((row, y) => {
-    for (let i = 0; i < row.length; i += 2) earth.fill(1, y * width + row[i], y * width + row[i + 1]);
+    for (let i = 0; i < row.length; i += 2) earth.fill(1, y * W + row[i], y * W + row[i + 1]);
   });
-  const land = (x, y) => earth[Math.max(0, Math.min(height - 1, y)) * width + Math.max(0, Math.min(width - 1, x))];
-  const color = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
-  const sea = color(C.seaWash, C.serpent, 0.3);
-  const coast = color(C.ink, C.faded, 0.5);
-  const waves = [];
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const dry = land(x, y);
-    const n = fbm(x / 32, y / 32, 17) + hash(x, y) * 0.12;
-    const edge = Math.min(x, width - x, y, height - y);
-    const near = (d) => dry !== land(x - d, y) || dry !== land(x + d, y) || dry !== land(x, y - d) || dry !== land(x, y + d);
-    if (dry) {
-      pix.plot(x, y, near(1) ? coast : near(2) ? C.edge : color(C.paperHi, C.landLo, n));
-    } else {
-      pix.plot(x, y, color(sea, C.seaWash, n));
-      if (near(2)) pix.plot(x, y, C.paperHi, 0.7);
-      else if (near(3) || (near(5) && (x + y) % 2)) pix.plot(x, y, C.serpentLo, 0.45);
-      else if (hash(x, y, 61) < 0.00075 && !near(8)) waves.push([x, y]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const lon = lonAt(x), lat = latAt(y), i = y * W + x;
+    // the Caspian as it was drawn before Peter's survey of 1720: a broad oval
+    if (lon > 45 && lon < 56.5 && lat > 35.8 && lat < 48) earth[i] = ((lon - 51.2) / 6.6) ** 2 + ((lat - 42) / 4.6) ** 2 > 1;
+    if (lon > 141 && lon < 143.6 && lat < -9 && lat > -11) earth[i] = 1;               // Torres Strait, not yet sailed
+  }
+  // how far each pixel is from the coast: + out at sea, - inland (a two-pass chamfer)
+  const far = 99, d = new Int16Array(W * H);
+  for (const wet of [0, 1]) {
+    const t = new Int16Array(W * H).fill(far);
+    for (let i = 0; i < W * H; i++) if (earth[i] === wet) t[i] = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (x) t[i] = Math.min(t[i], t[i - 1] + 1);
+      if (y) t[i] = Math.min(t[i], t[i - W] + 1);
     }
-    if (edge < 15) pix.plot(x, y, C.burn, (15 - edge) * 0.017);
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x;
+      if (x < W - 1) t[i] = Math.min(t[i], t[i + 1] + 1);
+      if (y < H - 1) t[i] = Math.min(t[i], t[i + W] + 1);
+    }
+    for (let i = 0; i < W * H; i++) if (earth[i] !== wet) d[i] = wet ? -t[i] : t[i];
   }
-  for (const [x, y] of waves) {
-    if (Math.hypot(x - 47, y - 191) > 35 && !land(x + 6, y + 1)) pix.sprite('wave', x, y);
+  const sea = (x, y, m = 1) => x >= B && y >= B && x < W - B && y < H - B && d[y * W + x] > m;
+  // ---- the paper, the coasts and their colouring
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, q = d[i], lon = lonAt(x), lat = latAt(y), known = charted(lon, lat);
+    const th = BAYER[(y & 3) * 4 + (x & 3)];
+    const edge = Math.min(x, W - 1 - x, y, H - 1 - y) / Math.min(W, H);
+    const stain = Math.max(0, fbm(x * 0.015 + 40, y * 0.015, 21, 3) - 0.64) * 2;
+    const v = 0.2 + (fbm(x * 0.025, y * 0.025, 11, 3) - 0.47) * 0.6 + stain + Math.max(0, 0.08 - edge) * 6 + (th - 0.5) * 0.18;
+    let col = v < 0.15 ? C.paperHi : v < 0.45 ? C.paper : v < 0.72 ? C.paperLo : v < 0.92 ? C.edge : C.burn;
+    if (known === 2) {
+      if (q === -1) col = C.ink;
+      else if (q < 0 && (q > -4 || (q === -4 && th < 0.5))) col = washOf(lon, lat);
+      else if (q === 3) col = C.faded;                                         // the water-lining off the shore
+      else if (q === 5 && (x + y) & 1) col = C.faded;
+      else if (q === 8 && (x * 7 + y * 3) % 4 === 0) col = C.faded;
+    } else if (known === 1 && q === -1 && (x + y) % 3 !== 0) col = C.faded;    // a coast only guessed at, dotted
+    pix.plot(x, y, col);
   }
-  // Sparse chains of hills in the interior, leaving room for chart labels.
-  for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 4], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [130, -24, 3]]) {
-    const [u, v] = project(lon, lat);
+  // ---- the lines of the sphere: every fifteen degrees, the equator and the tropics, over open sea
+  for (let lon = -30; lon <= bounds.east; lon += 15) {
+    const x = xAt(lon);
+    for (let y = B; y < H - B; y++) if (y % 3 && sea(x, y, 2)) pix.plot(x, y, C.faded, 0.4);
+  }
+  for (let lat = -30; lat <= 60; lat += 15) {
+    const y = yAt(lat);
+    for (let x = B; x < W - B; x++) if (x % 3 && sea(x, y, 2)) pix.plot(x, y, C.faded, 0.4);
+  }
+  for (const lat of [23.5, -23.5, 66.5]) {
+    const y = yAt(lat);
+    for (let x = B; x < W - B; x++) if (x % 4 < 2 && sea(x, y, 2)) pix.plot(x, y, C.red, 0.45);
+  }
+  { const y = yAt(0); for (let x = B; x < W - B; x++) if (sea(x, y, 2)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
+  // ---- a compass rose out in the Western Ocean, its rhumb lines over the sea
+  const cx = 35, cy = 154;
+  for (let i = 0; i < 16; i++) {
+    const a = Math.PI * i / 8;
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, (x, y) => sea(x, y, 2));
+  }
+  Opening.prototype.paintRose(pix, cx, cy, 22, true);
+  // ---- molehill mountains inland, waves and a ship at sea
+  for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 3], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [128, -24, 3], [44, 39, 3]]) {
     for (let i = 0; i < count; i++) {
-      const x = Math.round(u * width) + i * 5, y = Math.round(v * height + 2 * Math.sin(i + lat));
-      if (land(x, y) && land(x + 6, y + 3)) pix.sprite('hill', x, y, i % 2);
+      const x = xAt(lon) + i * 5, y = yAt(lat) + Math.round(2 * Math.sin(i + lat));
+      if (d[y * W + x] < -4 && d[(y + 3) * W + x + 6] < -4) pix.sprite('hill', x, y, i % 2);
     }
   }
-  const cx = 47, cy = 191;
-  for (let i = 0; i < 24; i++) {
-    const a = Math.PI * i / 12;
-    pix.line(cx, cy, cx + 500 * Math.cos(a), cy + 500 * Math.sin(a), i % 3 ? C.faded : C.red, i % 3 ? 0.19 : 0.29, (x, y) => !land(x, y));
+  for (let y = B + 6; y < H - B - 6; y += 11) for (let x = B + 6; x < W - B - 10; x += 13) {
+    const wx = x + Math.floor(hash(x, y, 61) * 8), wy = y + Math.floor(hash(x, y, 67) * 6);
+    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32) continue;
+    pix.sprite('wave', wx, wy);
   }
-  Opening.prototype.paintRose(pix, cx, cy, 26, true);
-  pix.sprite('ship', 250, 149, false, 2);
-  pix.sprite('ship', 32, 37);
-  for (let i = 0; i < 5; i++) pix.sprite('wave', 240 + i * 11, 171 + i % 2 * 3);
+  pix.sprite('ship', 250, 145, false, 2);
+  for (let i = -5; i <= 5; i++) pix.plot(263 + i * 4, 166, C.faded, 0.8);
+  // ---- the names, in the Latin of the day
+  const name = (str, lon, lat, opt = {}) => text(pix, str, xAt(lon), yAt(lat), { spacing: 2, col: C.faded, ...opt });
+  name('EUROPA', 31, 49.5, { col: C.ink, spacing: 3 });
+  name('ASIA', 92, 44, { col: C.ink, spacing: 4 });
+  name('TARTARIA', 100, 62);
+  name('AFRICA', 18, 11, { col: C.ink, spacing: 4 });
+  name('ARABIA', 47.5, 22, { spacing: 0 });
+  name('INDIA', 77, 16);
+  name('CHINA', 106, 33);
+  name('IAPONIA', 133.5, 41, { spacing: 1 });
+  name('NOVA', 126, -21.5, { col: C.ink, spacing: 2 });
+  name('HOLLANDIA', 126, -25.5, { col: C.ink, spacing: 1 });
+  name('MARE INDICUM', 86, -9.5, { col: C.ink, spacing: 2 });
+  name('MARE CHINENSE', 117.5, 13.5, { spacing: 0 });
+  name('AEQUATOR', 61, 1.8, { col: C.ink, spacing: 1 });
+  name('TROPICUS CAPRICORNI', 74, -26, { col: C.red, spacing: 0 });
+  // ---- the title, in a cartouche out in the Aethiopian Ocean
+  cartouche(pix, 7, 186, 108, 242);
+  frame(pix, B);
   return background = pix.img;
+}
+
+/** A framed title with curled corners, as on the opening chart, and a scale of leagues under it. */
+function cartouche(pix, x0, y0, x1, y1) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
+  pix.line(x0, y0, x1, y0, C.ink); pix.line(x0, y1, x1, y1, C.ink); pix.line(x0, y0, x0, y1, C.ink); pix.line(x1, y0, x1, y1, C.ink);
+  pix.line(x0 + 2, y0 + 2, x1 - 2, y0 + 2, C.faded); pix.line(x0 + 2, y1 - 2, x1 - 2, y1 - 2, C.faded);
+  pix.line(x0 + 2, y0 + 2, x0 + 2, y1 - 2, C.faded); pix.line(x1 - 2, y0 + 2, x1 - 2, y1 - 2, C.faded);
+  for (const [cx, cy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) { pix.disc(cx, cy, 3, C.paperHi); pix.ring(cx, cy, 3, C.ink); pix.plot(cx, cy, C.red); }
+  pix.line(x0 + 1, y1 + 1, x1 + 1, y1 + 1, C.edge); pix.line(x1 + 1, y0 + 1, x1 + 1, y1 + 1, C.edge);
+  const mx = Math.round((x0 + x1) / 2);
+  text(pix, 'A NEW CHART OF', mx, y0 + 10, { col: C.faded, halo: null, spacing: 0 });
+  text(pix, 'THE EASTERN', mx, y0 + 22, { col: C.red, halo: null, spacing: 0 });
+  text(pix, 'SEAS', mx, y0 + 32, { col: C.red, halo: null, spacing: 2 });
+  text(pix, 'ANNO 1715', mx, y0 + 45, { col: C.faded, halo: null, spacing: 0 });
+}
+
+/** The frame: a rule round the chart with every five degrees marked off in black and white. */
+function frame(pix, B) {
+  const W = width, H = height;
+  for (let x = 0; x < W; x++) for (let y = 0; y < B; y++) { pix.plot(x, y, C.paperLo); pix.plot(x, H - 1 - y, C.paperLo); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) { pix.plot(x, y, C.paperLo); pix.plot(W - 1 - x, y, C.paperLo); }
+  for (let lon = Math.ceil(bounds.west / 5) * 5; lon < bounds.east; lon += 5) {
+    if ((lon / 5) % 2) continue;
+    for (let x = Math.max(B, xAt(lon)); x < Math.min(W - B, xAt(lon + 5)); x++) for (let y = 1; y < B - 1; y++) { pix.plot(x, y, C.ink); pix.plot(x, H - 1 - y, C.ink); }
+  }
+  for (let lat = Math.ceil(bounds.south / 5) * 5; lat < bounds.north; lat += 5) {
+    if ((lat / 5) % 2) continue;
+    for (let y = Math.max(B, yAt(lat + 5)); y < Math.min(H - B, yAt(lat)); y++) for (let x = 1; x < B - 1; x++) { pix.plot(x, y, C.ink); pix.plot(W - 1 - x, y, C.ink); }
+  }
+  pix.line(B - 1, B - 1, W - B, B - 1, C.ink); pix.line(B - 1, H - B, W - B, H - B, C.ink);
+  pix.line(B - 1, B - 1, B - 1, H - B, C.ink); pix.line(W - B, B - 1, W - B, H - B, C.ink);
 }
 
 const facts = [
@@ -77,10 +190,6 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     <div class="voyage-atlas">
       <div class="voyage-sheet" role="group" aria-label="Voyage destinations">
         <canvas width="${width}" height="${height}" aria-hidden="true"></canvas>
-        <div class="chart-labels" aria-hidden="true">
-          <span style="left:29%;top:51%">Africa</span><span style="left:64%;top:15%">Asia</span>
-          <span style="left:63%;top:89%">Indian Ocean</span>
-        </div>
       </div>
       <section class="voyage-brief">
         <div aria-live="polite" aria-atomic="true">
@@ -128,12 +237,15 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     return pin;
   });
   // Whole pixels, so the seals' pixel art stays crisp wherever the chart is drawn.
+  // The sheet is nudged onto a whole pixel too, so its chart isn't resampled when the dialog centers on a half pixel.
   const place = () => {
+    sheet.style.translate = '';
     const r = sheet.getBoundingClientRect(), left = r.left + sheet.clientLeft, top = r.top + sheet.clientTop;
+    sheet.style.translate = `${Math.round(left) - left}px ${Math.round(top) - top}px`;
     for (const pin of pins) {
       const [x, y] = pin.dataset.at.split(',').map(Number);
-      pin.style.left = `${Math.round(left + x * sheet.clientWidth) - left}px`;
-      pin.style.top = `${Math.round(top + y * sheet.clientHeight) - top}px`;
+      pin.style.left = `${Math.round(x * sheet.clientWidth)}px`;
+      pin.style.top = `${Math.round(y * sheet.clientHeight)}px`;
     }
   };
   place();

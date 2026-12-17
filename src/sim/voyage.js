@@ -66,6 +66,9 @@ const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when sh
 // let go only this far past its edge: further than any captain, kept on the chart, can see (VIEW).
 // They come in from OFF_CHART - 250 (an escort a little further out on her quarter).
 const OFF_CHART = VIEW + 400;
+// A ship nobody sails that gets where she is bound in a captain's sight lies there this long (s) before she goes on
+// (Voyage.letGo), and is let go only when no captain is within VIEW + WATCH_SLACK of her.
+const MOOR_MIN = 20, MOOR_MAX = 45, WATCH_SLACK = 300;
 // The treasure galleon: sighted when this share of the voyage has gone, she comes in by one way and makes for another,
 // timed to get there about TREASURE_RUN of the time then left, under an escort of TREASURE_ESCORTS warships. What she
 // carries (TREASURE_HOLD, about 2,000 gold's worth) goes down into her wreck if she is sunk, and goes with her as a prize.
@@ -442,12 +445,7 @@ export class Voyage extends World {
     ship.name = pick(FISHER_NAMES);
     ship.cargo = Math.round(rand(30, 90));
     ship.maxSpeed *= FISHER_SPEED;
-    // out to her grounds, a few casts there, and home
-    const grounds = this.openNear(home.x, home.y, 1100), way = [];
-    for (let k = 0; k < 3; k++) way.push(this.openNear(grounds[0], grounds[1], 350));
-    const out = this.nav.route(home.x, home.y, way[0][0], way[0][1]) || [way[0]];
-    const back = this.nav.route(way[2][0], way[2][1], home.x, home.y) || [[home.x, home.y]];
-    const route = [...out, ...way.slice(1), ...back];
+    const route = this.fishingTrip(home, home.x, home.y);
     let k = 0;
     if (anywhere) k = Math.floor(rand(0, route.length - 1));
     const [x, y] = k ? route[k - 1] : [home.x, home.y], [bx, by] = route[k];
@@ -456,6 +454,67 @@ export class Voyage extends World {
     ship.sail = 1; ship.set = [1, 1]; ship.speed = 12;
     this.ships.set(ship.id, ship);
     return ship;
+  }
+
+  /** A fishing boat's trip from (x, y): out to her grounds a mile or so off home, a few casts there, and home. */
+  fishingTrip(home, x, y) {
+    const grounds = this.openNear(home.x, home.y, 1100), way = [];
+    for (let k = 0; k < 3; k++) way.push(this.openNear(grounds[0], grounds[1], 350));
+    const out = this.nav.route(x, y, way[0][0], way[0][1]) || [way[0]];
+    const back = this.nav.route(way[2][0], way[2][1], home.x, home.y) || [[home.x, home.y]];
+    return [...out, ...way.slice(1), ...back];
+  }
+
+  /**
+   * A ship nobody sails has got where she was bound (src/sim/world.js asks). Off past the chart's edge, or where no
+   * captain can see her, she is let go. In a captain's sight she is not: no ship vanishes in front of anyone. She lies
+   * there a while instead (a fishing boat in her harbor, a coaster or merchantman at her town, an escort by her charge),
+   * then sets off again (onward); she is let go once nobody can see her (tick).
+   */
+  letGo(s) {
+    if (this.offChart(s.x, s.y) > OFF_CHART || !this.watched(s)) return true;
+    s.ai.arrived = false;
+    s.ai.moored = { until: this.t + rand(MOOR_MIN, MOOR_MAX) };
+    s.sail = 0;
+    return false;
+  }
+
+  /** Whether any captain still on the sea could have this ship in sight (or nearly: the server sends ships within VIEW). */
+  watched(s) {
+    for (const p of this.players.values()) {
+      const o = p.ship;
+      if (o && o !== s && this.ships.has(o.id) && Math.hypot(o.x - s.x, o.y - s.y) < VIEW + WATCH_SLACK) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Where a ship that lay at her journey's end in a captain's sight goes next: a fishing boat out on another trip, a
+   * coaster on to another village or town, a merchantman out over the horizon by one of the ways out. False if there is
+   * nowhere (she lies on). An escort has no journey of her own: she goes back to her charge, or patrols if it has gone.
+   */
+  onward(s) {
+    const a = s.ai;
+    if (a.role !== 'trader' || a.treasure) return a.role === 'escort';
+    if (a.fisher) {
+      const home = this.points.get(a.home);
+      if (!home || home.sacked) return false;
+      a.route = this.fishingTrip(home, s.x, s.y);
+      return true;
+    }
+    if (a.coaster) {
+      const ports = this.places.filter((q) => SITE_KINDS[q.kind].settled && !q.sacked && q.id !== a.dest);
+      for (let k = 0; k < 6 && ports.length; k++) {
+        const to = pick(ports), route = this.nav.route(s.x, s.y, to.x, to.y);
+        if (route?.length) { a.route = route; a.dest = to.id; return true; }
+      }
+      return false;
+    }
+    for (let k = 0; k < 4; k++) {
+      const out = pick(this.edges), route = this.nav.route(s.x, s.y, out.x, out.y);
+      if (route?.length) { a.route = [...route, a.exit = this.beyond(out, OFF_CHART + 300)]; a.dest = out.id; return true; }
+    }
+    return false;
   }
 
   /**
@@ -1214,6 +1273,15 @@ export class Voyage extends World {
       this.spill(sh, sh.adrift.lots, sh.cargo, 'Abandoned ship'); sh.cargo = 0;
       this.news(`${sh.adrift.captain}'s abandoned ship is given up: her cargo floats free`);
       this.ships.delete(sh.id);
+    }
+    // ships lying where they were bound: let go once nobody can see them, or off again when they have lain long enough
+    for (const sh of [...this.ships.values()]) {
+      const m = sh.ai?.moored;
+      if (!m || sh.sinking || sh.ai.role === 'prize' || sh.ai.struck) continue;
+      if (!this.watched(sh)) { this.ships.delete(sh.id); continue; }
+      if (this.t < m.until) continue;
+      sh.ai.moored = null;
+      if (!this.onward(sh)) sh.ai.moored = { until: this.t + MOOR_MIN };
     }
     // the sunk captains' wrecks go down and are gone
     for (const p of this.players.values()) if (p.voyage?.done && p.ship.sinking && this.t - p.ship.sunkTime > 30) this.ships.delete(p.ship.id);

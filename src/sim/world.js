@@ -2073,10 +2073,13 @@ export class World {
     this.updateRaids(dt);
     if ((this.buildClock -= dt) <= 0) { this.buildClock = 1; this.updateBuilding(); }
     for (const [id, s] of this.ships) {
-      if (s.ai && (s.gone || (s.sinking && this.t - s.sunkTime > 30) || s.ai.arrived)) this.ships.delete(id);
+      if (s.ai && (s.gone || (s.sinking && this.t - s.sunkTime > 30) || (s.ai.arrived && this.letGo(s)))) this.ships.delete(id);
     }
     if ((this.spawnClock -= dt) <= 0) { this.spawnClock = 2; this.restock(); }
   }
+
+  /** A ship nobody sails has got where she was bound: whether she is let go now (a voyage keeps those a captain can see). */
+  letGo(ship) { return true; }
 
   /** Port control to save between runs. */
   save() {

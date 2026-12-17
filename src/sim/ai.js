@@ -287,6 +287,7 @@ export function think(ship, world, env) {
   if (ai.role === 'escort') { escort(ship, world, env, ai, foe); return; }
   if (ai.role === 'trader') {
     if (ai.struck) { heaveTo(ship, world, env, ai); return; }
+    if (foe) ai.moored = null;                                      // lying in harbor, she is off at the first sign of trouble
     if (foe && !ai.treasure && (ai.diehard ??= Math.random() < DIEHARD_SHARE)) {
       if (!ai.defiant) { ai.defiant = true; world.feed(ship, foe, `The ${ship.name} runs out her guns: she will not strike!`, true); }
       engage(ship, foe, env, world, ai); ai.fled = true;
@@ -295,6 +296,8 @@ export function think(ship, world, env) {
     if (foe && beaten(ship, foe)) { world.strike(ship, foe); return; }
     if (foe) { flee(ship, foe, env, world, ai); ai.fled = true; return; }
     if (ai.fled) { ai.fled = false; ai.route = world.routeTo(ship, ai.dest); }
+    // got where she was bound, in a captain's sight: she lies there a while before she sets off again (src/sim/voyage.js)
+    if (ai.moored) { ship.sail = 0; ship.helm = 0; return; }
     ship.sail = 2;
     if (followRoute(ship, ai, env)) ai.arrived = true;
     return;
@@ -376,6 +379,8 @@ function escort(ship, world, env, ai, foe) {
     engage(ship, target, env, world, ai);
     return;
   }
+  // lying by her charge where she put in, while a captain can see them (src/sim/voyage.js)
+  if (ai.moored) { ship.sail = 0; ship.helm = 0; return; }
   // she goes off with her charge: over the horizon after her if she sailed off the chart, else there and then
   if (ward?.ai?.arrived && !ai.leaving) { if (ward.ai.exit) ai.leaving = ward.ai.exit; else { ai.arrived = true; return; } }
   if (ai.leaving) {

@@ -1,7 +1,7 @@
 # PC-008: Sides, standing and notoriety
 
-**Status:** plan for the owner's review, December 17, 2026. Nothing here is built yet. All numbers are starting
-guesses for playtesting.
+**Status:** plan, December 17, 2026. The owner has answered its open questions (see "Decisions" at the end).
+Nothing here is built yet. All numbers are starting guesses for playtesting.
 
 ## Why
 
@@ -45,11 +45,10 @@ Two new people in the walkable cove, next to the traders:
   (`letter_marque`, `src/sim/rares.js:65`) could be turned in here instead of paying.
 - **The Brethren's quartermaster** has you sign the Articles.
 
-Choosing a side costs a fee (guess: 300 gold), or the letter. Changing sides later costs the fee again and resets
+Choosing a side costs 300 gold, or the letter (decided; the amount can be tuned in playtests). Changing sides later costs the fee again and resets
 your standing with the side you leave. You can also go back to Unaligned for free.
 
-What each side means on a voyage. This assumes the voyage garrison, its navy and its forts stand for the Crown;
-see the open questions.
+What each side means on a voyage. The voyage garrison, its navy, escorts and forts stand for the Crown (decided).
 
 | | Crown privateer | Brethren | Unaligned (as today) |
 |---|---|---|---|
@@ -85,8 +84,10 @@ Every voyage moves your standing with both sides. Guesses:
 | Take a fort, or raid a town | −6 | +5 |
 | Sink a wanted captain (step 3) | +6 | 0 |
 
-- **Standing changes are banked when you get home.** Until then they show as pending, and being sunk loses them.
-  That keeps rewards on the safe-or-exposed line.
+- **Standing counts right away (decided).** It changes the moment of the deed and stays even if you're sunk
+  afterward. Standing isn't gold: what it unlocks still has to be bought with gold you've brought home, so the
+  safe-or-exposed line still holds. Watch in playtests whether a captain can trade a sinking for standing on
+  purpose (do a deed, then lose a cheap boat); if so, add a small standing loss on sinking.
 - **Standing unlocks things with your side's person in the cove,** the way trader reputation does
   (`src/sim/traders.js`): tiers of stock (side-only equipment or mods), a better fence rate, a cheaper pardon.
   Don't add an unlock without something real to buy.
@@ -179,7 +180,7 @@ When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
 - Each side's hostility table, on a voyage, both ways (NPC to captain, fort to captain).
 - A Crown privateer who fires on a merchant becomes an outlaw until the voyage ends, and the navy and forts then
   fire on them.
-- Standing changes are pending at sea, banked on escape, and lost if sunk.
+- Standing changes at the moment of the deed and stays if the captain is sunk afterward.
 - Notoriety rises with each crime, falls by half on sinking, to a quarter when claimed, and by 10 per quiet voyage.
 - The right number of hunters for each notoriety level spawn at the right time, chase their quarry, and stand down
   when it's gone.
@@ -198,15 +199,17 @@ When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
 - **Is the bounty worth it?** Compare bounty gold per minute with ordinary plunder. It should be good but not better
   than the plunder.
 
-## Open questions for the owner
+## Decisions (owner, December 17, 2026)
 
-1. Do the voyage garrisons, their navy and forts stand for the Crown? This plan assumes they do. The other
-   choice is a neutral local power that both sides fight, which makes the Crown side much weaker.
-2. Should the Brethren also put a price on notorious Crown privateers, so both sides have a wanted list?
-3. Should standing count at once, or only when you get home? This plan does it on getting home.
-4. Should there be a fee for choosing a side, and how much?
-5. When shared voyages return, should captains who sailed in together be able to share a side's protection
-   (no warrant, no friendly fire)?
+1. **The voyage navy, escorts and forts stand for the Crown.** Crown privateers are safe from them unless they
+   turn outlaw.
+2. **Only the Crown keeps a wanted list for now.** A Brethren list for notorious privateers can come later.
+3. **Standing counts right away,** not on getting home.
+4. **Joining a side costs 300 gold or a letter of marque.** Changing sides costs it again and resets standing with
+   the side you leave; going back to Unaligned is free.
+
+Still open, for when shared voyages return: should captains who sailed in together share a side's protection
+(no warrant, no friendly fire between them)?
 
 ## Not in this plan
 

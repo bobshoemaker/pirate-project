@@ -1,0 +1,215 @@
+# PC-008: Sides, standing and notoriety
+
+**Status:** plan for the owner's review, December 17, 2026. Nothing here is built yet. All numbers are starting
+guesses for playtesting.
+
+## Why
+
+The captain's name in the top bar has an alignment badge next to it ("Unaligned"). Nothing in the game today changes
+it, and nothing reads it:
+
+- **You can't choose a side.** You join the Crown or the Brethren at a port (`src/sim/world.js:820`), but voyages
+  have no ports, and the home sea is closed (`world.js:1245`, `freeRoam`).
+- **Sinking ships earns no standing.** Standing and bounties go only to Crown or pirate captains (`world.js:1806`),
+  and every captain is Unaligned. A check that sank all 25 NPC ships on a Strait voyage left the captain
+  Unaligned, with 0 standing on both sides.
+- **Standing (`profile.standing`) is saved but never shown or used.**
+- **There's a hidden truce.** A save that still says "pirate" from the old open Caribbean is never fired on by raider
+  NPCs on a voyage (`src/sim/factions.js:38`). That's a real advantage nobody can see.
+
+The badge looks as if it matters, so players will assume they're being tracked. This plan makes it mean something,
+in a way that fits the extraction loop: prepare at home, take a risk at sea, keep what you bring back.
+
+## Goals
+
+1. Picking a side is a real loadout-like choice, with a clear benefit and a clear cost on every voyage.
+2. What you do at sea moves your standing, and you can see why.
+3. Notoriety is a risk you choose: crimes make your next voyages more dangerous and put a price on your head that
+   other captains can claim.
+4. It works for one captain now and for shared voyages later, without punishing innocent captains for someone
+   else's crimes.
+5. It keeps the rule from `docs/EXTRACTION_SYSTEMS.md`: gold you earn at sea is at risk until you get home.
+
+## Step 0: Clean up (small, do first)
+
+- When loading a save, reset `profile.faction` to `none` and `profile.standing` to zero (the game is in beta, so
+  dropping old saved standing is fine). This removes the hidden truce.
+- Until step 1 is in, hide the badge, or keep it and give it a tooltip saying sides come later. Hiding it is better.
+- Tests: an old save with `faction: 'pirate'` loads as `none`. A raider NPC is hostile to every captain.
+
+## Step 1: Choose a side in the cove
+
+Two new people in the walkable cove, next to the traders:
+
+- **The Crown's agent** offers a letter of marque. The letter of marque you can find aboard warships
+  (`letter_marque`, `src/sim/rares.js:65`) could be turned in here instead of paying.
+- **The Brethren's quartermaster** has you sign the Articles.
+
+Choosing a side costs a fee (guess: 300 gold), or the letter. Changing sides later costs the fee again and resets
+your standing with the side you leave. You can also go back to Unaligned for free.
+
+What each side means on a voyage. This assumes the voyage garrison, its navy and its forts stand for the Crown;
+see the open questions.
+
+| | Crown privateer | Brethren | Unaligned (as today) |
+|---|---|---|---|
+| Navy, escorts, forts | Hold fire | Fire on sight | Fire on sight |
+| Raider NPCs | Fire on sight | Hold fire; sometimes join your fight against the navy | Fire on sight |
+| Merchants | Attacking one makes you an **outlaw** for the rest of the voyage: you're treated as a pirate and gain notoriety | Fair game | Fair game |
+| Forts and towns | Attacking one makes you an outlaw | Fair game | Fair game |
+| Paid for | A warrant item for each raider sunk (see step 3) | The fences in the cove pay more for plunder (guess: +10%) | Nothing extra |
+
+Neither side should beat the others outright. The Crown is safer, but cuts you off from merchants, forts and towns,
+which hold the richest loot. The Brethren are free to hunt, but the navy is always after them. Unaligned has every
+target and no friends.
+
+How the player sees it:
+- The departure screen says in one line what your side means on this voyage ("The navy and forts won't fire on
+  you. Attacking merchants makes you an outlaw").
+- The first time you become an outlaw, a notice says so and why.
+
+Code: the rules go in `src/sim/factions.js` and `src/sim/voyage.js`. Voyages already give NPCs `trade`, `garrison`
+and `pirate` (`voyage.js:372`). `hostile()` and the fort rules need a Crown captain to count as a friend of
+`garrison` unless they're an outlaw. The old outlaw rules (`world.js:1155`, `:1668`) move over, with "for the rest of
+the voyage" replacing the 5-minute timer.
+
+## Step 2: Earn standing at sea
+
+Every voyage moves your standing with both sides. Guesses:
+
+| Deed | Crown | Brethren |
+|---|---:|---:|
+| Sink or take a raider | +4 | −2 |
+| Sink or take a merchant | −3 | +3 |
+| Sink a navy ship or an escort | −5 | +4 |
+| Take a fort, or raid a town | −6 | +5 |
+| Sink a wanted captain (step 3) | +6 | 0 |
+
+- **Standing changes are banked when you get home.** Until then they show as pending, and being sunk loses them.
+  That keeps rewards on the safe-or-exposed line.
+- **Standing unlocks things with your side's person in the cove,** the way trader reputation does
+  (`src/sim/traders.js`): tiers of stock (side-only equipment or mods), a better fence rate, a cheaper pardon.
+  Don't add an unlock without something real to buy.
+- **How it's shown:**
+  - Hovering the badge shows your side and two thin gauges, Crown and Brethren (the usual gold-rim gauge with the
+    red fill, per CLAUDE.md).
+  - The after-voyage summary lists each change ("+3 Brethren: took the *Mary Rose*").
+  - The notice log gets a line for each.
+
+## Step 3: Notoriety
+
+Notoriety (0–100) is how much the Crown wants you dead. It's separate from Brethren standing: you can be well liked
+by the pirates and not yet hunted.
+
+**How it rises.** It goes up at once, when the crime is witnessed: attacking merchants, the navy, forts or towns,
+or Crown captains. A Crown privateer only gains it as an outlaw.
+
+**How it falls.**
+- **Being sunk:** your notoriety halves.
+- **Being sunk by a captain:** they claim your bounty, and your notoriety drops to a quarter.
+- **A quiet voyage:** −10 for each voyage you get home from without a crime.
+- **A pardon:** the Crown's agent sells one (guess: 10 gold per point, cheaper with Crown standing).
+
+| Notoriety | Name | What the Crown does |
+|---|---|---|
+| 0–24 | (none) | Nothing |
+| 25–49 | Noticed | One hunter (a brig) |
+| 50–74 | Wanted | A hunter squadron (a frigate and a brig); a bounty on you |
+| 75–100 | Most wanted | A heavy squadron (a galleon or frigate and two escorts); a large bounty |
+
+### Hunters, not more patrols
+
+The response follows the wanted captain. Other captains' voyages aren't changed.
+
+- **A new AI role, `hunter`,** is a navy ship with a quarry: one captain's id. It spawns from the chart edge
+  nearest the quarry, a few minutes into the voyage (guess: 3 minutes), or soon after the quarry crosses a
+  threshold mid-voyage.
+- **A warning first.** Before it arrives, the quarry gets a notice: "A Crown squadron has been sent after you, from
+  the west."
+- **Hunters work from reports, not from seeing you.** They sail to where the quarry was last reported, updated
+  about once a minute. A quarry who changes course, hides in the mist or uses smoke can slip away.
+- **They chase their quarry first.** They still fire on anyone who fires on them, like any navy ship
+  (`src/sim/ai.js` aggro), and they fire on Brethren captains as they come across them.
+- **When their quarry is gone,** because they got out or were sunk, the hunters become ordinary patrols and leave
+  the map.
+- **The heavier hunters carry better loot** (navy crates, a chance of the letter of marque), so a strong captain can
+  take one down for its loot.
+
+### The bounty: a warrant you must bring home
+
+- **A wanted captain carries a bounty** that grows with their notoriety (guess: 4 × notoriety gold, so 200–400 for
+  Wanted).
+- **Whoever sinks them gets a Crown warrant** in their hold: a 1×1 item worth the bounty, paid out by the Crown's
+  agent at home. It's an item, not gold, so it's lost if you're sunk on the way home. It then floats in the crates
+  for someone else to bring in. The current at-sea gold bounty (`world.js:1809`, flagged in
+  `docs/EXTRACTION_SYSTEMS.md`) is replaced by warrants too, including the small ones for raiders.
+- **Who can cash it.** Crown privateers get the full bounty, Unaligned captains get half, and Brethren captains
+  can't cash one at all.
+- **Stopping bounty farming.** Sinking a captain clears most of their notoriety, so the bounty can only be claimed
+  once. It only rebuilds through new crimes, which cost the wanted captain real risk. Also, one hunter can claim the
+  same wanted captain at most once per real-time day. Once shared voyages exist, add: no warrant between captains
+  who joined the sitting together.
+
+### Who can see it
+
+- **At sea:** a wanted captain's ship gets a round red status icon (`src/client/status.js`) with a sober picture:
+  a sealed warrant. Their ship card says "Wanted · 300 bounty".
+- **The top bar:** hovering the badge shows a notoriety gauge under the standing gauges.
+- **Before leaving** (`src/client/departure.js`): your notoriety and the hunters it will bring, shown next to the
+  voyage's danger. Once voyages are shared, also any wanted captains already in the open sitting, with their
+  bounties.
+- **The notice log:** hunters sent, a bounty set, a bounty claimed.
+
+## Step 4: Shared voyages
+
+Voyage maps take 4 to 8 captains (`src/sim/maps.js:41`), and `Voyage.joinable()` is there, but the server gives
+every departure its own fresh sitting (`server/server.js:134`). So voyages are effectively one captain each today.
+When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
+
+- **Hunters still follow one quarry each.** Each sitting has a cap (guess: at most 3 squadrons, 6 ships); the most
+  notorious captains get theirs first.
+- **No matchmaking by notoriety.** Wanted captains should meet ordinary ones; the departure screen shows who's in
+  the sitting, so players can choose to avoid them or go hunting.
+- **Captains in the same fight:** the bounty goes to whoever dealt the sinking blow (`lastHit`), as with NPCs now.
+- **A captain who disconnects** (their ship is held by its crew, `src/sim/host.js`) still counts as the quarry.
+
+## Tests (sim, `tests/`)
+
+- Old saves load Unaligned; raiders are hostile to every captain.
+- Each side's hostility table, on a voyage, both ways (NPC to captain, fort to captain).
+- A Crown privateer who fires on a merchant becomes an outlaw until the voyage ends, and the navy and forts then
+  fire on them.
+- Standing changes are pending at sea, banked on escape, and lost if sunk.
+- Notoriety rises with each crime, falls by half on sinking, to a quarter when claimed, and by 10 per quiet voyage.
+- The right number of hunters for each notoriety level spawn at the right time, chase their quarry, and stand down
+  when it's gone.
+- A warrant goes into the hold of the captain who sank a wanted one, is paid only at home, is lost and floats up
+  if they're sunk, and can't be claimed twice in a day.
+- The hunter cap holds with several wanted captains in one sitting.
+
+## Playtest: what to watch
+
+- **Does each side get picked?** Over 10 captains, none should be picked by almost everyone. Crown, Brethren and
+  Unaligned should each win on at least one map.
+- **Is notoriety a choice?** Captains should get to Wanted and then decide whether to pay a pardon or ride it out.
+  It shouldn't feel unavoidable.
+- **Can hunters be beaten?** Run 5 Wanted voyages: about half should end in escape, and slipping away should be a
+  real option.
+- **Is the bounty worth it?** Compare bounty gold per minute with ordinary plunder. It should be good but not better
+  than the plunder.
+
+## Open questions for the owner
+
+1. Do the voyage garrisons, their navy and forts stand for the Crown? This plan assumes they do. The other
+   choice is a neutral local power that both sides fight, which makes the Crown side much weaker.
+2. Should the Brethren also put a price on notorious Crown privateers, so both sides have a wanted list?
+3. Should standing count at once, or only when you get home? This plan does it on getting home.
+4. Should there be a fee for choosing a side, and how much?
+5. When shared voyages return, should captains who sailed in together be able to share a side's protection
+   (no warrant, no friendly fire)?
+
+## Not in this plan
+
+- Port control and the closed Caribbean's port-ownership rules (`portOwner`, `shiftPort`): they stay unused.
+- Parties, crews of players, or guilds.
+- New maps or new NPC ship types beyond the hunter role.

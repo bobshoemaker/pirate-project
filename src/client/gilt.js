@@ -430,6 +430,34 @@ export function ringURL(kind, shape = RING) {
     }
   });
 }
+/**
+ * A chart pin's seal, 17 px (drawn at 2 px to the pixel): a round gold seal with ink round it, its rim lit at the top
+ * left and shaded at the bottom right, an engraved ring, and on its face the ledger's red stone; chosen (`on`), the face
+ * is red with a gold tick struck on it.
+ */
+export function sealURL(on = false) {
+  const N = 17, c = 8, tick = new Set(['-3,0', '-2,1', '-1,2', '0,1', '1,0', '2,-1', '3,-2', '-3,-1', '-2,0', '-1,1', '0,0', '1,-1', '2,-2']);
+  const rows = [];
+  for (let y = 0; y < N; y++) {
+    let row = '';
+    for (let x = 0; x < N; x++) {
+      const dx = x - c, dy = y - c, r = Math.hypot(dx, dy), lit = dx + dy < 0, d = Math.abs(dx) + Math.abs(dy);
+      if (r > 8.3) row += '.';
+      else if (r > 7.3) row += 'K';
+      else if (r > 6.4) row += lit ? 'H' : 'S';
+      else if (r > 5.4) row += lit ? 'G' : 'D';
+      else if (r > 4.5) row += lit ? 'S' : 'H';                                     // the engraved ring
+      else if (on) row += tick.has(dx + ',' + dy) ? 'H' : lit ? 'R' : 'Q';
+      else if (d <= 2) row += dx + dy <= -2 ? 'r' : dx + dy >= 2 ? 'Q' : 'R';        // the stone, its glint at the top left
+      else row += d === 3 && lit ? 'D' : 'G';
+    }
+    rows.push(row);
+  }
+  return paintGrid(rows);
+}
+/** A gold piece beside an amount, 5 px: ink round it, lit at the top left and shaded at the bottom right. */
+export const pennyURL = () => paintGrid(['.KKK.', 'KHGGK', 'KGGDK', 'KGDSK', '.KKK.']);
+
 /** The split bar's handle. */
 export const knobURL = () => coinURL('gem');
 

@@ -17,7 +17,7 @@
 /* ---- the button that opens it ---------------------------------------------------------- */
 #inventory-toggle { position: fixed; right: 12px; bottom: 48px; z-index: 25; font: 11px Silkscreen, ui-monospace, monospace; letter-spacing: 0.06em; color: var(--ink); background: var(--paper); border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; image-rendering: pixelated; padding: 0 4px; cursor: var(--saber-hot, pointer); filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.45)); }
 #inventory-toggle:hover { color: var(--red); }
-#purse #inventory-toggle { position: static; font: inherit; letter-spacing: inherit; color: var(--ink); background: var(--ochre); border: 0; border-image: none; box-shadow: inset 0 0 0 1px var(--ink); padding: 0 7px; filter: none; pointer-events: auto; }
+#purse #inventory-toggle { position: static; font: inherit; letter-spacing: inherit; color: var(--ink); background: var(--ochre); border: 0; border-image: none; box-shadow: var(--plate); padding: 0 7px; filter: none; pointer-events: auto; }
 #purse #inventory-toggle:hover { color: var(--ink); background: var(--paperHi); }
 
 /* ---- the sheet -------------------------------------------------------------------------- */
@@ -34,14 +34,14 @@
 #inventory b { font-weight: 400; color: var(--val); }
 
 /* buttons: ochre with an inked edge, as on the harbour panel; the one that sails is red */
-#inventory button { font: inherit; font-size: 10px; letter-spacing: 0.06em; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--ink); padding: 5px 10px; cursor: var(--saber-hot, pointer); }
+#inventory button { font: inherit; font-size: 10px; letter-spacing: 0.06em; color: var(--ink); background: var(--ochre); border: 0; border-radius: 0; box-shadow: var(--plate); padding: 5px 10px; cursor: var(--saber-hot, pointer); }
 #inventory button:hover:enabled { background: var(--paperHi); }
 #inventory button:active:enabled { transform: translateY(1px); }
 #inventory button:disabled { opacity: 0.45; cursor: var(--saber, default); }
 /* the button with the focus (it keeps it as the ledger is redrawn after a click): a faint beige line, inside a cell */
 #inventory button:focus-visible { outline: 2px solid rgba(238, 224, 182, 0.55); outline-offset: 2px; }
 #inventory .item-cell:focus-visible, #inventory .fitting:focus-visible { outline-offset: -2px; }
-#inventory button.primary { color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(20, 12, 6, 0.35); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 8px 18px; }
+#inventory button.primary { color: var(--paperHi); background: var(--red); box-shadow: var(--plate), 2px 2px 0 rgba(20, 12, 6, 0.35); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 8px 18px; }
 #inventory button.primary:hover:enabled { background: var(--val); }
 
 /* ---- the head of the page: its title, the purse, the close ------------------------------ */
@@ -49,12 +49,12 @@
 #inventory .header-tools { display: flex; align-items: center; gap: 16px; }
 #inventory .gold-count { display: flex; align-items: baseline; gap: 6px; font-size: 18px; color: var(--val); white-space: nowrap; }
 #inventory .gold-count small { font-size: 8px; }
-#inventory .coin { display: inline-block; width: 10px; height: 10px; align-self: center; background: var(--ochre); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink), inset -2px -2px 0 #b8862e, inset 2px 2px 0 #f4dc8c; }
+#inventory .coin { display: inline-block; width: 14px; height: 14px; align-self: center; background: var(--penny) 0 0 / 100% 100%; image-rendering: pixelated; }
 #inventory .header-tools button[data-action="close"] { width: 30px; height: 30px; padding: 0; font-size: 16px; line-height: 30px; background: var(--paperHi); }
 #inventory .header-tools button[data-action="close"]:hover { background: var(--red); color: var(--paperHi); }
 
 /* a band across, ruled like the chart's frame, saying where she lies */
-#inventory .inventory-ribbon { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 9px; letter-spacing: 0.16em; color: var(--ink); background: rgba(56, 38, 22, 0.07); border-block: 3px double var(--ink); }
+#inventory .inventory-ribbon { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 9px; letter-spacing: 0.16em; color: var(--ink); background: rgba(56, 38, 22, 0.07); border-block: 6px double var(--ink); }
 #inventory .status-dot { width: 8px; height: 8px; background: var(--ok); box-shadow: 0 0 0 2px var(--ink); }
 #inventory .status-dot.risk { background: var(--red); animation: inv-blink 1.2s steps(2) infinite; }
 @keyframes inv-blink { 50% { opacity: 0.35; } }
@@ -74,7 +74,7 @@
 #inventory .overboard small { display: block; margin-top: 4px; font-size: 9px; line-height: 1.5; }
 #inventory.dragging .overboard.compatible { border-color: #2f6f84; background: linear-gradient(rgba(38, 92, 110, 0.22), rgba(38, 92, 110, 0.38)); }
 #inventory .loot-note > p:first-child, #inventory .loot-lead { margin: 0 0 8px; font-size: 10px; color: var(--ink); }
-#inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .loot-note button[data-action="search"] { display: block; width: 100%; padding: 10px; margin: 4px 0 10px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paperHi); background: var(--red); box-shadow: var(--plate); }
 #inventory .loot-note button[data-action="search"]:disabled { color: var(--faded); background: var(--paperHi); }
 /* every bar in the ledger is a gauge as the game's are (index.html .bar): a thin gold rim round a dark recess, filled with red */
 #inventory .search-track { box-sizing: border-box; height: 12px; margin: 6px 0 10px; padding: 0; border: 4px solid transparent; border-image: var(--gauge) 2 fill; image-rendering: pixelated; background: var(--gaugeRecess) padding-box; box-shadow: none; }
@@ -93,10 +93,10 @@
 #inventory .loot-box .crate-board.b1 { background-image: var(--inv-crate1); }
 #inventory .loot-box .crate-board.b2 { background-image: var(--inv-crate2); }
 #inventory .loot-box .crate-board.b3 { background-image: var(--inv-crate3); }
-#inventory .loot-box .item-cell.empty { background: transparent; box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.2); }
+#inventory .loot-box .item-cell.empty { background: transparent; box-shadow: inset 0 0 0 2px rgba(238, 224, 182, 0.2); }
 #inventory .loot-box .item-cell.empty i { color: rgba(238, 224, 182, 0.45); }
 #inventory.dragging .loot-box:has(.compatible) { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #a07c50, 0 0 0 3px var(--paperHi), 0 0 0 5px #5f8f3a; }
-#inventory .vessel-pane { min-width: 0; border-right: 3px double var(--rule); padding-right: 20px; }
+#inventory .vessel-pane { min-width: 0; border-right: 6px double var(--rule); padding-right: 20px; }
 #inventory .pane-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid var(--ink); }
 #inventory .pane-title > span { font-size: 10px; color: var(--val); white-space: nowrap; }
 #inventory .pane-title em { font-style: normal; color: var(--faded); }
@@ -113,7 +113,7 @@
 #inventory .slot-list { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
 /* a row of slots: the part of her it belongs to is what the portrait looks at while the pointer is on it.
    Its sockets go two to a line, and a third starts a line under them. */
-#inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 1px var(--rule); transition: background 0.15s; }
+#inventory .slot-row { position: relative; flex: none; padding: 4px 6px 5px 10px; margin-bottom: 3px; background: rgba(238, 224, 182, 0.45); box-shadow: inset 0 0 0 2px var(--rule); transition: background 0.15s; }
 #inventory .slot-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--rule); transition: background 0.15s; }
 #inventory .slot-row:hover, #inventory .slot-row:focus-within { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .slot-row:hover::before, #inventory .slot-row:focus-within::before { background: var(--red); }
@@ -173,7 +173,7 @@
 /* small cells keep the picture and drop the name (it is on the tip, and in the note below when the item is chosen) */
 #inventory .hold-pane.dense .item-cell { padding: 11px 2px 2px; }
 #inventory .hold-pane.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
-#inventory .hold-pane .item-cell.empty { background: transparent; box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.2); }
+#inventory .hold-pane .item-cell.empty { background: transparent; box-shadow: inset 0 0 0 2px rgba(238, 224, 182, 0.2); }
 #inventory .hold-pane .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
 #inventory .hold-pane .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.3); }
 #inventory .hold-pane .pane-hint { flex: none; margin: 6px 0 0; font-size: 8px; }
@@ -200,7 +200,7 @@
 
 /* over the stage: what is being looked at, and the way back */
 #inventory .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
-#inventory .vs-title { padding: 2px 8px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
+#inventory .vs-title { padding: 3px 9px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: var(--plate); }
 #inventory .part-view .vs-title { background: #f2d27a; }
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }
@@ -217,7 +217,7 @@
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #inventory [data-item] { touch-action: none; }
 #inventory .item-cell { position: relative; min-width: 0; height: 100%; padding: 16px 3px 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
-#inventory .item-cell.empty { background: rgba(56, 38, 22, 0.05); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .item-cell.empty { background: rgba(56, 38, 22, 0.05); box-shadow: inset 0 0 0 2px var(--rule); }
 #inventory .item-cell.empty:hover:enabled { background: rgba(238, 224, 182, 0.6); }
 #inventory .item-cell.empty i { position: absolute; top: 3px; left: 5px; font-size: 8px; font-style: normal; color: var(--edge); }
 #inventory .item-cell.filled { z-index: 1; }
@@ -229,7 +229,7 @@
 /* its name on a tab in the top right corner, cut short where the cell is narrow; how many there are in the bottom right */
 #inventory .item-cell .item-name, #inventory .item-cell .item-count { position: absolute; z-index: 2; right: 3px; padding: 0 3px; font-size: 7px; font-weight: normal; line-height: 10px; letter-spacing: 0.04em; white-space: nowrap; color: var(--paperHi); background: var(--ink); pointer-events: none; }
 #inventory .item-cell .item-name { top: 3px; max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; }
-#inventory .item-cell .item-count { bottom: 3px; color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .item-cell .item-count { bottom: 3px; color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .item-cell .item-count.part { background: var(--paperHi); }   /* a lot that has been broached: what is left in it */
 #inventory .dense .item-cell .item-name, #inventory .dense .item-cell .item-count { font-size: 6px; line-height: 9px; padding: 0 2px; right: 2px; }
 #inventory .dense .item-cell .item-name { top: 2px; max-width: calc(100% - 4px); }
@@ -249,7 +249,7 @@
 .inventory-pop .pop-note.why { margin-top: -3px; color: var(--red); }   /* and why it can't be used now */
 /* a mod's card: a ruby socket over the guns and fittings it goes into (partFits) */
 /* and its changes as the stats sheet's gauges (#inventory .st-row), the tick at the piece without it */
-.inventory-pop .pop-stats { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--rule); }
+.inventory-pop .pop-stats { margin: 0 0 6px; padding-bottom: 5px; border-bottom: 2px solid var(--rule); }
 .inventory-pop .pop-stats small { margin-bottom: 2px; }
 .inventory-pop .st-row { display: grid; grid-template-columns: 1fr 58px 38px; align-items: center; gap: 5px; min-height: 14px; font-size: 8px; letter-spacing: 0.08em; line-height: 1.2; text-transform: uppercase; }
 .inventory-pop .st-row.note { grid-template-columns: 1fr 38px; }
@@ -264,10 +264,10 @@
 .inventory-pop .pop-fits ul { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; margin: 3px 0 2px; padding: 0; list-style: none; font-size: 9px; }
 .inventory-pop .pop-fits li { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .inventory-pop .pop-fits img { width: 16px; height: 16px; flex: none; object-fit: contain; image-rendering: pixelated; }
-.inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 1px solid var(--rule); }
+.inventory-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; margin: 0; padding-top: 5px; font-size: 9px; border-top: 2px solid var(--rule); }
 .inventory-pop dt { color: var(--faded); }
 .inventory-pop dd { margin: 0; text-align: right; }
-.inventory-pop .pop-fit { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--rule); }
+.inventory-pop .pop-fit { margin-top: 6px; padding-top: 5px; border-top: 2px solid var(--rule); }
 .inventory-pop .pop-fit p { margin: 2px 0 4px; }
 .inventory-pop .pop-fit .pop-stats { margin: 3px 0 0; padding-bottom: 0; border-bottom: 0; }
 /* a gun's or fitting's changes: a shorter gauge, room for a number before and after (2.8→4.6s), and a line of words
@@ -294,16 +294,16 @@
 
 /* tabs, as on the build bar */
 #inventory .inventory-tabs { display: flex; gap: 3px; margin: 0 0 10px; padding-bottom: 3px; border-bottom: 2px solid var(--rule); }
-#inventory .inventory-tabs button { flex: 1; padding: 4px 3px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .inventory-tabs button { flex: 1; padding: 4px 3px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 2px var(--rule); }
 #inventory .inventory-tabs button:hover:enabled { color: var(--ink); background: var(--paperHi); }
-#inventory .inventory-tabs button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .inventory-tabs button.active { color: var(--ink); background: var(--ochre); box-shadow: var(--plate); }
 #inventory .page-controls { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; font-size: 9px; color: var(--faded); letter-spacing: 0.1em; }
 #inventory .page-controls button { padding: 2px 12px; background: var(--paperHi); }
 
 /* the item picked out: a slip of paper with a ruled edge, like the chart's cartouche */
 /* the chosen item's card: a note pinned by the item (inventory.js places it), over the page */
 #inventory .item-card { position: absolute; z-index: 7; width: min(330px, 86vw); }
-#inventory .item-inspector { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px 14px; background: var(--paperHi); border: 4px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
+#inventory .item-inspector { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px 14px; background: var(--paperHi); border: 6px double var(--ink); box-shadow: 3px 4px 0 rgba(56, 38, 22, 0.35); }
 #inventory .item-inspector .inspector-pic { position: relative; flex: none; width: 48px; height: 48px; }
 #inventory .inspector-pic > img { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
 #inventory .inspector-pic img.stood { position: absolute; max-width: none; object-fit: fill; }
@@ -314,7 +314,7 @@
 #inventory .inspector-grade .work-slots { margin-left: 0; }
 #inventory .inspector-actions { display: flex; gap: 10px 8px; flex-wrap: wrap; margin-top: 8px; }
 /* parts (src/sim/parts.js): a gun's or fitting's sockets, each a gold-rimmed well with a part in it or empty, and what could go in */
-#inventory .part-card { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(56, 38, 22, 0.45); }
+#inventory .part-card { margin-top: 10px; padding-top: 8px; border-top: 2px dashed rgba(56, 38, 22, 0.45); }
 #inventory .part-sockets, #inventory .part-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 #inventory .part-socket, #inventory .part-list button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 8px 3px 4px; font: inherit; font-size: 9px; color: var(--ink); background: var(--paperLo); border: 0; box-shadow: inset 0 0 0 2px var(--ochre); cursor: var(--saber-hot, pointer); }
 #inventory .part-socket img, #inventory .part-list img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
@@ -356,7 +356,7 @@
 #inventory .item-inspector .card-close { position: absolute; top: 10px; right: 10px; }
 
 /* at sea: what can be searched */
-#inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 1px solid var(--rule); }
+#inventory .nearby-loot article { padding: 8px 0 12px; border-bottom: 2px solid var(--rule); }
 #inventory .loot-plunder { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 9px; color: var(--val); }
 #inventory .loot-preview { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 #inventory .loot-preview > span { position: relative; width: 56px; height: 56px; padding: 4px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -366,7 +366,7 @@
 
 /* the fleet */
 #inventory .fleet-list > p { font-size: 9px; color: var(--faded); }
-#inventory .fleet-card { display: flex; gap: 16px; padding: 10px 6px; border-bottom: 1px solid var(--rule); }
+#inventory .fleet-card { display: flex; gap: 16px; padding: 10px 6px; border-bottom: 2px solid var(--rule); }
 #inventory .fleet-card img { width: 64px; height: 120px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(3px 4px 0 rgba(56, 38, 22, 0.3)); }
 #inventory .fleet-card p { font-size: 9px; line-height: 1.7; }
 #inventory .merchant-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -376,7 +376,7 @@
 #inventory .merchant-card button { margin-top: auto; padding: 4px 7px; font-size: 9px; }
 
 /* ---- the foot of the page ---------------------------------------------------------------- */
-#inventory footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px 0; border-top: 3px double var(--ink); }
+#inventory footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px 0; border-top: 6px double var(--ink); }
 #inventory footer > span { font-size: 9px; color: var(--faded); letter-spacing: 0.06em; }
 #inventory footer > span.notice { color: var(--red); }
 
@@ -392,7 +392,7 @@
 #inventory .trader-door { padding: 0; text-align: center; background: transparent; box-shadow: none; }
 #inventory .trader-door:hover:enabled { background: transparent; }
 #inventory .trader-door:hover:enabled .trader-portrait { filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.4)) brightness(1.08); }
-#inventory .trader-door > span { display: block; margin: 6px 4px 0; padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .trader-door > span { display: block; margin: 6px 4px 0; padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .trader-door small { display: block; font-size: 8px; text-transform: uppercase; }
 #inventory .trader-door strong { display: block; margin: 4px 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
 #inventory .trader-door em { font-size: 9px; font-style: normal; color: var(--val); }
@@ -400,7 +400,7 @@
 #inventory .trader-room aside > .trader-portrait { margin: 12px 0; }
 #inventory .trader-room aside > button.back { background: var(--paperHi); }
 #inventory .trader-room blockquote { margin: 10px 0; padding-left: 8px; border-left: 3px solid var(--red); font-size: 10px; line-height: 1.7; color: var(--val); }
-#inventory .trader-standing { border-block: 3px double var(--rule); padding: 10px 0; }
+#inventory .trader-standing { border-block: 6px double var(--rule); padding: 10px 0; }
 #inventory .trader-standing b, #inventory .trader-standing span { display: block; margin-bottom: 4px; }
 #inventory .trader-standing b { color: var(--red); letter-spacing: 0.1em; }
 #inventory .trader-standing span { font-size: 9px; color: var(--val); }
@@ -408,23 +408,23 @@
 #inventory .trader-contract .bar { margin: 8px 0 4px; }
 #inventory .trader-contract.ready { border-color: var(--red); }
 #inventory .trader-sections { display: flex; gap: 3px; padding-bottom: 3px; margin-bottom: 10px; border-bottom: 2px solid var(--rule); }
-#inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
-#inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .trader-sections button { min-width: 95px; color: var(--faded); background: transparent; box-shadow: inset 0 0 0 2px var(--rule); }
+#inventory .trader-sections button.active { color: var(--ink); background: var(--ochre); box-shadow: var(--plate); }
 #inventory .trader-offers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-#inventory .trader-offer { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 2px 3px 0 rgba(56, 38, 22, 0.2); }
+#inventory .trader-offer { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; background: var(--paperHi); box-shadow: var(--plate), 2px 2px 0 rgba(56, 38, 22, 0.2); }
 #inventory .trader-offer > img { width: 56px; height: 64px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(2px 2px 0 rgba(56, 38, 22, 0.35)); }
-#inventory .trader-group { grid-column: 1 / -1; margin: 8px 0 0; font-size: 11px; color: var(--ink); border-bottom: 1px solid var(--rule); padding-bottom: 4px; }
-#inventory .trader-offer.locked { background: rgba(56, 38, 22, 0.06); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .trader-group { grid-column: 1 / -1; margin: 8px 0 0; font-size: 11px; color: var(--ink); border-bottom: 2px solid var(--rule); padding-bottom: 4px; }
+#inventory .trader-offer.locked { background: rgba(56, 38, 22, 0.06); box-shadow: inset 0 0 0 2px var(--rule); }
 #inventory .trader-offer.locked > img { opacity: 0.55; filter: grayscale(0.6); }
 #inventory .trader-offer small { font-size: 8px; }
 #inventory .trader-offer h4 { margin: 4px 0; font-size: 11px; color: var(--red); }
 #inventory .trader-offer p { font-size: 9px; }
 #inventory .trader-contracts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-#inventory .trader-contract { padding: 12px 14px; background: var(--paperHi); border: 4px double var(--ink); }
+#inventory .trader-contract { padding: 12px 14px; background: var(--paperHi); border: 6px double var(--ink); }
 #inventory .trader-contract small { font-size: 8px; }
 #inventory .trader-contract h4 { margin: 8px 0; color: var(--red); }
 #inventory .trader-contract ul { padding: 0; margin: 0; list-style: none; }
-#inventory .trader-contract li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; border-bottom: 1px solid var(--rule); }
+#inventory .trader-contract li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 10px; border-bottom: 2px solid var(--rule); }
 
 /* ---- a wide window is one screen: the ship's row and the storehouse's chest take the height there is and their
    contents are sized to it (above), so the page does not scroll. Only in a window too short for the row's least height does it ---- */
@@ -446,7 +446,7 @@
 @media (max-width: 1100px) {
   #inventory .vessel-row { --stage: 200px; --slots: 160px; }
   #inventory .loadout-layout, #inventory .loadout-layout.at-sea { grid-template-columns: 1fr; gap: 18px; }
-  #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 3px double var(--rule); padding-bottom: 14px; }
+  #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 6px double var(--rule); padding-bottom: 14px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-room { grid-template-columns: 190px 1fr; gap: 18px; }
@@ -470,7 +470,7 @@
 
 /* ---- at sea: the prizes in company (src/client/prizes.js) ---------------------------------- */
 #inventory .prize-list { margin-top: 18px; }
-#inventory .prize-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 10px 6px 12px; border-bottom: 1px solid var(--rule); }
+#inventory .prize-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 10px 6px 12px; border-bottom: 2px solid var(--rule); }
 #inventory .prize-card.bad { background: rgba(166, 48, 30, 0.08); box-shadow: inset 3px 0 0 var(--red); }
 #inventory .prize-picture { display: flex; align-items: center; justify-content: center; min-height: 64px; }
 #inventory .prize-picture img { width: 112px; height: auto; image-rendering: auto; filter: drop-shadow(3px 4px 0 rgba(56, 38, 22, 0.3)); }
@@ -491,11 +491,11 @@
 #inventory .prize-orders { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 #inventory .prize-orders button { padding: 4px 7px; font-size: 9px; }
 #inventory .prize-orders button.danger { color: var(--paperHi); background: var(--red); }
-#inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: inset 0 0 0 2px var(--ink); }
+#inventory .prize-risen { padding: 6px 8px; font-size: 9px; color: var(--paperHi); background: var(--red); box-shadow: var(--plate); }
 
 /* Condition stays with the boat portrait: a small ledger card in its lower left corner, ruled like the hold's capacity bar. */
 #inventory .vessel-condition { position: absolute; left: 14px; bottom: 14px; z-index: 2; width: 164px; color: var(--ink); touch-action: pan-y; }
-#inventory .condition-badges { display: grid; gap: 5px; padding: 6px 8px 7px; background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c; }
+#inventory .condition-badges { display: grid; gap: 5px; padding: 6px 8px 7px; background: var(--paperHi); box-shadow: inset 0 0 0 2px #2a1a0c; }
 #inventory .condition-badge { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; column-gap: 6px; row-gap: 3px; }
 #inventory .condition-badge svg { grid-row: span 2; width: 20px; height: 20px; image-rendering: pixelated; }
 #inventory .condition-badge span { display: contents; }
@@ -510,14 +510,14 @@
 
 /* ---- her stats: a chip in the portrait's lower right corner, and a sheet of gauges it opens over the portrait ----
    Every bar fills further the better she is; a tick marks where a standard ship (or medium guns) would come to. */
-#inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: inset 0 0 0 1px #2a1a0c; cursor: var(--saber-hot, pointer); }
+#inventory .vessel-stats .stats-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 4; padding: 3px 9px; font: inherit; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #2a1a0c; background: var(--paperHi); border: 0; box-shadow: var(--plate); cursor: var(--saber-hot, pointer); }
 #inventory .vessel-stats .stats-toggle:hover, #inventory .vessel-stats .stats-toggle.active { background: var(--ochre); }
 #inventory .stats-open .vessel-condition { display: none; }
-#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: hidden auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 1px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: var(--saber, default); touch-action: pan-y; }
+#inventory .stats-sheet { position: absolute; z-index: 3; left: 14px; right: 14px; top: 12px; bottom: 44px; overflow: hidden auto; padding: 8px 10px 8px; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px #2a1a0c, 3px 4px 0 rgba(42, 26, 12, 0.35); scrollbar-width: thin; scrollbar-color: var(--faded) transparent; cursor: var(--saber, default); touch-action: pan-y; }
 #inventory .stats-sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
 #inventory .stats-sheet h4 { display: block; margin: 0; padding: 0; border: 0; font-size: 10px; letter-spacing: 0.12em; color: var(--red); }
-#inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 1px var(--ink); cursor: var(--saber-hot, pointer); }
-#inventory .stats-sheet section { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(56, 38, 22, 0.25); }
+#inventory .stats-sheet header button { padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--ink); background: transparent; border: 0; box-shadow: inset 0 0 0 2px var(--ink); cursor: var(--saber-hot, pointer); }
+#inventory .stats-sheet section { margin-top: 5px; padding-top: 5px; border-top: 2px solid rgba(56, 38, 22, 0.25); }
 #inventory .stats-sheet h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--red); }
 #inventory .stats-sheet h5[data-tip] { cursor: var(--saber, help); }
 #inventory .stats-sheet h5 svg { width: 16px; height: 16px; flex: none; }
@@ -530,23 +530,23 @@
 #inventory .st-row.up b i { background: var(--ok); }   /* better than she is now: the comparison keeps its green */
 #inventory .st-row.down em { color: var(--red); }
 #inventory .st-shot { display: flex; gap: 5px; margin-top: 4px; }
-#inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.35); cursor: var(--saber, help); }
+#inventory .st-shot span { flex: 1; display: grid; grid-template-columns: 16px 1fr; column-gap: 5px; align-items: center; padding: 3px 5px; box-shadow: inset 0 0 0 2px rgba(56, 38, 22, 0.35); cursor: var(--saber, help); }
 #inventory .st-shot svg { grid-row: span 2; width: 16px; height: 16px; }
 #inventory .st-shot small { font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; }
 #inventory .st-shot em { font-style: normal; font-size: 8px; letter-spacing: 0.06em; color: var(--faded); }
 #inventory .st-shot em::before { content: '→ '; }
-#inventory .st-shot .loaded { background: #f2d27a; box-shadow: inset 0 0 0 1px var(--ink); }
+#inventory .st-shot .loaded { background: #f2d27a; box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .st-shot .barred { opacity: 0.35; }
 #inventory .st-shot .barred em::before { content: '✕ '; }
 #inventory .st-causes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
-#inventory .st-causes span { padding: 2px 5px; font-size: 8px; letter-spacing: 0.06em; color: var(--red); background: rgba(166, 48, 30, 0.1); box-shadow: inset 0 0 0 1px rgba(166, 48, 30, 0.5); }
+#inventory .st-causes span { padding: 2px 5px; font-size: 8px; letter-spacing: 0.06em; color: var(--red); background: rgba(166, 48, 30, 0.1); box-shadow: inset 0 0 0 2px rgba(166, 48, 30, 0.5); }
 #inventory .stats-sheet h5 small b.ok { font-weight: normal; color: var(--okInk); }
 
 /* Things with a model of their own stand in their cells square on (standItems in inventory.js): no box round them,
    the boards showing through, their height free to rise above their cells. */
-#inventory .item-cell.stood { overflow: visible; background: rgba(56, 38, 22, 0.1); box-shadow: inset 0 0 0 1px rgba(56, 38, 22, 0.4); }
+#inventory .item-cell.stood { overflow: visible; background: rgba(56, 38, 22, 0.1); box-shadow: inset 0 0 0 2px rgba(56, 38, 22, 0.4); }
 /* in the hold and the loot box the boards under its cells show through, so its cells read as every other cell does */
-#inventory :is(.hold-pane, .loot-box) .item-cell.stood { background: transparent; box-shadow: inset 0 0 0 1px rgba(238, 224, 182, 0.2); }
+#inventory :is(.hold-pane, .loot-box) .item-cell.stood { background: transparent; box-shadow: inset 0 0 0 2px rgba(238, 224, 182, 0.2); }
 #inventory :is(.hold-pane, .loot-box) .item-cell.stood.selected { background: rgba(238, 224, 182, 0.2); box-shadow: inset 0 0 0 2px var(--paperHi); }
 #inventory .item-cell.stood:hover:enabled { background-color: rgba(238, 224, 182, 0.35); }
 #inventory .item-cell.stood.selected { background: rgba(238, 224, 182, 0.35); }
@@ -592,7 +592,7 @@
   grid-template-rows: minmax(0, 1fr); gap: 16px;
 }
 #inventory .trader-counter, #inventory .trade-bag {
-  min-width: 0; padding: 10px 14px; border: 3px double var(--ink); background: #fff3cc40;
+  min-width: 0; padding: 10px 14px; border: 6px double var(--ink); background: #fff3cc40;
   display: flex; flex-direction: column;
 }
 #inventory .trade-bag { background: #92652f14; overflow: auto; }
@@ -616,15 +616,15 @@
   font: 10px/1.4 Silkscreen, monospace; letter-spacing: normal; text-transform: none;
 }
 #inventory .trader-room summary { padding: 8px 2px; cursor: var(--saber-hot, pointer); color: var(--val); }
-#inventory .trader-room details { margin-top: 8px; border-top: 1px solid var(--rule); }
+#inventory .trader-room details { margin-top: 8px; border-top: 2px solid var(--rule); }
 #inventory .trader-room :is(.trader-sections,.stock-filters) { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
 #inventory .trader-sections button { min-width: 0; flex: 1; }
-#inventory .stock-filters button, #inventory .bag-head button { background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .stock-filters button, #inventory .bag-head button { background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--rule); }
 #inventory .trader-room button[aria-pressed=true] { background: var(--ink); color: var(--paperHi); }
 #inventory .stock-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(116px,1fr)); gap: 6px; }
 #inventory .stock-tile {
   display: flex; flex-direction: column; align-items: center; position: relative; gap: 2px;
-  padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 1px var(--ink), 1px 2px 0 var(--rule);
+  padding: 6px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink), 2px 2px 0 var(--rule);
 }
 #inventory .stock-tile img { width: 72%; height: 47px; object-fit: contain; filter: drop-shadow(2px 2px 0 var(--rule)); }
 #inventory .stock-tile .stock-count { position: absolute; top: 4px; right: 4px; padding: 0 4px; background: var(--ink); color: var(--paperHi); }
@@ -642,7 +642,7 @@
 #inventory .trade-board .page-controls { margin: 6px 0 0; }
 #inventory .trade-board .drop-ghost { display: grid; place-items: center; color: var(--ink); font-size: 24px; font-weight: bold; }
 #inventory .trade-board .item-cell :is(.item-name,.item-count) { font: 8px/1.25 Silkscreen, monospace; letter-spacing: normal; }
-#inventory .trade-bag .berth { padding: 8px; background: var(--paperHi); border: 1px solid var(--rule); }
+#inventory .trade-bag .berth { padding: 8px; background: var(--paperHi); border: 2px solid var(--rule); }
 #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); }
 #inventory .trader-offer { gap: 7px; padding: 10px; }
 #inventory .trader-offer button { margin-bottom: 4px; }
@@ -655,7 +655,7 @@
 #inventory .order-item { margin: 12px 0; }
 #inventory .order-item img { width: 76px; height: 70px; object-fit: contain; }
 #inventory .purchase label, #inventory .order-summary p, #inventory .order-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#inventory .purchase label, #inventory .order-actions { margin-top: 14px; border-top: 3px double var(--rule); padding-top: 12px; }
+#inventory .purchase label, #inventory .order-actions { margin-top: 14px; border-top: 6px double var(--rule); padding-top: 12px; }
 #inventory .purchase input { width: 80px; font: inherit; color: var(--ink); background: var(--paperHi); border: 2px solid var(--ink); padding: 5px; }
 #inventory :is(button,summary,input):focus-visible { outline: 2px solid var(--seaInk); outline-offset: -2px; }
 @media(max-width:1000px), (max-height:730px) {

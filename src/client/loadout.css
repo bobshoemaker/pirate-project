@@ -11,7 +11,7 @@ body.inside #harbour .hint { font-size: 9px; opacity: 1; }
 body.inside #harbour .yard-traders summary {
   padding: 5px 7px;
   background: var(--paperHi);
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: var(--plate);
   cursor: var(--saber-hot, pointer);
 }
 body.inside #harbour button.place small { font-size: 9px; opacity: 1; }
@@ -55,7 +55,7 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
   letter-spacing: normal;
   margin-top: 5px;
   padding-top: 4px;
-  border-top: 1px solid var(--rule);
+  border-top: 2px solid var(--rule);
 }
 .fit-brief > span { font-weight: 700; }
 .fit-brief .better { color: #305717; }
@@ -72,7 +72,7 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
   letter-spacing: normal;
 }
 #inventory:not(.trading) .dense .item-cell :is(.item-name, .item-count) { font-size: 7px; }
-#inventory .vessel-acts button:disabled { opacity: 1; background: var(--paperLo); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+#inventory .vessel-acts button:disabled { opacity: 1; background: var(--paperLo); color: var(--ink); box-shadow: inset 0 0 0 2px var(--rule); }
 
 /* Compact overview on hover, persistent details on selection and checkout. */
 .inventory-pop[role="tooltip"] {
@@ -95,7 +95,7 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
   display: flex; align-items: center; gap: 6px; margin: 3px 0; color: #674524;
 }
 .item-readout .item-role { margin: 7px 0 4px; font-weight: 700; }
-.item-readout .ammo-title { margin: 7px 0 3px; padding-top: 5px; border-top: 1px solid var(--rule); font-weight: 700; }
+.item-readout .ammo-title { margin: 7px 0 3px; padding-top: 5px; border-top: 2px solid var(--rule); font-weight: 700; }
 .item-readout .ammo-matches {
   list-style: none; padding: 0; margin: 4px 0; display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 6px;
@@ -103,12 +103,12 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
 .item-readout .ammo-matches li { padding: 2px 4px; font-size: 9px; }
 .item-readout .ammo-matches .matched {
   font-weight: 700; color: #234917; background: #c6d69c;
-  box-shadow: inset 0 0 0 1px #668144;
+  box-shadow: inset 0 0 0 2px #668144;
 }
 .item-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .item-readout dl.item-facts {
   display: grid; grid-template-columns: auto minmax(0,1fr); gap: 3px 8px;
-  margin: 7px 0 0; padding-top: 6px; border-top: 1px solid var(--rule);
+  margin: 7px 0 0; padding-top: 6px; border-top: 2px solid var(--rule);
 }
 .item-readout dl.item-facts dt, .item-readout dl.item-facts dd { margin: 0; color: #50371e; }
 .item-readout dl.item-facts dd { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: #342113; }

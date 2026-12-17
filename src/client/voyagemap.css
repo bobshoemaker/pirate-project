@@ -6,7 +6,7 @@
 }
 #voyages.chart-open header { margin-bottom: 10px; }
 #voyages.chart-open h2 { color: var(--red); margin: 0; }
-#voyages.chart-open [data-close] { background: var(--paperHi); box-shadow: none; }
+#voyages.chart-open [data-close] { background: var(--paperHi); }
 .voyage-atlas { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; }
 .voyage-sheet {
   position: relative;
@@ -15,7 +15,7 @@
   width: 100%;
   box-sizing: border-box;
   border: 2px solid var(--ink);
-  outline: 1px solid var(--faded);
+  outline: 2px solid var(--faded);
   outline-offset: 2px;
   align-self: center;
   container-type: inline-size;
@@ -49,41 +49,28 @@
   transform: translate(calc(-100% + 22px), -50%);
 }
 .chart-caption {
-  padding: 4px 8px;
+  padding: 6px 10px;
   font: bold 11px/1.4 Silkscreen, monospace;
   background: var(--paperHi);
-  border: 2px solid var(--ink);
   color: var(--ink);
-  box-shadow: 2px 2px 0 #38261666;
+  box-shadow: var(--plate), 2px 2px 0 #38261666;
   white-space: nowrap;
 }
+/* The seal is a pixel sprite (sealURL in src/client/gilt.js), drawn at 2 px to the pixel. */
 .chart-seal {
   width: 34px;
   height: 34px;
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--ink);
-  background: var(--paperHi);
-  box-shadow: inset 0 0 0 3px var(--ochre), inset 0 0 0 4px var(--faded), 2px 2px 0 #38261666;
-  border-radius: 50%;
+  flex: none;
+  background: var(--seal) 0 0 / 100% 100%;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 2px 0 #38261666);
   z-index: 1;
 }
-.chart-seal::after { content: ''; width: 9px; height: 9px; background: var(--red); transform: rotate(45deg); }
-.voyage-sheet [aria-pressed="true"] .chart-seal,
+.voyage-sheet [aria-pressed="true"] .chart-seal { background-image: var(--sealOn); }
 .voyage-sheet [aria-pressed="true"] .chart-caption { background: var(--red); color: var(--paperHi); }
-.voyage-sheet [aria-pressed="true"] .chart-seal::after {
-  width: 11px;
-  height: 6px;
-  margin-top: -3px;
-  background: transparent;
-  border: solid var(--paperHi);
-  border-width: 0 0 3px 3px;
-  transform: rotate(-45deg);
-}
 .voyage-sheet [aria-pressed="false"].previewing .chart-caption { background: var(--ochre); }
-.voyage-sheet .previewing .chart-seal { outline: 2px solid var(--ink); outline-offset: 2px; }
-#voyages .voyage-sheet button[data-pin]:focus-visible { outline: 2px dashed var(--ink); outline-offset: 0; }
+#voyages .voyage-sheet button[data-pin]:focus-visible { outline: none; }
+#voyages .voyage-sheet button[data-pin]:focus-visible .chart-caption { outline: 2px solid var(--ink); outline-offset: 2px; }
 .voyage-brief { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; }
 .chart-state { font: 12px Silkscreen, monospace; color: var(--val); }
 #voyages .voyage-brief h3 { margin: 6px 0 12px; color: var(--red); font: bold 16px/1.3 Silkscreen, monospace; }
@@ -94,13 +81,13 @@
   padding: 0;
   margin: 0;
   grid-template-columns: 1fr;
-  border-top: 3px double var(--faded);
+  border-top: 6px double var(--faded);
 }
-.voyage-brief dl > div { padding: 14px 0; border-bottom: 1px solid #80603e80; }
+.voyage-brief dl > div { padding: 14px 0; border-bottom: 2px solid #80603e55; }
 .voyage-brief dt { display: flex; align-items: center; gap: 9px; font: 12px Silkscreen, monospace; }
 .voyage-brief dt svg { width: 20px; height: 20px; }
 #voyages .voyage-brief dd { margin-left: 29px; font: 12px/1.6 Silkscreen, monospace; }
-#voyages button.chart-review { background: var(--ochre); padding: 9px 6px; font: bold 15px Silkscreen, monospace; box-shadow: inset 0 0 0 2px var(--paperHi); }
+#voyages button.chart-review { background: var(--ochre); padding: 9px 6px; font: bold 15px Silkscreen, monospace; box-shadow: var(--plate), 2px 2px 0 #38261666; }
 #voyages button.chart-review:hover { background: var(--paperHi); }
 .chart-review small { display: block; font: 10px Silkscreen, monospace; }
 /* Keep the compass round and the pins fixed when a long heading wraps. */

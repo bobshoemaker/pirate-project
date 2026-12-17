@@ -104,8 +104,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     pin.type = 'button';
     pin.dataset.pin = m.id;
     pin.setAttribute('aria-label', m.name);
-    pin.style.left = `${x * 100}%`;
-    pin.style.top = `${y * 100}%`;
+    pin.dataset.at = `${x},${y}`;
     pin.innerHTML = '<span class="chart-seal" aria-hidden="true"></span><span class="chart-caption"></span>';
     pin.lastElementChild.textContent = labels[m.id] || m.name;
     pin.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(m); });
@@ -128,6 +127,18 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     sheet.append(pin);
     return pin;
   });
+  // Whole pixels, so the seals' pixel art stays crisp wherever the chart is drawn.
+  const place = () => {
+    const r = sheet.getBoundingClientRect(), left = r.left + sheet.clientLeft, top = r.top + sheet.clientTop;
+    for (const pin of pins) {
+      const [x, y] = pin.dataset.at.split(',').map(Number);
+      pin.style.left = `${Math.round(left + x * sheet.clientWidth) - left}px`;
+      pin.style.top = `${Math.round(top + y * sheet.clientHeight) - top}px`;
+    }
+  };
+  place();
+  new ResizeObserver(place).observe(sheet);
+  requestAnimationFrame(place);   // again once the dialog has settled where it opens
   function show(m) {
     const info = details(m);
     for (const [i, pin] of pins.entries()) {

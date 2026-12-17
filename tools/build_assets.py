@@ -145,7 +145,7 @@ OAR = 11
 SHELL_SIDE, SHELL_DECK, SHELL_INNER, SHELL_CAP = 1, 2, 3, 4
 
 PLAYER = dict(
-    tar="#2b2422", hull_a="#4c3122", hull_b="#573926", wale="#2a1f1a",
+    tar="#1f1b23", hull_a="#4c3122", hull_b="#573926", wale="#2a1f1a",
     accent="#8f6236", accent_b="#82582f", cap="#c9955c",
     deck_a="#cfa56e", deck_b="#bb8f5a", fill="#7b5334",
     mast="#80583a", mast_b="#674530", spar="#4a3020",
@@ -562,6 +562,12 @@ TIMBER = dict(
                  cap="#5a3b22", sail="#d6c597", sail_b="#c5b283", sail_c="#a8946a"),
 )
 
+# A blue sheer and honey-colored rail on the three classic hulls.
+# Keep their individual planking and leave the merchant's stripes intact.
+for cls in ("brig", "frigate", "sloop"):
+    TIMBER[cls].update(accent="#175269", accent_b="#103547", cap="#e5ad59", wale="#1e222d",
+                       mast="#784327", mast_b="#56301c", deck_a="#c39056", deck_b="#bc8150")
+
 # Paint jobs: cosmetics a captain can earn or buy, laid over her timber. None is
 # on a ship as built (see main); build_ship takes any of them as part of her palette.
 PAINT_JOBS = dict(
@@ -610,7 +616,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     C = {k: hexc(v) for k, v in P.items() if isinstance(v, str)}
     C["brass"] = C["gold"]                     # small fittings: lantern tops, the wheel, the truck
     if not dress["gilding"]:
-        C["gold"] = shade(C["cap"], 0.8)       # her carving and mouldings are bare wood
+        C["gold"] = shade(C["cap"], 0.69)       # her carving and mouldings are bare wood
+    # Read the sheer at sea: a sun-bleached cap against a tar-dark moulding,
+    # with a warm band of oiled wood over the cooler, wet strakes below.
+    C["cap"] = tuple(round(lerp(c, light, 0.32)) for c, light in zip(C["cap"], (255, 213, 135)))
     W, L, H = K["W"] * R, K["L"] * R, K["H"] * R
     v = Vol(W, L, H)
     v.res = R
@@ -731,18 +740,20 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
         row = zz // 2
         run = y + row * 13
         seg = run // 15                            # planks butt end to end along the hull
-        k = 0.92 + 0.13 * jit(seg, row, 7)
+        k = 0.97 + 0.07 * jit(seg, row, 7)
         if jit(seg, row, 11) < 0.08:
             k *= 0.87                              # a plank let in after some fight, not yet weathered to match
         if run % 15 == 0:
             k *= 0.86                              # the butt between two planks
-        k *= 0.92 + 0.12 * (z - 4) / max(1, top - 4)  # sun-bleached towards the rail, damp and dark below
+        k *= 0.94 + 0.3 * (z - 4) / max(1, top - 4)  # sun-bleached towards the rail, damp and dark below
         if jit(y // 2, 19) < 0.07 and zz < K["wale"] * R:
             k *= 0.88                              # a streak run down from a scupper
         if zz >= K["accent"] * R:
             base = C["accent"] if row % 2 else C["accent_b"]
         else:
             base = C["hull_a"] if row % 2 else C["hull_b"]
+        if zz == WALE[1] + 1:
+            return shade(C["cap"], 0.92)         # narrow rubbing strake just over the black wale
         col = shade(base, k)
         if z <= 5 and jit(y // 3, z, 23) < (0.75 if z == 4 else 0.3):
             col = tuple(int(lerp(c, w, 0.45)) for c, w in zip(col, WEED))   # weed and salt along the waterline
@@ -1244,6 +1255,17 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 if thick:
                     put(my, xr, yr, z + 1, C["spar"])
 
+    def canvas(col, u, h):
+        """Broad steps around the belly of the cloth, cast into shade at the yard.
+        u runs from -1 to 1 across a sail, h from foot to head. The normal
+        strip still supplies the moving sunlight as the rig turns."""
+        fold = abs(u) ** 2 + 1.2 * (h - 0.43) ** 2
+        if h > 0.9 or fold > 0.92:
+            return tuple(round(c * f) for c, f in zip(col, (0.76, 0.79, 0.85)))
+        if fold > 0.57 or h < 0.09:
+            return shade(col, 0.91)
+        return shade(col, 1.06 if fold < 0.23 else 1.0)
+
     def square_sail(my, z_top, z_bot, hw_top, hw_bot, bulge, group, emblem=False, patch=None):
         yard(my, z_top, hw_top)
         for xr in halves(-hw_top + 1, hw_top - 1):                 # furled on the yard
@@ -1261,6 +1283,10 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
             for xr in halves(-math.floor(hw), math.floor(hw)):
                 xi = int(math.floor(xr + 0.25 + 300)) - 300
                 u = xr / max(1.0, hw)
+                # The clews hang down on either side of a shallow, arched foot.
+                foot = z_bot + round(min(4, rows * 0.20) * (1 - u * u))
+                if z < foot:
+                    continue
                 b = bulge * math.sin(math.pi / 2 * min(1.0, (1 - t) * 1.7)) * (1 - 0.6 * u * u)
                 if t < 0.12:
                     b *= 0.85
@@ -1278,7 +1304,15 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 if not P["stripes"]:
                     # each cloth has weathered a little differently, and the foot is grey with salt
                     col = shade(col, 0.965 + 0.05 * jit((xi + 300) // 4, z_top, 31) - 0.03 * (1 - t) ** 2)
-                if z == z_bot or abs(u) > 0.95:
+                col = canvas(col, u, t)
+                if not P["stripes"]:
+                    if abs(u) > 0.87 and t > 0.14:
+                        col = hexc("#a73726")
+                    elif abs(u) > 0.77 and t > 0.14:
+                        col = hexc("#d89b4c")
+                    if z == foot + 1 and rows > 10:
+                        col = hexc("#943729")
+                if z == foot or abs(u) > 0.95:
                     col = shade(C["sail_c"], 0.97)                 # bolt rope
                 if emblem:
                     kind = jolly_roger(xi, (z_top + z_bot) / 2 + 1 - z)
@@ -1502,6 +1536,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 col = C["sail_b"] if seam else C["sail"]
                 if not P["stripes"]:
                     col = shade(col, 0.965 + 0.05 * jit((z - BOOM) // 6, gi, 37))   # each cloth weathers its own way
+                u = (i + lead) / max(1, lz + lead)
+                col = canvas(col, 2 * u - 1, (z - BOOM) / max(1, top - BOOM))
                 if g.get("battens") and (z - BOOM) % g["battens"] == 0:
                     col = C["spar"]                                        # a bamboo batten across the sail
                 if i + 1 > lz + 0.5 or z == top or z == BOOM + 1:
@@ -1589,6 +1625,8 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
                 col = shade(C["sail_c"], 0.97) if edge else (C["sail_b"] if (y + z) % 8 == 0 else C["sail"])
                 if P["stripes"] and ((z + y) // 5) % 2 == 0 and not edge:
                     col = C["sail_b"]
+                if not edge:
+                    col = canvas(col, 2 * t - 1, (z - z_lo) / (z_hi - z_lo))
                 v.set(int(cx), y, z, col, (A, frac))
                 v.set(int(cx) + 1, y, z, col, (A, frac))
         line((cx + 0.5, ya_, zh0), (cx + 0.5, yb_, zh1), C["rope"])      # the stay it is hanked to
@@ -1611,9 +1649,14 @@ def build_ship(P: dict, K: dict = FRIGATE, R: int = 2, dress: dict = PLAIN) -> t
     for i in range(0, 22):
         y = my - 1 - i - rk(mtop)
         x = cx + 0.5
-        h = 6 if i < 10 else (4 if i < 17 else 2)
-        for z in range(mtop + 2, mtop + 2 + h):
-            col = C["flag"] if (i // 4) % 2 == 0 else C["flag_b"]
+        # A forked fly and a sunlit hem keep the direction legible at a distance.
+        for z in range(mtop + 2, mtop + 8):
+            hem = min(z - mtop - 2, mtop + 7 - z)
+            if i >= 22 - 5 * hem:
+                continue
+            col = C["flag_b"] if 5 <= i < 9 or 14 <= i < 17 else C["flag"]
+            if z == mtop + 7:
+                col = shade(col, 1.32)
             line((x, y, z), (x, y, z), col)
     end_rig("pennant", my, "flag", reach=24, mast_name=K["pennant"])
     cyl(cx, my + 0.5 - rk(mtop), mtop + 1, mtop + 3, 1.6, lambda dz, edge: C["brass"])
@@ -2544,33 +2587,58 @@ def noise2(n: int, seed: int, octaves=((8, 1.0), (16, 0.5), (32, 0.25))) -> np.n
 
 
 SAND = ["#d9c182", "#ecd99f", "#f3e4b4"]
-GRASS = ["#3c7040", "#4c8446", "#5f974d", "#76a858", "#8fb868"]      # the land shader's greens (TGRASS, TLEAF in src/shaders.js)
+GRASS = ["#3c7040", "#4c8446", "#5f974d", "#76a858", "#8fb868"]
 ROCK = ["#5d626c", "#747a85", "#8d939d", "#a7adb6"]
 LEAF = ["#285e3a", "#357642", "#4b8d4a", "#6ba558"]
 TRUNK = ["#6b4a2e", "#7d5836"]
 
 
-def palm(v: Vol, x, y, z0, h, lean, rng):
-    ang = rng.random() * math.tau
-    lx, ly = math.cos(ang) * lean, math.sin(ang) * lean
-    for i in range(h):
-        t = i / max(1, h - 1)
-        px, py = x + lx * t * t, y + ly * t * t
-        col = hexc(TRUNK[i % 2])
-        v.set(px, py, z0 + i, col)
-        v.set(px + 1, py, z0 + i, col)
-        v.set(px, py + 1, z0 + i, col)
-    tx, ty, tz = x + lx, y + ly, z0 + h
-    for k in range(7):
-        a = k / 7 * math.tau + rng.random() * 0.4
-        for d in range(0, 8):
-            droop = int(round((d / 7) ** 2 * 4))
-            px, py = tx + math.cos(a) * d, ty + math.sin(a) * d
-            col = hexc(LEAF[min(3, 3 - droop // 2 if d > 1 else 2)])
-            v.set(px, py, tz - droop, col)
-            v.set(px + 1, py, tz - droop, col)
-            v.set(px, py + 1, tz - droop, col)
-    v.ball(tx, ty, tz, 1.5, lambda dx, dy, dz: hexc(LEAF[2 if dz >= 0 else 1]))
+CAY_SAND = ["#bc7e51", "#edb56a", "#ffe2a1"]
+CAY_GRASS = ["#164e42", "#206b47", "#40934a", "#7daa46", "#b6c65c"]
+CAY_ROCK = ["#293747", "#41566a", "#667684", "#ada797"]
+CAY_LEAF = ["#103e37", "#146047", "#318650", "#80b547"]
+
+
+def palm(v, x, y, z, h, lean, rng):
+    a = rng.random() * math.tau
+    h += 6
+    for i in range(h + 1):
+        f = i / h
+        cx = x + math.cos(a) * lean * 1.55 * f * f
+        cy = y + math.sin(a) * lean * 1.55 * f * f
+        for dx in (-1, 0, 1):
+            v.set(
+                cx + dx,
+                cy,
+                z + i,
+                hexc(["#714330", "#d1944b", "#553126"][dx + 1] if i % 4 else "#623723"),
+            )
+            v.set(cx + dx, cy + 1, z + i, hexc("#70412e"))
+    for k in range(9):
+        angle = a + k * 2.4
+        R = 9 + k % 4
+        for i in range(R * 2):
+            f = i / (2 * R)
+            height = z + h + math.sin(f * math.pi) * 3.3 - f * f * (3 + k % 3)
+            width = int(2.6 * math.sin(f * math.pi) ** 0.65)
+            for j in range(-width, width + 1):
+                if abs(j) == 2 and (i + k) % 5 == 0:
+                    continue
+                d = f * R - abs(j) * 0.75
+                u = cx + math.cos(angle) * d - math.sin(angle) * j
+                w = cy + math.sin(angle) * d + math.cos(angle) * j
+                col = (
+                    ["#125241", "#238344", "#6cb942", "#a2ca4a"]
+                    if k % 2
+                    else ["#103f38", "#14614a", "#329649", "#75b536"]
+                )
+                v.set(
+                    u,
+                    w,
+                    height - abs(j) * 0.57,
+                    hexc(col[3 if j == 0 else 2 if j < 0 else 1 if j == 1 else 0]),
+                )
+    v.ball(cx, cy, z + h - 1, 1.7, lambda *_: hexc("#815328"))
 
 
 def bush(v: Vol, x, y, z0, r, rng):
@@ -2585,7 +2653,7 @@ def bush(v: Vol, x, y, z0, r, rng):
         i = 0 if k < 0.3 else (1 if k < 0.55 else (2 if k < 0.82 else 3))
         if (dx * 3 + dy * 5 + dz * 7) % 11 == 0 and i > 0:
             i -= 1
-        return hexc(LEAF[i])
+        return hexc(CAY_LEAF[i])
 
     v.ball(x, y, cz, r, col)
 
@@ -2619,16 +2687,16 @@ def build_island(seed: int, size: int, peak: float) -> Vol:
             rocky = n[y, x] > 0.62 and h > 0.55
             for z in range(top + 1):
                 if mat == "sand" or z < 1:
-                    col = hexc(SAND[min(2, z + (1 if h > 0.08 else 0))])
+                    col = hexc(CAY_SAND[min(2, z + (1 if h > 0.08 else 0))])
                 elif rocky and z >= top - 3:
-                    col = hexc(ROCK[min(3, max(0, 3 - (top - z)))])
+                    col = hexc(CAY_ROCK[min(3, max(0, 3 - (top - z)))])
                 elif z == top or z >= top - 1:
                     # lighter with height, the bands' edges broken up by the island's own noise so they are
                     # not contour lines; the lip of each step a shade darker, not a line of earth
                     g = int(min(4, max(1, 1 + (top - 2) / 2 + (n[y, x] - 0.5) * 2.2)))
                     if z == top and (x * 5 + y * 3) % 13 == 0:
                         g = min(4, g + 1)
-                    col = hexc(GRASS[g if z == top else max(0, g - 1)])
+                    col = hexc(CAY_GRASS[g if z == top else max(0, g - 1)])
                 else:
                     col = hexc("#7a6a4a")
                 v.set(x, y, z, col)
@@ -2677,13 +2745,13 @@ def build_rocks(seed: int, size: int) -> Vol:
                         i = 0 if z < 2 else (1 if t < 0.45 else (2 if t < 0.8 else 3))
                         if (dx * 3 + dy * 7 + z * 5) % 9 == 0:
                             i = max(0, i - 1)
-                        col = hexc(ROCK[i])
+                        col = hexc(CAY_ROCK[i])
                         if z == 0:
                             col = hexc("#3d4a52")
                         v.set(ox + dx, oy + dy, z, col)
             if z == hgt - 1 and rng.random() < 0.6:
-                v.set(ox, oy, z + 1, hexc(GRASS[2]))
-                v.set(ox + 1, oy, z + 1, hexc(GRASS[3]))
+                v.set(ox, oy, z + 1, hexc(CAY_GRASS[2]))
+                v.set(ox + 1, oy, z + 1, hexc(CAY_GRASS[3]))
     return v.trimmed()
 
 
@@ -4378,11 +4446,29 @@ def _fl_keg(v: Vol, cx, cy, r, h):
 
 def flotsam_items() -> dict[str, Vol]:
     items = {}
-    # a crate, lashed with rope
-    v = Vol(14, 14, 10); v.res = FLOTSAM_R
-    _fl_crate(v, 2, 2, 0, 10, 10, 8)
-    _fl_rope(v, 1, 12, 5, 2, 8)
-    items["flotsam_crate"] = v.trimmed()
+    # Standalone salvage. Keep the lid in the albedo strip so the brass turns
+    # with the crate while the renderer lights its normals in world space.
+    v = Vol(14, 14, 9)
+    v.res = FLOTSAM_R
+    boards = ("412738", "412738", "824226", "9b4825", "c8692f",
+              "9b4825", "c8692f", "f6a144", "ffc467")
+    for z, board in enumerate(boards):
+        for y in range(v.L):
+            for x in range(v.W):
+                u, w = min(x, 13 - x), min(y, 13 - y)
+                edge = min(u, w)
+                color = board
+                if z == 8 and edge:
+                    color = "873522" if y % 3 == 1 else "ba5322"
+                if 2 in (u, w) and (edge == 0 or z == 8):
+                    color = "ffe79b" if z == 8 else "5d3930" if z < 3 else "edc77d"
+                if max(u, w) < 2:
+                    color = "ffe587" if z == 8 else "fab74c" if z == 6 else "45313a"
+                if z == 8 and edge >= 3:
+                    d = abs(x - 6.5) + abs(y - 6.5)
+                    color = "fff3b0" if d <= 1 else "f7b446" if d <= 3 else "8b2524"
+                v.set(x, y, z, hexc(color))
+    items["flotsam_crate"] = v
     # a cask on her side
     v = Vol(12, 14, 10); v.res = FLOTSAM_R
     _fl_cask(v, 6, 2, 4, 11, 4)
@@ -4864,14 +4950,33 @@ def write_manifest(manifest: dict):
     )
 
 
+def save_atlas(image: Image.Image, path: Path):
+    """Avoid compression-only changes across Pillow and zlib versions."""
+    if path.exists():
+        with Image.open(path) as old:
+            if old.size == image.size and old.mode == image.mode and old.tobytes() == image.tobytes():
+                return
+    image.save(path, optimize=True)
+
+
 def write_entry(manifest: dict, name: str, vol: Vol, **more):
     """One stack's atlas and normals written out, and its manifest entry."""
     cols = min(vol.H, max(1, MAX_ATLAS // vol.W))
-    atlas(vol.strip(), vol, cols).save(OUT / f"{name}.png", optimize=True)
-    atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
+    save_atlas(atlas(vol.strip(), vol, cols), OUT / f"{name}.png")
+    save_atlas(atlas(normals_strip(vol), vol, cols), OUT / f"{name}_n.png")
     manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
                           w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res, **more)
     print(f"{name:16s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
+
+
+def scenery_items():
+    items = {}
+    items["island_a"] = build_island(7, 121, 26)
+    items["island_b"] = build_island(23, 91, 20)
+    items["island_c"] = build_island(41, 67, 16)
+    for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
+        items[f"rocks_{i}"] = build_rocks(seed, size)
+    return items
 
 
 def main():
@@ -4884,10 +4989,13 @@ def main():
                     help="build only the cargo adrift (flotsam_*) and update their entries in the existing manifest")
     ap.add_argument("--ships", default=None,
                     help="build only the ships named, comma separated (hull, rigs and fittings), and update their entries in the existing manifest")
+    ap.add_argument("--scenery", action="store_true", help="rebuild the standalone islands and rocks")
     ap.add_argument("--poi", action="store_true",
                     help="build only what stands at a voyage's places (poi_*) and update their entries in the existing manifest")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
+    if args.scenery and (args.flotsam or args.poi or args.ships or args.fine is not None or args.only):
+        ap.error("run --scenery separately from other asset families")
     if args.poi:
         text = (OUT / "manifest.js").read_text()
         manifest = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))
@@ -4898,11 +5006,11 @@ def main():
         if args.preview:
             check_sheet(built, args.preview)
         return
-    if args.flotsam:
+    if args.flotsam or args.scenery:
         text = (OUT / "manifest.js").read_text()
         manifest = json.loads(text.split("export default ", 1)[1].rstrip().rstrip(";"))
-        built = flotsam_items()
-        for name in [k for k in manifest if k.startswith("flotsam_") and k not in built]:
+        built = scenery_items() if args.scenery else flotsam_items()
+        for name in [k for k in manifest if not args.scenery and k.startswith("flotsam_") and k not in built]:
             del manifest[name]                                          # a model no longer made
             for f in (OUT / f"{name}.png", OUT / f"{name}_n.png"):
                 f.unlink(missing_ok=True)
@@ -4910,7 +5018,7 @@ def main():
             write_entry(manifest, name, vol)
         write_manifest(manifest)
         if args.preview:
-            check_sheet(flotsam_items(), args.preview)
+            check_sheet(built, args.preview)
         return
     want_fine = lambda name: args.fine is not None and (not args.fine or name in args.fine.split(","))
 
@@ -4996,17 +5104,13 @@ def main():
             write_entry(built, name, vol, **extra.get(name, {}))
             if vol.has_tags():
                 cols = built[name]["cols"]
-                atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
+                save_atlas(atlas(vol.tag_strip(), vol, cols), OUT / f"{name}_t.png")
                 built[name]["tags"] = f"assets/{name}_t.png"
         manifest = {k: built.get(k, v) for k, v in old.items() if k in built or not ours(k)}
         manifest.update({k: v for k, v in built.items() if k not in manifest})
         write_manifest(manifest)
         return
-    items["island_a"] = build_island(7, 121, 26)
-    items["island_b"] = build_island(23, 91, 20)
-    items["island_c"] = build_island(41, 67, 16)
-    for i, (seed, size) in enumerate(((3, 31), (11, 39), (19, 27))):
-        items[f"rocks_{i}"] = build_rocks(seed, size)
+    items.update(scenery_items())
     items.update(cove_items())
     items.update(cove_hd_items(items))
     poi, poi_meta = poi_items()
@@ -5017,8 +5121,8 @@ def main():
     manifest = {}
     for name, vol in items.items():
         cols = min(vol.H, max(1, MAX_ATLAS // vol.W))
-        atlas(vol.strip(), vol, cols).save(OUT / f"{name}.png", optimize=True)
-        atlas(normals_strip(vol), vol, cols).save(OUT / f"{name}_n.png", optimize=True)
+        save_atlas(atlas(vol.strip(), vol, cols), OUT / f"{name}.png")
+        save_atlas(atlas(normals_strip(vol), vol, cols), OUT / f"{name}_n.png")
         manifest[name] = dict(file=f"assets/{name}.png", normals=f"assets/{name}_n.png",
                               w=vol.W, h=vol.L, count=vol.H, cols=cols, res=vol.res, **extra.get(name, {}))
         if name.startswith("cove_hd_"):
@@ -5026,7 +5130,7 @@ def main():
         if name.startswith("poi_"):
             manifest[name]["voyage"] = True  # loaded only on a voyage
         if vol.has_tags():
-            atlas(vol.tag_strip(), vol, cols).save(OUT / f"{name}_t.png", optimize=True)
+            save_atlas(atlas(vol.tag_strip(), vol, cols), OUT / f"{name}_t.png")
             manifest[name]["tags"] = f"assets/{name}_t.png"
         print(f"{name:16s} {vol.W}x{vol.L} x{vol.H} slices at {vol.res}x, {cols} per row")
     write_manifest(manifest)

@@ -42,7 +42,7 @@ export function leaveWake(out, x, y, fx, fy, info, speed, way, seen, rnd = rand)
     out.push({                                                           // an arm of the bow wave
       x: x + fx * (info.bow - 3) + rx * side * 1.5, y: y + fy * (info.bow - 3) + ry * side * 1.5,
       vx: rx * side * open, vy: ry * side * open,
-      r0: 1.2, r1: 2.6 + way, life: 3.4 + way * 3, age: 0, k: (0.32 + way * 0.26) * go * seen, drag: 0.12, fade: 1.6,
+      r0: 1.45, r1: 2.4 + way, life: 3.4 + way * 3, age: 0, k: (0.32 + way * 0.26) * go * seen, drag: 0.12, fade: 1.6,
     });
     const curl = (4 + speed * 0.12) * rnd(0.5, 1.2);
     out.push({                                                           // the curl at her stem, washing down her side
@@ -58,11 +58,11 @@ export function leaveWake(out, x, y, fx, fy, info, speed, way, seen, rnd = rand)
     });
   }
   // the churned water astern: some of it thick and some thin, so that it tears into patches as it dies
-  const j = rnd(-0.5, 0.5) * beam, thick = rnd(0.25, 1.6);
+  const j = rnd(-0.34, 0.34) * beam, thick = rnd(0.45, 1.3);
   out.push({
     x: x + fx * (info.stern + 2) + rx * j, y: y + fy * (info.stern + 2) + ry * j,
     vx: rx * rnd(-2.5, 2.5), vy: ry * rnd(-2.5, 2.5),
-    r0: 2.2, r1: beam * rnd(0.4, 0.8) + 2.5, life: 6 + way * 6, age: 0, k: (0.24 + way * 0.20) * thick * go * seen, drag: 0.5, fade: 3.2,
+    r0: 2.8, r1: beam * rnd(0.45, 0.72) + 2.5, life: 6 + way * 6, age: 0, k: (0.24 + way * 0.20) * thick * go * seen, drag: 0.5, fade: 3.2,
   });
 }
 

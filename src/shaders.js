@@ -396,6 +396,11 @@ void main() {
         // A sail drops from its yard (or runs out along its spar): show the
         // cloth down to the deployed fraction, edged with a darker foot.
         float f = tg.y / 255.0;
+        float panel = (uRipple==1 ? tex.x : tex.y);
+        float curve = sin(3.14159*f);
+        float seam = mod(floor(panel), 8.0);
+        c.rgb *= mix(vec3(0.82,0.85,0.94),vec3(1.07,1.05,1.0),smoothstep(0.02,0.82,curve));
+        if(seam < 1.0) c.rgb *= 0.94;
         if (d < 0.002 || f > d + 0.001) discard;
         if (d < 0.998 && f > d - 0.045) c.rgb *= 0.84;
       } else {
@@ -425,16 +430,19 @@ void main() {
   float d = dot(n, vec3(uLight * 0.66, 0.75));
   float k;
   vec3 tint = vec3(1.0);
-  if (d > 0.86)       { k = 1.14; tint = vec3(1.04, 1.02, 0.95); }
+  if (d > 0.86)       { k = 1.19; tint = vec3(1.04, 1.02, 0.95); }
   else if (d > 0.50)  { k = 1.05; }
   else if (d > 0.12)  { k = 0.95; }
   else if (d > -0.25) { k = 0.85; tint = vec3(0.95, 0.96, 1.04); }
-  else                { k = 0.75; tint = vec3(0.91, 0.93, 1.07); }
+  else                { k = 0.65; tint = vec3(0.82, 0.92, 1.13); }
   if (uAO >= 0.0) k *= mix(0.74, 1.0, clamp(zw / max(uAO, 0.001), 0.0, 1.0));   // ao below 0: no darkening at the foot at all
   k *= 1.0 + 0.075 * sh;
 
   float glow = step(0.93, c.r) * step(0.8, c.g) * (1.0 - step(0.75, c.b));  // lantern and window yellow stays lit
   vec3 col = mix(c.rgb * k * tint * uShade, c.rgb * 1.08, glow);
+  if(uHasTags==1 && uRipple==0 && c.r>c.b*1.22) {
+     col = mix(vec3(dot(col,vec3(.3,.6,.1))),col,1.14)*vec3(1.04,1.015,0.98);
+  }
   col += vec3(1.0, 0.62, 0.25) * uFlash * 0.35;
   col = mix(col, vec3(0.78, 0.84, 0.86), (1.0 - uFade) * 0.45);   // paled by the mist she is in
   o = vec4(col, uMirror == 1 ? uAlpha * uFade : uAlpha);   // her reflection fades with her (the water weighs it by alpha)
@@ -1099,13 +1107,15 @@ ${field ? `  float depth = fb.y, weed = fb.z;
 ` : `  vec2 bed = w + N.xy * 6.0;                                   // the bottom, wobbling with refraction
   float depth = fbm(bed * 0.0035 + 3.0);                       // broad deeper and shallower water
   float weed = smoothstep(0.52, 0.70, fbm(bed * 0.013 + 11.0)) * smoothstep(0.35, 0.60, vnoise(bed * 0.004 + 2.0));
-`}  vec3 deep = mix(vec3(0.020, 0.360, 0.420), vec3(0.030, 0.560, 0.530), smoothstep(0.32, 0.68, depth)) * uSeaTint;
-  deep *= 1.0 - weed * 0.32;                                   // dark patches of weed and reef
+`}  vec3 deep = mix(vec3(0.012, 0.174, 0.318), vec3(0.008, 0.471, 0.534), smoothstep(0.25, 0.74, depth)) * uSeaTint;
+  deep *= 1.0 - weed * 0.24;                                   // dark patches of weed and reef
   vec3 scatter = vec3(0.180, 0.800, 0.690) * uSeaTint;
   vec3 body = mix(deep, scatter, smoothstep(0.35, 1.0, h) * 0.30 * calm + max(dot(Nb.xy, L.xy), 0.0) * 0.26);   // the crests stand paler, the light through them
-  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.38;      // the lit and shaded faces of each ripple
+  body *= 1.0 + clamp(dot(N.xy, L.xy), -0.5, 0.5) * 0.28;      // the lit and shaded faces of each ripple
   float cloud = ${field ? 'fb.w' : 'smoothstep(0.50, 0.72, fbm((w + uSwell * t * 7.0) * 0.0021 + 40.0))'};
-  body *= 1.0 - cloud * 0.20;
+  body *= 1.0 - cloud * 0.26;
+  float shelf = smoothstep(0.05,0.66,land + (depth-0.5)*0.17);
+  body = mix(body, vec3(0.008, 0.63, 0.658) * uSeaTint * (0.80 + 0.27*h), shelf * 0.88);
 
   // ---- shallows: you can see the sand, with caustics rippling over it
   float sh = river ? mix(smoothstep(0.03, 0.88, seaLand), 0.62 + 0.30 * sp.g, up) : smoothstep(0.03, 0.88, land);
@@ -1116,12 +1126,19 @@ ${field ? `  float depth = fb.y, weed = fb.z;
     float cb = 1.0 - abs(2.0 * vnoise(cq * 1.7 - vec2(t * 0.28, -t * 0.31) + 9.0) - 1.0);
     caustic = pow(ca * cb, 3.0);
   }
-  vec3 lagoon = mix(vec3(0.090, 0.700, 0.640), vec3(0.640, 0.930, 0.800), smoothstep(0.40, 1.0, sh)) * uSeaTint;
+  vec3 lagoon = mix(vec3(0.02, 0.71, 0.66), vec3(0.56, 0.92, 0.77), smoothstep(0.40, 1.0, sh)) * uSeaTint;
+  // Keep the extra noise off open water and out of freshwater channels.
+  if (!river && land > 0.16 && land < 0.94) {
+    float coral = fbm(w * 0.060 + N.xy * 0.82);
+    float beds = smoothstep(0.51,0.65,coral) * smoothstep(0.16,0.34,land) * (1.0-smoothstep(0.60,0.94,land));
+    body *= 1.0 - beds * 0.22;
+    lagoon *= 1.0 - beds * 0.24;
+  }
   lagoon += caustic * vec3(0.55, 0.60, 0.42) * sh * (1.0 - shadow * 0.7);
   body = mix(body, lagoon, sh * sh * (3.0 - 2.0 * sh) * 0.96);
   if (river) body = mix(body, vec3(0.10, 0.50, 0.42), 0.22 * up);   // fresh water off the land, a little greener
 
-  body *= 1.0 - shadow * 0.36;
+  body *= 1.0 - shadow * 0.49;
   body = mix(body, vec3(0.016, 0.150, 0.215) * uSeaTint, mk.a);   // something big under the water (sea life): its dark shape
 
   // ---- reflection: sky and clouds, plus the ships and land mirrored and wobbling
@@ -1130,8 +1147,8 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   vec3 refl = skyColor(R, q);
   vec4 mir = texture(uRefl, muv + nscr * tx * 16.0);
   refl = mix(refl, mir.rgb * 0.85, mir.a * 0.85);
-  vec3 col = mix(body, refl, fres * (1.0 - sh * 0.45));
-  col = mix(col, mir.rgb * 0.8 + body * 0.2, mir.a * 0.10 * (1.0 - sh * 0.5));   // a faint mirror image even on flat water
+  vec3 col = mix(body, refl, fres * (0.74 - sh * 0.35));
+  col = mix(col, mir.rgb * 0.8 + body * 0.2, mir.a * 0.17 * (1.0 - sh * 0.5));   // a faint mirror image even on flat water
 
   // ---- the sun on the water: a soft sheen on the faces turned towards it...
   float rl = max(dot(R, L), 0.0);
@@ -1144,24 +1161,24 @@ ${field ? `  float depth = fb.y, weed = fb.z;
   float ph = t * 0.9 + rnd.x * 20.0;
   vec2 tilt = vec2(cos(ph + rnd.y * 6.283), sin(ph * 1.13 + rnd.x * 6.283)) * 0.30 * (0.35 + 0.65 * abs(rnd.y));
   vec3 Ng = normalize(vec3(N.xy + tilt, N.z));
-  float glint = pow(max(dot(reflect(-V, Ng), L), 0.0), 380.0) * smoothstep(0.40, 0.12, length(gf - rnd * 0.18));
-  float spec = min(sheen + glint * 6.0, 1.6);
+  float glint = pow(max(dot(reflect(-V, Ng), L), 0.0), 380.0) * (1.0 - smoothstep(0.10, 0.34, length(gf - rnd * 0.18)));
+  float spec = min(sheen + glint * 3.8, 1.6);
   col += vec3(1.0, 0.96, 0.86) * spec * (1.0 - shadow) * (1.0 - cloud * 0.6);
 
   // ---- foam: wakes and splashes, whitecaps on the tallest crests, surf at the shore
-  col = mix(col, vec3(0.60, 0.93, 0.87), smoothstep(0.0, 0.30, mk.g) * 0.42 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
+  col = mix(col, vec3(0.35, 0.86, 0.81), smoothstep(0.0, 0.34, mk.g) * 0.50 * (1.0 - shadow * 0.4));   // churned, aerated water lingers pale
   // Foam needs a wake, a tall crest or the shore; open water between them has none, so skip the work there
   if (mk.g > 0.0 || h > 0.69 || land > 0.5) {
     float grain = fbm(q * 0.55 + vec2(t * 0.12, -t * 0.08));
     float fizz = vnoise(q * 2.3 - vec2(t * 0.2, t * 0.15));
     float lace = vnoise(q * 5.5 + vec2(t * 0.3, -t * 0.25));
-    float wake = smoothstep(0.0, 0.34, mk.g * 1.5 - grain * 0.66 - fizz * 0.20 - lace * 0.10);
+    float wake = smoothstep(0.025, 0.32, mk.g * 1.45 - grain * 0.67 - fizz * 0.16 - lace * 0.07);
     float cap = smoothstep(0.80, 0.93, h + (grain - 0.5) * 0.22) * smoothstep(0.40, 0.62, vnoise(q * 0.05 + t * 0.03)) * (1.0 - sh);
     float swash = 0.5 + 0.5 * sin(t * 0.9 + w.x * 0.03 + w.y * 0.04);
     float surf = smoothstep(0.915, 0.985, land + (grain - 0.5) * 0.10 + swash * 0.035);
-    float lines = smoothstep(0.075, 0.02, abs(fract(land * 3.2 - t * 0.13 + grain * 0.30) - 0.5))
+    float lines = (1.0 - smoothstep(0.02, 0.095, abs(fract(land * 3.2 - t * 0.13 + grain * 0.22) - 0.5)))
                 * smoothstep(0.50, 0.70, land) * (1.0 - smoothstep(0.88, 0.95, land));
-    surf = max(surf, lines * 0.45);
+    surf = max(surf, lines * (0.35 + 0.32 * fizz));
     float foam = clamp(max(max(wake, cap * 0.85), surf), 0.0, 1.0);
     vec3 foamCol = vec3(0.93, 0.97, 0.99) * (0.74 + 0.26 * clamp(dot(N, L) * 1.4, 0.0, 1.0)) * (1.0 - shadow * 0.30);
     col = mix(col, foamCol, foam * (0.80 + 0.20 * fizz));
@@ -1169,7 +1186,7 @@ ${field ? `  float depth = fb.y, weed = fb.z;
 
   // ---- gentle vignette
   vec2 vq = (pa - uMid) / uRes;
-  col *= 1.0 - dot(vq, vq) * 0.38;
+  col *= 1.0 - dot(vq, vq) * 0.29;
 
   // ---- the sea behind the land, out of our sight: a pale mist lies over it, drifting. It thickens smoothly with the
   // distance past where the land hides the sea, and blends the rays either side of this one with soft weights, so it
@@ -1667,13 +1684,19 @@ void main() {
       if (rb > -16.0 || rb < -80.0 || coveClear(foot) > 0.05 + 0.2 * h2 || siteClear(foot) > 0.25 + 0.5 * h2) continue;
       float ang = h1 * 6.2832;
       vec2 L = vec2(cos(ang), sin(ang)) * (2.5 + h2 * 3.0);
-      float th = 8.0 + h3 * 10.0;
+      float th = 10.0 + h3 * 10.0;
       vec2 dd = w - foot - L;
       float dl = length(dd);
-      if (dl < 7.5) {
-        float fr = cos(7.0 * (atan(dd.y, dd.x) - h2 * 6.2832));
-        if (dl < 1.6 || fr > 0.22 + dl * 0.05) {
-          float t = h + th - (dl / 7.5) * (dl / 7.5) * 4.0 + 1.0;
+      // Nine arched fronds. Keep the crown inside the cells sampled above,
+      // even at maximum lean, so its tips stay whole across cell boundaries.
+      if (dl < 9.5) {
+        float angle = dl < 0.01 ? 0.0 : atan(dd.y, dd.x);
+        float blade = 9.0 * (angle / 6.2831853 - h2) + 0.5;
+        float reach = 7.0 + 2.5 * fract(floor(blade) * (4.0 / 9.0) + h1);
+        float f = dl / reach;
+        float edge = abs(fract(blade) - 0.5) * 2.0;
+        if (dl < 1.5 || (f < 1.0 && edge < 0.92 - 0.68 * f * f)) {
+          float t = h + th + 0.8 + 7.0 * f * (1.0 - f) - 3.0 * f * f - 0.8 * edge;
           if (t > top) { top = t; bot = t - 1.6; kind = 3; tv = h1; }
         }
       }
@@ -1750,21 +1773,21 @@ const vec3 PALM  = vec3(0.110, 0.380, 0.150);
 
 // The islands' own palette (tools/build_assets.py), so the coasts match the cays.
 #define C(h) vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0
-const vec3 TSAND[3] = vec3[3](C(0xd9c182), C(0xecd99f), C(0xf3e4b4));
-const vec3 TWET[3] = vec3[3](C(0xb39d68), C(0xc4ad76), C(0xd2bc84));
-const vec3 TGRASS[5] = vec3[5](C(0x3c7040), C(0x4c8446), C(0x5f974d), C(0x76a858), C(0x8fb868));
+const vec3 TSAND[3] = vec3[3](C(0xbc7e51), C(0xedb56a), C(0xffe2a1));
+const vec3 TWET[3] = vec3[3](C(0x925f40), C(0xb78050), C(0xce985e));
+const vec3 TGRASS[5] = vec3[5](C(0x164e42), C(0x206b47), C(0x40934a), C(0x7daa46), C(0xb6c65c));
 const vec3 TDRY[3] = vec3[3](C(0x7c8546), C(0x929853), C(0xa9a965));
 const vec3 TEARTH[3] = vec3[3](C(0x6f5e40), C(0x8a7550), C(0xa08a62));
-const vec3 TROCK[4] = vec3[4](C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
-const vec3 TLEAF[4] = vec3[4](C(0x285e3a), C(0x357642), C(0x4b8d4a), C(0x6ba558));
-const vec3 TJUNG[4] = vec3[4](C(0x18402e), C(0x235638), C(0x307041), C(0x47874a));
-const vec3 TPALM[4] = vec3[4](C(0x38793f), C(0x4f9148), C(0x6eaa54), C(0x8fbd66));
+const vec3 TROCK[4] = vec3[4](C(0x293747), C(0x41566a), C(0x667684), C(0xada797));
+const vec3 TLEAF[4] = vec3[4](C(0x103e37), C(0x146047), C(0x318650), C(0x80b547));
+const vec3 TJUNG[4] = vec3[4](C(0x10352e), C(0x164d3b), C(0x24663b), C(0x428544));
+const vec3 TPALM[4] = vec3[4](C(0x103f38), C(0x14614a), C(0x329649), C(0x75b536));
 const vec3 TTRUNK[2] = vec3[2](C(0x6b4a2e), C(0x7d5836));
 const vec3 TMUD[3] = vec3[3](C(0x6e6244), C(0x8b7b55), C(0x9e8c62));
 const vec3 TRIVER[3] = vec3[3](C(0x2d8c97), C(0x3fa6a8), C(0x8fd0cc));
 const vec3 TDIRT = C(0x7a6a4a);
 // cliff faces: the islands' grey rock with two darker shades, and a warm limestone beside it
-const vec3 TCLIFF[6] = vec3[6](C(0x3b3f49), C(0x4b505b), C(0x5d626c), C(0x747a85), C(0x8d939d), C(0xa7adb6));
+const vec3 TCLIFF[6] = vec3[6](C(0x172331), C(0x212e40), C(0x293747), C(0x41566a), C(0x667684), C(0xada797));
 const vec3 TLIME[6] = vec3[6](C(0x4a4038), C(0x605448), C(0x786a58), C(0x92836c), C(0xae9e82), C(0xc8b896));
 const vec3 TFLOWER[4] = vec3[4](C(0xf0d860), C(0xe8836e), C(0xf4f0e0), C(0xd98ad0));
 

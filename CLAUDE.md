@@ -54,6 +54,11 @@ belong there, not in `src/main.js`.
 
 ## Keep to the art style
 
+For game art, use `/pirate-art` or open the [shared art workflow](.agents/skills/pirate-art/SKILL.md)
+directly. It includes the approved visual references, generator commands, asset checks and a voyage
+playtest. Keep changes to the workflow in that shared folder. The [Claude entry point](.claude/skills/pirate-art/SKILL.md)
+points there so Claude and other agents use the same instructions.
+
 Standing instruction from the repo owner: new or changed art follows
 [the art style guide](docs/ART_STYLE.md). In short, things are voxel models built in code by the tools in `tools/`
 (lit from the upper left in flat steps, outlined in dark ink, in the shared material palettes), every item has a model

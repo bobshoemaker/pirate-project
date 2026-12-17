@@ -26,11 +26,12 @@ and tests to resolve outdated assumptions in earlier design documents.
 | Item and economy designer | Define equipment roles, tradeoffs, prices, cargo footprints, loot sources and trader progression. | `pirate-economy-balance` |
 | Extraction systems reviewer | Independently evaluate new items and mechanics against risk, reward, viable alternatives, progression and the recovery path after a loss. | `pirate-economy-balance` |
 | UI and UX reviewer | Assess the player’s next action, visible consequences, information load, accessibility and feedback before implementation and during verification. | [pirate-ui-review](.agents/skills/pirate-ui-review/SKILL.md) |
-| Asset artist | Match the existing pixel art and renderer, inspect scale, rotation and legibility in context. | `sprite-stacking` |
+| Asset artist | Match the existing pixel art and renderer, inspect scale, rotation and legibility in context. | [pirate-art](.agents/skills/pirate-art/SKILL.md) |
 | Gameplay QA and playtester | Reproduce player flows, test failures and regressions, and distinguish simulated results from observed play. | `pirate-playtest`, `pirate-ui-review` |
 | Release coordinator | Check branch state, integrated tests, preview and handoff. The lead normally owns this role. | `pirate-release` |
 
-Use installed skills when available. The UI skill is included here. Other
+For game art, use the repository [pirate-art workflow](.agents/skills/pirate-art/SKILL.md) and its reference images.
+The art and UI skills are included here. Other
 skills may be local to a contributor's machine. If one is missing, use the
 relevant repository guidance and report any verification gap.
 

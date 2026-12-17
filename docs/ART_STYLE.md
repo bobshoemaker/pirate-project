@@ -1,12 +1,33 @@
 # Art style
 
-How the game looks, and how to keep new art in step with it. Everything here is already true of the game; follow it
-when adding or changing anything a player sees. The code named in each section is where the rule lives.
+Use the [shared art workflow](../.agents/skills/pirate-art/SKILL.md) for visual references, rebuild commands,
+asset validation and a browser walkthrough. Claude and other agents can read it directly from a fresh checkout.
 
 ## The look in one line
 
 Hand-made pixel art of the 1700s Caribbean: voxel models built in code, lit by a sun from the upper left in a few flat
 steps, outlined in dark ink, set on a sea chart's parchment with gilt frames. Plain period objects, never jokes.
+
+## Gameplay rendering map
+
+At sailing distance, the player needs to read a ship’s heading, sail setting, nearby danger and reachable loot.
+Compare against the [brig study](../.agents/skills/pirate-art/references/brig.jpg) at normal zoom first.
+Keep bright canvas separate from the darker spars and hull. Use warm rail highlights and narrow seams to show
+structure. Preserve distinctive timber, rig profiles, fitted paint and damage cues across classes. The study’s
+blue and gold treatment is an example. A painted band must stay distinct from an equipment or faction marker.
+
+| What changes | Where to work | What to preserve |
+| --- | --- | --- |
+| Hull, sails, fittings | `tools/build_assets.py` builds the ship and cuts its rigs. `assets/manifest.js` records the generated layout. | Ground-first slices, matching normals, tag maps, crew positions and pivots. Read the manifest header for tag meanings and units. |
+| Ship under way | `src/renderer.js` and `STACK_FS` in `src/shaders.js` light and animate stacks. `src/client/fitlook.js` maps fitted gear to materials and parts. | A rig rotates around its mast. Keep `along`, `zBase` and the sail deployment tags aligned. Check set, partly set and furled cloth. |
+| Inventory portrait | `src/client/shipstack.js` has its own WebGL renderer and shares the normal ship atlases and cloth helpers. | Inspect the portrait separately after a shader change. The optional `--fine` export is outside the live path. |
+| Sea and wake | `waterFS` in `src/shaders.js` serves the direct and field-assisted water paths. `leaveWake` in `src/client/view.js` deposits foam. | Deep blue water, turquoise shallows, subdued reef texture and a broken white wake. Respect map tint, fog and shadow. Keep expensive detail local to where it appears. |
+| Voyage shore | `src/main.js` sets the chart and climate. `src/renderer.js` builds the visible terrain map. `TERRAIN_FS` and `LAND_FS` in `src/shaders.js` generate and shade the coast. | Preserve the chart shoreline and climate differences. Group foliage into readable crowns above warm sand and cool rocks. Keep reefs visually distinct from solid land. |
+| Standalone islands, rocks, cargo and landmarks | `tools/build_assets.py` builds `island_*`, `rocks_*`, `flotsam_*` and `poi_*` stacks. | Check the scene actually uses the edited stack. The reference islands are standalone models. Voyage coasts use the chart path above. |
+
+Use source palettes for exact colors. The [frigate](../.agents/skills/pirate-art/references/frigate.jpg)
+and [reef channel](../.agents/skills/pirate-art/references/sloop.jpg) comparisons show the intended contrast
+at opposite zoom levels. Verify changes with the live HUD, since the studies omit combat labels and controls.
 
 ## Pixels
 

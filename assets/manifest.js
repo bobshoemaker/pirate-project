@@ -7290,8 +7290,8 @@ export default {
     "normals": "assets/island_a_n.png",
     "w": 121,
     "h": 121,
-    "count": 27,
-    "cols": 27,
+    "count": 29,
+    "cols": 29,
     "res": 1
   },
   "island_b": {
@@ -7299,8 +7299,8 @@ export default {
     "normals": "assets/island_b_n.png",
     "w": 91,
     "h": 91,
-    "count": 24,
-    "cols": 24,
+    "count": 25,
+    "cols": 25,
     "res": 1
   },
   "island_c": {
@@ -7308,8 +7308,8 @@ export default {
     "normals": "assets/island_c_n.png",
     "w": 67,
     "h": 67,
-    "count": 20,
-    "cols": 20,
+    "count": 23,
+    "cols": 23,
     "res": 1
   },
   "rocks_0": {

@@ -89,7 +89,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const canvas = $('game');
 const hud = {
   sails: $('sails'), pips: [...document.querySelectorAll('#pips i')], speed: $('speed'), msg: $('msg'),
-  anchor: $('anchor'), guns: $('guns'), feed: $('feed'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
+  anchor: $('anchor'), guns: $('guns'), log: $('log'), logList: $('logList'), ammo: $('ammo'), anchors: $('anchors'), toast: $('toast'),
   rows: Object.fromEntries([...document.querySelectorAll('#damage .row')].map((el) => [el.dataset.row, el])),
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), dgMortar: $('dgMortar'), mortarBar: $('mortarBar'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
@@ -162,6 +162,7 @@ const actions = {
   board: () => net?.send({ t: 'cmd', c: 'board' }),               // board a crippled ship alongside, or call the boarders back
   debugPanel: () => toggleDebugPanel(),                           // debug, in a session launched with &debug
   keys: () => setKeysMin(!document.getElementById('keys').classList.contains('min')),
+  log: () => setLogMin(!hud.log.classList.contains('min')),
   debugBox: () => setDebugOpen(document.getElementById('debugBox').classList.contains('min')),
   mute: () => { const m = sound.toggleMute(); muteButton(); toast(m ? 'Sound off (N)' : 'Sound on (N)'); },
   // the quick bar's sockets, keys 1 to 6 (src/client/quickbar.js)
@@ -170,7 +171,7 @@ const actions = {
 function muteButton() { const b = document.getElementById('mute'); if (b) b.textContent = sound.muted ? 'Sound: off' : 'Sound: on'; }
 const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'camLeft', KeyE: 'camRight', ShiftLeft: 'fast', ShiftRight: 'fast' };
 const KEYACT = { KeyW: 'sailUp', ArrowUp: 'sailUp', KeyS: 'sailDown', ArrowDown: 'sailDown', KeyF: 'anchor',
-  KeyR: 'anchorTurn', KeyC: 'ammo', ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['Digit' + (i + 1), 'quick' + (i + 1)])), KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyV: 'voyages', ...(DEBUG ? { KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyB: 'debugPanel' } : {}), KeyJ: 'jettison', KeyT: 'board', Slash: 'keys' };
+  KeyR: 'anchorTurn', KeyC: 'ammo', ...Object.fromEntries(Array.from({ length: QUICK_SLOTS }, (_, i) => ['Digit' + (i + 1), 'quick' + (i + 1)])), KeyM: 'map', KeyX: 'chase', KeyY: 'yard', KeyH: 'ashore', KeyV: 'voyages', ...(DEBUG ? { KeyK: 'spawnEnemy', KeyG: 'freeCam', KeyB: 'debugPanel' } : {}), KeyJ: 'jettison', KeyT: 'board', KeyL: 'log', Slash: 'keys' };
 
 /** Folds the list of controls down to its heading, or opens it again; remembered between visits. */
 function setKeysMin(min) {
@@ -1391,34 +1392,90 @@ function enemyIn(poly) {
 // ---------------------------------------------------------------------------
 // HUD
 // ---------------------------------------------------------------------------
-const feed = [];
-const FEED_LIFE = 7;
-let feedDirty = true;
-function feedPush(us, text, big = false, n = 0) {
+/**
+ * The log under the compass: every notice kept, newest first, with the time it came, to scroll back through. The calls
+ * of a fight (yours ◂, theirs ▸), the voyage's news (◆) and the notices that flash up at the foot of the screen (•).
+ * Repeats within a moment and a half are run together (×2). New lines stand out for a few seconds.
+ */
+const log = [];
+const LOG_MAX = 120, LOG_FRESH = 5, LOG_MERGE = 1.6;
+const LOG_MARK = { us: '◂', foe: '▸', news: '◆', note: '•' };
+const logClock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+function logPush(kind, text, { big = false, n = 0 } = {}) {
+  if (!text) return;
   const now = nowS();
-  const same = feed.find((f) => f.us === us && f.key === text && now - f.t < 1.6);
-  if (same) { same.count++; same.n += n; same.t = now; same.big ||= big; }
-  else feed.unshift({ us, key: text, count: 1, n, t: now, big });
-  if (feed.length > 7) feed.length = 7;
-  feedDirty = true;
+  const same = log.find((f) => f.kind === kind && f.key === text && now - f.t < LOG_MERGE);
+  if (same) { same.count++; same.n += n; same.t = now; same.at = new Date(); same.big ||= big; logLine(same); return; }
+  const f = { kind, key: text, count: 1, n, t: now, at: new Date(), big, el: document.createElement('li') };
+  logLine(f);
+  // reading further down: keep the lines she is reading where they are
+  const list = hud.logList, held = list.scrollTop > 4 ? list.scrollHeight : 0;
+  list.querySelector('.empty')?.remove();
+  list.prepend(f.el);
+  if (held) { list.scrollTop += list.scrollHeight - held; logUnread++; logNewButton(); }
+  log.unshift(f);
+  while (log.length > LOG_MAX) log.pop().el.remove();
 }
-function drawFeed() {
+function logLine(f) {
+  const text = f.key === 'crew down' ? `${f.n} ${f.kind === 'us' ? 'of ours' : 'of theirs'} down` : f.key + (f.count > 1 ? ` ×${f.count}` : '');
+  const time = document.createElement('time'), mark = document.createElement('span'), words = document.createElement('span');
+  time.dateTime = f.at.toISOString();
+  // the time of day, short: without AM or PM, which is in its tooltip with the rest
+  time.textContent = logClock.formatToParts(f.at).filter((q) => q.type !== 'dayPeriod').map((q) => q.value).join('').trim();
+  time.title = logClock.format(f.at);
+  mark.className = 'mark';
+  mark.textContent = LOG_MARK[f.kind];
+  mark.setAttribute('aria-hidden', 'true');
+  words.textContent = text;
+  f.el.className = `${f.kind}${f.big ? ' big' : ''} fresh`;
+  f.el.title = { us: 'Our side', foe: 'Their side', news: 'News', note: 'Notice' }[f.kind];
+  f.el.replaceChildren(time, mark, words);
+}
+// lines come in while she reads further down: a button to go back up to them
+let logUnread = 0;
+function logNewButton() {
+  const b = $('logNew');
+  b.hidden = !logUnread;
+  b.textContent = `${logUnread} new ↑`;
+}
+hud.logList.addEventListener('scroll', () => { if (logUnread && hud.logList.scrollTop <= 4) { logUnread = 0; logNewButton(); } }, { passive: true });
+$('logNew').addEventListener('click', () => { hud.logList.scrollTo({ top: 0, behavior: 'smooth' }); logUnread = 0; logNewButton(); });
+function feedPush(us, text, big = false, n = 0) { logPush(us ? 'us' : 'foe', text, { big, n }); }
+/** Fades the new lines' emphasis, and keeps the log under the compass with room to scroll in down the right. */
+let logPlaced = 0;
+function drawLog() {
   const now = nowS();
-  while (feed.length && now - feed[feed.length - 1].t > FEED_LIFE) { feed.pop(); feedDirty = true; }
-  if (!feedDirty) return;
-  feedDirty = false;
-  hud.feed.hidden = !feed.length;
-  hud.feed.replaceChildren(...feed.map((f) => {
-    const d = document.createElement('div');
-    d.className = (f.us ? 'us' : 'foe') + (f.big ? ' big' : '');
-    const text = f.key === 'crew down' ? `${f.n} ${f.us ? 'of ours' : 'of theirs'} down` : f.key + (f.count > 1 ? ` ×${f.count}` : '');
-    d.textContent = (f.us ? '◂ ' : '▸ ') + text;
-    return d;
-  }));
+  for (const f of log) { if (now - f.t < LOG_FRESH) continue; if (!f.el.classList.contains('fresh')) break; f.el.classList.remove('fresh'); }
+  if (now - logPlaced < 0.25) return;
+  logPlaced = now;
+  const nav = $('nav').getBoundingClientRect();
+  if (!nav.height) return;
+  const top = Math.round(nav.bottom + 6), net = hud.net.getBoundingClientRect();
+  const floor = net.height && net.top > top ? net.top - 8 : innerHeight - 12;
+  const root = document.documentElement.style;
+  root.setProperty('--logTop', top + 'px');
+  root.setProperty('--logWidth', Math.max(200, Math.round(nav.width)) - 38 + 'px');   // as wide as the compass's panel
+  root.setProperty('--logHeight', Math.max(54, Math.min(220, floor - top - 58)) + 'px');
+}
+/** Folds the log down to its heading, or opens it again; remembered between visits. */
+function setLogMin(min) {
+  hud.log.classList.toggle('min', min);
+  const b = $('logToggle');
+  b.setAttribute('aria-expanded', String(!min));
+  b.textContent = min ? 'Log ▸ (L)' : 'Log ▾ (L)';
+  try { localStorage.setItem('pirate.logMin', min ? '1' : ''); } catch {}
+}
+{
+  const empty = document.createElement('li');
+  empty.className = 'empty';
+  empty.textContent = 'Nothing yet. What happens at sea is kept here.';
+  hud.logList.append(empty);
+  try { setLogMin(!!localStorage.getItem('pirate.logMin')); } catch {}
 }
 
 const news = [];
 function newsPush(text) {
+  logPush('news', text);
   news.unshift({ text, t: nowS() });
   if (news.length > 3) news.length = 3;
   renderNews();
@@ -1450,6 +1507,7 @@ function placeQuick() {
 
 let toastTimer = 0;
 function toast(text) {
+  logPush('note', text);
   hud.toast.textContent = text;
   hud.toast.hidden = false;
   clearTimeout(toastTimer);
@@ -2781,7 +2839,7 @@ async function boot() {
     drawExitCount();
     drawDamage(t);
     drawHomeMark(renderer);
-    drawFeed();
+    drawLog();
     drawLabels(renderer);
     drawHover(renderer);
     drawSearchBar(renderer);

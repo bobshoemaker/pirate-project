@@ -136,11 +136,27 @@
   .dg.swivel small { display: none; justify-self: end; }
   .dg.swivel.out { color: var(--red); } .dg.swivel.out small { display: block; } .dg.swivel.out .lamp { display: none; }
   .dg.fire .lamp { background: #fff1b8; box-shadow: 0 0 0 2px var(--ochre), 0 0 6px 2px #ffd36b; }
-  #feed { top: 204px; right: 12px; text-align: right; line-height: 1.6; }
-  #feed[hidden] { display: none; }
-  #feed .foe { color: var(--val); }
-  #feed .us { color: var(--red); }
-  #feed .big { font-weight: 700; }
+  /* the log under the compass: every notice kept, newest first, each with the time it came (src/main.js logPush) */
+  #log { top: var(--logTop, 204px); right: 12px; width: var(--logWidth, 280px); padding: 0 2px 0 4px; }
+  #log .loghead { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  #logNew { font: 10px/1.6 Silkscreen, monospace; color: var(--paper); background: var(--red); border: 0; box-shadow: none; padding: 0 5px; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #logNew[hidden], #log.min #logNew { display: none; }
+  #logToggle { display: block; flex: 1; font: 12px/1.6 Silkscreen, monospace; text-align: left; color: var(--red); background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
+  #logToggle:hover, #logToggle:focus-visible { color: var(--val); }
+  #log.min #logList { display: none; }
+  #logList { list-style: none; margin: 2px 0 0; padding: 0 4px 0 0; border-top: 1px solid rgba(56, 38, 22, 0.35); max-height: var(--logHeight, 168px); overflow: hidden auto; scrollbar-width: thin; pointer-events: auto; overscroll-behavior: contain;
+    font: 13px/1.35 system-ui, sans-serif; letter-spacing: normal; }
+  #logList li { display: grid; grid-template-columns: auto 1.1em 1fr; column-gap: 3px; padding: 2px 0; border-top: 1px solid rgba(56, 38, 22, 0.14); }
+  #logList li:first-child { border-top: 0; }
+  #logList time { white-space: nowrap; font: 9px/2.1 Silkscreen, monospace; color: var(--ink); opacity: 0.6; }
+  #logList .mark { text-align: center; }
+  #logList li:not(.fresh) { opacity: 0.78; }
+  #logList .fresh { font-weight: 600; }
+  #logList .us { color: var(--red); }
+  #logList .foe { color: var(--val); }
+  #logList .big { font-weight: 700; }
+  #logList .news .mark, #logList .note .mark { color: var(--ink); opacity: 0.7; }
+  #logList .empty { display: block; opacity: 0.7; font-style: italic; }
   #toast { bottom: calc(var(--quickTop, 52px) + 12px); left: 50%; transform: translateX(-50%); font-size: 12px; width: max-content; max-width: calc(100vw - 56px); text-align: center; }   /* one line where it fits, wrapped where it doesn't */
   .label { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 9px; color: #f3e9cf; text-shadow: 0 1px 0 #121320, 1px 0 0 #121320, -1px 0 0 #121320, 0 -1px 0 #121320; display: grid; gap: 2px; width: 120px; text-align: center; white-space: nowrap; }
   .label[hidden] { display: none; }
@@ -269,7 +285,7 @@
   /* ashore at your own cove: no helm, no guns */
   body.inside #damage, body.inside #debugBox, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: var(--saber, crosshair); }
-  body.inside #feed { display: none; }
+  body.inside #log { display: none; }
   body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 120px); }
   body.inside #toast { bottom: 96px; }
   /* the quick bar (src/client/quickbar.js): six brass sockets along the bottom, with no frame round them, keys 1 to 6; placed by placeQuick() in main.js */
@@ -515,7 +531,7 @@
   #yard button.up i { font-style: normal; opacity: 0.7; }
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow: hidden auto; } .yard-left, .yard-right { overflow: visible; } }
   /* small screens: a smaller compass and wind dial, and the ship's panel without the plan and the explanations */
-  @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #windVane { width: 78px; height: 39px; } #voyTime b, #speed { font-size: 13px; } #feed { top: 170px; } }
+  @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #windVane { width: 78px; height: 39px; } #voyTime b, #speed { font-size: 13px; } }
   @media (max-height: 640px) { #planBox, .row small, #advice, #debugBox { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } #news { top: 74px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }
@@ -577,7 +593,10 @@
 </div>
 </div>
 
-<div id="feed" class="panel" hidden aria-live="polite"></div>
+<div id="log" class="panel" aria-label="Log: what has happened, newest first">
+  <div class="loghead"><button id="logToggle" data-tap="log" aria-expanded="true" aria-controls="logList" title="Hide or show the log (L)">Log ▾ (L)</button><button id="logNew" hidden title="Back to the newest">New ↑</button></div>
+  <ol id="logList" aria-live="polite"></ol>
+</div>
 
 <div id="labels"></div>
 <div id="poiCard" class="panel" hidden aria-live="polite"></div>
@@ -665,6 +684,7 @@
   <div><b>I</b>Inventory and nearby loot</div>
   <div><b>1–6</b>Use quick slots assigned in inventory</div>
   <div><b>M</b>Chart and exits</div>
+  <div><b>L</b>Show or hide the log of what has happened</div>
   <div><b>V</b>Choose a voyage at home</div>
   <div><b>Y</b>Shipyard at home</div>
   <div><b>N</b>Toggle sound</div>

@@ -25,10 +25,9 @@ Keep the CSS aspect ratio in sync with the generated width and row count.
 
 For a new voyage, define its bounds, traffic, sites and size in `src/sim/maps.js`.
 Check the short label in `src/client/voyagemap.js` and pin clearance at both widths.
-The briefing in `src/client/departure.js` counts standing pirates and patrols, lane traders
-and plunderable sites. It excludes random escorts, treasure convoys and undiscovered camps.
-The gold range sums the site budgets across the map. It describes available loot before
-trading or raiding, with no prediction of what a ship will extract. Update the solo label
-if the server starts placing multiple players in one voyage.
+The briefing in `src/client/departure.js` rates enemy presence by standing pirates and patrols.
+Loot value uses the midpoint of site budgets plus typical merchant cargo. These ratings are
+relative to the current roster. Revisit their thresholds when tuning traffic or adding maps.
+Keep exact spawn counts and reward estimates out of both the chart and the review.
 
 Run `node --test tests/voyage-chart.test.js tests/departure.test.js` for focused coverage.

@@ -5,19 +5,22 @@ import { AMMO } from '../damage.js';
 import { EXIT_TIME } from '../sim/voyage.js';
 import { SIZES, SITE_KINDS } from '../sim/maps.js';
 
-// Private voyages start fresh. Counts describe the map's standing forces,
-// before random escorts, reinforcements or the treasure convoy arrive.
+// Compare standing forces and potential loot across the current voyage roster.
+// Use the midpoint of each site's budget and a typical unscaled merchant hold
+// (180–520 in Voyage.spawnNpc). Random escorts and convoy rewards stay hidden.
+const rating = (value, medium, high) => value >= high ? 'High' : value >= medium ? 'Medium' : 'Low';
+
 export function voyageDetails(m, minutes) {
   const { raiders, patrols, traders } = m.traffic;
-  const sites = m.sites.filter(({ kind }) => SITE_KINDS[kind].loot[1] > 0);
-  const bounds = [0, 1].map(i => sites.reduce((sum, { kind }) => sum + SITE_KINDS[kind].loot[i], 0));
+  const stores = m.sites.reduce((sum, { kind }) => {
+    const [min, max] = SITE_KINDS[kind].loot;
+    return sum + (min + max) / 2;
+  }, 0);
   return {
-    enemies: `${raiders} pirates · ${patrols} patrols`,
-    enemiesHint: 'Extra escorts may appear',
+    enemies: rating(raiders + patrols, 7, 10),
+    loot: rating(stores + traders * 350, 8500, 12000),
     duration: `${minutes || SIZES[m.size].minutes} min`,
-    loot: `${sites.length} sites · ${traders} traders`,
-    shore: bounds.map(n => n.toLocaleString('en-US')).join('–') + ' gold ashore',
-    players: '1 · Solo',
+    players: 'Solo',
   };
 }
 
@@ -46,15 +49,12 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
   const { ship, fleet, voyages } = profile;
   const { rounds, empty, pack, cargo, gear, cells } = manifestFor(profile);
   const ammo = rounds.map(({ kind, count }) => esc(AMMO[kind].name) + ' × ' + count).join(' · ');
-  const forts = m.sites.filter((q) => !SITE_KINDS[q.kind].native && !SITE_KINDS[q.kind].settled).length;
-  const settlements = m.sites.filter((q) => SITE_KINDS[q.kind].settled).length;
   const goods = [...cargo].map(([id, n]) => esc(ITEMS[id].name) + ' × ' + n).join(', ');
   const remedy = !pack ? '<button data-supplies>Buy ammo from Inez</button>'
     : pack.fits ? `<button data-pack>Pack ${esc(ITEMS[pack.item].name.toLowerCase())} × ${pack.left} from stash</button>`
       : 'Make room in Cargo from your loadout.';
   return `<button data-change>‹ Change map</button><h2 tabindex="-1">${esc(m.name)}</h2>
-    <p>Solo · ${info.duration} · ${forts} strongholds · ${settlements} settlements${m.tribes?.settled ? ' · ' + m.tribes.settled + ' ' + (m.tribes.noun || 'Tribe').toLowerCase() + 's' : ''}</p>
-    <p>${info.enemies} · ${info.shore}</p>
+    <p>${info.players} · ${info.duration} · Enemy presence <strong>${info.enemies}</strong> · Loot value <strong>${info.loot}</strong></p>
     <dl>
       <dt>Ship</dt><dd>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ' · ' + esc(fleet.activeId) : ''} · Hull ${Math.ceil(ship.hull)}% · Crew ${ship.crew}/${ship.crewMax}</dd>
       <dt>Usable shot</dt><dd>${ammo}</dd>

@@ -65,8 +65,8 @@ function paintChart() {
 }
 
 const facts = [
-  ['enemies', 'Enemies', 'guns', 'enemiesHint'], ['duration', 'Duration', 'trim'],
-  ['loot', 'Loot sources', 'weight', 'shore'], ['players', 'Players', 'crew', 'playersHint'],
+  ['enemies', 'Enemy presence', 'guns'], ['loot', 'Loot value', 'weight'],
+  ['duration', 'Time limit', 'trim'], ['players', 'Players', 'crew'],
 ];
 
 /** Display the selected map in the ledger. Hover and keyboard focus preview
@@ -86,7 +86,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
         <div aria-live="polite" aria-atomic="true">
           <div class="chart-state"></div>
           <h3></h3>
-          <dl>${facts.map(([, label, icon]) => `<div><dt>${CONDITION_ICONS[icon]}${label}</dt><dd><span></span><small></small></dd></div>`).join('')}</dl>
+          <dl>${facts.map(([, label, icon]) => `<div><dt>${CONDITION_ICONS[icon]}${label}</dt><dd></dd></div>`).join('')}</dl>
         </div>
         <button type="button" class="chart-review">Review loadout<small></small></button>
       </section>
@@ -136,10 +136,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     }
     brief.querySelector('.chart-state').textContent = m === selected ? 'Selected voyage' : 'Preview · Select to pin';
     brief.querySelector('h3').textContent = m.name;
-    facts.forEach(([key, , , hint], i) => {
-      values[i].firstElementChild.textContent = info[key];
-      values[i].lastElementChild.textContent = info[hint] || '';
-    });
+    facts.forEach(([key], i) => { values[i].textContent = info[key]; });
     review.dataset.voyage = selected.id;
     review.querySelector('small').textContent = labels[selected.id] || selected.name;
   }

@@ -15,7 +15,8 @@
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
 import { LOOT_SPEED, weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
-import { departureReview, manifestFor } from './client/departure.js';
+import { mountVoyageMap } from './client/voyagemap.js';
+import { departureReview, manifestFor, voyageDetails } from './client/departure.js';
 import { Inventory } from './client/inventory.js';
 import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
 import manifest from '../assets/manifest.js';
@@ -25,7 +26,7 @@ import { AMMO, AMMO_ORDER } from './damage.js';
 import { aimAt, launch, chaseAim, chaseLaunch, CHASE_RELOAD, SWIVEL_RANGE, mortarAim, mortarLaunch, MORTAR_RELOAD, MORTAR_SCATTER, BOMB_SLOP, BOMB_R } from './sim/guns.js';
 import { keepClear } from './sim/collide.js';
 import { Chart, CELL, project, unproject } from './sim/chart.js';
-import { MAPS, MAP_BY_ID, SIZES, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
+import { MAPS, MAP_BY_ID, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
 import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
@@ -2133,38 +2134,24 @@ function openInventory(tab, trader) {
   sound.ui('paper', 0.7);
 }
 
-// The map list never deploys a vessel. Keep the choice while the captain visits the loadout.
+// Selecting a chart pin never deploys a vessel. Keep the choice while the captain visits the loadout.
 const voyagePicker = $('voyages');
+const chartDetails = m => voyageDetails(m, net?.mode === 'offline' ? Number(params.get('minutes')) : undefined);
 let selectedMap = null, reviewKey = '';
 const loadoutKey = (p) => JSON.stringify([p.fleet?.activeId, p.ship.loadout, p.inventory.layout, p.ship.crew, Math.ceil(p.ship.hull)]);
 function reviewVoyage(m) {
+  voyagePicker.classList.remove('chart-open');
   selectedMap = m;
   reviewKey = loadoutKey(profile);
-  voyagePicker.innerHTML = departureReview(m, profile, esc);
+  voyagePicker.innerHTML = departureReview(m, profile, esc, chartDetails(m));
   voyagePicker.scrollTop = 0;
   voyagePicker.querySelector('h2').focus({ preventScroll: true });
 }
 function chooseMap(previous) {
   selectedMap = null;
-  let html = '<header><h2>Choose a voyage</h2><button data-close>Close (V)</button></header><p>Pick a coast to review your ship and cargo before sailing.</p>';
-  for (const [size, z] of Object.entries(SIZES)) {
-    html += `<h3>${esc(z.name)} · up to ${z.minutes} min · ${z.captains} captains</h3><div class="maps">`;
-    for (const m of MAPS.filter((q) => q.size === size)) {
-      html += `<button class="map" data-voyage="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.region)}</small><span>${esc(m.blurb)}</span><small data-live></small></button>`;
-    }
-    html += '</div>';
-  }
-  const r = profile.voyages;
-  if (r?.made) html += `<p>${r.escaped} escapes in ${r.made} voyages · Best haul ${r.best.toLocaleString('en')} gold</p>`;
-  voyagePicker.innerHTML = html;
+  voyagePicker.classList.add('chart-open');
   voyagePicker.scrollTop = 0;
-  voyagePicker.querySelector(previous ? `[data-voyage="${previous.id}"]` : '[data-voyage]')?.focus();
-  if (net?.mode === 'online') fetch('voyages').then((r) => r.ok ? r.json() : []).then((list) => {
-    for (const card of voyagePicker.querySelectorAll('[data-voyage]')) {
-      const n = list.find((v) => v.id === card.dataset.voyage)?.captains;
-      if (n) card.querySelector('[data-live]').textContent = n + (n === 1 ? ' captain' : ' captains') + ' out now';
-    }
-  }).catch(() => {});
+  mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });
 }
 function toggleVoyages() {
   if (voyagePicker.open) { voyagePicker.close(); voyagePicker.hidden = true; sound.ui('page', 0.8); return; }

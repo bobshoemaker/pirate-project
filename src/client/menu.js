@@ -67,7 +67,7 @@ export function showMenu(el, { sound } = {}) {
     const m = MAPS.find((q) => q.id === id), size = SIZES[m.size];
     const ships = [...new Set(m.waters.flatMap((w) => classesIn(w)))].map((c) => CLASSES[c].name);
     return `<button class="map${on}" data-map="${m.id}"><b>${esc(m.name)}</b>`
-      + `<small>${esc(m.region)} · ${CLIMATES[m.climate].name.toLowerCase()} · ${size.minutes} min · up to ${size.captains} captains</small>`
+      + `<small>${esc(m.region)} · ${CLIMATES[m.climate].name.toLowerCase()} · ${size.minutes} min · 1 player · Solo</small>`
       + `<span>${esc(m.blurb)}</span><em>${esc(ships.join(', '))}</em></button>`;
   };
   const shipButton = (k) => `<button class="ship${k === state.ship ? ' on' : ''}" data-ship="${k}">${esc(CLASSES[k].name)}</button>`;

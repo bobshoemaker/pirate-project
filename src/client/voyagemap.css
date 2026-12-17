@@ -1,0 +1,148 @@
+/* The voyage chart shares the ledger's paper frame, ink and gilt. */
+#voyages.chart-open {
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100dvh - 28px);
+  padding: 8px 14px 14px;
+}
+#voyages.chart-open header { margin-bottom: 10px; }
+#voyages.chart-open h2 { color: var(--red); margin: 0; }
+#voyages.chart-open [data-close] { background: var(--paperHi); box-shadow: none; font-weight: 600; }
+.voyage-atlas { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; }
+.voyage-sheet {
+  position: relative;
+  min-height: 414px;
+  aspect-ratio: 414 / 252;
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  outline: 1px solid var(--faded);
+  outline-offset: 2px;
+  align-self: center;
+  container-type: inline-size;
+}
+.voyage-sheet canvas { width: 100%; height: 100%; position: absolute; inset: 0; image-rendering: pixelated; }
+.chart-labels span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--ink);
+  opacity: 0.65;
+  white-space: nowrap;
+  font: 14px Silkscreen, monospace;
+  letter-spacing: 0.26em;
+}
+#voyages .voyage-sheet button[data-pin] {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  transform: translate(-22px, -50%);
+  min-height: 44px;
+  padding: 0 5px;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  touch-action: manipulation;
+}
+#voyages .voyage-sheet button[data-pin]:hover { background: transparent; }
+#voyages .voyage-sheet button[data-pin="strait"],
+#voyages .voyage-sheet button[data-pin="pearl"] {
+  flex-direction: row-reverse;
+  transform: translate(calc(-100% + 22px), -50%);
+}
+.chart-caption {
+  padding: 4px 8px;
+  font: bold 15px/1.25 system-ui, sans-serif;
+  background: var(--paperHi);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 #38261666;
+  white-space: nowrap;
+}
+.chart-seal {
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink);
+  background: var(--paperHi);
+  box-shadow: inset 0 0 0 3px var(--ochre), inset 0 0 0 4px var(--faded), 2px 2px 0 #38261666;
+  border-radius: 50%;
+  z-index: 1;
+}
+.chart-seal::after { content: ''; width: 9px; height: 9px; background: var(--red); transform: rotate(45deg); }
+.voyage-sheet [aria-pressed="true"] .chart-seal,
+.voyage-sheet [aria-pressed="true"] .chart-caption { background: var(--red); color: var(--paperHi); }
+.voyage-sheet [aria-pressed="true"] .chart-seal::after {
+  width: 11px;
+  height: 6px;
+  margin-top: -3px;
+  background: transparent;
+  border: solid var(--paperHi);
+  border-width: 0 0 3px 3px;
+  transform: rotate(-45deg);
+}
+.voyage-sheet [aria-pressed="false"].previewing .chart-caption { background: var(--ochre); }
+.voyage-sheet .previewing .chart-seal { outline: 2px solid var(--ink); outline-offset: 2px; }
+#voyages .voyage-sheet button[data-pin]:focus-visible { outline: 2px dashed var(--ink); outline-offset: 0; }
+.voyage-brief { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; }
+.chart-state { font: 12px Silkscreen, monospace; color: var(--val); }
+#voyages .voyage-brief h3 { margin: 6px 0 12px; color: var(--red); font: bold 22px/1.15 system-ui, sans-serif; }
+#voyages .voyage-brief dl {
+  display: grid;
+  background: none;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  grid-template-columns: 1fr;
+  border-top: 3px double var(--faded);
+}
+.voyage-brief dl > div { padding: 10px 0; border-bottom: 1px solid #80603e80; }
+.voyage-brief dt { display: flex; align-items: center; gap: 9px; font: 12px Silkscreen, monospace; }
+.voyage-brief dt svg { width: 20px; height: 20px; }
+#voyages .voyage-brief dd { margin-left: 29px; font: 650 16px/1.4 system-ui, sans-serif; }
+.voyage-brief dd small { display: block; font: 14px/1.4 system-ui, sans-serif; }
+#voyages button.chart-review { background: var(--ochre); padding: 9px 6px; font: bold 15px Silkscreen, monospace; box-shadow: inset 0 0 0 2px var(--paperHi); }
+#voyages button.chart-review:hover { background: var(--paperHi); }
+.chart-review small { display: block; font: 600 14px system-ui, sans-serif; }
+/* Keep the compass round and the pins fixed when a long heading wraps. */
+@media (min-width: 840px) and (max-width: 1100px), (min-width: 840px) and (max-height: 640px) {
+  #voyages.chart-open { width: min(1060px, calc(100vw - 20px)); padding: 5px 10px 9px; }
+  .voyage-atlas { grid-template-columns: minmax(0, 1fr) 226px; gap: 14px; }
+  .voyage-sheet { min-height: 0; }
+  #voyages .voyage-brief h3 { font-size: 18px; min-height: 2.3em; margin: 3px 0; }
+  .voyage-brief dl > div { padding: 5px 0; }
+  #voyages .voyage-brief dd { font-size: 15px; }
+  .voyage-brief dd small { font-size: 13px; }
+}
+@media (max-width: 839px) {
+  #voyages.chart-open { width: min(910px, calc(100vw - 20px)); padding: 5px 10px 9px; }
+  .voyage-atlas { grid-template-columns: 1fr; gap: 12px; }
+  .voyage-sheet { min-height: 310px; }
+  .voyage-brief { position: relative; }
+  #voyages .voyage-brief dl { grid-template-columns: 1.15fr 0.7fr 1.25fr 0.6fr; gap: 8px; }
+  #voyages .voyage-brief h3 { max-width: calc(100% - 196px); }
+  .voyage-brief dl > div { border: none; padding-bottom: 0; }
+  #voyages .voyage-brief dd { margin-left: 0; font-size: 15px; }
+  #voyages button.chart-review { position: absolute; top: 0; right: 0; padding: 5px 10px; font-size: 13px; }
+}
+@container (max-width: 720px) {
+  .chart-caption { font-size: 13px; padding: 4px; }
+  .chart-labels span { font-size: 11px; }
+  #voyages .voyage-sheet button[data-pin="strait"] { flex-direction: column; transform: translate(-50%, -17px); }
+}
+@media (max-width: 660px) {
+  #voyages.chart-open { padding: 2px 4px 8px; max-height: calc(100dvh - 12px); }
+  #voyages.chart-open h2 { font-size: 15px; }
+  #voyages.chart-open [data-close] { font-size: 13px; }
+  #voyages .voyage-brief dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #voyages .voyage-brief h3 { max-width: none; font-size: 19px; }
+  #voyages button.chart-review { position: static; }
+  .chart-labels { display: none; }
+  .voyage-sheet { min-height: 340px; }
+}
+@container (max-width: 460px) {
+  .chart-caption { font-size: 12px; }
+  #voyages .voyage-sheet button[data-pin="malacca"] { flex-direction: row-reverse; transform: translate(calc(-100% + 22px), -50%); }
+  #voyages .voyage-sheet button[data-pin="cyclades"] { flex-direction: column-reverse; transform: translate(-22px, calc(-100% + 17px)); align-items: flex-start; }
+  #voyages .voyage-sheet button[data-pin="sound"] { transform: translate(-22px, -76%); }
+}

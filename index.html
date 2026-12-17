@@ -397,11 +397,7 @@
   #voyages h2, #voyageEnd h2 { margin: 0 0 4px; font-size: 15px; color: var(--val); font-weight: 700; }
   #voyages h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--val); }
   #voyages .hint, #voyageEnd .hint { opacity: 0.75; margin: 4px 0; }
-  #voyages .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   #voyages button, #voyageEnd button, #msg.atSea button { font: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); padding: 4px 9px; cursor: var(--saber-hot, pointer); border-radius: 0; }
-  #voyages button.map { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 6px 9px; }
-  #voyages button.map b { color: var(--val); }
-  #voyages button.map small { opacity: 0.7; }
   #voyages button:hover:not(:disabled), #voyageEnd button:hover, #msg.atSea button:hover { background: var(--ochre); }
   #voyages button:disabled { opacity: 0.45; cursor: var(--saber, default); }
   #voyages { inset: 0; margin: auto; transform: none; padding: 8px 14px; box-sizing: border-box; font: 15px/1.45 system-ui, sans-serif; letter-spacing: normal; }
@@ -411,7 +407,6 @@
   #voyages h2:focus { outline: none; }
   #voyages h3 { font-size: 13px; margin: 14px 0 6px; }
   #voyages p { margin: 8px 0; }
-  #voyages .map small { font-size: 13px; opacity: 1; }
   #voyages header, #voyages footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
   #voyages footer { padding-top: 10px; border-top: 3px double var(--val); }
   #voyages dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; background: #38261610; padding: 10px; margin: 12px 0; }
@@ -428,7 +423,6 @@
 
   #voyageEnd .row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
   #voyageEnd button.crown { background: var(--red); }
-  @media (max-width: 560px) { #voyages .maps { grid-template-columns: 1fr; } }
   /* the home menu (src/client/menu.js) */
   #home { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }
   #home[hidden] { display: none; }
@@ -548,6 +542,7 @@
 @keyframes dumping { 50% { opacity: 0.45; } }
 </style>
 <link rel="stylesheet" href="src/client/inventory.css">
+<link rel="stylesheet" href="src/client/voyagemap.css">
 </head>
 <body>
 <canvas id="game" aria-label="Your ship on the Caribbean sea"></canvas>

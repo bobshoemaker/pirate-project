@@ -5,6 +5,22 @@ import { AMMO } from '../damage.js';
 import { EXIT_TIME } from '../sim/voyage.js';
 import { SIZES, SITE_KINDS } from '../sim/maps.js';
 
+// Private voyages start fresh. Counts describe the map's standing forces,
+// before random escorts, reinforcements or the treasure convoy arrive.
+export function voyageDetails(m, minutes) {
+  const { raiders, patrols, traders } = m.traffic;
+  const sites = m.sites.filter(({ kind }) => SITE_KINDS[kind].loot[1] > 0);
+  const bounds = [0, 1].map(i => sites.reduce((sum, { kind }) => sum + SITE_KINDS[kind].loot[i], 0));
+  return {
+    enemies: `${raiders} pirates · ${patrols} patrols`,
+    enemiesHint: 'Extra escorts may appear',
+    duration: `${minutes || SIZES[m.size].minutes} min`,
+    loot: `${sites.length} sites · ${traders} traders`,
+    shore: bounds.map(n => n.toLocaleString('en-US')).join('–') + ' gold ashore',
+    players: '1 · Solo',
+  };
+}
+
 export function manifestFor({ ship, inventory: inv }) {
   const types = allowedAmmo(ship.loadout.battery);
   const rounds = types.map((kind) => ({ kind, count: ammoLeft(inv, kind) }));
@@ -26,8 +42,8 @@ export function manifestFor({ ship, inventory: inv }) {
   return { rounds, empty, pack, cargo, gear: equipmentIds(ship.loadout), cells: weight(inv.cargo) + ship.cargo };
 }
 
-export function departureReview(m, profile, esc) {
-  const { ship, fleet } = profile;
+export function departureReview(m, profile, esc, info = voyageDetails(m)) {
+  const { ship, fleet, voyages } = profile;
   const { rounds, empty, pack, cargo, gear, cells } = manifestFor(profile);
   const ammo = rounds.map(({ kind, count }) => esc(AMMO[kind].name) + ' × ' + count).join(' · ');
   const forts = m.sites.filter((q) => !SITE_KINDS[q.kind].native && !SITE_KINDS[q.kind].settled).length;
@@ -37,8 +53,8 @@ export function departureReview(m, profile, esc) {
     : pack.fits ? `<button data-pack>Pack ${esc(ITEMS[pack.item].name.toLowerCase())} × ${pack.left} from stash</button>`
       : 'Make room in Cargo from your loadout.';
   return `<button data-change>‹ Change map</button><h2 tabindex="-1">${esc(m.name)}</h2>
-    <p>Up to ${SIZES[m.size].minutes} min · ${forts} strongholds · ${settlements} settlements${m.tribes?.settled ? ' · ' + m.tribes.settled + ' ' + (m.tribes.noun || 'Tribe').toLowerCase() + 's' : ''}</p>
-    <p>You may join a voyage in progress.</p>
+    <p>Solo · ${info.duration} · ${forts} strongholds · ${settlements} settlements${m.tribes?.settled ? ' · ' + m.tribes.settled + ' ' + (m.tribes.noun || 'Tribe').toLowerCase() + 's' : ''}</p>
+    <p>${info.enemies} · ${info.shore}</p>
     <dl>
       <dt>Ship</dt><dd>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ' · ' + esc(fleet.activeId) : ''} · Hull ${Math.ceil(ship.hull)}% · Crew ${ship.crew}/${ship.crewMax}</dd>
       <dt>Usable shot</dt><dd>${ammo}</dd>
@@ -46,7 +62,8 @@ export function departureReview(m, profile, esc) {
       <dt>Fitted gear</dt><dd>${gear.map((id) => esc(ITEMS[id].name)).join(', ')}</dd>
     </dl>
     ${empty ? `<div class="warning">No compatible shot aboard. Your broadside cannot fire. ${remedy}</div>` : ''}
-    <p><strong>Extract</strong> · Leave the entry ring first. Find an open exit on the chart (M) and stay inside for ${EXIT_TIME} seconds. Fighting another captain resets the count.</p>
+    <p><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</p>
     <p class="risk">Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</p>
+    ${voyages?.made ? `<details><summary>Voyage record</summary>${voyages.escaped} escapes in ${voyages.made} voyages · Best haul ${voyages.best.toLocaleString('en')} gold</details>` : ''}
     <footer><button data-loadout>Back to loadout</button><button data-sail>Set Sail${empty ? ' without ammo' : ''}</button></footer>`;
 }

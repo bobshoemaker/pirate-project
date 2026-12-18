@@ -11,7 +11,7 @@
 .voyage-sheet {
   position: relative;
   min-height: 414px;
-  aspect-ratio: 416 / 254;       /* the chart, 414 by 252 (its canvas twice that), inside its border */
+  aspect-ratio: 416 / 254;       /* the canvas, 414 by 252, inside its border */
   width: min(100%, 832px);       /* the chart at exactly two screen pixels to its pixel, where there's room */
   justify-self: center;
   box-sizing: border-box;

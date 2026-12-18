@@ -34,9 +34,6 @@ at opposite zoom levels. Verify changes with the live HUD, since the studies omi
 - Everything is pixel art and stays crisp: `image-rendering: pixelated` on canvases and pictures, scaled by whole
   numbers only. Never smooth, blur or scale art by a fraction.
 - The HUD is drawn two screen pixels to the art pixel (README, "The HUD").
-  The one exception is the engraved pictures on the voyage chart (ships, sea monsters, beasts), which are taken
-  from charts of the age and drawn one screen pixel to the pixel, in the chart's inks only, so that the
-  engraver's hatching survives (`tools/build_chart_engravings.py`).
 - Text is Silkscreen (`index.html`), small, often uppercase and letter-spaced.
 
 ## Things in the world and in the hold are voxel models built in code

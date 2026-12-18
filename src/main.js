@@ -1699,6 +1699,10 @@ function raidHint(p, v) {
   return 'Hold Space to aim · Release to fire';
 }
 
+/** Markup that is drawn every frame is only set when it has changed. */
+function setHTML(el, html) { if (el._html !== html) el.innerHTML = el._html = html; }
+let arriving = 1;      // counts the frames drawn with the ship known, till the panels are shown
+setTimeout(() => { arriving = 0; document.body.classList.remove('arriving'); }, 8000);      // never left hidden, whatever goes wrong
 function drawHud() {
   const p = me;
   const base = VOYAGE ? null : profile?.base, port = p && !VOYAGE ? friendlyPort(p.x, p.y) : null;
@@ -1765,10 +1769,12 @@ function drawHud() {
     hud.purseGold.hidden = !profile.inside;
     // the cells of her hold in use, and the coin in them (it comes home as gold if she gets out)
     const coin = coinAboard();
-    hud.cargo.textContent = `${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${profile.ship.holdMax}${coin ? ` · ${coin} gold` : ''}`;
+    // each figure keeps a set room (as wide as it can get), and at sea the coin is shown from the start, so the bar never changes width under the pointer
+    const holdMax = profile.ship.holdMax, cells = `<span class="num" style="min-width:${2 * String(holdMax).length + 1}ch">${Math.round(profile.ship.cargo + weight(profile.inventory?.cargo || {}))}/${holdMax}</span>`;
+    setHTML(hud.cargo, cells + (coin || !profile.inside ? ` · <span class="aboard">${coin}</span> gold` : ''));
     hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
-    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} gold in the hold: it goes into your purse if she gets out` : '';
-    hud.stores.textContent = `${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)} items safe`;
+    hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} gold in the hold: it goes into your purse if she gets out` : profile.inside ? '' : 'Gold you find at sea is kept in the hold. It goes into your purse if she gets out.';
+    setHTML(hud.stores, `<span class="num">${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)}</span> items safe`);
     hud.outlaw.textContent = profile.outlaw ? (profile.outlawVoyage ? 'Outlaw' : `Outlaw ${Math.ceil(profile.outlaw / 60)}m`) : '';
     hud.outlaw.title = profile.outlawVoyage ? 'You attacked the Crown or its trade: the navy and the forts fire on you until this voyage ends' : '';
   }
@@ -2947,6 +2953,8 @@ async function boot() {
     inventory?.update(profile);
     quick?.update(profile, nowS() - meAt);      // with the seconds since the server last told of her, for the cooldowns
     quick?.root.classList.toggle('over', !!inventory?.open);      // over the ledger while it is open, to drag things onto
+    // the panels come into sight once they have been filled in from the server's first word (index.html: body.arriving)
+    if (arriving && me && profile && (!VOYAGE || profile.voyage) && ++arriving > 3) { arriving = 0; document.body.classList.remove('arriving'); }
     if (inventory?.open) {
       held.clear(); inside?.keys.clear(); stopAim(false); stopMortar(false);
       const v = profile?.voyage, ship = profile?.ship;

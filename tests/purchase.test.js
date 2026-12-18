@@ -4,7 +4,7 @@ import { World } from '../src/sim/world.js';
 import { holdPlan, entryId, bagOf } from '../src/sim/inventory.js';
 import { purchasePlan, saleValue, sellPrice } from '../src/sim/traders.js';
 import { orderFor } from '../src/client/order.js';
-import { traderMenu } from '../src/client/traders.js';
+import { traderMenu, sellOffered } from '../src/client/traders.js';
 
 const options={freeRoam:true,npcs:{trader:0,navy:0,raider:0}};
 const chart=new World(options).chart;
@@ -95,4 +95,28 @@ test('partial lot sell quote matches payout and stock shows filtered, folded tie
   assert.match(html,/details data-tier="2"/);
   assert.match(html,/data-item="repair"/);
   assert.doesNotMatch(html,/data-item="round_shot_1"/);
+});
+
+test('the Sell page holds its offers still: a good sold out keeps its place, marked Sold', () => {
+  const { view, send } = setup();
+  const held = sellOffered(view(), 'inez');
+  assert.ok(held.length > 1, 'the starting stash has more than one thing Inez buys');
+  const first = held[0], order = (html) => [...html.matchAll(/<article class="trader-offer[^"]*">.*?<h4>(.*?)<\/h4>/g)].map((m) => m[1]);
+  const before = order(traderMenu(view(), 'inez', 'sell', 'All', '', 0, held));
+  send({ action: 'sell', trader: 'inez', item: first, qty: view().inventory.stash[first] });
+  assert.ok(!view().inventory.stash[first], 'every lot of it was sold');
+  const after = traderMenu(view(), 'inez', 'sell', 'All', '', 0, held);
+  assert.deepEqual(order(after), before, 'the offers are in the same places as before the sale');
+  assert.match(after, /trader-offer locked sold.*?Sold · none left in your stash.*?<button data-action="sold"[^>]*disabled/);
+  // on the next visit the page starts fresh, without what was sold
+  assert.equal(order(traderMenu(view(), 'inez', 'sell')).length, before.length - 1);
+});
+
+test('every stock tile has a line for what is wrong, so tiles are one height', () => {
+  const { view } = setup();
+  const html = traderMenu(view(), 'mara', 'stock');
+  const tiles = html.match(/<button class="stock-tile"[\s\S]*?<\/button>/g);
+  assert.ok(tiles.length > 2);
+  for (const tile of tiles) assert.match(tile, /<span class="short"[^>]*>[^<]*<\/span><\/button>$/);
+  assert.match(html, /<span class="short" title="Short \d+ gold">Short \d+<\/span>/);
 });

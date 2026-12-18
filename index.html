@@ -52,14 +52,16 @@
   #voyageBtn { font: inherit; color: var(--ink); background: var(--ochre); border: 0; padding: 3px 7px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #nav { top: 12px; right: 12px; display: flex; gap: 10px; align-items: center; padding: 0 4px 0 0; }
   #compass { width: 128px; height: 128px; display: block; image-rendering: pixelated; }
-  .navside { display: grid; gap: 6px; justify-items: start; padding-right: 8px; }
+  /* a set width, wide enough for its longest line (Battle sails), so the panel and the log under it do not change size as the sails are set */
+  .navside { display: grid; gap: 6px; justify-items: start; padding-right: 8px; width: 126px; box-sizing: border-box; }
   #windVane { width: 104px; height: 52px; display: block; image-rendering: pixelated; }
   #voyTime span { display: block; opacity: 0.75; }
   #voyTime b { color: var(--val); font-weight: 400; font-size: 16px; }
   #voyTime.late b { color: #a6301e; animation: late 1s steps(2) infinite; }
   @keyframes late { 50% { opacity: 0.4; } }
   #voyTime[hidden], #latlon[hidden] { display: none; }
-  #engaged { align-self: center; padding: 1px 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paperHi); background: var(--red); }
+  /* a tag on the panel's lower edge: it takes no room, so nothing moves when a fight starts or is broken off */
+  #engaged { position: absolute; left: 50%; bottom: -23px; transform: translateX(-50%); white-space: nowrap; padding: 1px 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paperHi); background: var(--red); }
   #engaged b { font-weight: 400; }
   #engaged[hidden] { display: none; }
   #latlon { font-size: 11px; opacity: 0.7; }
@@ -102,6 +104,7 @@
   .shots { display: flex; gap: 4px; }
   .shots button { display: flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; line-height: 1; color: var(--val); background: transparent; border: 0; box-shadow: none !important; opacity: 0.4; transition: opacity 0.12s; padding: 2px 5px 2px 3px; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   .shots button svg { width: 16px; height: 16px; display: block; }
+  .shots button b { min-width: 2ch; text-align: left; }     /* room for two figures, so a count going from 10 to 9 does not move the buttons after it */
   .shots button:hover { opacity: 0.7; }
   .shots button.loaded { opacity: 1; }   /* the one loaded at full strength, the others faded */
   .shots button.low b { color: var(--val); } .shots button.out b { color: var(--red); }
@@ -151,8 +154,8 @@
   #logList li:first-child { border-top: 0; }
   #logList time { white-space: nowrap; font: 9px/2.1 Silkscreen, monospace; color: var(--ink); opacity: 0.6; }
   #logList .mark { text-align: center; }
-  #logList li:not(.fresh) { opacity: 0.78; }
-  #logList .fresh { font-weight: 700; }
+  #logList li:not(.fresh) { opacity: 0.7; }
+  /* new lines are told apart by their ink alone: bold would wrap them differently, and the list would jump when it wore off */
   #logList .us { color: var(--red); }
   #logList .foe { color: var(--val); }
   #logList .big { font-weight: 700; }
@@ -189,6 +192,9 @@
   .label small { font-size: 8px; opacity: 0.85; }
   #purse { top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; align-items: center; white-space: nowrap; max-width: calc(100vw - 56px); }   /* its pieces go onto a second line in a narrow window */
   #purse b { color: var(--val); font-weight: 400; }
+  /* each figure has a set room, so the bar (and the Inventory button at its end) stays where it is as the numbers change */
+  #purse #gold, #purse #cargo .num { display: inline-block; min-width: 5ch; }
+  #purse #stores .num, #purse #cargo .aboard { display: inline-block; min-width: 3ch; text-align: right; }     /* these stand before their word (0 gold), so the spare room goes in front */
   #purse .fac { padding: 0 6px; color: var(--ink); }
   #purse .outlaw { background: var(--red); color: var(--ink); padding: 0 6px; }
   #purse .outlaw:empty { display: none; }
@@ -307,6 +313,8 @@
   body.inside #damage, body.inside #debugBox, body.inside #nav, body.inside #homeMark, body.inside #keys, body.inside #touch { display: none; }
   body.inside #game { cursor: var(--saber, crosshair); }
   body.inside #log { display: none; }
+  /* until the first word from the server the panels hold placeholders (another ship's name, no time left): they stay out of sight till they are filled in, so they are never seen changing size */
+  body.arriving :is(.panel:not(#msg), #quickbar, #touch, #homeMark) { visibility: hidden; }
   body.inside #harbour { top: 12px; bottom: auto; max-height: calc(100vh - 120px); }
   body.inside #toast { bottom: 96px; }
   /* the quick bar (src/client/quickbar.js): six brass sockets along the bottom, with no frame round them, keys 1 to 6; placed by placeQuick() in main.js */
@@ -407,6 +415,7 @@
   }
   #keys { bottom: 12px; left: 12px; font: 10px/1.75 Silkscreen, monospace; letter-spacing: normal; max-width: min(290px, calc(100vw - 70px)); }
   #keys:not(.min) { z-index: 4; scrollbar-width: thin; max-height: min(53vh, calc(100vh - 285px)); overflow: auto; pointer-events: auto; }
+  #keys.min { width: 100vw; }      /* always as wide as it may be (max-width above), so its edge does not move as the hint under it changes */
   #keys b { display: inline-block; min-width: 6.4em; color: var(--val); }
   #keysToggle { display: block; width: 100%; font: 12px/1.6 Silkscreen, monospace; text-align: left; color: var(--red); background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; pointer-events: auto; cursor: var(--saber-hot, pointer); }
   #keysToggle { position: sticky; top: 0; background: var(--paper); }
@@ -625,7 +634,7 @@
 <link rel="stylesheet" href="src/client/inventory.css">
 <link rel="stylesheet" href="src/client/voyagemap.css">
 </head>
-<body>
+<body class="arriving">
 <canvas id="game" aria-label="Your ship on the Caribbean sea"></canvas>
 <canvas id="raidLayer" aria-hidden="true"></canvas>
 <canvas id="aimLayer" aria-hidden="true"></canvas>

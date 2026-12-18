@@ -16,7 +16,17 @@ export function slotPips(id,cls='item-slots'){
  const n=d.work.length,title=`${GRADES[d.grade].name}: ${n} of ${d.grade} part socket${d.grade>1?'s':''} filled${n?` (${d.work.map(w=>WORK[w].name).join(', ')})`:''}`;
  return `<span class="${cls}" title="${esc(title)}" aria-label="${esc(title)}">${Array.from({length:d.grade},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`;
 }
-export function traderMenu(p,id,section='stock', filter='All', inventory='', pick=0) {
+/** What a trader's Sell page offers to buy, in the order it is shown: trade goods first, then rare finds. */
+export function sellOffered(p,id) {
+ const stash=p.inventory.stash;
+ return [...Object.entries(stash).filter(([item,n])=>n>0&&!isRare(item)&&buys(id,item)).sort(([a],[b])=>(ownerOf(a)===id?0:1)-(ownerOf(b)===id?0:1)),
+   ...Object.entries(stash).filter(([item,n])=>n>0&&isRare(item))].map(([item])=>item);
+}
+/**
+ * `held` is what the Sell page has offered since it was opened (the ledger keeps it): a good sold out since then keeps its
+ * place, marked Sold, so the next offer does not slide under the pointer and get sold by a second click.
+ */
+export function traderMenu(p,id,section='stock', filter='All', inventory='', pick=0, held=[]) {
  if(!TRADERS[id])return `<div class="trader-intro"><small>THE HIDEOUT EXCHANGE</small><h3>Choose a trader</h3><p>Sell wanted goods and complete contracts to unlock more stock.</p></div><div class="trader-directory">${Object.entries(TRADERS).map(([key,t])=>{const s=progress(p.traders?.[key],key);return `<button class="trader-door" data-action="trader" data-trader="${key}">${portrait(key)}<span><small>${esc(t.role)}</small><strong>${esc(t.name)}</strong><em>Tier ${roman(s.tier)} · ${s.rep} reputation</em></span></button>`;}).join('')}</div>`;
  const t=TRADERS[id],state=progress(p.traders?.[id],id),stash=p.inventory.stash;
  const next=TIERS[state.tier];
@@ -37,7 +47,7 @@ export function traderMenu(p,id,section='stock', filter='All', inventory='', pic
      aria-label="${esc(d.name)} · ${d.price} gold${reason?' · '+reason:''}" aria-disabled="${locked}">
      <img src="assets/inventory/${ship?o.item+'-deck':iconFor(o.item)}.png" alt="">
      <span class="stock-count">×${def?.count||1}</span><strong>${esc(d.name)}</strong><span class="price">${d.price} gold</span>
-     ${reason?`<span class="short">${reason}</span>`:''}</button>`;
+     <span class="short"${reason?` title="${reason}"`:''}>${reason.replace(/^(Short \d+) gold$/,'$1')}</span></button>`;
  };
  const offers=t.offers.filter(o=>filter==='All'||category(o)===filter);
  const available=offers.filter(o=>o.tier<=state.tier);
@@ -59,12 +69,15 @@ export function traderMenu(p,id,section='stock', filter='All', inventory='', pic
        <div class="sc-acts">${button(locked?'Locked':`Buy · ${d.price} gold`,'reviewOrder',`data-item="${o.item}" data-trader="${id}"`,!!reason)}${reason?`<span class="short">${esc(reason)}</span>`:'<small>Joins your fleet; your active ship stays as she is.</small>'}</div>`;
    return shipCarousel({label:'Ships for sale',action:'brokerPick',index:i,tabs:t.offers.map(q=>offerInfo(id,q).name),ship:{cls:o.item,loadout:defaultLoadout(o.item)},card});
  };
- const sell=Object.entries(stash).filter(([item,n])=>n>0&&!isRare(item)&&buys(id,item)).sort(([a],[b])=>(ownerOf(a)===id?0:1)-(ownerOf(b)===id?0:1)).map(([item,n])=>{const each=sellPrice(item,p.traders,id,p.faction),fenced=ownerOf(item)!==id,one=saleValue(p.inventory,item,1,each),all=saleValue(p.inventory,item,n,each);return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${fenced?`<small>${esc(TRADERS[ownerOf(item)].name)} pays more</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold per full lot</p>${button('Sell one · '+one+' gold','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${all} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;}).join('');
+ const onOffer=sellOffered(p,id),shown=[...held.filter(item=>!stash[item]||onOffer.includes(item)),...onOffer.filter(item=>!held.includes(item))];
+ const soldRow=(item,tag)=>`<article class="trader-offer locked sold"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${tag?`<small>${tag}</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>Sold · none left in your stash</p>${button('Sold','sold','',true)}</div></article>`;
+ const sell=shown.filter(item=>!isRare(item)).map(item=>[item,stash[item]||0]).map(([item,n])=>{if(!n)return soldRow(item,ownerOf(item)!==id?`${esc(TRADERS[ownerOf(item)].name)} pays more`:'');const each=sellPrice(item,p.traders,id,p.faction),fenced=ownerOf(item)!==id,one=saleValue(p.inventory,item,1,each),all=saleValue(p.inventory,item,n,each);return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${fenced?`<small>${esc(TRADERS[ownerOf(item)].name)} pays more</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold per full lot</p>${button('Sell one · '+one+' gold','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${all} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;}).join('');
  // rare finds (src/sim/rares.js): who wants each is for the captain to find out by showing it round
  // its rarity, in its color, where a tag names it
  const kind=item=>`<b class="rarity" style="color:${RARITIES[RARES[item].rarity].color}">${RARITIES[RARES[item].rarity].name.toUpperCase()} FIND</b>`;
  const notes=p.rares||{},sellRow=(item,n,each,tag,extra='')=>`<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${tag?`<small>${tag}</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold each${extra}</p>${button('Sell one','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${n*each} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;
- const curios=Object.entries(stash).filter(([item,n])=>n>0&&isRare(item)).map(([item,n])=>{
+ const curios=shown.filter(isRare).map(item=>[item,stash[item]||0]).map(([item,n])=>{
+  if(!n)return soldRow(item,kind(item));
   const known=notes.known?.[item],refused=notes.tried?.[item]?.includes(id),name=esc(ITEMS[item].name);
   if(known===id)return sellRow(item,n,sellPrice(item,p.traders,id,p.faction),`${kind(item)} · WANTED HERE`,` · ${rareRep(item)} reputation each`);
   if(known&&id!=='tom')return '';

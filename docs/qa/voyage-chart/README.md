@@ -27,7 +27,8 @@ Keep the CSS aspect ratio in sync with the generated width and row count.
 
 The chart carries no pictures: the owner found both drawn sprites and engravings taken from period charts
 sat apart from the map. What ties land and sea together is the grid (meridians and parallels every fifteen
-degrees, the Line and the tropics), ruled across both in `paintChart` and broken only by the inked coast.
+degrees, the Line and the tropics) and the rose's rhumbs, ruled across both in `paintChart`, fainter
+ashore and broken only by the inked coast.
 
 For a new voyage, define its bounds, traffic, sites and size in `src/sim/maps.js`.
 Check the short label in `src/client/voyagemap.js` and pin clearance at both widths.

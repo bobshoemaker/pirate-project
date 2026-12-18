@@ -9,7 +9,7 @@
  *     public page.
  * Every order goes to the server ({ t: 'cmd', c: 'side' | 'tally' }); what it says back comes as a toast.
  */
-import { JOIN_FEE, LETTER, FENCE_BONUS, TITLES, NOTORIETY, RAIDER_BOUNTY, sideName, pardonPrice } from '../sim/sides.js';
+import { JOIN_FEE, LETTER, FENCE_BONUS, TITLES, NOTORIETY, TIERS, RAIDER_BOUNTY, sideName, pardonPrice } from '../sim/sides.js';
 import { FACTIONS } from '../sim/factions.js';
 
 /** The people who stand for each side at home. */
@@ -64,7 +64,14 @@ function titleProgress(sd) {
 function notorietyText(sd) {
   if (!sd.tier) return sd.notoriety > 0 ? 'The Crown has heard of you, no more' : 'The Crown has nothing against you';
   const hunt = sd.hunters === 1 ? 'a warship hunts you' : `a squadron of ${sd.hunters} hunts you`;
-  return `${sd.tier}: ${hunt} on every voyage${sd.bounty ? `, and ${sd.bounty} gold is on your head` : sd.pause ? '; your bounty was claimed lately' : ''}`;
+  return `${sd.tier}: ${hunt} on every voyage${sd.bounty ? `, and ${sd.bounty} gold is on your head` : ''}`;
+}
+
+/** How notoriety moves, and how far she is from the next level of it. */
+function notorietyRule(sd) {
+  const next = TIERS.find((t) => t.at > sd.notoriety);
+  const rule = `+${NOTORIETY.voyage} for each voyage you get home from with a crime; −${NOTORIETY.claimed} when a captain claims your bounty`;
+  return next ? `${rule}. ${next.at - sd.notoriety} more to ${next.name}.` : `${rule}.`;
 }
 
 /** The card the badge shows: her side and title, her standing, her next title and her notoriety. */
@@ -77,8 +84,8 @@ export function recordCard(profile) {
   let html = `<h3 style="color:${f.color === '#f3e9cf' ? 'var(--ink)' : 'var(--val)'}">${esc(head)}</h3>`;
   html += `<p class="kv"><span>Crown standing</span><b>${sd.standing.crown}</b></p><p class="kv"><span>Brethren standing</span><b>${sd.standing.pirate}</b></p>`;
   if (tp) html += `<p class="small">${esc(tp.text)}</p>${gauge(tp.share, 'Progress to the next title')}`;
-  html += `<p class="kv"><span>Notoriety</span><b>${Math.floor(sd.notoriety)} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}`;
-  html += `<p class="small">${esc(notorietyText(sd))}</p>`;
+  html += `<p class="kv"><span>Notoriety</span><b>${sd.notoriety} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}`;
+  html += `<p class="small">${esc(notorietyText(sd))}</p><p class="small">${esc(notorietyRule(sd))}</p>`;
   if (sd.faction === 'none') html += '<p class="small">Take a side at home, with the Crown’s agent or the Brethren’s agent.</p>';
   return html;
 }
@@ -108,12 +115,12 @@ export function sidePanel(id, profile, board) {
     if (id === 'crown' && !letter) html += '<p class="small">A letter of marque found aboard a warship is taken in place of the fee.</p>';
   }
   if (id === 'crown') {
-    html += `<h3>Notoriety</h3><p class="kv"><span>Notoriety</span><b>${Math.floor(sd.notoriety)} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}<p class="small">${esc(notorietyText(sd))}</p>`;
+    html += `<h3>Notoriety</h3><p class="kv"><span>Notoriety</span><b>${sd.notoriety} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}<p class="small">${esc(notorietyText(sd))}</p><p class="small">${esc(notorietyRule(sd))}</p>`;
     if (sd.notoriety > 0) {
       if (sd.faction === 'pirate') html += '<p class="small">The Crown pardons none of the Brethren.</p>';
       else {
-        const ten = Math.min(10, Math.ceil(sd.notoriety));
-        const all = Math.ceil(sd.notoriety);
+        const ten = Math.min(10, sd.notoriety);
+        const all = sd.notoriety;
         const p10 = pardonPrice({ standing: sd.standing }, ten);
         html += '<div class="acts">';
         if (all > ten) html += btn(`Buy a pardon for ${ten} points · ${p10} gold`, { do: 'pardon', points: ten }, 'alt', profile.gold < p10 ? `You have ${profile.gold} gold` : '');

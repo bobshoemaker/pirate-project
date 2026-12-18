@@ -12,10 +12,10 @@
  * At a season's end the top captain of each roll is given that season's title (sides.js SEASON_TITLES), to keep. A
  * profile in play when that happens gets it the next time it is loaded (pendingHonors).
  */
-import { SIDES, seasonOf, seasonEnds, tierOf, bountyOf, titleOf, SEASON_TITLES } from '../src/sim/sides.js';
+import { SIDES, TIERS, seasonOf, seasonEnds, tierOf, bountyOf, titleOf, SEASON_TITLES } from '../src/sim/sides.js';
 
 export const TALLY_SIZE = 20;
-const WANTED_AT = 50;
+const WANTED_AT = TIERS.find((t) => t.name === 'Wanted').at;     // the wanted list: Wanted and Most Wanted
 
 /** Words no name on a public page may hold. Small on purpose: the owner hides the rest by hand. */
 const BAD = ['fuck', 'shit', 'cunt', 'nigg', 'fag', 'rape', 'nazi', 'hitler', 'whore', 'slut', 'retard', 'kike', 'spic', 'chink', 'cock', 'dick', 'pussy', 'bitch'];

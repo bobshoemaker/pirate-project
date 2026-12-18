@@ -12,11 +12,12 @@
  * Standing: what she does at sea moves her standing with both sides at once (STANDING), and it stays even if she is
  * sunk afterward. It counts toward the season too (the Tally, server/tally.js), and earns titles with her own side.
  *
- * Notoriety (0 to 100): how much the Crown wants her dead. It is slow on purpose, the work of many voyages. Her crimes on
- * a voyage (CRIME) are only reported once she gets home with them, and no more than NOTORIETY.cap of them a voyage, less
- * the more notorious she is already (gain). Being sunk costs her a little of it, being sunk by a captain who claims her
- * bounty more, and a quiet voyage a point. Enough of it, and the Crown sends hunters after her (Voyage.updateHunters) and
- * puts a price on her head that another captain is paid in coin in his hold when he sinks her (claimBounty).
+ * Notoriety (0 to 100): how much the Crown wants her dead. It is slow on purpose, the work of many voyages, and kept
+ * simple: a point for each voyage she gets home from with a crime on it (CRIME), however many, and NOTORIETY.claimed
+ * off when another captain sinks her and claims her bounty. Sunk by anyone else, that voyage's crimes are just never
+ * reported. A pardon from the Crown's agent buys it down. Enough of it, and the Crown sends hunters after her
+ * (Voyage.updateHunters) and puts a price on her head that another captain is paid in coin in his hold when he sinks
+ * her (claimBounty).
  */
 import { ITEMS, takeLots } from './inventory.js';
 
@@ -35,24 +36,27 @@ export const STANDING = Object.freeze({
   raid_town: [-6, 5],                         // a town or village sacked
   sink_wanted: [6, 0],                        // a captain with a price on her head sunk
 });
-/** What each deed is worth as a crime, toward notoriety (counted when she gets home, NOTORIETY.cap at most a voyage). */
-export const CRIME = Object.freeze({ sink_merchant: 1, sink_navy: 2, treasure: 2, raid_fort: 3, raid_town: 2 });
-/** How notoriety moves. See gain() and the module comment. Tuned so Most Wanted is the work of dozens of voyages. */
-export const NOTORIETY = Object.freeze({ max: 100, cap: 4, slow: 175, sunk: 2, quiet: 1, claimed: 10, pause: 3 });
+/** The deeds that are crimes to the Crown: any of them on a voyage she gets home from is a point of notoriety. */
+export const CRIME = Object.freeze(new Set(['sink_merchant', 'sink_navy', 'treasure', 'raid_fort', 'raid_town']));
+/**
+ * How notoriety moves (the module comment): voyage, what a voyage with a crime adds once she is home; claimed, what
+ * comes off when a captain claims her bounty. Most Wanted is NOTORIETY.max: a hundred voyages at the very least.
+ */
+export const NOTORIETY = Object.freeze({ max: 100, voyage: 1, claimed: 3 });
 /**
  * What the Crown does about her at each level. hunters: how many it sends, heaviest first; bounty: the price on her head.
  */
 export const TIERS = Object.freeze([
   { at: 0, name: null, hunters: 0, bounty: 0 },
-  { at: 25, name: 'Noticed', hunters: 1, bounty: 0 },
-  { at: 50, name: 'Wanted', hunters: 2, bounty: 300 },
-  { at: 75, name: 'Most Wanted', hunters: 3, bounty: 600 },
+  { at: 10, name: 'Noticed', hunters: 1, bounty: 0 },
+  { at: 40, name: 'Wanted', hunters: 2, bounty: 300 },
+  { at: 100, name: 'Most Wanted', hunters: 3, bounty: 600 },
 ]);
 /** Who can cash a bounty, and how much of it: the Crown pays its own in full, an Unaligned captain half, a pirate nothing. */
 export const BOUNTY_SHARE = Object.freeze({ crown: 1, none: 0.5, pirate: 0 });
 export const RAIDER_BOUNTY = 40;              // the Crown's prize money for a raider sunk or taken by a privateer
 export const CLAIM_GAP = 24 * 3600 * 1000;    // one captain claims the same wanted captain at most once a day
-export const PARDON_GOLD = 10;                // a point of notoriety, at the Crown's agent (less with Crown standing)
+export const PARDON_GOLD = 25;                // a point of notoriety (a voyage's worth), at the Crown's agent (less with Crown standing)
 
 /** Titles: earned with the side she is sworn to, by her standing with it. */
 export const TITLES = Object.freeze({
@@ -80,16 +84,18 @@ export function initSides(profile, now = Date.now()) {
   if (!profile.sides || profile.sides.v !== 1) {
     profile.faction = 'none';
     profile.standing = { crown: 0, pirate: 0 };
-    profile.sides = { v: 1, notoriety: 0, season: { id: seasonOf(now), crown: 0, pirate: 0 }, honors: [], title: null, pause: 0, claims: {}, log: [] };
+    profile.sides = { v: 1, counted: 2, notoriety: 0, season: { id: seasonOf(now), crown: 0, pirate: 0 }, honors: [], title: null, claims: {}, log: [] };
   }
   const S = profile.sides;
   if (!SIDES.includes(profile.faction)) profile.faction = 'none';
   profile.standing = { crown: Number(profile.standing?.crown) || 0, pirate: Number(profile.standing?.pirate) || 0 };
-  S.notoriety = clamp(Number(S.notoriety) || 0, 0, NOTORIETY.max);
+  // notoriety was counted another way for a day (fractions, 75 for Most Wanted): that count is let go
+  if (S.counted !== 2) { S.notoriety = 0; S.counted = 2; }
+  S.notoriety = clamp(Math.round(Number(S.notoriety) || 0), 0, NOTORIETY.max);
   S.honors = Array.isArray(S.honors) ? S.honors : [];
   S.claims ||= {};
   S.log = Array.isArray(S.log) ? S.log.slice(0, LOG_MAX) : [];
-  S.pause = Math.max(0, S.pause | 0);
+  delete S.pause;
   rollSeason(profile, now);
   return S;
 }
@@ -108,13 +114,8 @@ export function tierOf(n) {
   for (const x of TIERS) if (n >= x.at) t = x;
   return t;
 }
-/** The price on her head now: none while a claim on her is fresh (NOTORIETY.pause voyages). */
-export const bountyOf = (profile) => (profile?.sides?.pause > 0 ? 0 : tierOf(profile?.sides?.notoriety || 0).bounty);
-
-/** What a voyage's crimes add to her notoriety once she is home with them: less the more notorious she is already. */
-export function gain(n, crimes) {
-  return Math.min(NOTORIETY.cap, crimes) * Math.max(0, 1 - n / NOTORIETY.slow);
-}
+/** The price on her head now. */
+export const bountyOf = (profile) => tierOf(profile?.sides?.notoriety || 0).bounty;
 
 /** Write a line in her record of what moved her standing and notoriety (shown in the ledger and after a voyage). */
 function note(profile, text, now) {
@@ -145,7 +146,7 @@ export function sideDeed(p, kind, what = '', now = Date.now()) {
   const v = p.voyage;
   if (v && !v.done) {
     (v.sides ||= []).push(line);
-    if (CRIME[kind]) v.crimes = (v.crimes || 0) + CRIME[kind];
+    if (CRIME.has(kind)) v.crimes = (v.crimes || 0) + 1;
   }
   return d;
 }
@@ -159,23 +160,18 @@ export function bankNotoriety(p, result, now = Date.now()) {
   if (!prof) return null;
   initSides(prof, now);
   const S = prof.sides, v = p.voyage || {}, was = S.notoriety, crimes = v.crimes || 0;
-  if (result === 'escaped') {
-    S.notoriety = crimes > 0 ? S.notoriety + gain(S.notoriety, crimes) : S.notoriety - NOTORIETY.quiet;
-    if (crimes > 0 && S.pause > 0) S.pause--;
-  } else {
-    S.notoriety -= NOTORIETY.sunk;
-  }
-  S.notoriety = clamp(Math.round(S.notoriety * 10) / 10, 0, NOTORIETY.max);
-  const change = Math.round((S.notoriety - was) * 10) / 10;
-  if (change) note(prof, `${signed(change)} notoriety: ${result === 'escaped' ? (crimes ? 'word of your voyage reaches the Crown' : 'a quiet voyage') : 'you were sunk'}`, now);
+  // only a voyage she gets home from is reported; sunk, its crimes go down with her
+  if (result === 'escaped' && crimes > 0) S.notoriety = clamp(S.notoriety + NOTORIETY.voyage, 0, NOTORIETY.max);
+  const change = S.notoriety - was;
+  if (change) note(prof, `${signed(change)} notoriety: word of your voyage reaches the Crown`, now);
   const before = tierOf(was), after = tierOf(S.notoriety);
   return { was, now: S.notoriety, change, tier: after.name, rose: after.at > before.at ? after.name : null };
 }
 
 /**
  * She sank a captain: the Crown pays what is on that captain's head, to her side's share (BOUNTY_SHARE), unless she
- * claimed this one in the last day or they set out together. Returns the gold, or 0. The victim's notoriety falls, and
- * no bounty is set on her again for NOTORIETY.pause voyages with crimes.
+ * claimed this one in the last day or they set out together. Returns the gold, or 0. The victim's notoriety falls by
+ * NOTORIETY.claimed whoever claims it.
  */
 export function claimBounty(killer, victim, now = Date.now()) {
   const kp = killer?.profile, vp = victim?.profile;
@@ -188,9 +184,8 @@ export function claimBounty(killer, victim, now = Date.now()) {
   if (together) return { gold: 0, why: 'You set out together: the Crown pays nothing for that' };
   if (now - last < CLAIM_GAP) return { gold: 0, why: 'You claimed that bounty lately: the Crown pays once a day' };
   const share = BOUNTY_SHARE[kp.faction] ?? 0;
-  // the claim stands whoever sank her: her notoriety falls and the price is off her head for a while
+  // the claim stands whoever sank her: her notoriety falls
   vp.sides.notoriety = clamp(vp.sides.notoriety - NOTORIETY.claimed, 0, NOTORIETY.max);
-  vp.sides.pause = NOTORIETY.pause;
   note(vp, `-${NOTORIETY.claimed} notoriety: the bounty on you was claimed by ${kp.name}`, now);
   if (!share) return { gold: 0, why: 'The Crown pays no bounty to the Brethren' };
   kp.sides.claims[vp.uid] = now;
@@ -237,9 +232,9 @@ export function sidesSummary(profile, now = Date.now()) {
   const S = profile.sides, t = tierOf(S.notoriety);
   return {
     faction: profile.faction, standing: { ...profile.standing }, season: { ...S.season, ends: seasonEnds(S.season.id) },
-    notoriety: S.notoriety, tier: t.name, bounty: bountyOf(profile), hunters: t.hunters, pause: S.pause,
+    notoriety: S.notoriety, tier: t.name, bounty: bountyOf(profile), hunters: t.hunters,
     title: titleOf(profile), titles: titlesOf(profile), next: nextTitle(profile), honors: S.honors.slice(),
-    log: S.log.slice(0, 8), hideWeb: !!S.hideWeb, pardon: pardonPrice(profile, Math.ceil(S.notoriety)),
+    log: S.log.slice(0, 8), hideWeb: !!S.hideWeb, pardon: pardonPrice(profile, S.notoriety),
   };
 }
 
@@ -294,12 +289,12 @@ export function sideCommand(p, msg, say, now = Date.now()) {
   }
   if (msg.do === 'pardon') {
     if (prof.faction === 'pirate') return say('The Crown pardons none of the Brethren');
-    const points = Math.min(Math.ceil(S.notoriety), Math.max(1, Math.floor(Number(msg.points) || Math.ceil(S.notoriety))));
+    const points = Math.min(S.notoriety, Math.max(1, Math.floor(Number(msg.points) || S.notoriety)));
     if (!(S.notoriety > 0)) return say('The Crown has nothing against you');
     const cost = pardonPrice(prof, points);
     if (prof.gold < cost) return say(`A pardon for that costs ${cost} gold`);
     prof.gold -= cost;
-    S.notoriety = clamp(Math.round((S.notoriety - points) * 10) / 10, 0, NOTORIETY.max);
+    S.notoriety = clamp(S.notoriety - points, 0, NOTORIETY.max);
     note(prof, `-${points} notoriety: a pardon bought for ${cost} gold`, now);
     return say(`Pardoned for ${cost} gold`);
   }

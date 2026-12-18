@@ -906,18 +906,18 @@ export class Inventory {
     if (s.hull < 100) changes.push(`Hull ${Math.ceil(st.hullMax * Math.max(0, s.hull) / 100)} → ${st.hullMax}`);
     if (sails < 1) changes.push(`Sails ${Math.round(sails * 100)}% → 100%`);
     if (!changes.length) changes.push('Guns and gear made good');
-    const short = cost > p.gold ? `<br>Need ${cost - p.gold} more gold` : '';
-    return `<div class="yard-job"><span>${changes.join(' · ')}${short}</span>${button(`Repair · ${cost} gold`, 'repair', '', cost > p.gold)}</div>`;
+    const short = cost > p.gold ? `<br><b>Need ${cost - p.gold} more gold</b>` : '';
+    return `<div class="yard-job">${button(`Repair · ${cost} gold`, 'repair', `title="${esc(changes.join(' · '))}"`, cost > p.gold)}<small>${changes.join(' · ')}${short}</small></div>`;
   }
   serviceJob(p, st) {
     const s = p.ship, cost = p.serviceCost ?? servicePrice(s, st);
-    if (!cost) return '<div class="yard-job"><span>Crew and fitted spares ready</span></div>';
+    if (!cost) return '';
     const changes = [];
     if (s.crew < s.crewMax) changes.push(`Crew ${Math.floor(s.crew)} → ${s.crewMax}`);
     if (s.wounded) changes.push(`Wounded ${s.wounded} → 0`);
     if ((s.spares || 0) < st.jury) changes.push(`Spare spars ${s.spares || 0} → ${st.jury}`);
-    const short = cost > p.gold ? `<br>Need ${cost - p.gold} more gold` : '';
-    return `<div class="yard-job"><span>${changes.join(' · ')}${short}</span>${button(`Recrew & provision · ${cost} gold`, 'service', '', cost > p.gold)}</div>`;
+    const short = cost > p.gold ? `<br><b>Need ${cost - p.gold} more gold</b>` : '';
+    return `<div class="yard-job">${button(`Recrew · ${cost} gold`, 'service', `title="${esc(changes.join(' · '))}"`, cost > p.gold)}<small>${changes.join(' · ')}${short}</small></div>`;
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
@@ -1099,7 +1099,9 @@ export class Inventory {
     // her condition, and how laden she is: the weight of what is in her hold against what she can carry (a full hold costs her some speed)
     const worn = (h) => h <= 0.25 ? 'critical' : h <= 0.5 ? 'worn' : '';
     const load = Math.round((s.itemCargoWeight || 0) + (s.cargo || 0)), laden = load / st.cargoWeightMax;
-    condition.innerHTML = `<div class="condition-badges">${[
+    // at home, the yard's jobs (repairs, recrewing) on top of the card, over the gauges they would fill
+    const jobs = home ? this.servicePreview(p, st) : '';
+    condition.innerHTML = `${jobs ? `<div class="yard-jobs">${jobs}</div>` : ''}<div class="condition-badges">${[
       ['hull','Hull',`${Math.ceil(st.hullMax*Math.max(0,s.hull)/100)} / ${st.hullMax}`,s.hull/100,worn(s.hull/100)],
       ['sails','Sails',`${Math.round(sailHealth*100)}%`,sailHealth,worn(sailHealth)],
       ['crew','Crew',`${Math.floor(s.crew)} / ${s.crewMax}`,s.crew/s.crewMax,worn(s.crew/s.crewMax)],
@@ -1113,7 +1115,7 @@ export class Inventory {
     // under the row: what is running out (a boost, the repair cooldown) and, at home, the yard's service
     P.info.innerHTML = `<p class="vessel-facts">${s.boostLeft > 0 ? `<span class="buff">Speed boost · ${Math.ceil(s.boostLeft)}s</span>` : ''}${s.repairCooldown > 0 ? `<span class="buff">Repair cooldown · ${Math.ceil(s.repairCooldown)}s</span>` : ''}${[
       ['grogLeft', 'Grog · guns load faster'], ['smokeLeft', 'In smoke'], ['tallowLeft', 'Bottom greased'], ['douseLeft', 'Deck awash'], ['mendCooldown', 'Hands busy'],
-    ].map(([k, say]) => s[k] > 0 ? `<span class="buff">${say} · ${Math.ceil(s[k])}s</span>` : '').join('')}${s.wounded > 0 ? `<span class="buff">${s.wounded} wounded below</span>` : ''}</p><div class="vessel-acts">${home ? this.servicePreview(p, st) : ''}</div>`;
+    ].map(([k, say]) => s[k] > 0 ? `<span class="buff">${say} · ${Math.ceil(s[k])}s</span>` : '').join('')}${s.wounded > 0 ? `<span class="buff">${s.wounded} wounded below</span>` : ''}</p>`;
     P.layout.dataset.page = page;
     P.tabs.hidden = !home;
     if (home) P.tabs.innerHTML = [['stash','Ship'],['merchant','Traders'],['fleet','Fleet']].map(([key,label])=>

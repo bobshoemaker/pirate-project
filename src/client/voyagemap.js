@@ -244,6 +244,24 @@ const facts = [
   ['duration', 'Time limit', 'trim'], ['players', 'Players', 'crew'],
 ];
 
+/**
+ * A corner of the chart with a voyage's seal on it, for the departure review: a canvas `w` by `h` chart pixels
+ * (drawn at two screen pixels to the pixel) and the seal, in one element.
+ */
+export function chartVignette(m, w = 104, h = 62) {
+  const { west, east, north, south } = m.bounds, [u, v] = drawnAt((west + east) / 2, (north + south) / 2);
+  const px = u * width, py = v * height;
+  const x0 = Math.round(Math.max(0, Math.min(width - w, px - w / 2))), y0 = Math.round(Math.max(0, Math.min(height - h, py - h / 2)));
+  const el = document.createElement('div'), canvas = document.createElement('canvas'), seal = document.createElement('span');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').putImageData(paintChart(), -x0, -y0);
+  seal.className = 'chart-seal';
+  seal.style.left = `${(px - x0) / w * 100}%`; seal.style.top = `${(py - y0) / h * 100}%`;
+  el.className = 'chart-vignette';
+  el.append(canvas, seal);
+  return el;
+}
+
 /** Display the selected map in the ledger. Hover and keyboard focus preview
  * other waters without changing the pinned destination. */
 export function mountVoyageMap(dialog, { maps, previous, details }) {

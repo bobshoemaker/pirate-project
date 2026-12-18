@@ -145,7 +145,8 @@ export function collide(ships, near, now, contacts, emit, hit, touch, apart = ()
             // an iron ram (a fitting): what she runs into bow first takes RAM_HARM the blow, and her own bow RAM_SELF of it
             const ram = (st.part === 'bow' && s.stats?.ram ? RAM_SELF * (s.stats.ramSelf ?? 1) : 1) * (ost.part === 'bow' && other.stats?.ram ? RAM_HARM * (other.stats.ramHarm ?? 1) : 1);
             const p = pts * st.k * share * ram * (s.hullScale ?? 1);
-            if (p > 0.05) hit(s, s === rammed ? rammer : null, p, st.part, other, close);
+            // (the last word: whether it was the other's iron ram that struck her, which no one fits by accident)
+            if (p > 0.05) hit(s, s === rammed ? rammer : null, p, st.part, other, close, ost.part === 'bow' && !!other.stats?.ram);
           }
           // the strength of the blow on a 0..1 scale, for the eye and the ear
           const power = clamp(Math.sqrt(mu) * close / 55, 0, 1);

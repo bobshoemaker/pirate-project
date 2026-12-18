@@ -15,7 +15,8 @@
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
 import { LOOT_SPEED, weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
-import { mountVoyageMap } from './client/voyagemap.js';
+import { mountVoyageMap, chartVignette } from './client/voyagemap.js';
+import { ShipView as ShipPortrait } from './client/shipview.js';
 import { departureReview, manifestFor, voyageDetails } from './client/departure.js';
 import { Inventory } from './client/inventory.js';
 import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
@@ -2243,22 +2244,29 @@ async function askSeas() {
     seas = await r.json();
   } catch { return; }
   if (!voyagePicker.open) return;
-  if (selectedMap) { const q = voyagePicker.querySelector('.company'), info = chartDetails(selectedMap); if (q) q.textContent = info.line; const head = voyagePicker.querySelector('.players'); if (head) head.textContent = info.players; }
+  if (selectedMap) { const q = voyagePicker.querySelector('.company'), info = chartDetails(selectedMap); if (q) q.lastElementChild.textContent = info.line; const head = voyagePicker.querySelector('.players'); if (head) head.textContent = info.players; }
   else chartView?.refresh();
 }
 const chartDetails = m => voyageDetails(m, net?.mode === 'offline' ? Number(params.get('minutes')) : undefined, seaFor(m));
-let selectedMap = null, reviewKey = '';
+let selectedMap = null, reviewKey = '', reviewShip = null;
 const loadoutKey = (p) => JSON.stringify([p.fleet?.activeId, p.ship.loadout, p.inventory.layout, p.ship.crew, Math.ceil(p.ship.hull)]);
 function reviewVoyage(m) {
   voyagePicker.classList.remove('chart-open');
+  voyagePicker.classList.add('review-open');
   selectedMap = m;
   reviewKey = loadoutKey(profile);
   voyagePicker.innerHTML = departureReview(m, profile, esc, chartDetails(m));
+  // her portrait as she will sail (the ledger's, src/client/shipview.js) and the corner of the chart she is bound for
+  reviewShip ||= new ShipPortrait();
+  voyagePicker.querySelector('[data-stage]').append(reviewShip.el);
+  reviewShip.update(profile.ship, {}, { home: false });
+  voyagePicker.querySelector('[data-chart]').append(chartVignette(m));
   voyagePicker.scrollTop = 0;
   voyagePicker.querySelector('h2').focus({ preventScroll: true });
 }
 function chooseMap(previous) {
   selectedMap = null;
+  voyagePicker.classList.remove('review-open');
   voyagePicker.classList.add('chart-open');
   voyagePicker.scrollTop = 0;
   chartView = mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });
@@ -2999,7 +3007,7 @@ async function boot() {
     },
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', ...(net.mode === 'online' && sessionSecret() ? { session: sessionSecret() } : {}), token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
-  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, get pin() { return pin; }, set pin(v) { pin = v; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
+  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, get pin() { return pin; }, set pin(v) { pin = v; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); }, openSides };   // handy in the console
 }
 
 boot().catch((err) => {

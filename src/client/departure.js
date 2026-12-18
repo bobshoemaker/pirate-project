@@ -1,9 +1,10 @@
 /** Voyage review uses the same partially spent lots and compatible shot as the guns. */
-import { AMMO_SUPPLIES, ITEMS, ammoLeft, canPack, entryId, entryLeft, equipmentIds, weight } from '../sim/inventory.js';
+import { AMMO_SUPPLIES, ITEMS, ammoLeft, canPack, entryId, entryLeft, equipmentIds, iconFor, weight } from '../sim/inventory.js';
 import { allowedAmmo, CLASSES } from '../ships.js';
 import { AMMO } from '../damage.js';
 import { EXIT_TIME } from '../sim/voyage.js';
 import { SIZES, SITE_KINDS } from '../sim/maps.js';
+import { CONDITION_ICONS, REVIEW_ICONS } from './pixicons.js';
 
 // Compare standing forces and potential loot across the current voyage roster.
 // Use the midpoint of each site's budget and a typical unscaled merchant hold
@@ -71,28 +72,74 @@ function sideLine(sd, esc) {
     : `Brethren${t} · raiders hold fire; the navy and forts fire on sight`;
 }
 
+// The review is laid out so that nothing in it moves when the loadout changes under it (shot packed from the
+// stash, a fitting swapped): every section is always there, and a line with nothing to say keeps its room.
+const SHARE = { Low: 34, Medium: 67, High: 100 };
+const gauge = (share, label) => `<span class="bar thin" role="img" aria-label="${label}"><i style="width:${Math.max(0, Math.min(100, share))}%"></i></span>`;
+const picture = (id) => `<img src="assets/inventory/${iconFor(id)}.png" alt="">`;
+
 export function departureReview(m, profile, esc, info = voyageDetails(m)) {
-  const { ship, fleet, voyages } = profile;
+  const { ship, fleet, voyages, sides } = profile;
   const { rounds, empty, pack, cargo, gear, cells } = manifestFor(profile);
-  const ammo = rounds.map(({ kind, count }) => esc(AMMO[kind].name) + ' × ' + count).join(' · ');
-  const goods = [...cargo].map(([id, n]) => esc(ITEMS[id].name) + ' × ' + n).join(', ');
+  const fact = (icon, label, value, share) => `<div><dt>${CONDITION_ICONS[icon]}${label}</dt><dd><strong>${value}</strong>${share ? gauge(share, `${label}: ${value}`) : ''}</dd></div>`;
+  const shot = rounds.map(({ kind, count }) => `<li class="dep-item${count ? '' : ' none'}">${picture(AMMO_SUPPLIES[kind][0])}<span>${esc(AMMO[kind].name)}</span><b>× ${count}</b></li>`).join('');
+  const goods = [...cargo].map(([id, n]) => `<li class="dep-item">${picture(id)}<span>${esc(ITEMS[id].name)}</span><b>× ${n}</b></li>`).join('');
+  const fitted = gear.map((id) => `<li class="dep-item">${picture(id)}<span>${esc(ITEMS[id].name)}</span></li>`).join('');
   const remedy = !pack ? '<button data-supplies>Buy ammo from Inez</button>'
     : pack.fits ? `<button data-pack>Pack ${esc(ITEMS[pack.item].name.toLowerCase())} × ${pack.left} from stash</button>`
-      : 'Make room in Cargo from your loadout.';
-  return `<button data-change>‹ Change map</button><h2 tabindex="-1">${esc(m.name)}</h2>
-    <p><span class="players">${esc(info.players)}</span> · ${info.duration} · Enemy presence <strong>${info.enemies}</strong> · Loot value <strong>${info.loot}</strong></p>
-    <dl>
-      <dt>Ship</dt><dd>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ' · ' + esc(fleet.activeId) : ''} · Hull ${Math.ceil(ship.hull)}% · Crew ${ship.crew}/${ship.crewMax}</dd>
-      <dt>Usable shot</dt><dd>${ammo}</dd>
-      <dt>Cargo at risk</dt><dd>${cells}/${ship.holdMax} cells · ${goods || 'Empty'}</dd>
-      <dt>Fitted gear</dt><dd>${gear.map((id) => esc(ITEMS[id].name)).join(', ')}</dd>
-      <dt>Side</dt><dd>${sideLine(profile.sides, esc)}</dd>
-    </dl>
-    ${profile.sides?.hunters ? `<div class="warning">${esc(profile.sides.tier)}: the Crown will send ${profile.sides.hunters === 1 ? 'a warship' : `a squadron of ${profile.sides.hunters}`} after you a few minutes in${profile.sides.bounty ? `, and ${profile.sides.bounty} gold is on your head for any captain who sinks you` : ''}.</div>` : ''}
-    ${empty ? `<div class="warning">No compatible shot aboard. Your broadside cannot fire. ${remedy}</div>` : ''}
-    <p><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</p>
-    <p class="company">${esc(info.line)}</p>
-    <p class="risk">Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</p>
+      : '<span>Make room in Cargo from your loadout.</span>';
+  const faction = sides?.faction === 'crown' ? 'crown' : sides?.faction === 'pirate' ? 'pirate' : 'none';
+  const row = (icon, label, share, value) => `<div class="dep-gauge">${CONDITION_ICONS[icon]}<span>${label}</span>${gauge(share, `${label} ${value}`)}<b>${value}</b></div>`;
+  return `<header class="dep-head">
+      <div class="dep-chart" data-chart aria-hidden="true"></div>
+      <div class="dep-title">
+        <small>Voyage to</small>
+        <h2 tabindex="-1">${esc(m.name)}</h2>
+        <dl class="dep-facts">
+          ${fact('guns', 'Enemy presence', info.enemies, SHARE[info.enemies])}
+          ${fact('weight', 'Loot value', info.loot, SHARE[info.loot])}
+          ${fact('trim', 'Time limit', info.duration)}
+          ${fact('crew', 'Players', `<span class="players">${esc(info.players)}</span>`)}
+        </dl>
+      </div>
+      <button data-change>‹ Change map</button>
+    </header>
+    <div class="dep-body">
+      <section class="dep-ship" aria-label="Ship">
+        <div class="dep-stage" data-stage></div>
+        <h3>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ` <small>${esc(fleet.activeId)}</small>` : ''}</h3>
+        ${row('hull', 'Hull', ship.hull, Math.ceil(ship.hull) + '%')}
+        ${row('crew', 'Crew', ship.crew / ship.crewMax * 100, ship.crew + '/' + ship.crewMax)}
+        ${row('weight', 'Hold', cells / ship.holdMax * 100, cells + '/' + ship.holdMax + ' cells')}
+      </section>
+      <div class="dep-lists">
+        <section>
+          <h3>Usable shot</h3>
+          <ul>${shot}</ul>
+          <p class="dep-status${empty ? ' warning' : ''}">${empty ? `<span>No compatible shot aboard. Your broadside cannot fire.</span> ${remedy}` : `${REVIEW_ICONS.ready}<span>Shot aboard for your guns.</span>`}</p>
+        </section>
+        <section>
+          <h3>Cargo at risk</h3>
+          <ul class="dep-cargo">${goods || '<li class="dep-empty">Empty</li>'}</ul>
+        </section>
+        <section>
+          <h3>Fitted gear</h3>
+          <ul>${fitted}</ul>
+        </section>
+        <section>
+          <h3>Side</h3>
+          <p class="dep-side">${REVIEW_ICONS[faction]}<span>${sideLine(sides, esc)}</span></p>
+        </section>
+      </div>
+    </div>
+    ${sides?.hunters ? `<div class="warning">${esc(sides.tier)}: the Crown will send ${sides.hunters === 1 ? 'a warship' : `a squadron of ${sides.hunters}`} after you a few minutes in${sides.bounty ? `, and ${sides.bounty} gold is on your head for any captain who sinks you` : ''}.</div>` : ''}
     ${voyages?.made ? `<details><summary>Voyage record</summary>${voyages.escaped} escapes in ${voyages.made} voyages · Best haul ${voyages.best.toLocaleString('en')} gold</details>` : ''}
-    <footer><button data-loadout>Back to loadout</button><button data-sail>Set Sail${empty ? ' without ammo' : ''}</button></footer>`;
+    <div class="dep-foot">
+      <div class="dep-rules">
+        <p>${REVIEW_ICONS.exit}<span><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</span></p>
+        <p class="company">${CONDITION_ICONS.crew}<span>${esc(info.line)}</span></p>
+        <p class="risk">${REVIEW_ICONS.wreck}<span>Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</span></p>
+      </div>
+      <footer><button data-loadout>Back to loadout</button><button data-sail>Set Sail${empty ? ' without ammo' : ''}</button></footer>
+    </div>`;
 }

@@ -67,6 +67,7 @@ test('on a voyage the navy and forts let a Crown privateer alone until she attac
 test('one of the Brethren is let alone by the raiders, fired on by the navy, and paid more for plunder at home', () => {
   const w = voyage();
   const p = w.join({ name: 'B', gold: 0, faction: 'pirate', sides: sides() });
+  w.replaceShip(p, { cls: 'sloop', battery: 'light', upgrades: [] });     // no beginner boat, which the garrison spares (tests/garrison.test.js)
   assert.equal(hostile(npc(w, 'pirate'), p.ship, w.t), false);
   assert.equal(hostile(npc(w, 'garrison'), p.ship, w.t), true);
   const plain = sellPrice('pearls', {}, undefined, 'none'), theirs = sellPrice('pearls', {}, undefined, 'pirate');

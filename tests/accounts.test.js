@@ -8,6 +8,10 @@ import net from 'node:net';
 import WebSocket from 'ws';
 import { Accounts, CODE_LIFE, CODE_GAP, CODE_HOUR, MAX_TRIES, SESSION_LIFE } from '../server/accounts.js';
 import { mailer, codeMail } from '../server/mail.js';
+import { Db } from '../server/db.js';
+
+/** A document the running server has saved in its database. */
+const savedDoc = (data, name) => { const db = new Db(join(data, 'pirate.db')); try { return db.doc(name); } finally { db.close(); } };
 
 const clock = () => { let t = 1e12; const now = () => t; now.add = (ms) => { t += ms; }; return now; };
 let n = 0;
@@ -171,7 +175,7 @@ test('server: a guest signs up by code and keeps their captain, signs in on anot
   assert.equal(wrong.status, 401);
   const signed = await call('/verify', { email: 'anne@example.com', code: await codeFor('anne@example.com'), guest: token });
   assert.equal(signed.ok, true); assert.equal(signed.created, true); assert.equal(signed.linked, true); assert.equal(signed.captain.name, 'Anne');
-  const saved = JSON.parse(await readFile(join(data, 'accounts.json'), 'utf8'));
+  const saved = savedDoc(data, 'accounts');
   assert.equal(Object.values(saved.accounts)[0].profile, token);
   assert.equal(JSON.stringify(saved).includes(signed.session), false);
   guest.ws.close();
@@ -212,8 +216,9 @@ test('server: a guest signs up by code and keeps their captain, signs in on anot
   await new Promise((r) => setTimeout(r, 300));
   assert.equal((await call('', undefined, third.session)).status, 401);
   await stop();
-  const profiles = JSON.parse(await readFile(join(data, 'profiles.json'), 'utf8'));
-  assert.equal(profiles[token], undefined, 'the captain is gone');
-  assert.deepEqual(JSON.parse(await readFile(join(data, 'accounts.json'), 'utf8')).accounts, {});
+  const db = new Db(join(data, 'pirate.db'));
+  assert.equal(db.profiles()[token], undefined, 'the captain is gone');
+  assert.deepEqual(db.doc('accounts').accounts, {});
+  db.close();
   assert.equal(log, '');
 });

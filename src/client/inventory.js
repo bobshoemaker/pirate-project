@@ -8,6 +8,7 @@ import { itemCard } from './itemcard.js';
 import { RARES } from '../sim/rares.js';
 import { ITEMS, plainItem, occupiedSlots, iconFor, footprint, columns, cellsFor, holdPlan, pack, LOOT_SPEED, SEARCH_TIME, entryId, entryLeft, isTurned, turnEntry, withLeft, fits, useBlocked, CONSUMABLES, canMerge, isGold, coinArt } from '../sim/inventory.js';
 import { ShipView } from './shipview.js';
+import { shipCarousel, carouselPick } from './carousel.js';
 import { servicePrice, resaleValue } from '../sim/fleet.js';
 import { CLASSES, BATTERY, UPGRADES, WORK, allowedAmmo, PLAYABLE, SLOTS, SLOT_NAMES, computeStats, defaultLoadout, partStats } from '../ships.js';
 const BATTERY_NAME = (id) => BATTERY[id]?.name || 'Guns';
@@ -694,7 +695,8 @@ export class Inventory {
       }
       if (d.action === 'close') return this.toggle();
       if (d.action === 'tab') { if (d.tab === 'merchant' && this.tab === 'merchant') this.trader = ''; this.tab = d.tab; this.selected = null; }
-      else if (d.action === 'brokerPick') { const n = TRADERS.elias.offers.length; this.brokerPick = d.index !== undefined ? Number(d.index) : (((this.brokerPick || 0) + Number(d.step)) % n + n) % n; }
+      else if (d.action === 'brokerPick') this.brokerPick = carouselPick(d, this.brokerPick, TRADERS.elias.offers.length);
+      else if (d.action === 'fleetPick') { this.fleetPick = carouselPick(d, this.fleetIndex(this.profile), this.profile?.fleet?.vessels.length || 0); this.confirmSale = null; }
       else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.category='All'; this.destination='stash'; this.traderSection='stock'; this.selected=null; }
       else if (d.action==='category') this.category=d.category;
       else if (d.action==='destination') { this.destination=d.bag; this.selected=null; }
@@ -904,18 +906,26 @@ export class Inventory {
     pane.scrollIntoView({ block: 'start' });
   }
   /**
-   * The fleet broker's ship for sale, in 3D on the water: the same portrait as her own (src/client/shipview.js), one
-   * stage kept for the ledger's life and put into the page's place for it each time the page is drawn.
+   * The ship in a carousel (src/client/carousel.js: the fleet broker's stock, the Fleet tab), in 3D on the page without
+   * the sea: one stage kept for the ledger's life and put into the page's place for it each time the page is drawn.
    */
-  mountBroker() {
-    const stage = this.parts?.page?.querySelector('[data-broker]');
+  mountShowcase() {
+    const stage = this.parts?.page?.querySelector('[data-ship-stage]');
     if (!stage) return;
-    if (!this.broker) { this.broker = new ShipView(); this.broker.el.classList.add('broker-ship'); }
-    if (this.broker.el.parentNode !== stage) stage.append(this.broker.el);
-    const cls = stage.dataset.broker;
-    // as she would be launched: her standard battery, nothing fitted, sails set on a fresh breeze
-    this.broker.update({ cls, loadout: defaultLoadout(cls) }, {}, { home: false });
-    this.broker.run();
+    if (!this.showcase) this.showcase = new ShipView({ bare: true });
+    if (this.showcase.el.parentNode !== stage) stage.append(this.showcase.el);
+    let loadout; try { loadout = JSON.parse(stage.dataset.loadout); } catch { loadout = null; }
+    const cls = stage.dataset.shipStage;
+    // as she is fitted, sails set on a fresh breeze
+    this.showcase.update({ cls, loadout: loadout?.cls === cls ? loadout : defaultLoadout(cls) }, {}, { home: false });
+    this.showcase.run();
+  }
+  /** The fleet ship the Fleet tab's carousel shows: the one picked, or the active one. */
+  fleetIndex(p) {
+    const vs = p?.fleet?.vessels || [];
+    if (!vs.length) return 0;
+    if (this.fleetPick == null) return Math.max(0, vs.findIndex((v) => v.id === p.fleet.activeId));
+    return Math.min(this.fleetPick, vs.length - 1);
   }
   /** At home, the yard's two jobs, each priced: repairs (hull, sails, guns) and the service (crew, spares). */
   servicePreview(p, st) { return this.repairJob(p, st) + this.serviceJob(p, st); }
@@ -1060,10 +1070,22 @@ export class Inventory {
       <span>Chest ${this.page+1} of ${pages}</span>
       ${button('&gt;', 'page', 'data-step="1" aria-label="Next stash page"', this.page>=pages-1)}</div>`;
   }
+  /** The Fleet tab: her ships one at a time in 3D (src/client/carousel.js), each with what can be done with her. */
   fleetCards(p) {
     const f=p.fleet;
     if (!f) return '<p>Loading fleet…</p>';
-    return `<p>${f.count} / ${f.capacity} owned vessels · Beginner berth is separate.</p><p>Cargo, fittings and damage stay with each vessel. Only the deployed vessel is lost. A prize you bring out joins the fleet. Elias pays half a ship's price new; her fittings and hold go to the storehouse.</p>${f.migrationNotice ? `<p>${esc(f.migrationNotice)}</p>` : ''}${f.vessels.map(v=>`<div class="fleet-card"><img src="assets/inventory/${["sloop","brig","frigate"].includes(CLASSES[v.cls].art) ? CLASSES[v.cls].art : "sloop"}-deck.png" alt=""><div><h4>${esc(CLASSES[v.cls].name)} · ${esc(v.id)} ${f.activeId===v.id?'— Active':''}</h4><p>Hull ${Math.round(v.hull)}% · Cargo ${occupiedSlots(v.cargo)} / ${v.capacity}<br>${['battery_'+v.loadout.battery,...v.loadout.upgrades.map(id=>'upgrade_'+id)].map(id=>esc(ITEMS[id].name)).join(', ')}</p>${button(f.activeId===v.id?'Active loadout shown':'Select & fit','selectShip',`data-item="${esc(v.id)}"`,!p.inside || f.activeId===v.id)}${v.id==='starter'?'':this.confirmSale===v.id?button(`Really sell her for ${resaleValue(v.cls).toLocaleString('en')}?`,'sellShip',`data-item="${esc(v.id)}"`,!p.inside||f.activeId===v.id):button(`Sell to Elias · ${resaleValue(v.cls).toLocaleString('en')}`,'confirmSale',`data-item="${esc(v.id)}"`,!p.inside||f.activeId===v.id)}</div></div>`).join('')}<h4>Acquire another vessel</h4>${button('Visit Elias Rook · Fleet broker','trader','data-trader="elias"',!p.inside)}`;
+    const vs=f.vessels, i=this.fleetIndex(p), v=vs[i], c=CLASSES[v.cls], active=f.activeId===v.id;
+    const name=(q)=>CLASSES[q.cls].name+(vs.filter((o)=>o.cls===q.cls).length>1?' '+q.id:'');
+    const fitted=['battery_'+v.loadout.battery,...v.loadout.upgrades.map(id=>'upgrade_'+id)].filter((id)=>ITEMS[id]).map(id=>esc(ITEMS[id].name)).join(', ');
+    const sell=v.id==='starter'?'':this.confirmSale===v.id?button(`Really sell her for ${resaleValue(v.cls).toLocaleString('en')}?`,'sellShip',`data-item="${esc(v.id)}"`,!p.inside||active):button(`Sell to Elias · ${resaleValue(v.cls).toLocaleString('en')}`,'confirmSale',`data-item="${esc(v.id)}"`,!p.inside||active);
+    const card=`<div class="sc-head"><div><small>${v.id==='starter'?'Beginner berth · not counted':'Owned vessel · '+esc(v.id)}</small><h4>${esc(c.name)}</h4></div>${active?'<span class="sc-badge">Active</span>':''}</div>
+      <p class="sc-facts"><span>Hull <b>${Math.round(v.hull)}%</b></span><span>Cargo <b>${occupiedSlots(v.cargo)} / ${v.capacity}</b></span></p>
+      <p>${fitted||'Nothing fitted'}</p>
+      <div class="sc-acts">${button(active?'Active: fit her on Ship':'Select & fit','selectShip',`data-item="${esc(v.id)}"`,!p.inside||active)}${sell}</div>
+      ${active&&v.id!=='starter'?'<small class="sc-note">Select another ship to sell this one.</small>':''}`;
+    return shipCarousel({label:'Your ships',action:'fleetPick',index:i,tabs:vs.map(name),ship:{cls:v.cls,loadout:v.loadout},card})
+      + `<div class="fleet-foot">${button('Buy another ship from Elias','trader','data-trader="elias"',!p.inside)}</div>`
+      + `<details class="fleet-help"><summary>How the fleet works</summary><p>${f.count} / ${f.capacity} owned vessels · the beginner berth is separate. Cargo, fittings and damage stay with each vessel; only the one you sail is at risk. A prize you bring out joins the fleet. Elias pays half a ship's price new; her fittings and hold go to the storehouse.</p>${f.migrationNotice ? `<p>${esc(f.migrationNotice)}</p>` : ''}</details>`;
   }
   update(p) {
     this.profile = p; if (!p?.inventory || !this.open || this.dragSource || this.pointerItem) return;
@@ -1158,7 +1180,7 @@ export class Inventory {
         next.scrollTop=top;
       }
     }
-    this.mountBroker();
+    this.mountShowcase();
     // turning to another page: only the left column fades in, so the eye has something that stays put
     if (home && this.shownPage && this.shownPage !== page) {
       const turned = page === 'stash' ? this.parts.layout.querySelector('.vessel-pane') : P.page;

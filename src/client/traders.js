@@ -1,7 +1,8 @@
 import { TRADERS, progress, ownerOf, offerInfo, sellPrice, TIERS, buys, goodsOf, FENCE, TIER_BONUS, REP_GOLD, contractById, saleValue } from '../sim/traders.js';
 import { ITEMS, iconFor, AMMO_SUPPLIES } from '../sim/inventory.js';
 import { isRare, RARE_FENCE, RARES, RARITIES, rareRep } from '../sim/rares.js';
-import { WORK, GRADES, CLASSES } from '../ships.js';
+import { WORK, GRADES, CLASSES, defaultLoadout } from '../ships.js';
+import { shipCarousel } from './carousel.js';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const portrait=(id,cls='')=>`<img class="trader-portrait ${cls}" src="assets/traders/${id}.png" alt="Portrait of ${TRADERS[id].name}">`;
 const button=(label,action,attrs='',disabled=false)=>`<button data-action="${action}" ${attrs} ${disabled?'disabled':''}>${label}</button>`;
@@ -48,19 +49,15 @@ export function traderMenu(p,id,section='stock', filter='All', inventory='', pic
      return `<details data-tier="${n}"><summary>Tier ${roman(n)} · ${TIERS[n-1]-state.rep} more reputation · ${locked.length} locked${preview?' — '+preview:''}</summary><div class="stock-grid">${locked.map(tile).join('')}</div></details>`;
    }).join('');
  // the fleet broker shows his ships one at a time, in 3D on the water (the ledger mounts the stage: src/client/inventory.js)
+ // the fleet broker shows his ships one at a time, in 3D (src/client/carousel.js; the ledger mounts the ship)
  const brokerStock=()=>{
    const n=t.offers.length,i=((pick%n)+n)%n,o=t.offers[i],d=offerInfo(id,o),c=CLASSES[o.item],locked=state.tier<o.tier;
    const reason=locked?`Tier ${roman(o.tier)} · ${TIERS[o.tier-1]-state.rep} more reputation`:p.fleet.count>=p.fleet.capacity?'Fleet full: sell a ship in Fleet':p.gold<d.price?`Short ${d.price-p.gold} gold`:'';
-   const arrow=(step,label,glyph)=>`<button class="broker-arrow ${step<0?'prev':'next'}" data-action="brokerPick" data-step="${step}" aria-label="${label}" title="${label}">${glyph}</button>`;
-   return `<div class="broker" aria-roledescription="carousel" aria-label="Ships for sale">
-     <div class="broker-left"><div class="broker-view"><div class="broker-stage" data-broker="${o.item}"></div>${arrow(-1,'Previous ship','‹')}${arrow(1,'Next ship','›')}
-       <span class="broker-count" aria-live="polite">${i+1} / ${n}</span></div>
-     <div class="broker-dots">${t.offers.map((q,k)=>`<button data-action="brokerPick" data-index="${k}" class="${k===i?'active':''}" aria-label="${esc(offerInfo(id,q).name)}" aria-pressed="${k===i}"><span>${esc(offerInfo(id,q).name)}</span></button>`).join('')}</div></div>
-     <div class="broker-card ${locked?'locked':''}"><div class="broker-head"><div><small>Tier ${roman(o.tier)} · ${esc(c.rig==='square'?'Square-rigged':c.rig==='foreaft'?'Fore-and-aft':'Mixed rig')}</small><h4>${esc(d.name)}</h4></div><span class="price">${d.price} gold</span></div>
+   const card=`<div class="sc-head"><div><small>Tier ${roman(o.tier)} · ${esc(c.rig==='square'?'Square-rigged':c.rig==='foreaft'?'Fore-and-aft':'Mixed rig')}</small><h4>${esc(d.name)}</h4></div><span class="price">${d.price} gold</span></div>
        <p>${esc(c.blurb||'')}</p>
-       <p class="broker-facts"><span>Hull <b>${c.hull}</b></span><span>Crew <b>${c.crew}</b></span><span>Cargo <b>${c.cargoSlots} cells</b></span></p>
-       <div class="broker-buy">${button(locked?'Locked':`Buy · ${d.price} gold`,'reviewOrder',`data-item="${o.item}" data-trader="${id}"`,!!reason)}${reason?`<span class="short">${esc(reason)}</span>`:'<small>Joins your fleet; your active ship stays as she is.</small>'}</div></div>
-   </div>`;
+       <p class="sc-facts"><span>Hull <b>${c.hull}</b></span><span>Crew <b>${c.crew}</b></span><span>Cargo <b>${c.cargoSlots} cells</b></span></p>
+       <div class="sc-acts">${button(locked?'Locked':`Buy · ${d.price} gold`,'reviewOrder',`data-item="${o.item}" data-trader="${id}"`,!!reason)}${reason?`<span class="short">${esc(reason)}</span>`:'<small>Joins your fleet; your active ship stays as she is.</small>'}</div>`;
+   return shipCarousel({label:'Ships for sale',action:'brokerPick',index:i,tabs:t.offers.map(q=>offerInfo(id,q).name),ship:{cls:o.item,loadout:defaultLoadout(o.item)},card});
  };
  const sell=Object.entries(stash).filter(([item,n])=>n>0&&!isRare(item)&&buys(id,item)).sort(([a],[b])=>(ownerOf(a)===id?0:1)-(ownerOf(b)===id?0:1)).map(([item,n])=>{const each=sellPrice(item,p.traders,id,p.faction),fenced=ownerOf(item)!==id,one=saleValue(p.inventory,item,1,each),all=saleValue(p.inventory,item,n,each);return `<article class="trader-offer"><img src="assets/inventory/${iconFor(item)}.png" alt=""><div>${fenced?`<small>${esc(TRADERS[ownerOf(item)].name)} pays more</small>`:''}<h4>${esc(ITEMS[item].name)}</h4><p>${n} in stash · ${each} gold per full lot</p>${button('Sell one · '+one+' gold','tradeSell',`data-item="${item}" data-trader="${id}"`)} ${n>1?button(`Sell all · ${all} gold`,'tradeSell',`data-item="${item}" data-trader="${id}" data-qty="${n}"`):''}</div></article>`;}).join('');
  // rare finds (src/sim/rares.js): who wants each is for the captain to find out by showing it round

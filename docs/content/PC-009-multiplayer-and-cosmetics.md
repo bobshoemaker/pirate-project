@@ -1,6 +1,8 @@
 # PC-009: Multiplayer, accounts and cosmetics
 
-**Status:** proposal, December 18, 2026. Nothing here is built yet. The owner's direction: build the multiplayer side
+**Status:** phase 1 under way, December 18, 2026. The owner answered the open questions (see "Decisions" at the
+end). Built so far: the database, production mode, daily backups and a container for hosting (phase 1, items 2, 4 and
+5, and the server side of item 1); see `docs/DEPLOY.md`. The owner's direction: build the multiplayer side
 of the game (a real server, logins) and make money mainly from visual customization (cosmetics). Numbers are starting
 guesses.
 
@@ -104,10 +106,17 @@ that changes what happens at sea. Cosmetics are the product.
   the payment page is open, then the look is owned and already selected; a failed or canceled payment says so and
   charges nothing.
 
-## Decisions for the owner
+## Decisions
 
-1. **Shared voyages:** player versus player at sea (PvPvE, recommended), or co-op only against the AI?
-2. **Where to host:** the owner needs to choose a cloud provider and a domain, and give the server access to them.
-3. **Payments:** a merchant of record (recommended), or Stripe with tax handled by the owner?
-4. **Guests:** may guests join shared voyages, or does multiplayer need an account? (Recommended: guests may sail;
-   buying needs an account.)
+1. **Shared voyages: PvPvE.** Other captains are fair game at sea; a party can't fire on its own.
+2. **Where to host:** still open. The owner chooses a cloud provider and a domain; `docs/DEPLOY.md` covers what any
+   host needs.
+3. **Payments: Stripe, if it can act as the merchant of record.** Standard Stripe makes the owner the seller (Stripe
+   Tax works out the tax, but the owner registers and files). Stripe has been moving into merchant-of-record
+   services (it owns Lemon Squeezy); check what it offers when phase 4 starts. The server side (a signed webhook that
+   grants the cosmetic) is the same either way.
+4. **Shared voyages need an account.** The owner's reason: otherwise nothing stops someone making throwaway captains
+   to grief others. Guests can still play the home shipyard and sail alone offline. An email account is cheap too, so
+   phase 2 adds more against griefing: rate limits on new accounts per address, refusing throwaway email domains,
+   beginner matchmaking, and a way to report and ban a captain (an account banned keeps nothing, and later purchases
+   make an account worth keeping).

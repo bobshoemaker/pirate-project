@@ -549,10 +549,12 @@ export class Inventory {
     if (source.source==='stock') return home && target.target===this.tradeBag() && target.index!==undefined;
     if (target.target === 'quick') return canQuick(source.item);     // the quick bar takes a consumable's kind; the thing stays put
     // loot adrift: into the hold from it, and out of the hold into it, at sea and only once it is searched
-    if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)) && !!this.openLoot();
+    if (source.source === 'loot') return !home && (target.target === 'cargo' || (target.target === 'loot' && target.index !== undefined)
+      || (target.target === 'equipment' && target.slot === (def.kind === 'battery' ? 'battery' : def.slot))) && !!this.openLoot();
     if (target.target === 'loot') return !home && source.source === 'cargo' && !!this.openLoot();
     if (target.target === 'overboard') return !home && source.source === 'cargo';      // over the side, into a crate of her jetsam
-    // fitted at home from the storehouse or the hold, at sea from the hold (what comes off goes where it came from)
+    // fitted at home from the storehouse or the hold, at sea from the hold or the loot (what comes off goes where it
+    // came from at home, into the hold at sea)
     if (target.target === 'equipment') return (home ? source.source !== 'equipped' : source.source === 'cargo') && target.slot === (def.kind === 'battery' ? 'battery' : def.slot);
     if (target.target === 'cargo' || target.target === 'stash') {
       if (!home && (!['cargo', 'equipped'].includes(source.source) || target.target !== 'cargo')) return false;
@@ -650,7 +652,7 @@ export class Inventory {
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });
-    } else if (source.source === 'loot') {
+    } else if (source.source === 'loot' && target.target !== 'equipment') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'take', crate: this.crate, item: source.item, from: source.index, to: Number(target.index), turned: !!turned });
     } else if (target.target === 'overboard') {
@@ -660,7 +662,7 @@ export class Inventory {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'leave', crate: this.crate, from: source.index, turned: !!turned, ...(target.index !== undefined && target.index !== '' ? { to: Number(target.index) } : {}) });
     } else if (target.target === 'equipment') {
-      this.command({ action: 'equip', item: source.item, source: source.source, slot: target.slot, index: Number(target.index) });
+      this.command({ action: 'equip', item: source.item, source: source.source, slot: target.slot, index: Number(target.index), ...(source.source === 'loot' ? { crate: this.crate, from: source.index } : {}) });
     } else if (source.source === 'equipped') {
       this.command({ action: 'unequip', item: source.item, destination: target.target, to: Number(target.index) });
     } else {
@@ -920,7 +922,7 @@ export class Inventory {
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);
     if (!d) return '';
-    if (['stash', 'cargo'].includes(s.source) && ['battery', 'equipment'].includes(d.kind)) {
+    if ((['stash', 'cargo'].includes(s.source) || (s.source === 'loot' && !p.inside)) && ['battery', 'equipment'].includes(d.kind)) {
       const t = fitTarget(p.ship.loadout, s.item);
       if (t && s.item.slice(8) !== t.old) {
         const why = this.fitProblem(s, { target: 'equipment', ...t });

@@ -96,7 +96,7 @@ const hud = {
   shipState: $('shipState'), deck: $('deck'), deckLabel: $('deckLabel'), dgChase: $('dgChase'), dgSwivel: $('dgSwivel'), dgMortar: $('dgMortar'), mortarBar: $('mortarBar'), chaseBar: $('chaseBar'), shipPlan: $('shipPlan'), reloadPort: $('reloadPort'), reloadStbd: $('reloadStbd'), advice: $('advice'),
   compass: $('compass'), windVane: $('windVane'), voyTime: $('voyTime'), engaged: $('engaged'), homeMark: $('homeMark'),
   latlon: $('latlon'), labels: $('labels'), who: $('who'), fac: $('fac'), gold: $('gold'), purseGold: $('purseGold'),
-  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), news: $('news'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
+  cargo: $('cargo'), stores: $('stores'), outlaw: $('outlaw'), harbour: $('harbour'), board: $('board'), name: $('name'), sail: $('sail'),
   net: $('net'), map: $('map'), shipName: $('shipName'),
 };
 
@@ -1476,20 +1476,8 @@ function setLogMin(min) {
   try { setLogMin(!!localStorage.getItem('pirate.logMin')); } catch {}
 }
 
-const news = [];
-function newsPush(text) {
-  logPush('news', text);
-  news.unshift({ text, t: nowS() });
-  if (news.length > 3) news.length = 3;
-  renderNews();
-}
-function renderNews() {
-  const now = nowS();
-  while (news.length && now - news[news.length - 1].t > 8) news.pop();
-  hud.news.hidden = !news.length;
-  hud.news.replaceChildren(...news.map((n) => { const d = document.createElement('div'); d.textContent = n.text; return d; }));
-}
-
+/** The voyage's news (◆): in the one place notices show, and kept in the log. */
+function newsPush(text) { notice('news', text); }
 /**
  * The quick bar sits at the bottom of the screen in the middle, above whatever else is down there where it is (the list of
  * controls when it is open, the touch buttons); the toast and the boarding card sit above it (--quickTop).
@@ -1508,14 +1496,36 @@ function placeQuick() {
   document.documentElement.style.setProperty('--quickTop', Math.round(bottom + bar.height) + 'px');
 }
 
-let toastTimer = 0;
-function toast(text) {
-  logPush('note', text);
-  hud.toast.textContent = text;
-  hud.toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { hud.toast.hidden = true; }, 2600);
+/**
+ * The one place notices show: a short stack at the foot of the screen, above the quick bar (and over the ledger while it
+ * is open), newest at the bottom. A notice (•) stays a few seconds and the voyage's news (◆) longer; the same one again
+ * while it shows is counted on it (×2), not repeated. Every one is also kept in the log, to read back.
+ */
+const notes = [];
+const NOTE_KEEP = { note: 3, news: 7 }, NOTES_MAX = 3;
+let notesTimer = 0;
+function notice(kind, text) {
+  if (!text) return;
+  logPush(kind, text);
+  const now = nowS(), same = notes.find((n) => n.kind === kind && n.text === text);
+  if (same) { same.count++; same.until = now + NOTE_KEEP[kind]; notes.push(notes.splice(notes.indexOf(same), 1)[0]); }
+  else { notes.push({ kind, text, count: 1, until: now + NOTE_KEEP[kind] }); while (notes.length > NOTES_MAX) notes.shift(); }
+  renderNotes();
 }
+function renderNotes() {
+  const now = nowS();
+  for (let i = notes.length - 1; i >= 0; i--) if (notes[i].until <= now) notes.splice(i, 1);
+  hud.toast.hidden = !notes.length;
+  hud.toast.replaceChildren(...notes.map((n) => {
+    const d = document.createElement('div');
+    d.className = n.kind;
+    d.textContent = (n.kind === 'news' ? '◆ ' : '') + n.text + (n.count > 1 ? ` ×${n.count}` : '');
+    return d;
+  }));
+  clearTimeout(notesTimer);
+  if (notes.length) notesTimer = setTimeout(renderNotes, Math.max(50, (Math.min(...notes.map((n) => n.until)) - now) * 1000 + 20));
+}
+function toast(text) { notice('note', text); }
 
 function showMsg(text) { hud.msg.classList.remove('atSea'); hud.msg.textContent = text; hud.msg.hidden = false; }
 
@@ -2987,7 +2997,6 @@ async function boot() {
         strip.classList.toggle('urgent', danger.length > 0 || ship.hull < 25 || v.left < 120);
       }
     }
-    if (news.length) renderNews();
     if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
   };

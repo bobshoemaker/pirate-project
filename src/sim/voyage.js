@@ -1691,6 +1691,7 @@ export class Voyage extends World {
       raided: this.raided.get(p.profile.uid) || null,       // the place she raided: word of it shuts every settlement to her
       explored: this.places.filter((q) => q.explored?.has(p.profile.uid)).map((q) => q.id),
       found: [...(v.found || [])],     // the tribes' camps she has sighted
+      party: this.partyOf(p),
       done: v.done,
     };
     return out;
@@ -1702,9 +1703,17 @@ export class Voyage extends World {
   save() { return null; }
 
   /** For the matchmaker: can another captain still join this one? */
-  joinable() {
+  joinable(extra = 0) {
     const live = [...this.players.values()].filter((p) => !p.voyage?.done).length;
-    return !this.over && live < this.size.captains && this.t < this.length * 0.4;
+    return !this.over && live < this.size.captains + extra && this.t < this.length * 0.4;
+  }
+
+  /** The others of her party still out on this voyage, wherever they are on the chart: for her chart, and their names. */
+  partyOf(p) {
+    if (p.party == null) return [];
+    return [...this.players.values()].filter((q) => q !== p && q.party === p.party && !q.voyage?.done && q.ship && !q.ship.gone)
+      .map((q) => ({ ship: q.ship.id, name: q.profile.name || 'Captain', cls: q.ship.cls, x: Math.round(q.ship.x), y: Math.round(q.ship.y),
+        heading: Math.round(q.ship.heading * 100) / 100, sinking: !!q.ship.sinking, away: !!q.away }));
   }
 
   /** Over, and nobody left aboard: the server can let it go. */

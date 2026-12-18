@@ -473,6 +473,34 @@
   #sides button.crown { background: var(--red); }
   #sides button.on { background: var(--ochre); }
   #sides button:hover:not(:disabled) { background: var(--ochre); }
+  /* the party (src/client/party.js): the code, four rows that are always there, a line kept for news */
+  #party { inset: 0; margin: auto; width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 56px); overflow: hidden auto; pointer-events: auto; z-index: 6; padding: 8px 14px; box-sizing: border-box; font: 11px/1.6 Silkscreen, monospace; }
+  #party[hidden] { display: none; }
+  #party::backdrop { background: #120c0780; }
+  #party h2 { margin: 0; font-size: 19px; color: var(--val); }
+  #party h2:focus { outline: none; }
+  #party p { margin: 6px 0; }
+  #party .hint { opacity: 0.8; }
+  #party .warn { color: var(--red); }
+  #party .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 2px; }
+  #party button { font: inherit; color: var(--ink); background: var(--ochre); border: 0; box-shadow: var(--plate); padding: 6px 11px; cursor: var(--saber-hot, pointer); }
+  #party button.alt { background: var(--paperHi); }
+  #party button:hover:not(:disabled) { background: var(--ochre); }
+  #party button:disabled { opacity: 0.45; cursor: var(--saber, default); }
+  #party button.close { position: absolute; top: 6px; right: 8px; padding: 2px 8px; background: transparent; box-shadow: none; font-size: 16px; }
+  #party .party-code { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; }
+  #party .party-code b { font-size: 19px; letter-spacing: 3px; color: var(--val); user-select: all; }
+  #party .party-members { list-style: none; margin: 6px 0; padding: 0; }
+  #party .party-members li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; min-height: 34px; padding: 3px 6px; border-bottom: 1px solid #5a3e2433; }
+  #party .party-members li small { grid-column: 1; opacity: 0.8; }
+  #party .party-members li button { grid-column: 2; grid-row: 1 / span 2; padding: 3px 8px; }
+  #party .party-members li.me span { color: var(--val); }
+  #party .party-members li.open { opacity: 0.55; }
+  #party .party-join { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+  #party .party-join input { font: inherit; width: 9em; padding: 5px 6px; text-transform: uppercase; letter-spacing: 2px; background: var(--paperHi); color: var(--ink); border: 0; box-shadow: var(--plate); }
+  #party details { margin: 8px 0; }
+  #party summary { cursor: var(--saber-hot, pointer); }
+  #party .party-news { min-height: 1.6em; }
   #sides button:disabled { opacity: 0.45; cursor: var(--saber, default); }
   #sides button.close { position: absolute; top: 6px; right: 8px; padding: 2px 8px; background: transparent; box-shadow: none; font-size: 16px; }
   #sides .rolls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
@@ -790,6 +818,7 @@
 <dialog id="voyages" class="panel" hidden aria-label="Voyages"></dialog>
 <dialog id="voyageEnd" class="panel" hidden aria-label="The voyage is over"></dialog>
 <dialog id="sides" class="panel" hidden aria-label="Sides and the Tally"></dialog>
+<dialog id="party" class="panel" hidden aria-label="Party"></dialog>
 <div id="sideCard" class="panel" hidden role="tooltip"></div>
 <div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship, map and equipment"></div>
 

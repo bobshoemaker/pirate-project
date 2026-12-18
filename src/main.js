@@ -18,6 +18,7 @@ import { LOOT_SPEED, weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/invento
 import { mountVoyageMap, chartVignette } from './client/voyagemap.js';
 import { ShipView as ShipPortrait } from './client/shipview.js';
 import { departureReview, manifestFor, voyageDetails } from './client/departure.js';
+import { partyPanel, PARTY_COLOR } from './client/party.js';
 import { Inventory } from './client/inventory.js';
 import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
 import manifest from '../assets/manifest.js';
@@ -1872,14 +1873,15 @@ function drawLabels(renderer) {
     const mine = s.prize && profile?.prizes?.find((q) => q.id === id);   // one of our prizes, following us
     const ours = !!mine;
     const risen = profile?.fleetInfo?.risen?.includes(id);              // one of ours, her prisoners risen and running
+    const mate = profile?.voyage?.party?.some((q) => q.ship === id);     // a friend of our party (World.allied): no harm between us
     const text = (info?.player ? '⚑ ' : ours ? '⚓ ' : '') + (info?.name || '');
     if (el._t !== text) { el._t = text; el.name.textContent = text; }
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
     const gold = voyage.treasure?.id === id;   // the treasure galleon (src/sim/voyage.js)
-    const sub = (gold && s.struck && !s.sinking && !ours ? 'Treasure galleon · ' : '') + (s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
+    const sub = (gold && s.struck && !s.sinking && !ours ? 'Treasure galleon · ' : '') + (s.sinking ? 'Sinking' : mate ? 'Your party' + (s.fire > 0 ? ' · afire' : '') : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
       : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : info?.player && info.title ? sideTitle(s.faction, info.title) : f.short) + (info?.bounty && !s.sinking ? ` · wanted, ${info.bounty} gold` : '') + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
     if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
-    el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
+    el.style.color = mate ? PARTY_COLOR : ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
     const fxt = shipFx.get(id);
     showStatuses(el, statusesOf(s, false, fxt && timersNow(Object.fromEntries(FX_FIELDS.map((k, i) => [k, fxt[i]])), shipFxAt)), s, false);
     const hurt = s.hull < 99 && !s.sinking;
@@ -2247,12 +2249,14 @@ let seas = null, chartView = null;
 function seaFor(m) {
   if (net?.mode === 'offline') return null;
   if (!sessionSecret()) return { shared: false };
-  const pool = (profile?.fleet?.activeId ?? 'starter') === 'starter' ? 'beginner' : 'open';
-  const got = seas?.pool === pool ? seas.maps.find((x) => x.id === m.id) : null;
-  return { shared: true, pool, captains: got?.captains || 0, room: got?.room };
+  // the server's word, asked again each time the chart opens (a party's pool is the whole party's); till then, a guess
+  if (!seas?.shared) return { shared: true, pool: (profile?.fleet?.activeId ?? 'starter') === 'starter' ? 'beginner' : 'open' };
+  const got = seas.maps.find((x) => x.id === m.id);
+  return { shared: true, pool: seas.pool, party: !!seas.party, captains: got?.captains || 0, room: got?.room, mates: got?.mates || [] };
 }
 async function askSeas() {
   const secret = sessionSecret();
+  seas = null;
   if (net?.mode === 'offline' || !secret) return;
   try {
     const r = await fetch('/voyages', { headers: { authorization: 'Bearer ' + secret }, cache: 'no-store' });
@@ -2292,6 +2296,13 @@ function chooseMap(previous) {
  * panel over the yard. Redrawn only when what it shows changes.
  */
 const sidesPanel = document.getElementById('sides');
+// the party (src/client/party.js): friends to sail with, from the hideout
+const party = partyPanel(document.getElementById('party'), { sound, onLogin: () => { location.href = menuURL(); } });
+function openParty() {
+  if (VOYAGE || !profile?.inside) return toast('That is done at home.');
+  held.clear(); inside?.keys.clear(); sound.ui('page', 0.8);
+  party.open();
+}
 let sidesOpen = null, sidesKey = '', tallyBoard;
 function openSides(id) {
   if (VOYAGE || !profile?.inside) return toast('That is done at home.');
@@ -2714,6 +2725,7 @@ hud.harbour.addEventListener('click', (e) => {
   if (e.target.closest('button[data-inventory]')) { inventory?.toggle(); return; }
   if (e.target.closest('button[data-yard]')) { toggleShipyard(); return; }
   if (e.target.closest('button[data-voyages]')) { toggleVoyages(); return; }
+  if (e.target.closest('button[data-party]')) { openParty(); return; }
   const place = e.target.closest('button[data-place]');
   if (place) { inside?.use(place.dataset.place); return; }
   const b = e.target.closest('button[data-cmd]');
@@ -2922,7 +2934,7 @@ async function boot() {
   addEventListener('resize', placeQuick);
   seaCoves = new SeaCoves(chart, tex);
   inside = new Yard({ renderer, canvas, held, tex, makeView: (l) => makeView(l, -1),
-    busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden || sidesPanel.open),
+    busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden || sidesPanel.open || party.open),
     actions: {
       trader: (id) => openInventory('merchant', id),
       store: () => { openInventory('stash'); inventory.focusPane('stash'); },
@@ -3005,7 +3017,7 @@ async function boot() {
         strip.classList.toggle('urgent', danger.length > 0 || ship.hull < 25 || v.left < 120);
       }
     }
-    if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.draw(ports, meView, bases.values(), profile?.base?.id); }
+    if (map.open && now - lastMap > 100) { lastMap = now; map.world.closesIn = closesIn; map.world.party = profile?.voyage?.party || []; map.draw(ports, meView, bases.values(), profile?.base?.id); }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

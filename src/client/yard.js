@@ -377,6 +377,7 @@ export class Yard {
     const sides = PLACES.filter((p) => p.kind === 'side' || p.kind === 'tally').map((p) =>
       `<button data-place="${p.id}" class="place"><b>${esc(title(p))}</b><small>${esc(sub(p))}</small></button>`).join('');
     html += `<details class="yard-traders"><summary>Sides and the Tally</summary><div class="places">${sides}</div></details>`;
+    html += '<button data-party class="alt">Party: sail with friends</button>';
     html += '<button data-voyages class="crown">Choose a voyage (V)</button>';
     html += '<p class="hint">Drag to turn · WASD to move · Zoom with wheel</p>';
     return html;

@@ -1498,7 +1498,8 @@ export class World {
       if (this.chart.dist(g.x, g.y) < 0) { this.kegs.delete(g.id); this.emit({ t: 'kegGone', id: g.id, x: r1(g.x), y: r1(g.y) }); continue; }
       let on = null;
       if (this.t >= g.armAt) {
-        on = this.shipsNear(g.x, g.y, 60).find((s) => !s.gone && !s.sinking && (() => {
+        // a keg lets the ships of its dropper's party sail by (it does not go off under them)
+        on = this.shipsNear(g.x, g.y, 60).find((s) => !s.gone && !s.sinking && !this.allied(g.from, s) && (() => {
           const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = g.x - s.x, dy = g.y - s.y;
           return Math.abs(dx * fx + dy * fy) < s.half + k.touch && Math.abs(-dx * fy + dy * fx) < s.info.beam + k.touch;
         })()) || null;
@@ -1540,7 +1541,7 @@ export class World {
   burst(b, x, y, on = null, blow = BOMB, reach = BOMB_R) {
     this.setOffKegs(x, y, reach);
     for (const s of this.shipsNear(x, y, reach + 40)) {
-      if (s.sinking || s.gone) continue;
+      if (s.sinking || s.gone || this.allied(b.from, s)) continue;
       const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = x - s.x, dy = y - s.y;
       const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
       // how far the burst is from her hull: 0 on her deck
@@ -1678,6 +1679,18 @@ export class World {
   /** Whether a ship is in a fight with another captain's (see struck()). */
   engaged(s) { return (s.engagedUntil || 0) > this.t; }
 
+  /**
+   * Whether two ships sail for captains of one party, or are their prizes (a party: server/parties.js, set on the
+   * player as they join a voyage). They can't harm each other: shot passes them by, bursts and kegs spare them, and
+   * running into each other does no harm.
+   */
+  allied(a, b) {
+    if (!a || !b || a === b) return false;
+    const party = (s) => this.players.get(s.prizeOf ?? s.owner)?.party ?? null;
+    const pa = party(a);
+    return pa !== null && pa === party(b);
+  }
+
   /** A ball struck a ship: who fired it matters for retaliation, outlawry and the kill. */
   struck(target, b) {
     const from = b.from;
@@ -1725,7 +1738,7 @@ export class World {
       if (b.bomb) {
         // a bomb comes down from on high: onto a deck, the shore or the water, and bursts there
         if (b.z < 9) {
-          const on = this.shipsNear(b.x, b.y, 40).find((s) => !s.gone && !s.sinking && s !== b.from && b.z < Math.max(...s.info.rail.map((r) => r[2])) + 2 - s.sunk && (() => {
+          const on = this.shipsNear(b.x, b.y, 40).find((s) => !s.gone && !s.sinking && s !== b.from && !this.allied(b.from, s) && b.z < Math.max(...s.info.rail.map((r) => r[2])) + 2 - s.sunk && (() => {
             const fx = Math.cos(s.heading), fy = Math.sin(s.heading), dx = b.x - s.x, dy = b.y - s.y;
             return Math.abs(dx * fx + dy * fy) < s.half - 1 && Math.abs(-dx * fy + dy * fx) < s.info.beam - 0.5;
           })());
@@ -1743,7 +1756,7 @@ export class World {
         continue;
       }
       for (const s of this.shipsNear(b.x, b.y, 40)) {
-        if (s === b.from || s.gone) continue;
+        if (s === b.from || s.gone || this.allied(b.from, s)) continue;      // a party's shot flies past its own
         const fx = Math.cos(s.heading), fy = Math.sin(s.heading);
         const dx = b.x - s.x, dy = b.y - s.y;
         const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;     // along the ship, and across it
@@ -2056,6 +2069,8 @@ export class World {
     // a captain's prizes keep station on her: they bump, but they don't hole each other
     const fleet = (x) => x.prizeOf ?? x.owner;
     if ((s.prizeOf || other.prizeOf) && fleet(s) === fleet(other)) return;
+    // nor do the ships of one party
+    if (this.allied(s, other)) return;
     // NPCs jostling in a convoy or a harbour mouth knock each other about, but don't wreck the traffic
     if (!s.owner && !other.owner && other.ai?.target !== s.id && s.ai?.target !== other.id) pts *= 0.25;
     const r = blowHarm(s, pts, part);

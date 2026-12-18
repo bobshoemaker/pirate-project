@@ -67,6 +67,8 @@ export class Host {
       session.token = token;
       const at = msg.at && Number.isFinite(msg.at.x) && Number.isFinite(msg.at.y) ? { x: msg.at.x, y: msg.at.y } : null;
       session.player = w.join(profile, { region: typeof msg.region === 'string' ? msg.region : null, at });
+      // the party they sail with on this voyage, as the server tells it (server/parties.js): its ships can't harm each other
+      session.player.party = Number.isInteger(msg.party) ? msg.party : null;
       if (typeof msg.name === 'string' && msg.name.trim()) w.command(session.player.id, { c: 'name', name: msg.name });
       if (msg.origin) w.command(session.player.id, { c: 'origin', origin: msg.origin, voice: msg.voice });
       this.store.save(token, session.player.profile);

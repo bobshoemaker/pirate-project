@@ -13,6 +13,7 @@ import { paintGilt } from './gilt.js';
 import manifest from '../../assets/manifest.js';
 import { CLASSES } from '../ships.js';
 import { EXIT_TIME } from '../sim/voyage.js';
+import { PARTY_INK } from './party.js';
 
 const GILT = 30;                     // screen px the gilt frame stands out round the chart on each side
 
@@ -235,9 +236,21 @@ export class MapView extends Opening {
     for (const m of marks) this.wayMark(pix, m);
     // the key clear of the ways out and of her (a ringed ship 22 px round)
     const ship = me ? (([x, y]) => [{ x: x - 26, y: y - 26, w: 52, h: 52 }])(P(me.x, me.y)) : [];
+    // and of her party's ships, with the names over them
+    for (const q of this.world.party || []) { const [x, y] = P(q.x, q.y); ship.push({ x: x - 26, y: y - 30, w: 52, h: 56 }); }
     const names = sites.filter((q) => q.kind !== 'tribe' || this.world.found?.has(q.id)).map((q) => { const [x, y] = P(q.fx, q.fy); return { x: x - 5, y: y - 8, w: measure(q.name.toUpperCase(), 8, 0) + 14, h: 22 }; });
     this.voyageKey(pix, [...marks.map((m) => m.arrow), ...(this.titleBox ? [this.titleBox] : [])], names, marks.map((m) => ({ x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r })), ship);
     this.treasurePin(pix, P, edges);
+    // her party, wherever they are on the chart (Voyage.partyOf): each one's ship edged in the party's ink, her name over her
+    for (const q of this.world.party || []) {
+      if (q.sinking) continue;
+      const [x, y] = P(q.x, q.y), c = Math.cos(q.heading), s = Math.sin(q.heading);
+      const top = topView(CLASSES[q.cls]?.art, () => this.drawPins());
+      if (top) this.shipFrom(pix, top, x, y, c, s, shipK(top.h), [C.ink, PARTY_INK]);
+      else this.pointer(pix, x, y, c, s, false, PARTY_INK);
+      // over her, or under her where she is close under the top of the chart
+      text(pix, q.name.toUpperCase(), x, y - 18 < this.B + 10 ? y + 18 : y - 18, { col: PARTY_INK });
+    }
     if (me) {
       const [x, y] = P(me.x, me.y);
       if (performance.now() % 1000 < 600) pix.ring(x, y, 22, C.red);

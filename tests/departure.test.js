@@ -112,3 +112,13 @@ test('the voyage chart says who else sails: alone offline or as a guest, others 
   // the review always has the line, so the risk below it never moves
   assert.match(departureReview(m, home().world.me(home().p), String, voyageDetails(m, undefined, { shared: false })), /class="company">[^]*?<span>Solo, as a guest/);
 });
+
+test('a party: the chart names the friends out on a sea, whom the captain would join, and says they can\'t harm each other', () => {
+  const m = MAPS[0];
+  const one = company(m, { shared: true, pool: 'open', party: true, captains: 2, room: 4, mates: ['Anne'] });
+  assert.equal(one.players, 'With Anne');
+  assert.match(one.line, /^Anne from your party is out here: you join that voyage\..*your party can't/);
+  assert.equal(company(m, { shared: true, pool: 'open', party: true, mates: ['Anne', 'Ben', 'Cat'] }).players, 'With Anne and 2 more');
+  assert.match(company(m, { shared: true, pool: 'open', party: true, mates: [] }).line, /Your party joins you if they set sail for this sea soon after\.$/);
+  assert.doesNotMatch(company(m, { shared: true, pool: 'open', mates: [] }).line, /party/);
+});

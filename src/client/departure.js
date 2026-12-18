@@ -13,19 +13,28 @@ const rating = (value, medium, high) => value >= high ? 'High' : value >= medium
 
 /**
  * Who else sails a voyage, for the captain choosing it. sea: the sitting they would join, as the server tells it
- * (server.js voyageList: { shared, pool, captains, room }); { shared: false } for a guest, who sails alone; null
- * offline, with no server.
+ * (server.js voyageList: { shared, pool, party, captains, room, mates }); { shared: false } for a guest, who sails
+ * alone; null offline, with no server. mates: the names of the captain's party out on this sea, whom they would join.
  */
 export function company(m, sea) {
   if (!sea?.shared) return { players: 'Solo', line: sea === null ? 'Solo: no other captains on this voyage.'
     : 'Solo, as a guest. Log in to an account (in the menu) to sail with other captains.' };
+  const mates = sea.mates || [];
+  if (mates.length) {
+    const names = mates.length === 1 ? mates[0] : mates.length === 2 ? `${mates[0]} and ${mates[1]}` : `${mates[0]} and ${mates.length - 1} more`;
+    return {
+      players: `With ${names}`,
+      line: `${names} from your party ${mates.length === 1 ? 'is' : 'are'} out here: you join that voyage. Other captains there can attack you; your party can't.`,
+    };
+  }
   const room = sea.room || SIZES[m.size].captains, n = sea.captains || 0;
   const who = sea.pool === 'beginner' ? 'beginners' : 'captains';
   return {
     players: n ? `${n} of ${room} ${who}` : `Up to ${room} ${who}`,      // out now, of the most it holds
-    line: sea.pool === 'beginner'
+    line: (sea.pool === 'beginner'
       ? 'Shared with other captains in beginner boats. They can attack you and search your wreck, and you theirs.'
-      : 'Shared with other captains. They can attack you and search your wreck, and you theirs.',
+      : 'Shared with other captains. They can attack you and search your wreck, and you theirs.')
+      + (sea.party ? ' Your party joins you if they set sail for this sea soon after.' : ''),
   };
 }
 

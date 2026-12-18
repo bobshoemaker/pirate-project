@@ -5,7 +5,8 @@ end). Built so far: the database, production mode, daily backups and a container
 5, and the server side of item 1); see `docs/DEPLOY.md`. Phase 2 so far: shared sittings for captains logged in
 to an account, beginners matched apart, guests alone, the counts on the voyage chart (items 1, 2 and 4), and two of the
 measures against throwaway accounts (throwaway email services refused, three new accounts a day from one address).
-Still to come in phase 2: parties, set hails, and reporting and banning a captain. The owner's direction: build the multiplayer side
+Then parties (item 3): a code to give friends, up to four, following each other into one voyage, no harm between
+them, and each other's ships on the chart. Still to come in phase 2: set hails, and reporting and banning a captain. The owner's direction: build the multiplayer side
 of the game (a real server, logins) and make money mainly from visual customization (cosmetics). Numbers are starting
 guesses.
 

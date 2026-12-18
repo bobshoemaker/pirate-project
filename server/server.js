@@ -47,6 +47,7 @@ import { buildTally, publicTally, boardFor, crownSeasons, giveHonors } from './t
 import { setTallySource } from '../src/sim/sides.js';
 import { Db, dailyBackup } from './db.js';
 import { Sittings } from './sittings.js';
+import { Parties, PARTY_MAX } from './parties.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
@@ -157,17 +158,35 @@ const voyages = new Sittings((map) => {
 });
 
 /**
- * Who a captain shares a voyage with (server/sittings.js). A guest (no account) sails alone: shared voyages need an
- * account, so nobody can make throwaway captains to grief others. Signed in, a captain in the beginner boat sails
- * with other beginners ('beginner'), and everyone else together ('open').
+ * Who a captain shares a voyage with (server/sittings.js), for an account (or null for a guest): { pool, party, mates }.
+ * A guest sails alone (pool null): shared voyages need an account, so nobody can make throwaway captains to grief
+ * others. Signed in, a captain in the beginner boat sails with other beginners ('beginner'), and everyone else
+ * together ('open'). A party (server/parties.js) counts as beginners only if all of it is in the beginner boat;
+ * mates are the profile tokens of the others in it, whom the captain follows out to sea.
  */
-const poolOf = (token, signedIn) => !signedIn ? null : (profiles[token]?.fleet?.activeId ?? 'starter') === 'starter' ? 'beginner' : 'open';
+const beginner = (token) => (profiles[token]?.fleet?.activeId ?? 'starter') === 'starter';
+function companyOf(account) {
+  if (!account) return { pool: null, party: null, mates: [] };
+  const party = parties.of(account.id);
+  const mates = party ? party.members.filter((id) => id !== account.id).map((id) => accounts.accounts[id]?.profile).filter(Boolean) : [];
+  return { pool: [account.profile, ...mates].every(beginner) ? 'beginner' : 'open', party, mates };
+}
 
-/** Where a departure goes: the map's open sitting for the captain's pool, or a new one. */
-function voyageFor(map, token, signedIn) {
-  const { sitting: v, fresh } = voyages.join(map, poolOf(token, signedIn), token);
+/** Where a departure goes: after a party mate out on that sea, the map's open sitting for the captain's pool, or a new one. */
+function voyageFor(map, token, account) {
+  const { pool, party, mates } = companyOf(account);
+  const { sitting: v, fresh, followed } = voyages.join(map, pool, token, { mates, extra: party ? PARTY_MAX - 1 : 0 });
   if (fresh) console.log(`Voyage ${v.id} to ${v.world.map.name} set out${v.pool ? ` (shared, ${v.pool})` : ' (private)'}`);
-  return v;
+  if (followed) console.log(`A party sails together on voyage ${v.id}`);
+  return { v, party: party?.id ?? null };
+}
+
+/** Where a captain (profile token) is now: at sea (on which map, how long left, whether a party mate can still follow), at home, or not playing. */
+function whereIs(token) {
+  for (const v of voyages.values()) if (Sittings.holds(v, token)) {
+    return { at: 'sea', map: v.map, sea: v.world.map.name, left: Math.max(0, Math.round(v.world.endsAt - v.world.t)), follow: v.world.joinable(PARTY_MAX - 1) };
+  }
+  return { at: instances.get(token)?.sessions.size ? 'home' : 'offline' };
 }
 
 /** The voyage a captain's ship is still out on while they are away from it (Host.away), if any. */
@@ -176,17 +195,20 @@ function heldFor(token) {
 }
 
 /**
- * What the voyage chart shows, for the captain asking (token, or null for a guest): whether they would share the
- * voyage and with whom (pool), and for each map how many captains are out in the sitting they would join (0 when a
- * new one would open), how many it holds, and its seconds left.
+ * What the voyage chart shows, for the captain asking (their account, or null for a guest): whether they would share
+ * the voyage and with whom (pool), and for each map how many captains are out in the sitting they would join (0 when
+ * a new one would open), how many it holds, its seconds left, and the names of their party out there to follow.
  */
-function voyageList(token) {
-  const pool = token ? poolOf(token, true) : null;
+function voyageList(account) {
+  const { pool, party, mates } = companyOf(account);
+  const out = mates.map((t) => ({ t, where: whereIs(t), name: profiles[t]?.name || 'Captain' }));
   return {
-    shared: !!pool, pool,
+    shared: !!pool, pool, party: !!party,
     maps: MAPS.map((m) => {
-      const open = voyages.open(m.id, pool, token);
-      return { id: m.id, captains: open ? Sittings.out(open) : 0, room: SIZES[m.size].captains, left: open ? Math.round(open.world.endsAt - open.world.t) : null };
+      const here = out.filter((o) => o.where.at === 'sea' && o.where.map === m.id && o.where.follow);
+      const open = here.length ? voyages.follow(m.id, here.map((o) => o.t), account.profile, PARTY_MAX - 1) : voyages.open(m.id, pool, account?.profile);
+      return { id: m.id, captains: open ? Sittings.out(open) : 0, room: SIZES[m.size].captains, left: open ? Math.round(open.world.endsAt - open.world.t) : null,
+        mates: open && here.length ? here.map((o) => o.name) : [] };
     }),
   };
 }
@@ -212,6 +234,7 @@ const accountTries = new Throttle(60, 10 * 60 * 1000);   // everything else, fro
 // new accounts made from one address in a day (NEW_ACCOUNTS, 3 unless set): throwaway captains to grief others are slow to make
 const newAccounts = new Throttle(Number(process.env.NEW_ACCOUNTS) || 3, 24 * 3600 * 1000);
 const saveAccounts = () => db.putDoc('accounts', accounts.save());
+const parties = new Parties();
 const TOKEN = /^[0-9a-f]{32}$/;
 /** What the menu shows of an account's captain, and whether there is one yet (a new account has none till it sails). */
 const captainOf = (token) => {
@@ -223,6 +246,52 @@ const liveFor = (token) => [...instances.values(), ...[...voyages.values()].map(
 /** Put every window playing this captain ashore, saving them as they go. */
 function kickAll(token, why = 'kicked') {
   for (const se of liveFor(token)) { se.send(JSON.stringify({ t: why })); se.close(); }
+}
+
+/**
+ * The party's routes (server/parties.js), all JSON, for a signed-in browser (its session as "Authorization: Bearer").
+ *   GET  /party                 { party } : null, or { code, max, leader, members: [{ id, name, me, leader, at, sea, left, follow }] }
+ *   POST /party/new             a new party, led by this captain (leaving any other)
+ *   POST /party/join   { code } into a friend's party (leaving any other)
+ *   POST /party/leave
+ *   POST /party/remove { id }   the leader takes a member out
+ * Each answers with the party as GET does. A guest is refused ({ error: 'account' }): parties sail shared voyages,
+ * which need an account.
+ */
+function partyView(account) {
+  const party = parties.of(account.id);
+  if (!party) return null;
+  return {
+    code: party.code, max: PARTY_MAX, leader: party.leader === account.id,
+    members: party.members.map((id) => {
+      const a = accounts.accounts[id], p = a && profiles[a.profile];
+      return { id, name: p?.name || 'A new captain', me: id === account.id, leader: id === party.leader, ...(a ? whereIs(a.profile) : { at: 'offline' }) };
+    }),
+  };
+}
+function partyRoute(req, res, route) {
+  const reply = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+  if (!accountTries.allow(fromOf(req))) { req.resume(); return reply(429, { ok: false, error: 'busy' }); }
+  const secret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const account = accounts.bySession(secret);
+  if (!account) { req.resume(); return reply(secret ? 401 : 403, { ok: false, error: secret ? 'signedOut' : 'account' }); }
+  if (req.method === 'GET' && route === '') return reply(200, { ok: true, party: partyView(account) });
+  if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end('GET or POST'); return; }
+  let text = '', over = false;
+  req.setEncoding('utf8');
+  req.on('data', (d) => { if (text.length + d.length > 1024) over = true; else text += d; });
+  req.on('end', () => {
+    if (over) return reply(413, { ok: false, error: 'invalid' });
+    const body = parseBody(text, 'application/json');
+    let r;
+    if (route === '/new') r = parties.create(account.id);
+    else if (route === '/join') r = parties.join(body.code, account.id);
+    else if (route === '/leave') { parties.leave(account.id); r = { ok: true }; }
+    else if (route === '/remove') r = parties.remove(account.id, String(body.id ?? ''));
+    else return reply(404, { ok: false, error: 'invalid' });
+    if (!r.ok) return reply(r.error === 'noParty' ? 404 : 409, { ...r, party: partyView(account) });
+    return reply(200, { ok: true, party: partyView(account) });
+  });
 }
 
 /**
@@ -297,6 +366,7 @@ function accountRoute(req, res, route) {
       if (!r.ok) return reply(r.error === 'invalid' ? 400 : 401, r);
       // ashore first (which saves them), then a ship still held for them on a voyage goes down, then the captain is gone
       kickAll(r.profile, 'signedOut');
+      parties.leave(a.id);
       heldFor(r.profile)?.host.abandon(r.profile);
       instances.delete(r.profile);
       delete profiles[r.profile];
@@ -346,6 +416,7 @@ const server = http.createServer((req, res) => {
   if (rel === 'home/') rel = 'home/index.html';
   if (url.pathname === '/signup') { signUp(req, res); return; }
   if (url.pathname === '/account' || url.pathname.startsWith('/account/')) { accountRoute(req, res, url.pathname.slice('/account'.length)); return; }
+  if (url.pathname === '/party' || url.pathname.startsWith('/party/')) { partyRoute(req, res, url.pathname.slice('/party'.length)); return; }
   if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/opening') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.openingInfo())); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values(), ...[...voyages.values()].map(v => v.host)].reduce((n, h) => n + h.sessions.size, 0), instances: instances.size, voyages: voyages.size })); return; }
@@ -355,7 +426,7 @@ const server = http.createServer((req, res) => {
     // a signed-in browser sends its session, as to /account, to hear about the sittings it would join
     const account = accounts.bySession(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify(voyageList(account?.profile || null)));
+    res.end(JSON.stringify(voyageList(account)));
     return;
   }
   const file = path.resolve(ROOT, rel);
@@ -374,7 +445,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws, req) => {
   const map = new URL(req.url, 'http://x').searchParams.get('voyage');
-  let session = null, instanceToken = null, waiting = null, signedIn = false;
+  let session = null, instanceToken = null, waiting = null, account = null;
   const send = (data) => {
     if (ws.readyState !== ws.OPEN) return;
     // a browser too slow to keep up is dropped rather than buffered without end
@@ -392,8 +463,10 @@ wss.on('connection', (ws, req) => {
       return;
     }
     waiting = null;
-    session = (held ? held.host : map && MAP_BY_ID[map] ? voyageFor(map, instanceToken, signedIn).host : instanceFor(instanceToken)).open(send);
-    session.receive(JSON.stringify({ ...msg, token: instanceToken }));
+    // out to sea with their party, if they have one (World.allied); a ship held for them keeps the party she had
+    const out = !held && map && MAP_BY_ID[map] ? voyageFor(map, instanceToken, account) : null;
+    session = (held ? held.host : out ? out.v.host : instanceFor(instanceToken)).open(send);
+    session.receive(JSON.stringify({ ...msg, token: instanceToken, party: out?.party ?? null }));
     persist(instanceToken);
   };
   ws.on('message', (data) => {
@@ -410,10 +483,9 @@ wss.on('connection', (ws, req) => {
     // signed in: the account's captain. A session that has run out or been signed out is told so, and goes no further.
     // Otherwise a guest: the token their browser keeps, unless an account owns that captain now (or it is new)
     if (msg.session != null) {
-      const account = accounts.bySession(msg.session);
+      account = accounts.bySession(msg.session);
       if (!account) { send(JSON.stringify({ t: 'signedOut' })); ws.close(); return; }
       instanceToken = account.profile;
-      signedIn = true;
     } else instanceToken = typeof msg.token === 'string' && TOKEN.test(msg.token) && profiles[msg.token] && !accounts.owns(msg.token) ? msg.token : store.token();
     if (!profiles[instanceToken]) { profiles[instanceToken] = {}; persist(instanceToken); }
     // A profile can have only one live captain, including across map transitions.

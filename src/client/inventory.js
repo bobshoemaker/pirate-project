@@ -693,7 +693,7 @@ export class Inventory {
         return reviewOrder(this,orderFor(this.profile,this.trader,d.item,this.tradeBag()));
       }
       if (d.action === 'close') return this.toggle();
-      if (d.action === 'tab') { this.tab = d.tab; this.selected = null; }
+      if (d.action === 'tab') { if (d.tab === 'merchant' && this.tab === 'merchant') this.trader = ''; this.tab = d.tab; this.selected = null; }
       else if (d.action === 'trader') { this.tab='merchant'; this.trader=d.trader; this.category='All'; this.destination='stash'; this.traderSection='stock'; this.selected=null; }
       else if (d.action==='category') this.category=d.category;
       else if (d.action==='destination') { this.destination=d.bag; this.selected=null; }
@@ -1126,7 +1126,9 @@ export class Inventory {
     if (home) P.tabs.innerHTML = [['stash','Ship'],['merchant','Traders'],['fleet','Fleet']].map(([key,label])=>
       button(label,'tab',`data-tab="${key}" class="${this.tab===key?'active':''}" aria-pressed="${this.tab===key}"`)).join('');
     // the left column, when it is not the ship: a trader's counter, or the fleet
-    const left = page === 'merchant' ? `<div class="pane-title"><div><small>I · The hideout exchange</small><h3>${TRADERS[this.trader] ? esc(TRADERS[this.trader].role) : 'Choose a trader'}</h3></div></div>${traderMenu(p,this.trader,this.traderSection,this.category,'')}`
+    // inside a trader's room, Back (top left, where a way out is looked for) returns to the list of traders
+    const room = !!TRADERS[this.trader];
+    const left = page === 'merchant' ? `<div class="pane-title${room ? ' in-room' : ''}">${room ? button('‹ Back', 'trader', 'data-trader="" class="trader-back" aria-label="Back to all traders" title="Back to all traders"') : ''}<div><small>${room ? 'I · Traders' : 'I · The hideout exchange'}</small><h3>${room ? esc(TRADERS[this.trader].role) : 'Choose a trader'}</h3></div></div>${traderMenu(p,this.trader,this.traderSection,this.category,'')}`
       : page === 'fleet' ? `<div class="pane-title"><div><small>I · Your ships</small><h3>The fleet</h3></div>${p.fleet ? `<span>${p.fleet.count} / ${p.fleet.capacity} <em>VESSELS</em></span>` : ''}</div><div class="fleet-list">${this.fleetCards(p)}</div>` : '';
     if (left !== this.pageHtml) {
       const counter=P.page.querySelector('.counter-scroll');

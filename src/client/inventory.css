@@ -100,6 +100,9 @@
 #inventory .pane-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 2px solid var(--ink); }
 #inventory .pane-title > span { font-size: 10px; color: var(--val); white-space: nowrap; }
 #inventory .pane-title em { font-style: normal; color: var(--faded); }
+/* in a trader's room: Back to the list of traders, first in the title line */
+#inventory .pane-title.in-room { justify-content: flex-start; align-items: center; gap: 12px; }
+#inventory .pane-title .trader-back { flex: none; padding: 5px 10px; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 #inventory .pane-hint { font-size: 9px; line-height: 1.6; color: var(--faded); margin: 8px 0; }
 #inventory .buff { font-size: 10px; color: var(--red); }
 

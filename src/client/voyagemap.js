@@ -1,6 +1,5 @@
 // The chart only chooses a destination. The existing departure review owns deployment.
 import { bounds, spans, width } from '../../assets/voyage-chart.js';
-import { ENGRAVINGS } from '../../assets/chart-engravings.js';
 import { C, BAYER, fbm, hash, text } from './pix.js';
 import { Opening, Pix, WASH } from './opening.js';
 import { CONDITION_ICONS } from './pixicons.js';
@@ -140,39 +139,37 @@ function paintChart() {
     } else if (known === 1 && q === -1 && (x + y) % 3 !== 0) col = C.faded;    // a coast only guessed at, dotted
     pix.plot(x, y, col);
   }
-  // ---- the lines of the sphere: every fifteen degrees, the equator and the tropics, over open sea
+  // ---- the lines of the sphere: every fifteen degrees, the equator and the tropics, ruled across land and sea
+  // alike as on the charts of the day, a little fainter ashore, and broken only by the inked coast
+  const ruled = (x, y) => x >= B && y >= B && x < W - B && y < H - B && d[y * W + x] !== -1;
+  const rule = (x, y, col, a) => { if (ruled(x, y)) pix.plot(x, y, col, d[y * W + x] > 0 ? a : a * 0.75); };
   for (let lon = -30; lon <= bounds.east; lon += 15) {
     const x = xAt(lon);
-    for (let y = B; y < H - B; y++) if (y % 3 && sea(x, y, 2)) pix.plot(x, y, C.faded, 0.4);
+    for (let y = B; y < H - B; y++) if (y % 3) rule(x, y, C.faded, 0.4);
   }
   for (let lat = -30; lat <= 60; lat += 15) {
     const y = yAt(lat);
-    for (let x = B; x < W - B; x++) if (x % 3 && sea(x, y, 2)) pix.plot(x, y, C.faded, 0.4);
+    for (let x = B; x < W - B; x++) if (x % 3) rule(x, y, C.faded, 0.4);
   }
   for (const lat of [23.5, -23.5, 66.5]) {
     const y = yAt(lat);
-    for (let x = B; x < W - B; x++) if (x % 4 < 2 && sea(x, y, 2)) pix.plot(x, y, C.red, 0.45);
+    for (let x = B; x < W - B; x++) if (x % 4 < 2) rule(x, y, C.red, 0.45);
   }
-  // ---- what fills the empty places: ships, sea monsters and beasts engraved on charts of the age
-  // (assets/chart-engravings.js), a screen pixel to the pixel, twice as fine as the chart. The lines and the
-  // waves keep clear of those at sea. Name, left and top in screen pixels.
-  const AT_SEA = [['ship_broad', 20, 24], ['ship_great', 126, 280], ['ship_quarter', 562, 394], ['monster_tusk', 456, 424],
-    ['monster_pair', 348, 450], ['monster_turtle', 744, 214]];
-  const kept = AT_SEA.map(([n, x, y]) => ({ x: x >> 1, y: y >> 1, w: ENGRAVINGS[n][0].length + 1 >> 1, h: ENGRAVINGS[n].length + 1 >> 1 }));
-  const off = (x, y, m) => !kept.some((k) => x >= k.x - m && x < k.x + k.w + m && y >= k.y - m && y < k.y + k.h + m);
-  const clear = (x, y) => sea(x, y, 2) && off(x, y, 1);
-  { const y = yAt(0); for (let x = B; x < W - B; x++) if (clear(x, y)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
-  // ---- a compass rose out in the Western Ocean, its rhumb lines over the sea
+  { const y = yAt(0); for (let x = B; x < W - B; x++) { rule(x, y, C.ink, 0.55); if (x % 6 < 3) rule(x, y + 1, C.ink, 0.55); } }
+  const clear = (x, y) => sea(x, y, 2), ashore = (x, y) => ruled(x, y) && d[y * W + x] < -1;
+  // ---- a compass rose out in the Western Ocean, its rhumb lines over sea and (fainter) land
   const cx = 35, cy = yAt(0);          // on the Line, so its east and west rhumbs lie along it
   for (let i = 0; i < 16; i++) {
     const a = Math.PI * i / 8;
-    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, clear);
+    const col = i % 4 ? C.faded : C.red, al = i % 4 ? 0.22 : 0.32, far = [cx + 520 * Math.cos(a), cy + 520 * Math.sin(a)];
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), ...far, col, al, clear);
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), ...far, col, al * 0.7, ashore);
   }
   Opening.prototype.paintRose(pix, cx, cy, 22, true);
   // ---- waves on the open sea
   for (let y = B + 6; y < H - B - 6; y += 11) for (let x = B + 6; x < W - B - 10; x += 13) {
     const wx = x + Math.floor(hash(x, y, 61) * 8), wy = y + Math.floor(hash(x, y, 67) * 6);
-    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6 || !off(wx, wy, 8) || !off(wx + 6, wy + 1, 8)) continue;   // clear of the rose and the Line
+    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6) continue;   // clear of the rose and the Line
     pix.sprite('wave', wx, wy);
   }
   // ashore: the Nile out of her two lakes, as Ptolemy had it
@@ -191,7 +188,7 @@ function paintChart() {
   // ---- the names, in the Latin of the day
   const name = (str, lon, lat, opt = {}) => { const [u, v] = drawnAt(lon, lat); return text(pix, str, Math.round(u * W), Math.round(v * H), { spacing: 2, col: C.faded, ...opt }); };
   name('EUROPA', 31, 49.5, { col: C.ink, spacing: 3 });
-  name('ASIA', 92, 49, { col: C.ink, spacing: 4 });
+  name('ASIA', 92, 44, { col: C.ink, spacing: 4 });
   name('TARTARIA', 100, 62);
   name('AFRICA', 18, 11, { col: C.ink, spacing: 4 });
   name('ARABIA', 47.5, 22, { spacing: 0 });
@@ -203,34 +200,11 @@ function paintChart() {
   name('MARE INDICUM', 86, -9.5, { col: C.ink, spacing: 2 });
   name('MARE CHINENSE', 122, 13.5, { spacing: 0 });
   name('AEQUATOR', 61, 1.8, { col: C.ink, spacing: 1 });
+  name('TROPICUS CAPRICORNI', 74, -26, { col: C.red, spacing: 0 });
   // ---- the title, in a cartouche out in the Aethiopian Ocean
   cartouche(pix, 7, 186, 108, 242);
   frame(pix, B);
-  // ---- the chart at two screen pixels to the pixel, and the engravings over it at one
-  const fine = new ImageData(W * 2, H * 2), src = pix.img.data, out = fine.data;
-  for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) {
-    const i = ((y >> 1) * W + (x >> 1)) * 4, o = (y * W * 2 + x) * 4;
-    out[o] = src[i]; out[o + 1] = src[i + 1]; out[o + 2] = src[i + 2]; out[o + 3] = 255;
-  }
-  const INKS = { k: C.ink, f: C.faded, e: C.edge };
-  const engrave = (n, x0, y0) => ENGRAVINGS[n].forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      const c = INKS[row[i]], x = x0 + i, y = y0 + j;
-      if (!c || x < B * 2 || y < B * 2 || x >= (W - B) * 2 || y >= (H - B) * 2) continue;
-      const o = (y * W * 2 + x) * 4;
-      out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2];
-    }
-  });
-  for (const [n, x, y] of AT_SEA) engrave(n, x, y);
-  // ashore, each by the longitude and latitude of its middle
-  const ASHORE = [['elephant', -1, 19], ['lion', 17, 22], ['rhinoceros', 24, -24], ['serpent', 62, 37],
-    ['dragon', 112, 52], ['trees', 58, 61], ['range', 89, 36], ['range', 28, -11], ['hill', -4, 31], ['hill', 2, 33], ['hill', 12, 46], ['hill', 18, 47.5],
-    ['hill', 43, 41.5], ['hill', 49, 40.5], ['hill', 38, 10], ['hill', 41, 7]];
-  for (const [n, lon, lat] of ASHORE) {
-    const [u, v] = drawnAt(lon, lat), p = ENGRAVINGS[n];
-    engrave(n, Math.round(u * W * 2 - p[0].length / 2), Math.round(v * H * 2 - p.length / 2));
-  }
-  return background = fine;
+  return background = pix.img;
 }
 
 /** A framed title with curled corners, as on the opening chart, and a scale of leagues under it. */
@@ -277,7 +251,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     <header><h2>Choose a voyage</h2><button type="button" data-close>Close (V)</button></header>
     <div class="voyage-atlas">
       <div class="voyage-sheet" role="group" aria-label="Voyage destinations">
-        <canvas width="${width * 2}" height="${height * 2}" aria-hidden="true"></canvas>
+        <canvas width="${width}" height="${height}" aria-hidden="true"></canvas>
       </div>
       <section class="voyage-brief">
         <div aria-live="polite" aria-atomic="true">

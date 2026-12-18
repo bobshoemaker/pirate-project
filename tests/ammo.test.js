@@ -192,7 +192,7 @@ test('some can be split off a lot into a lot of its own, and lots of shot put to
   stow(p, [null, 'round_shot_1@20', null, null, 'round_shot_1@10']);
   w.drain();
   cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });
-  assert.ok(w.drain().some((e) => e.to === p.id && e.text === '4 put in: a lot holds 24 balls, so 6 stay where they were'), 'and the captain is told why some stayed');
+  assert.ok(!w.drain().some((e) => e.t === 'toast' && e.to === p.id), 'a move in the ledger says nothing: it is there to be seen');
   assert.equal(inv.layout.cargo[1], 'round_shot_1', 'filled'); assert.equal(inv.layout.cargo[4], 'round_shot_1@6', 'six left behind');
   assert.equal(inv.cargo.round_shot_1, 2); assert.equal(ammoLeft(inv, 'round'), 30, 'none gained or lost');
   cmd({ action: 'merge', bag: 'cargo', from: 4, to: 1 });

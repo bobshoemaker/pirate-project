@@ -104,7 +104,7 @@ test('rare finds: shown to a trader, they say whether they want it, and the capt
   p.profile.inventory.stash[id] = 2;
   assert.match(said(w, p, { action: 'show', trader: 'nessa', item: id }), /has no use for/);
   assert.deepEqual(p.profile.rares.tried[id], ['nessa']);
-  assert.match(said(w, p, { action: 'show', trader: 'tom', item: id }), /fence it for 72 gold/);
+  assert.match(said(w, p, { action: 'show', trader: 'tom', item: id }), /still buy it for 72 gold/);
   assert.deepEqual(p.profile.rares.tried[id], ['nessa', 'tom']);
   assert.equal(p.profile.rares.known[id], undefined);
   assert.match(said(w, p, { action: 'show', trader: r.buyer, item: id }), /I’ll give you 180 gold/);
@@ -149,7 +149,7 @@ test('rare finds on the trader screen: a Show button until the buyer is known, a
     assert.doesNotMatch(html, /WANTED HERE/, t);
   }
   // Old Tom names his fence price but sells nothing unseen: a find he wants himself pays him in full
-  assert.match(traderMenu(view, 'tom', 'sell'), /fenced for 152 gold each, or more if he wants it/);
+  assert.match(traderMenu(view, 'tom', 'sell'), /buy it for 152 gold each, or pay more if it’s something he wants/);
   assert.doesNotMatch(traderMenu(view, 'tom', 'sell'), /data-action="tradeSell" data-item="ambergris"/);
   assert.doesNotMatch(traderMenu(view, 'elias', 'sell'), /data-action="tradeSell" data-item="ambergris"/);
   cmd(w, p, { action: 'show', trader: 'mara', item: 'ambergris' });
@@ -159,7 +159,7 @@ test('rare finds on the trader screen: a Show button until the buyer is known, a
   view = w.me(p);
   assert.match(traderMenu(view, 'elias', 'sell'), /EPIC FIND<\/b> · WANTED HERE[\s\S]*Ambergris[\s\S]*380 gold each · 50 reputation each/);
   assert.doesNotMatch(traderMenu(view, 'inez', 'sell'), /Ambergris/, 'no one else is asked any more');
-  assert.match(traderMenu(view, 'tom', 'sell'), /FENCED · Elias Rook pays more[\s\S]*data-action="tradeSell" data-item="ambergris"/);
+  assert.match(traderMenu(view, 'tom', 'sell'), /Elias Rook pays more[\s\S]*data-action="tradeSell" data-item="ambergris"/);
   cmd(w, p, { action: 'show', trader: 'tom', item: 'narwhal_tusk' });
   assert.match(traderMenu(w.me(p), 'tom', 'sell'), /WANTED HERE[\s\S]*Narwhal tusk[\s\S]*420 gold each[\s\S]*data-action="tradeSell" data-item="narwhal_tusk"/, 'a find Tom wants himself pays in full once shown');
 });

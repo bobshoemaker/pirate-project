@@ -323,12 +323,12 @@ function win(world, b, struck) {
   const name = d.name;
   if (surrender) {
     makePrize(world, d, p);
-    world.emit({ t: 'toast', to: p.id, text: `The ${name} strikes her colors! She follows you as a prize. Lie alongside her and open her hold (I) to take what she carries.` });
+    world.emit({ t: 'toast', to: p.id, text: `The ${name} surrenders! She follows you as your prize. Pull up alongside her and open her hold (I) to take her cargo.` });
     world.news(`${p.profile.name} took the ${name} as a prize`);
   } else {
     // the last of them fought it out: the hulk is fired and left to go down
-    world.emit({ t: 'toast', to: p.id, text: `The ${name} is carried: her crew fought to the last. She is fired and left to sink, and what she carried floats up in crates.` });
-    world.news(`${p.profile.name} carried the ${name} by boarding`);
+    world.emit({ t: 'toast', to: p.id, text: `You captured the ${name}, but her crew fought to the last man. She is set on fire and left to sink, and her cargo floats up in crates.` });
+    world.news(`${p.profile.name} captured the ${name} by boarding`);
     d.crew = 0;
     d.lastHit = { by: a.id, t: world.t };
     d.founder(world.env);

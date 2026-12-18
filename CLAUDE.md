@@ -45,6 +45,14 @@ commit messages. Leave existing identifiers alone where renaming would break
 something (save data, event names, element ids, asset names such as
 `amb_harbour`); only the words a player sees must change.
 
+Standing instruction from the repo owner: write what players read in plain,
+everyday words a new player understands at once. Avoid sailing or period jargon
+and British phrasing ("carry a ship", "merchantman", "sack", "press gang",
+"fence", "strike her colors", "get out of a voyage"): say "capture a ship by
+boarding it", "merchant ship", "raid", "surrender", "return home from a voyage".
+A pirate flavor is welcome in names and item descriptions, never at the cost of
+saying clearly what to do.
+
 ## The project
 
 See `README.md`: how to run it (`npm install && npm start`, or serve the folder

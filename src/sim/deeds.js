@@ -9,25 +9,25 @@
 
 /** Every deed there is, and what it means. */
 export const DEEDS = Object.freeze({
-  sink_merchant: 'a merchantman sunk',
+  sink_merchant: 'a merchant ship sunk',
   sink_pirate: 'a pirate sunk',
   sink_navy: 'a warship sunk',
-  board: 'a ship carried by boarding',
-  prize_home: 'a prize brought home',
+  board: 'a ship captured by boarding',
+  prize_home: 'a captured ship brought home',
   treasure: 'the treasure galleon taken or sunk',
-  raid_fort: 'a fort or outpost carried',
-  raid_castle: 'a castle carried',
-  raid_town: 'a town sacked',
+  raid_fort: 'a fort or outpost raided',
+  raid_castle: 'a castle raided',
+  raid_town: 'a town raided',
   raid_village: 'a village raided',
   explore: 'a town or village explored',
-  recruit: 'a man signed on at sea',
+  recruit: 'a crew member recruited at sea',
   salvage: 'a wreck salvaged',
-  search: 'a sunk ship’s crate searched',
-  escape: 'a voyage got out of',
-  escape_sound: 'a voyage got out of with the hull above half',
-  escape_full: 'a voyage got out of with the hold half full',
-  escape_rich: 'a voyage got out of with 400 gold or more',
-  mod: 'a part fitted to a gun or fitting',
+  search: 'a sunken ship’s crate searched',
+  escape: 'home from a voyage',
+  escape_sound: 'home from a voyage with the hull above 50%',
+  escape_full: 'home from a voyage with the hold half full',
+  escape_rich: 'home from a voyage with 400 gold or more',
+  mod: 'a part fitted to a gun or equipment',
 });
 
 /** What kind of ship she was, for the deeds of sinking her: null for one that counts for nothing (a captain's, a prize). */

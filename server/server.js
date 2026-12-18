@@ -39,6 +39,8 @@ import { Chart } from '../src/sim/chart.js';
 import { Signups, Throttle, parseBody } from './signups.js';
 import { Accounts } from './accounts.js';
 import { mailer, codeMail } from './mail.js';
+import { buildTally, publicTally, boardFor, crownSeasons, giveHonors } from './tally.js';
+import { setTallySource } from '../src/sim/sides.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
@@ -59,8 +61,16 @@ function writeJson(name, value) {
 }
 
 const profiles = readJson('profiles.json', {});
+// the Tally's seasons: the last one crowned, and season titles waiting for captains who were in play (server/tally.js)
+const tallyState = readJson('tally.json', { last: 0, pending: {} });
+tallyState.pending ||= {};
 const store = {
-  load: (token) => (profiles[token] ? structuredClone(profiles[token]) : null),
+  load: (token) => {
+    if (!profiles[token]) return null;
+    const p = structuredClone(profiles[token]);
+    if (giveHonors(p, tallyState.pending)) { profiles[token] = structuredClone(p); writeJson('tally.json', tallyState); }
+    return p;
+  },
   save: (token, profile) => { profiles[token] = structuredClone(profile); writeJson('profiles.json', profiles); },
   token: () => crypto.randomBytes(16).toString('hex'),
 };
@@ -267,6 +277,29 @@ function accountRoute(req, res, route) {
 }
 
 // ---------------------------------------------------------------------------
+// The Tally: each side's top captains and the Crown's wanted list (server/tally.js), worked out once a minute.
+// server/data/tally-hidden.json, if the owner writes one, is a list of captains' names or uids to keep off it.
+// ---------------------------------------------------------------------------
+let tally = buildTally({}, {});
+function refreshTally() {
+  const hidden = new Set(readJson('tally-hidden.json', []).map((x) => String(x).toLowerCase()));
+  const opts = { owns: (token) => accounts.owns(token), hidden };
+  const crowned = crownSeasons(profiles, { ...opts, last: tallyState.last });
+  if (crowned.last !== tallyState.last) {
+    for (const h of crowned.honors) (tallyState.pending[h.uid] ||= []).push(h);
+    tallyState.last = crowned.last;
+    // a captain not in play is given it now; one in play, the next time her profile is loaded
+    for (const [token, prof] of Object.entries(profiles)) if (!liveFor(token).length && !heldFor(token)) giveHonors(prof, tallyState.pending);
+    writeJson('tally.json', tallyState); writeJson('profiles.json', profiles);
+    for (const h of crowned.honors) console.log(`Season ${h.season}: ${h.title} goes to ${h.uid}`);
+  }
+  tally = buildTally(profiles, opts);
+}
+refreshTally();
+setInterval(refreshTally, 60 * 1000).unref();
+setTallySource((uid) => boardFor(tally, uid));
+
+// ---------------------------------------------------------------------------
 // Static files: only the game's own folders.
 // ---------------------------------------------------------------------------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
@@ -282,6 +315,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/regions') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.regionCounts())); return; }
   if (url.pathname === '/opening') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(world.openingInfo())); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values(), ...[...voyages.values()].map(v => v.host)].reduce((n, h) => n + h.sessions.size, 0), instances: instances.size, voyages: voyages.size })); return; }
+  if (url.pathname === '/tally.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(publicTally(tally))); return; }
+  if (url.pathname === '/tally' || url.pathname === '/tally/') { res.writeHead(302, { location: '/home/tally.html' }); res.end(); return; }
   if (url.pathname === '/voyages') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(voyageList())); return; }
   const file = path.resolve(ROOT, rel);
   rel = path.relative(ROOT, file).split(path.sep).join('/');

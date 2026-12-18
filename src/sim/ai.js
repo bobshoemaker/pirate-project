@@ -261,6 +261,19 @@ function brokeOff(ship, world, env, ai, foe) {
   return true;
 }
 
+/**
+ * The captain a hunter was sent after (src/sim/sides.js, Voyage.updateHunters), while she is still on the chart. Gone,
+ * out or sunk, the hunter stays on as one more patrol where she is.
+ */
+function quarryOf(ship, world, ai) {
+  const q = world.ships.get(ai.quarry);
+  const p = q?.owner && world.players?.get(q.owner);
+  if (q && !q.gone && !q.sinking && p && p.ship === q && !p.voyage?.done) return q;
+  ai.quarry = null; ai.report = null; ai.search = null;
+  ai.patrol = { x: ship.x, y: ship.y }; ai.route = null;
+  return null;
+}
+
 /** Someone fired on her: she remembers who, for a minute or so. */
 function attacker(ship, world) {
   if (!ship.aggro) return null;
@@ -312,14 +325,22 @@ export function think(ship, world, env) {
     ai.heardAt = ship.aggro.t;
     ai.search = { x: foe.x, y: foe.y, until: world.t + SEARCH_TIME };
   }
+  const quarry = ai.quarry ? quarryOf(ship, world, ai) : null;
   if (ai.look <= 0) {
     ai.look = 30;
     const range = ai.role === 'navy' ? 850 : 700;
     const prefer = ai.role === 'raider' ? (o) => o.faction === 'trade' : null;
     // she leaves a ship another of her kind is already fighting, unless it fired on her
     const free = (o) => !takenBy(o, ship, world);
-    const t = seenFoe || lookout(ship, world, range, prefer, ship, free);
+    // a hunter goes for her quarry first, whatever side the quarry sails for, once she can make her out
+    const seenQuarry = quarry && Math.hypot(quarry.x - ship.x, quarry.y - ship.y) < 1500 && (!world.inSight || world.inSight(ship, quarry, true)) ? quarry : null;
+    const t = seenFoe || seenQuarry || lookout(ship, world, range, prefer, ship, free);
     ai.target = t ? t.id : null;
+  }
+  // a hunter out of sight of her quarry makes for where the last report put her (Voyage.updateHunters)
+  if (quarry && !ai.target && ai.report && ai.report.t !== ai.heardReport) {
+    ai.heardReport = ai.report.t;
+    ai.search = { x: ai.report.x, y: ai.report.y, until: world.t + 75 };
   }
   const target = ai.target && world.ships.get(ai.target);
   if (target?.ai?.struck && !target.ai.struck.stripped && ai.role === 'raider') {

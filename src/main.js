@@ -30,7 +30,7 @@ import { MAPS, MAP_BY_ID, CLIMATES, SITE_KINDS, mapFrame } from './sim/maps.js';
 import { layout, EXIT_RADIUS, EXIT_TIME, LAND_RANGE, LAND_SPEED } from './sim/voyage.js';
 import { Ship, DT, windAt, pointOfSail, SCOPE, clamp, wrap } from './sim/ship.js';
 import { placePorts, placeCays, REGIONS } from './sim/places.js';
-import { FACTIONS, portOwner, welcome } from './sim/factions.js';
+import { FACTIONS, portOwner, welcome, friendly } from './sim/factions.js';
 import { decodeSnapshot, VIEW } from './sim/protocol.js';
 import { sightRays } from './sim/sight.js';
 import { fogAt, sightRange } from './sim/weather.js';
@@ -59,6 +59,7 @@ import { CLASSES, allowedAmmo } from './ships.js';
 import { boardHull, BOARD_GAP, UNREST_WARN } from './sim/boarding.js';
 import { Shipyard } from './shipyard.js';
 import { Yard } from './client/yard.js';
+import { sidePanel, recordCard, badgeText, sideTitle } from './client/sides.js';
 import { SeaCoves } from './client/coves.js';
 import { MARK } from './sim/hideout.js';
 import { shipReport, bearing, pointName, miles } from './client/hud.js';
@@ -544,7 +545,7 @@ function onMessage(data) {
     clockOffset = msg.time - nowS();
     hud.msg.hidden = true;
   } else if (msg.t === 's') {
-    for (const [id, name, player] of msg.info) names.set(id, { name, player: !!player });
+    for (const [id, name, player, bounty, title] of msg.info) names.set(id, { name, player: !!player, bounty: bounty || 0, title: title || '' });
     onMe(msg.me);
     kegs = msg.kegs || [];
     shipFx = new Map((msg.fx || []).map(([id, ...t]) => [id, t])); shipFxAt = nowS(); meAt = nowS();
@@ -671,6 +672,7 @@ function onEvent(ev) {
   else if (ev.t === 'trade') sound.audio.play('crates', { x: ev.x, y: ev.y, range: 600, vol: 0.8, voices: 1 });
   else if (ev.t === 'rescue') sound.audio.play('cheer', { x: ev.x, y: ev.y, range: 500, vol: 0.7, voices: 1 });
   else if (ev.t === 'voyageEnd') voyageEnd(ev);
+  else if (ev.t === 'tally') { tallyBoard = ev.board; sidesKey = ''; if (sidesPanel.open) drawSides(); }
   else if (ev.t === 'port') { const p = ports.find((q) => q.id === ev.id); if (p) p.control = ev.control; harbourState = ''; }
   else if (ev.t === 'base') {
     if (ev.gone) bases.delete(ev.id); else bases.set(ev.base.id, ev.base);
@@ -1377,7 +1379,7 @@ function enemyIn(poly) {
     const o = v.ship;
     if (id === shipId || v.lost || o.gone || o.sinking || o.struck || v.sunk > 5) continue;   // a struck merchantman has given up; one gone into the mist is not there
     // a Crown captain's own navy (unless outlawed), or a pirate's fellow pirates, are friends
-    if ((me.faction === 'crown' || me.faction === 'pirate') && o.faction === me.faction && !o.outlaw) continue;
+    if (friendly(me, o)) continue;
     // anywhere on her hull: points from bow to stern, along her centreline and both sides
     const fx = Math.cos(v.heading), fy = Math.sin(v.heading), beam = o.info.beam;
     for (let al = -0.85; al <= 0.86; al += 0.34) {
@@ -1552,7 +1554,7 @@ function swivelLamp(p) {
   for (const [id, v] of views) {
     const o = v.ship;
     if (id === shipId || v.lost || o.gone || o.sinking || o.struck) continue;
-    if ((p.faction === 'crown' || p.faction === 'pirate') && o.faction === p.faction && !o.outlaw) continue;
+    if (friendly(p, o)) continue;
     if (Math.hypot(o.x - p.x, o.y - p.y) < SWIVEL_RANGE * (p.stats.swivelRange ?? 1)) return 'range';
   }
   return '';
@@ -1754,8 +1756,9 @@ function drawHud() {
     const f = FACTIONS[profile.faction] || FACTIONS.none;
     hud.who.textContent = profile.name;
     hud.who.title = ORIGINS[profile.origin] ? `A captain of ${ORIGINS[profile.origin].home}` : '';
-    hud.fac.textContent = f.short;
+    hud.fac.textContent = badgeText(profile);
     hud.fac.style.background = f.color;
+    if (sidesPanel.open) drawSides();
     // the purse is shown at home only: out on a voyage what counts is what is in the hold
     hud.gold.textContent = profile.gold;
     hud.purseGold.hidden = !profile.inside;
@@ -1765,7 +1768,8 @@ function drawHud() {
     hud.cargo.classList.toggle('dumping', !!profile.ship.jettison);   // red and pulsing while cargo goes over the side (J)
     hud.cargo.title = profile.ship.jettison ? 'Dumping cargo over the side: J to stop' : coin ? `${coin} gold in the hold: it goes into your purse if she gets out` : '';
     hud.stores.textContent = `${Object.values(profile.inventory?.stash || {}).reduce((a, b) => a + b, 0)} items safe`;
-    hud.outlaw.textContent = profile.outlaw ? `Outlaw ${Math.ceil(profile.outlaw / 60)}m` : '';
+    hud.outlaw.textContent = profile.outlaw ? (profile.outlawVoyage ? 'Outlaw' : `Outlaw ${Math.ceil(profile.outlaw / 60)}m`) : '';
+    hud.outlaw.title = profile.outlawVoyage ? 'You attacked the Crown or its trade: the navy and the forts fire on you until this voyage ends' : '';
   }
   hud.net.textContent = net?.mode === 'online' ? `Online · ${Math.round(rtt * 1000)} ms` : 'Offline: sailing alone';
 }
@@ -1826,6 +1830,7 @@ function drawLabels(renderer) {
   if (inside?.active) { for (const el of labelPool) el.hidden = true; statusTip.hide(); return; }
   // her own ship: no name over her, only what is in effect on her (src/client/status.js)
   const ownTimers = profile?.ship && timersNow(Object.fromEntries(['smokeLeft', 'grogLeft', 'tallowLeft', 'douseLeft', 'boostLeft'].map((k) => [k, profile.ship[k]])), meAt);
+  if (profile?.ship) profile.ship.wanted = !!VOYAGE && profile.sides?.bounty > 0;   // the price on her head (src/sim/sides.js)
   const own = statusesOf(profile?.ship, true, ownTimers);
   if (own.length && meView && !profile.ship.sinking) {
     const lh = meView.ship.info.masthead + 10;
@@ -1855,7 +1860,7 @@ function drawLabels(renderer) {
     const boardable = !s.sinking && !s.player && !s.prize && s.hull <= boardHull(me);
     const gold = voyage.treasure?.id === id;   // the treasure galleon (src/sim/voyage.js)
     const sub = (gold && s.struck && !s.sinking && !ours ? 'Treasure galleon · ' : '') + (s.sinking ? 'Sinking' : ours ? 'Your prize' + (mine.unrest >= UNREST_WARN ? ' · trouble below' : '') : risen ? 'Risen against you' + (boardable ? ' · board her (T)' : '') : s.prize ? 'A prize' : s.struck ? 'Struck her colors' + (boardable ? ' · can be boarded (T)' : '')
-      : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : f.short) + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
+      : (gold ? 'Treasure galleon' : s.outlaw ? 'Outlaw' : info?.player && info.title ? sideTitle(s.faction, info.title) : f.short) + (info?.bounty && !s.sinking ? ` · wanted, ${info.bounty} gold` : '') + (s.fire > 0 ? ' · afire' : '') + (boardable ? ' · can be boarded (T)' : ''));
     if (el._s !== sub) { el._s = sub; el.sub.textContent = sub; }
     el.style.color = ours ? (mine.unrest >= UNREST_WARN ? '#e0a050' : '#8fd08a') : risen ? '#e06048' : f.color;
     const fxt = shipFx.get(id);
@@ -2214,6 +2219,61 @@ function chooseMap(previous) {
   voyagePicker.scrollTop = 0;
   mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });
 }
+/**
+ * The sides at home (src/client/sides.js): the Crown's agent, the Brethren's agent and the notice board, each a
+ * panel over the yard. Redrawn only when what it shows changes.
+ */
+const sidesPanel = document.getElementById('sides');
+let sidesOpen = null, sidesKey = '', tallyBoard;
+function openSides(id) {
+  if (VOYAGE || !profile?.inside) return toast('That is done at home.');
+  held.clear(); inside?.keys.clear(); sound.ui('page', 0.8);
+  sidesOpen = id; sidesKey = '';
+  if (id === 'board') { tallyBoard = undefined; net?.send({ t: 'cmd', c: 'tally' }); }
+  sidesPanel.hidden = false;
+  if (!sidesPanel.open) sidesPanel.showModal();
+  drawSides();
+  sidesPanel.querySelector('h2')?.focus();
+}
+function closeSides() {
+  if (!sidesPanel.open) return;
+  sidesPanel.close(); sidesPanel.hidden = true; sidesOpen = null; sound.ui('page', 0.8);
+}
+function drawSides() {
+  if (!sidesOpen || !profile) return;
+  const key = JSON.stringify([sidesOpen, profile.sides, profile.gold, profile.inventory?.stash?.letter_marque || 0, tallyBoard]);
+  if (key === sidesKey) return;
+  sidesKey = key;
+  sidesPanel.innerHTML = `<button class="close" data-close aria-label="Close" title="Close (Esc)">×</button>` + sidePanel(sidesOpen, profile, tallyBoard);
+  sidesPanel.querySelector('h2')?.setAttribute('tabindex', '-1');
+}
+sidesPanel.addEventListener('cancel', (e) => { e.preventDefault(); closeSides(); });
+sidesPanel.addEventListener('click', (e) => {
+  if (e.target.closest('[data-close]')) return closeSides();
+  const b = e.target.closest('button[data-side]:enabled');
+  if (b && net) { net.send({ t: 'cmd', c: 'side', ...JSON.parse(b.dataset.side) }); sound.ui('click'); }
+});
+sidesPanel.addEventListener('change', (e) => {
+  if (e.target.matches('[data-web]') && net) net.send({ t: 'cmd', c: 'side', do: 'web', hide: !e.target.checked });
+});
+// her record card, under the badge in the top bar, while the pointer is on it or it has the focus
+const sideCard = document.getElementById('sideCard');
+function showSideCard(on) {
+  if (!on || !profile?.sides) { sideCard.hidden = true; return; }
+  sideCard.innerHTML = recordCard(profile);
+  const r = hud.fac.getBoundingClientRect();
+  sideCard.hidden = false;
+  sideCard.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - sideCard.offsetWidth - 8, r.left + r.width / 2 - sideCard.offsetWidth / 2)))}px`;
+  sideCard.style.top = `${Math.round(r.bottom + 10)}px`;
+}
+hud.fac.tabIndex = 0;
+hud.fac.setAttribute('role', 'button');
+hud.fac.setAttribute('aria-label', 'Your side, standing and notoriety');
+hud.fac.addEventListener('pointerenter', () => showSideCard(true));
+hud.fac.addEventListener('pointerleave', () => showSideCard(false));
+hud.fac.addEventListener('focus', () => showSideCard(true));
+hud.fac.addEventListener('blur', () => showSideCard(false));
+
 function toggleVoyages() {
   if (voyagePicker.open) { voyagePicker.close(); voyagePicker.hidden = true; sound.ui('page', 0.8); return; }
   if (VOYAGE || !profile?.inside || profile.ship.sinking) return toast('Choose a voyage at your shipyard.');
@@ -2376,7 +2436,11 @@ function voyageEnd(ev) {
     + (stored ? `<p class="hint">${stored} lot${stored === 1 ? '' : 's'} of their cargo went into your storehouse.</p>` : '');
   // contracts this voyage finished: their reputation waits for her captain at the traders
   const done = ev.contracts?.length ? `<p class="hint">Contracts done: ${ev.contracts.map((c) => `${esc(c.name)} (${esc(c.trader)})`).join(', ')}. Claim them from the traders at home.</p>` : '';
-  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}${done}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
+  // what moved her standing, and what word of the voyage did to her notoriety (src/sim/sides.js)
+  const nt = ev.notoriety;
+  const sides = (ev.sides?.length ? `<p class="hint">Standing: ${ev.sides.slice(0, 6).map(esc).join('; ')}${ev.sides.length > 6 ? `; and ${ev.sides.length - 6} more` : ''}.</p>` : '')
+    + (nt?.change ? `<p class="hint">Notoriety ${nt.change > 0 ? '+' : ''}${nt.change} (now ${Math.floor(nt.now)}).${nt.rose ? ` You are ${esc(nt.rose)}: the Crown will send hunters after you.` : ''}</p>` : '');
+  el.innerHTML = `<h2>${title}</h2><p>${words}</p>${taken}${prizes}${done}${sides}<p class="hint">${ev.minutes} minutes at sea${ev.sunk ? ` · ${ev.sunk} ship${ev.sunk === 1 ? '' : 's'} sunk` : ''}${ev.boarded ? ` · ${ev.boarded} carried by boarding` : ''}.</p>`
     + '<div class="row"><button data-home class="crown">Home to your shipyard</button></div>';
   el.hidden = false;
   el.oncancel = (e) => e.preventDefault();
@@ -2788,12 +2852,13 @@ async function boot() {
   addEventListener('resize', placeQuick);
   seaCoves = new SeaCoves(chart, tex);
   inside = new Yard({ renderer, canvas, held, tex, makeView: (l) => makeView(l, -1),
-    busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden),
+    busy: () => !!(inventory?.open || shipyard?.open || map?.open || !document.getElementById('voyages').hidden || sidesPanel.open),
     actions: {
       trader: (id) => openInventory('merchant', id),
       store: () => { openInventory('stash'); inventory.focusPane('stash'); },
       ship: () => { openInventory('stash'); inventory.focusPane('ship'); },
       voyages: () => toggleVoyages(),
+      side: (id) => openSides(id),
     } });
   // until we're aboard, the camera looks over Port Royal, or a voyage's first way in
   const start = VOYAGE ? voyage.edges[0] : ports.find((p) => p.id === 'port-royal');

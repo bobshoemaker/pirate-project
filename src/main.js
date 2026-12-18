@@ -2127,25 +2127,39 @@ function siteSection(q) {
       // the market: what they'll buy from the hold (what they want first), what they sell, hands to hire, the carpenters
       const purse = coinAboard() + (profile.gold || 0), wants = q.wants || [];
       const nameOf = (id) => esc(ITEMS[id].name.toLowerCase());
-      html += `<p>${wants.length ? `Short of ${wants.map(nameOf).join(', ')}: they pay well for those. ` : ''}About ${Math.round(q.loot)} gold in their strongbox to pay with, in coin into your hold.</p>`;
+      html += `<p>${wants.length ? `Short of ${wants.map(nameOf).join(', ')}: they pay well for those.` : 'They will buy what you carry, and sell what they have.'}</p>`;
+      // Selling and buying are the same tile, two to a row: the thing, what it comes to, how many, and an All at its end
+      // where there is more than one. The money tells them apart: what you'd be paid in green (+), what you'd pay in red (−).
+      const tile = (side, id, price, count, note, cmd, all, off) => {
+        const name = esc(ITEMS[id].name), what = side === 'sell' ? `Sell one for ${price} gold` : `Buy one for ${price} gold`;
+        return `<div class="deal ${side}"><button class="main" data-cmd='${JSON.stringify(cmd)}' title="${what}"${off ? ' disabled' : ''}>`
+          + `<span class="name">${name}</span><span class="terms"><b>${side === 'sell' ? '+' : '−'}${price}</b> · ${note}</span></button>`
+          + (count > 1 ? `<button class="all" data-cmd='${JSON.stringify(all)}' title="${side === 'sell' ? 'Sell' : 'Buy'} all ${count}"${off ? ' disabled' : ''}>All ${count}</button>` : '') + '</div>';
+      };
       const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q, id) > 0)
         .sort(([a], [b]) => (wants.includes(b) - wants.includes(a)) || salePrice(q, b) - salePrice(q, a));
       html += '<div class="market">';
-      for (const [id, n] of sells) {
-        const price = salePrice(q, id), broke = price > q.loot;
-        html += `<div class="row2">${btn(`Sell ${nameOf(id)} · ${price}${wants.includes(id) ? ' · wanted' : ''}`, { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 }, '', broke)}${n > 1 ? btn(`All ${n}`, { c: 'deal', site: q.id, act: 'sell', item: id, n }, 'alt', broke) : ''}</div>`;
-      }
-      if (!sells.length) html += '<p class="hint">Nothing in your hold they want to buy.</p>';
-      // what they sell: a button each, two to a row, with how many they have left
-      const stock = Object.entries(q.stock || {}).filter(([, n]) => n > 0);
-      if (stock.length) {
-        html += '<h3>For sale</h3><div class="buys">';
-        for (const [id, n] of stock) {
-          const price = buyPrice(q, id);
-          html += btn(`${esc(ITEMS[id].name)} · ${price}<small>${n} left</small>`, { c: 'deal', site: q.id, act: 'buy', item: id, n: 1 }, 'alt', purse < price);
+      html += `<h3><span>Sell to them</span><em>${Math.round(q.loot)} in their strongbox</em></h3>`;
+      if (sells.length) {
+        html += '<div class="deals">';
+        for (const [id, n] of sells) {
+          const price = salePrice(q, id);
+          html += tile('sell', id, price, n, `${n} aboard${wants.includes(id) ? ' · <i>wanted</i>' : ''}`,
+            { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'sell', item: id, n }, price > q.loot);
         }
         html += '</div>';
-      }
+      } else html += '<p class="hint">Nothing in your hold they want to buy.</p>';
+      // what they sell: the same tiles, with how many they have left
+      const stock = Object.entries(q.stock || {}).filter(([, n]) => n > 0);
+      html += `<h3><span>Buy from them</span><em>you have ${Math.floor(purse)}</em></h3>`;
+      if (stock.length) {
+        html += '<div class="deals">';
+        for (const [id, n] of stock) {
+          const price = buyPrice(q, id);
+          html += tile('buy', id, price, n, `${n} left`, { c: 'deal', site: q.id, act: 'buy', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'buy', item: id, n }, purse < price);
+        }
+        html += '</div><p class="hint">You pay with the coin in your hold first, then your purse.</p>';
+      } else html += '<p class="hint">They have nothing to sell just now.</p>';
       if (m.hire) {
         const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(purse / m.hire));
         html += `<div class="row2">${btn(`Hire a man · ${m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: 1 }, '', can < 1)}${can > 1 ? btn(`${Math.min(can, 5)} · ${Math.min(can, 5) * m.hire}`, { c: 'deal', site: q.id, act: 'hire', n: Math.min(can, 5) }, 'alt') : ''}</div>`;
@@ -2155,7 +2169,6 @@ function siteSection(q) {
         const pts = Math.max(0, Math.ceil(m.patchTo - sh.hull)), cost = pts * m.patch, secs = Math.ceil(pts * PATCH_SECS);
         html += btn(pts > 0 ? `Have the yard patch her to ${m.patchTo}% · ${secs} s · ${cost}` : sh.hull >= 99 ? 'Her hull is sound' : `Patched as far as the yard can (${m.patchTo}%)`, { c: 'deal', site: q.id, act: 'patch' }, '', pts <= 0 || purse < m.patch || !!task);
       }
-      html += '<p class="hint">You pay with the coin in your hold first, then your purse.</p>';
       html += '</div>';
       html += btn(explored ? 'Explored: nothing more to see' : `Send a party to look about · ${m.explore} s`, { c: 'explore', site: q.id }, 'alt', explored || !!task || sh.crew < 6);
     }
@@ -2888,7 +2901,7 @@ async function boot() {
     },
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', ...(net.mode === 'online' && sessionSecret() ? { session: sessionSecret() } : {}), token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
-  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
+  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, get pin() { return pin; }, set pin(v) { pin = v; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
 }
 
 boot().catch((err) => {

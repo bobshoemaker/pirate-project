@@ -120,11 +120,12 @@ test('chase: an escort chases no one far from her charge, and comes on again if 
   const said = run(w, 20, () => { sail(); closest = Math.min(closest, gap()); });
   assert.ok(closest > start - 60, `she doesn't go after her, fired on from out past the leash (${Math.round(start)} to ${Math.round(closest)})`);
   assert.equal(said.filter((t) => t === `The ${e.name} turns back to her charge`).length, 1, 'told once');
-  // the captain comes in on the merchantman: she turns on her
+  // the captain comes in on the merchantman: she turns on her (as soon as she is within ESCORT_RETURN of the leash)
+  assert.equal(e.ai.turnedBack, s.id);
+  off = ESCORT_LEASH * 0.9;
+  run(w, 2, sail);
+  assert.equal(e.ai.turnedBack, s.id, 'not at the edge of the leash: she does not flit to and fro across it');
   off = 250;
-  e.x = ward.x - fx * 150 - fy * 80; e.y = ward.y - fy * 150 + fx * 80; e.heading = h; e.speed = 20;   // back on her station
   run(w, 1, sail);
-  const before = gap();
-  run(w, 10, sail);
-  assert.ok(gap() < before - 60, `she comes at her (${Math.round(before)} to ${Math.round(gap())})`);
+  assert.equal(e.ai.turnedBack, null, 'she comes at her');
 });

@@ -239,6 +239,45 @@ function takenBy(o, ship, world) {
  * and won't come back to that fight for a while. Returns true while she is running.
  */
 export const BREAK_HULL = 35;
+
+// A chase has its limits (Crown hunters sent after a captain excepted: following her is what they are for):
+export const ESCORT_LEASH = 500;   // art px from her charge: an escort chases no one further off it than this
+const ESCORT_RETURN = 0.8;         // and once she has turned back, takes them up again only inside this share of it
+export const CHASE_IDLE = 90;      // s: a patrol gives up a chase in which no one has hit anyone for this long
+export const CHASE_REACH = 1500;   // art px: or one that has drawn her this far from where it began,
+const CHASE_REACH_IDLE = 15;       // s: unless they are still trading hits
+export const CHASE_REST = 120;     // s: and she leaves that ship be this long after, unless it fires on her or near her
+
+/** Has this chase gone on long enough? (A patrol's, after a ship that isn't her quarry.) */
+function chaseOver(ship, target, world, ai) {
+  // a new chase: another ship, or the same one taken up again after a spell apart (lost in the fog and searched for counts
+  // as one chase)
+  if (ai.chase?.id !== target.id || world.t - ai.chase.seen > SEARCH_TIME + 15) ai.chase = { id: target.id, t: world.t, x: ship.x, y: ship.y };
+  const c = ai.chase;
+  c.seen = world.t;
+  const hit = (s, by) => Math.max(s.lastHit?.by === by.id ? s.lastHit.t : -Infinity, s.aggro?.by === by.id ? s.aggro.t : -Infinity);
+  const idle = world.t - Math.max(c.t, hit(ship, target), hit(target, ship));
+  return idle > CHASE_IDLE || (idle > CHASE_REACH_IDLE && Math.hypot(ship.x - c.x, ship.y - c.y) > CHASE_REACH);
+}
+
+/** She gives up the chase, and leaves that ship be for CHASE_REST. */
+function dropChase(ship, target, world, ai) {
+  (ai.cold ||= {})[target.id] = { at: world.t, until: world.t + CHASE_REST };
+  ai.chase = null; ai.target = null; ai.hunting = false; ai.search = null; ai.lastSeen = null; ai.route = null; ai.look = 0;
+  if (ship.aggro?.by === target.id) ship.aggro = null;
+  if (target.owner) world.emit({ t: 'feed', to: target.owner, us: false, text: `The ${ship.name} breaks off the chase`, big: false, n: 0 });
+}
+
+/** Is she leaving this ship be after a chase? Not past CHASE_REST, nor once it has fired on her or a ship near her. */
+function leftBe(ship, o, world, ai) {
+  const c = ai.cold?.[o.id];
+  if (!c) return false;
+  if (world.t > c.until || world.shipsNear(ship.x, ship.y, 500).some((n) => n.lastHit?.by === o.id && n.lastHit.t > c.at)) {
+    delete ai.cold[o.id];
+    return false;
+  }
+  return true;
+}
 function brokeOff(ship, world, env, ai, foe) {
   const enemy = foe || (ai.target && world.ships.get(ai.target));
   if (!ai.broke && ship.hull < BREAK_HULL && enemy && !enemy.sinking) {
@@ -331,7 +370,7 @@ export function think(ship, world, env) {
     const range = ai.role === 'navy' ? 850 : 700;
     const prefer = ai.role === 'raider' ? (o) => o.faction === 'trade' : null;
     // she leaves a ship another of her kind is already fighting, unless it fired on her
-    const free = (o) => !takenBy(o, ship, world);
+    const free = (o) => !takenBy(o, ship, world) && !leftBe(ship, o, world, ai);
     // a hunter goes for her quarry first, whatever side the quarry sails for, once she can make her out
     const seenQuarry = quarry && Math.hypot(quarry.x - ship.x, quarry.y - ship.y) < 1500 && (!world.inSight || world.inSight(ship, quarry, true)) ? quarry : null;
     const t = seenFoe || seenQuarry || lookout(ship, world, range, prefer, ship, free);
@@ -351,6 +390,8 @@ export function think(ship, world, env) {
     return;
   }
   if (target?.ai?.struck) { ai.target = null; ai.look = 0; }      // nothing more to fight for
+  // a patrol doesn't chase a ship over the whole sea: one that keeps out of reach, she lets go
+  else if (target && ai.role === 'navy' && target.id !== ai.quarry && chaseOver(ship, target, world, ai)) dropChase(ship, target, world, ai);
   else if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1500) {
     if (!world.inSight || world.inSight(ship, target, true)) {
       if (!ai.hunting) ai.hunting = true;
@@ -394,6 +435,18 @@ function escort(ship, world, env, ai, foe) {
   if (!target && ward && (ai.look || 0) <= 0) {
     ai.look = 30;
     target = lookout(ward, world, 380, null, ship);
+  }
+  // she chases no one far from her charge: past ESCORT_LEASH off it she turns back to her station, and comes on again
+  // only if they come back at it
+  if (target && ward && !ward.gone && !ward.sinking) {
+    const off = Math.hypot(target.x - ward.x, target.y - ward.y);
+    if (off > ESCORT_LEASH * (ai.turnedBack === target.id ? ESCORT_RETURN : 1)) {
+      if (ai.turnedBack !== target.id) {
+        ai.turnedBack = target.id;
+        if (target.owner) world.emit({ t: 'feed', to: target.owner, us: false, text: `The ${ship.name} turns back to her charge`, big: false, n: 0 });
+      }
+      target = null;
+    } else if (ai.turnedBack === target.id) ai.turnedBack = null;
   }
   // she fights only what she can make out: a foe lost in the fog, she stays by her charge
   if (target && !target.gone && !target.sinking && Math.hypot(target.x - ship.x, target.y - ship.y) < 1300 && (!world.inSight || world.inSight(ship, target, true))) {

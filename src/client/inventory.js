@@ -708,6 +708,7 @@ export class Inventory {
       else if (d.action === 'prize') { this.send({ c: 'prize', id: Number(d.id), act: d.act }); this.confirmPrize = null; }    // an order for a prize (src/client/prizes.js)
       else if (d.action === 'confirm') this.confirmPrize = Number(d.id);
       else if (d.action === 'service') this.command({action:'service'});
+      else if (d.action === 'repair') this.command({action:'repair'});
       else if (d.action === 'stats') this.statsOpen = !this.statsOpen;
       else if (d.action === 'selectShip') { this.command({action:'selectShip',item:d.item}); this.selected=null; }
       else if (d.action === 'sellShip') { this.command({action:'sellShip',item:d.item}); this.confirmSale=null; }   // the second click
@@ -894,16 +895,27 @@ export class Inventory {
     pane.focus({ preventScroll: true });
     pane.scrollIntoView({ block: 'start' });
   }
-  servicePreview(p, st) {
+  /** At home, the yard's two jobs, each priced: repairs (hull, sails, guns) and the service (crew, spares). */
+  servicePreview(p, st) { return this.repairJob(p, st) + this.serviceJob(p, st); }
+  repairJob(p, st) {
+    const s = p.ship, cost = p.repairCost || 0;
+    if (!cost) return '';
+    const sails = s.sailHealth ?? 1, changes = [];
+    if (s.hull < 100) changes.push(`Hull ${Math.ceil(st.hullMax * Math.max(0, s.hull) / 100)} → ${st.hullMax}`);
+    if (sails < 1) changes.push(`Sails ${Math.round(sails * 100)}% → 100%`);
+    if (!changes.length) changes.push('Guns and gear made good');
+    const short = cost > p.gold ? `<br>Need ${cost - p.gold} more gold` : '';
+    return `<div class="yard-job"><span>${changes.join(' · ')}${short}</span>${button(`Repair · ${cost} gold`, 'repair', '', cost > p.gold)}</div>`;
+  }
+  serviceJob(p, st) {
     const s = p.ship, cost = p.serviceCost ?? servicePrice(s, st);
-    if (!cost) return '<span>Crew and fitted spares ready</span>';
+    if (!cost) return '<div class="yard-job"><span>Crew and fitted spares ready</span></div>';
     const changes = [];
     if (s.crew < s.crewMax) changes.push(`Crew ${Math.floor(s.crew)} → ${s.crewMax}`);
     if (s.wounded) changes.push(`Wounded ${s.wounded} → 0`);
     if ((s.spares || 0) < st.jury) changes.push(`Spare spars ${s.spares || 0} → ${st.jury}`);
-    const short = cost > p.gold ? ` · Need ${cost - p.gold} more gold` : '';
-    return `<span>${changes.join(' · ')}<br>Damage and ammo unchanged${short}</span>` +
-      button(`Recrew & provision · ${cost} gold`, 'service', '', cost > p.gold);
+    const short = cost > p.gold ? `<br>Need ${cost - p.gold} more gold` : '';
+    return `<div class="yard-job"><span>${changes.join(' · ')}${short}</span>${button(`Recrew & provision · ${cost} gold`, 'service', '', cost > p.gold)}</div>`;
   }
   details(p) {
     const s = this.selected, d = s && ITEMS[s.item], acts = this.actions(s, p);

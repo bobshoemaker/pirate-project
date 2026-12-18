@@ -2602,7 +2602,7 @@ function coinAboard() { return goldIn(profile?.inventory?.layout?.cargo); }
 function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
+  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.repairCost, Math.round((profile.ship.sailHealth ?? 1) * 20), profile.faction,
     profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
     profile.inside, inside?.panelKey(), JSON.stringify(b?.layout)].join(':');
   if (key === harbourState) return;

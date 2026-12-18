@@ -26,7 +26,8 @@ body.inside #harbour .yard-traders summary:hover { background: var(--ochre); }
 #inventory .vessel-pane .slot-row small em { white-space: nowrap; }
 #inventory .vessel-row .slot-list .slot-names { font-size: 9px; }
 #inventory .vessel-pane .vessel-acts { flex-wrap: wrap; color: var(--ink); }
-#inventory .vessel-acts button[data-action="service"] { font-size: 10px; font-weight: 400; letter-spacing: normal; }
+#inventory .vessel-acts .yard-job { display: flex; align-items: center; gap: 8px; }
+#inventory .vessel-acts button:is([data-action="service"], [data-action="repair"]) { font-size: 10px; font-weight: 400; letter-spacing: normal; }
 #inventory .vessel-facts:empty { display: none; }
 #inventory .vessel-pane .condition-badge :is(strong, small),
 #inventory .vessel-pane .stats-sheet :is(.st-row, small, em, .st-causes span, h5) {

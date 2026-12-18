@@ -313,7 +313,9 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
   place();
   new ResizeObserver(place).observe(sheet);
   requestAnimationFrame(place);   // again once the dialog has settled where it opens
+  let shown = selected;
   function show(m) {
+    shown = m;
     const info = details(m);
     for (const [i, pin] of pins.entries()) {
       pin.setAttribute('aria-pressed', String(maps[i] === selected));
@@ -327,4 +329,6 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
   }
   pins[maps.indexOf(selected)].focus({ preventScroll: true });
   show(selected);
+  // drawn again when what the details say has changed (how many captains are out, once the server has said)
+  return { refresh: () => show(shown) };
 }

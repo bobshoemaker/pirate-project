@@ -10,7 +10,25 @@ import { SIZES, SITE_KINDS } from '../sim/maps.js';
 // (180–520 in Voyage.spawnNpc). Random escorts and convoy rewards stay hidden.
 const rating = (value, medium, high) => value >= high ? 'High' : value >= medium ? 'Medium' : 'Low';
 
-export function voyageDetails(m, minutes) {
+/**
+ * Who else sails a voyage, for the captain choosing it. sea: the sitting they would join, as the server tells it
+ * (server.js voyageList: { shared, pool, captains, room }); { shared: false } for a guest, who sails alone; null
+ * offline, with no server.
+ */
+export function company(m, sea) {
+  if (!sea?.shared) return { players: 'Solo', line: sea === null ? 'Solo: no other captains on this voyage.'
+    : 'Solo, as a guest. Log in to an account (in the menu) to sail with other captains.' };
+  const room = sea.room || SIZES[m.size].captains, n = sea.captains || 0;
+  const who = sea.pool === 'beginner' ? 'beginners' : 'captains';
+  return {
+    players: n ? `${n} ${n === 1 ? who.slice(0, -1) : who} out now · up to ${room}` : `Up to ${room} ${who}`,
+    line: sea.pool === 'beginner'
+      ? 'Shared with other captains in beginner boats. They can attack you and search your wreck, and you theirs.'
+      : 'Shared with other captains. They can attack you and search your wreck, and you theirs.',
+  };
+}
+
+export function voyageDetails(m, minutes, sea = null) {
   const { raiders, patrols, traders } = m.traffic;
   const stores = m.sites.reduce((sum, { kind }) => {
     const [min, max] = SITE_KINDS[kind].loot;
@@ -20,7 +38,7 @@ export function voyageDetails(m, minutes) {
     enemies: rating(raiders + patrols, 7, 10),
     loot: rating(stores + traders * 350, 8500, 12000),
     duration: `${minutes || SIZES[m.size].minutes} min`,
-    players: 'Solo',
+    ...company(m, sea),
   };
 }
 
@@ -62,7 +80,7 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
     : pack.fits ? `<button data-pack>Pack ${esc(ITEMS[pack.item].name.toLowerCase())} × ${pack.left} from stash</button>`
       : 'Make room in Cargo from your loadout.';
   return `<button data-change>‹ Change map</button><h2 tabindex="-1">${esc(m.name)}</h2>
-    <p>${info.players} · ${info.duration} · Enemy presence <strong>${info.enemies}</strong> · Loot value <strong>${info.loot}</strong></p>
+    <p><span class="players">${esc(info.players)}</span> · ${info.duration} · Enemy presence <strong>${info.enemies}</strong> · Loot value <strong>${info.loot}</strong></p>
     <dl>
       <dt>Ship</dt><dd>${esc(CLASSES[ship.cls].name)}${fleet?.activeId ? ' · ' + esc(fleet.activeId) : ''} · Hull ${Math.ceil(ship.hull)}% · Crew ${ship.crew}/${ship.crewMax}</dd>
       <dt>Usable shot</dt><dd>${ammo}</dd>
@@ -73,6 +91,7 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
     ${profile.sides?.hunters ? `<div class="warning">${esc(profile.sides.tier)}: the Crown will send ${profile.sides.hunters === 1 ? 'a warship' : `a squadron of ${profile.sides.hunters}`} after you a few minutes in${profile.sides.bounty ? `, and ${profile.sides.bounty} gold is on your head for any captain who sinks you` : ''}.</div>` : ''}
     ${empty ? `<div class="warning">No compatible shot aboard. Your broadside cannot fire. ${remedy}</div>` : ''}
     <p><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</p>
+    <p class="company">${esc(info.line)}</p>
     <p class="risk">Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</p>
     ${voyages?.made ? `<details><summary>Voyage record</summary>${voyages.escaped} escapes in ${voyages.made} voyages · Best haul ${voyages.best.toLocaleString('en')} gold</details>` : ''}
     <footer><button data-loadout>Back to loadout</button><button data-sail>Set Sail${empty ? ' without ammo' : ''}</button></footer>`;

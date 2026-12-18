@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { MAPS, SIZES } from '../src/sim/maps.js';
-import { manifestFor, departureReview, voyageDetails } from '../src/client/departure.js';
+import { manifestFor, departureReview, voyageDetails, company } from '../src/client/departure.js';
 
 const home = () => {
   const world = new World({ npcs: { trader: 0, navy: 0, raider: 0 } });
@@ -79,5 +79,18 @@ test('short offline voyages show the same clock in both screens', () => {
   const { world, p } = home();
   const info = voyageDetails(MAPS[0], 3);
   assert.equal(info.duration, '3 min');
-  assert.match(departureReview(MAPS[0], world.me(p), String, info), /Solo · 3 min/);
+  assert.match(departureReview(MAPS[0], world.me(p), String, info), /Solo<\/span> · 3 min/);
+});
+
+test('the voyage chart says who else sails: alone offline or as a guest, others signed in, beginners apart', () => {
+  const m = MAPS[0], room = SIZES[m.size].captains;
+  assert.equal(company(m, null).players, 'Solo');
+  assert.match(company(m, { shared: false }).line, /Log in to an account/);
+  assert.equal(company(m, { shared: true, pool: 'open', captains: 0 }).players, `Up to ${room} captains`);
+  assert.equal(company(m, { shared: true, pool: 'open', captains: 1, room }).players, `1 captain out now · up to ${room}`);
+  assert.equal(company(m, { shared: true, pool: 'beginner', captains: 3, room }).players, `3 beginners out now · up to ${room}`);
+  assert.match(company(m, { shared: true, pool: 'beginner' }).line, /beginner boats/);
+  assert.match(company(m, { shared: true, pool: 'open' }).line, /can attack you/);
+  // the review always has the line, so the risk below it never moves
+  assert.match(departureReview(m, home().world.me(home().p), String, voyageDetails(m, undefined, { shared: false })), /class="company">Solo, as a guest/);
 });

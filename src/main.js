@@ -2222,7 +2222,31 @@ function openInventory(tab, trader) {
 
 // Selecting a chart pin never deploys a vessel. Keep the choice while the captain visits the loadout.
 const voyagePicker = $('voyages');
-const chartDetails = m => voyageDetails(m, net?.mode === 'offline' ? Number(params.get('minutes')) : undefined);
+/**
+ * Who else would sail each voyage: alone offline or as a guest; signed in, the sitting the captain would join, shared
+ * with other beginners while she sails the beginner boat (server.js poolOf), its numbers asked for as the chart opens.
+ */
+let seas = null, chartView = null;
+function seaFor(m) {
+  if (net?.mode === 'offline') return null;
+  if (!sessionSecret()) return { shared: false };
+  const pool = (profile?.fleet?.activeId ?? 'starter') === 'starter' ? 'beginner' : 'open';
+  const got = seas?.pool === pool ? seas.maps.find((x) => x.id === m.id) : null;
+  return { shared: true, pool, captains: got?.captains || 0, room: got?.room };
+}
+async function askSeas() {
+  const secret = sessionSecret();
+  if (net?.mode === 'offline' || !secret) return;
+  try {
+    const r = await fetch('/voyages', { headers: { authorization: 'Bearer ' + secret }, cache: 'no-store' });
+    if (!r.ok) return;
+    seas = await r.json();
+  } catch { return; }
+  if (!voyagePicker.open) return;
+  if (selectedMap) { const q = voyagePicker.querySelector('.company'), info = chartDetails(selectedMap); if (q) q.textContent = info.line; const head = voyagePicker.querySelector('.players'); if (head) head.textContent = info.players; }
+  else chartView?.refresh();
+}
+const chartDetails = m => voyageDetails(m, net?.mode === 'offline' ? Number(params.get('minutes')) : undefined, seaFor(m));
 let selectedMap = null, reviewKey = '';
 const loadoutKey = (p) => JSON.stringify([p.fleet?.activeId, p.ship.loadout, p.inventory.layout, p.ship.crew, Math.ceil(p.ship.hull)]);
 function reviewVoyage(m) {
@@ -2237,7 +2261,7 @@ function chooseMap(previous) {
   selectedMap = null;
   voyagePicker.classList.add('chart-open');
   voyagePicker.scrollTop = 0;
-  mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });
+  chartView = mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });
 }
 /**
  * The sides at home (src/client/sides.js): the Crown's agent, the Brethren's agent and the notice board, each a
@@ -2300,6 +2324,7 @@ function toggleVoyages() {
   held.clear(); inside?.keys.clear(); sound.ui('page', 0.8);
   voyagePicker.hidden = false;
   voyagePicker.showModal();
+  askSeas();
   if (selectedMap) reviewVoyage(selectedMap); else chooseMap();
 }
 voyagePicker.addEventListener('cancel', (e) => { e.preventDefault(); toggleVoyages(); });

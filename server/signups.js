@@ -40,6 +40,9 @@ export class Signups {
 export class Throttle {
   constructor(limit = 8, windowMs = 10 * 60 * 1000) { this.limit = limit; this.windowMs = windowMs; this.hits = new Map(); }
 
+  /** Whether this key has used up its tries for now, without counting this as one. */
+  full(key, now = Date.now()) { return (this.hits.get(key) || []).filter((t) => now - t < this.windowMs).length >= this.limit; }
+
   allow(key, now = Date.now()) {
     const recent = (this.hits.get(key) || []).filter((t) => now - t < this.windowMs);
     if (recent.length >= this.limit) { this.hits.set(key, recent); return false; }

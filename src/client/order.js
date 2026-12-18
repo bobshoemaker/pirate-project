@@ -74,5 +74,10 @@ export function reviewOrder(ledger, order) {
   ledger.root.append(dialog);
   refresh();
   dialog.showModal();
+  // it opens in the middle of the screen and then keeps its top there: opening the item's notes makes it longer
+  // downward, without moving the lines above them
+  const top = Math.round(dialog.getBoundingClientRect().top);
+  dialog.style.margin = `${top}px auto auto`;
+  dialog.style.maxHeight = `calc(100vh - ${top + 12}px)`;
   if (!ship) qty.select();
 }

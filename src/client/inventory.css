@@ -216,10 +216,10 @@
 #inventory .item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 4px; }
 #inventory .storage-pane .item-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 /* the storehouse's chest has cells the hold's size (--loot-cell, measured from the hold by inventory.js), so a thing looks as big in both */
-#inventory:not(.trading) .storage-pane > .item-grid { --cellpx: var(--loot-cell, 56px); grid-template-columns: repeat(5, var(--loot-cell, 56px)); grid-template-rows: none; grid-auto-rows: var(--loot-cell, 56px); gap: 2px; justify-content: start; }
-#inventory:not(.trading) .storage-pane > .item-grid .item-cell { padding: 14px 2px 3px; }
-#inventory:not(.trading) .storage-pane > .item-grid.dense .item-cell { padding: 11px 2px 2px; }
-#inventory:not(.trading) .storage-pane > .item-grid.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
+#inventory .storage-pane > .item-grid { --cellpx: var(--loot-cell, 56px); grid-template-columns: repeat(5, var(--loot-cell, 56px)); grid-template-rows: none; grid-auto-rows: var(--loot-cell, 56px); gap: 2px; justify-content: start; }
+#inventory .storage-pane > .item-grid .item-cell { padding: 14px 2px 3px; }
+#inventory .storage-pane > .item-grid.dense .item-cell { padding: 11px 2px 2px; }
+#inventory .storage-pane > .item-grid.dense .item-cell.empty i { top: 1px; left: 3px; font-size: 7px; }
 #inventory [data-item] { touch-action: none; }
 #inventory .item-cell { position: relative; min-width: 0; height: 100%; padding: 16px 3px 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--ink); background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
 #inventory .item-cell.empty { background: rgba(56, 38, 22, 0.05); box-shadow: inset 0 0 0 2px var(--rule); }
@@ -386,10 +386,31 @@
 #inventory footer > span.notice { color: var(--red); }
 
 /* ---- the traders: their portraits hang in gilt frames ----------------------------------- */
-#inventory.trading .loadout-layout { display: block; }
-#inventory.trading .vessel-pane, #inventory.trading .storage-pane > .pane-title { display: none; }
-#inventory.trading .storage-pane { border: 0; padding: 0; }
-#inventory.trading .inventory-tabs { max-width: 440px; margin-bottom: 16px; }
+/* One frame for every page: the tabs above stay put, the storehouse stays on the right, and only the left column
+   turns (inventory.js), from the ship to the traders' counter or the fleet, with a short fade */
+#inventory > .inventory-content > .inventory-tabs, #inventory .inventory-tabs { flex: none; max-width: 440px; margin: 12px 0 0; }
+#inventory .inventory-tabs[hidden] { display: none; }
+#inventory .page-pane { display: none; min-width: 0; border-right: 6px double var(--rule); padding-right: 20px; }
+#inventory .loadout-layout:is([data-page="merchant"], [data-page="fleet"]) .vessel-pane { display: none; }
+#inventory .loadout-layout:is([data-page="merchant"], [data-page="fleet"]) .page-pane { display: flex; flex-direction: column; min-height: 0; }
+#inventory .page-pane > * { flex: none; }
+#inventory .page-pane > .fleet-list, #inventory .page-pane > .trader-room { flex: 1 1 0; min-height: 0; }
+#inventory .page-pane > .fleet-list { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+#inventory .page-pane .trader-intro small, #inventory .page-pane .trader-intro h3 { display: none; }
+#inventory .page-pane .trader-room { display: flex; flex-direction: column; }
+#inventory .page-pane .trader-counter { flex: 1 1 0; min-height: 0; }
+#inventory .turning { animation: ledger-turn 0.18s ease-out; }
+@keyframes ledger-turn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #inventory .turning { animation: none; } }
+/* at a trader's counter, buying: where purchases go, in the storehouse's title, and her hold in its place when it is the hold */
+#inventory .storage-pane .deliver { display: flex; gap: 3px; }
+#inventory .storage-pane .deliver button { padding: 3px 6px; font-size: 9px; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--rule); }
+#inventory .storage-pane .deliver button[aria-pressed=true] { background: var(--ink); color: var(--paperHi); }
+#inventory .storage-pane > .store-hold { --cellpx: var(--loot-cell, 56px); }
+#inventory .storage-pane > .store-hold .item-grid { grid-template-columns: repeat(var(--cols, 4), var(--loot-cell, 56px)); grid-auto-rows: var(--loot-cell, 56px); gap: 2px; justify-content: start; }
+#inventory .storage-pane > .store-hold .item-cell { padding: 14px 2px 3px; }
+#inventory .storage-pane > .store-hold .item-cell.empty { background: transparent; box-shadow: inset 0 0 0 2px rgba(238, 224, 182, 0.2); }
+#inventory .storage-pane > .store-hold .item-cell.empty i { color: rgba(238, 224, 182, 0.5); }
 #inventory .trader-intro { margin-bottom: 16px; }
 #inventory .trader-intro p, #inventory .trader-room p { font-size: 10px; line-height: 1.7; }
 #inventory .trader-portrait { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border: 16px solid transparent; border-image: var(--inv-parch) 8 fill repeat; background: var(--ink); filter: drop-shadow(2px 3px 0 rgba(20, 12, 6, 0.4)); }
@@ -434,16 +455,15 @@
 /* ---- a wide window is one screen: the ship's row and the storehouse's chest take the height there is and their
    contents are sized to it (above), so the page does not scroll. Only in a window too short for the row's least height does it ---- */
 @media (min-width: 1101px) {
-  #inventory:not(.trading) .inventory-body { display: flex; flex-direction: column; }
-  #inventory:not(.trading) .loadout-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  #inventory .inventory-body { display: flex; flex-direction: column; }
+  #inventory .loadout-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   #inventory .vessel-pane { display: flex; flex-direction: column; min-height: 0; }
   #inventory .vessel-pane > * { flex: none; }
   #inventory .vessel-pane > .vessel-row { flex: 1 1 0; height: auto; min-height: 240px; margin-bottom: 8px; }
-  #inventory:not(.trading) .loadout-layout:not(.at-sea) .storage-pane { display: flex; flex-direction: column; min-height: 0; }
-  #inventory:not(.trading) .storage-pane > * { flex: none; }
+  #inventory .loadout-layout:not(.at-sea) .storage-pane { display: flex; flex-direction: column; min-height: 0; }
+  #inventory .storage-pane > * { flex: none; }
   /* a long fleet list scrolls in its own pane */
-  #inventory:not(.trading) .storage-pane > .item-grid { flex: none; }     /* the chest's thirty boxes are the hold's size (above) */
-  #inventory:not(.trading) .storage-pane > .fleet-list { flex: 1 1 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--faded) transparent; }
+  #inventory .storage-pane > .item-grid { flex: none; }     /* the chest's thirty boxes are the hold's size (above) */
   #inventory .storage-pane > .page-controls { margin: 8px 0 0; }
 }
 
@@ -451,7 +471,10 @@
 @media (max-width: 1100px) {
   #inventory .vessel-row { --stage: 200px; --slots: 160px; }
   #inventory .loadout-layout, #inventory .loadout-layout.at-sea { grid-template-columns: 1fr; gap: 18px; }
-  #inventory .vessel-pane { border-right: 0; padding-right: 0; border-bottom: 6px double var(--rule); padding-bottom: 14px; }
+  #inventory .vessel-pane, #inventory .page-pane { border-right: 0; padding-right: 0; border-bottom: 6px double var(--rule); padding-bottom: 14px; }
+  /* stacked, the left column takes the height of what is in it, and a trader's long stock scrolls in its own box */
+  #inventory .page-pane > .fleet-list, #inventory .page-pane > .trader-room, #inventory .page-pane .trader-counter { flex: none; }
+  #inventory .page-pane .counter-scroll { max-height: 460px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-room { grid-template-columns: 190px 1fr; gap: 18px; }
@@ -587,20 +610,10 @@
 .inventory-pop .cool-ring i { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-style: normal; font-size: 8px; color: #f3e9cf; text-shadow: 1px 1px 0 #17100a; }
 @media (prefers-reduced-motion: reduce) { .inventory-pop .cool-ring { animation: none; } }
 
-/* Two pages of the ledger. Keep the destination still while browsing long catalogs. */
-#inventory.trading .inventory-body, #inventory.trading .loadout-layout, #inventory.trading .storage-pane {
-  display: flex; flex: 1; min-height: 0; flex-direction: column;
-}
-#inventory.trading .inventory-tabs { width: 100%; margin-bottom: 8px; }
-#inventory.trading .trader-room {
-  flex: 1; min-height: 315px; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
-  grid-template-rows: minmax(0, 1fr); gap: 16px;
-}
-#inventory .trader-counter, #inventory .trade-bag {
+#inventory .trader-counter {
   min-width: 0; padding: 10px 14px; border: 6px double var(--ink); background: #fff3cc40;
   display: flex; flex-direction: column;
 }
-#inventory .trade-bag { background: #92652f14; overflow: auto; }
 #inventory .counter-scroll { overflow: hidden auto; padding: 2px 5px 6px 2px; scrollbar-color: var(--faded) transparent; }
 #inventory .merchant-head, #inventory .bag-head, #inventory .order-item, #inventory .order-actions {
   display: flex; align-items: center; gap: 8px;
@@ -639,15 +652,7 @@
 #inventory .stock-tile:hover:enabled, #inventory .stock-tile:focus-visible { background: #fff1c6; box-shadow: inset 0 0 0 2px var(--red); }
 #inventory .short { color: var(--red); font-weight: bold; }
 #inventory .bag-head h3 { margin-right: auto; }
-#inventory .trade-board { min-height: 175px; flex: 1; display: flex; flex-direction: column; }
-#inventory .trade-board .item-grid {
-  flex: 1; isolation: isolate; min-height: 0; gap: 3px;
-  grid-template-columns: repeat(var(--cols),minmax(0,1fr)); grid-template-rows: repeat(var(--rows),minmax(0,1fr));
-}
-#inventory .trade-board .page-controls { margin: 6px 0 0; }
-#inventory .trade-board .drop-ghost { display: grid; place-items: center; color: var(--ink); font-size: 24px; font-weight: bold; }
-#inventory .trade-board .item-cell :is(.item-name,.item-count) { font: 8px/1.25 Silkscreen, monospace; letter-spacing: normal; }
-#inventory .trade-bag .berth { padding: 8px; background: var(--paperHi); border: 2px solid var(--rule); }
+#inventory .storage-pane .drop-ghost { display: grid; place-items: center; color: var(--ink); font-size: 24px; font-weight: bold; }
 #inventory .trader-offers, #inventory .trader-contracts { grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); }
 #inventory .trader-offer { gap: 7px; padding: 10px; }
 #inventory .trader-offer button { margin-bottom: 4px; }
@@ -664,18 +669,11 @@
 #inventory .purchase input { width: 80px; font: inherit; color: var(--ink); background: var(--paperHi); border: 2px solid var(--ink); padding: 5px; }
 #inventory :is(button,summary,input):focus-visible { outline: 2px solid var(--seaInk); outline-offset: -2px; }
 @media(max-width:1000px), (max-height:730px) {
-  #inventory.trading { inset: 1vh 1vw; padding: 37px 40px; }
-  #inventory.trading .inventory-ribbon, #inventory.trading header small:first-child { display: none; }
-  #inventory.trading .trader-room { gap: 8px; }
-  #inventory .trader-counter, #inventory .trade-bag { padding: 7px; }
+  #inventory .trader-counter { padding: 7px; }
   #inventory .merchant-head .trader-portrait { width: 52px; }
   #inventory .stock-grid { grid-template-columns: repeat(auto-fill,minmax(105px,1fr)); }
 }
 @media(max-width:720px) {
-  #inventory.trading .trader-room { display: flex; flex-direction: column; }
-  #inventory .trader-counter, #inventory .trade-bag { min-height: 390px; }
+  #inventory .trader-counter { min-height: 390px; }
 }
-#inventory .trade-board .hold-board { --cellpx: 64px; }
-#inventory .trade-board [data-target=cargo].empty i { color: var(--paperHi); }
-body:has(#inventory.trading:not([hidden])) #quickbar.over { display: none; }
 #inventory .purchase small { font-size: 10px; letter-spacing: normal; }

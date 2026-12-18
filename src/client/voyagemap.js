@@ -1,6 +1,6 @@
 // The chart only chooses a destination. The existing departure review owns deployment.
 import { bounds, spans, width } from '../../assets/voyage-chart.js';
-import { stamp, sizeOf, serpent } from './chartdeco.js';
+import { ENGRAVINGS } from '../../assets/chart-engravings.js';
 import { C, BAYER, fbm, hash, text } from './pix.js';
 import { Opening, Pix, WASH } from './opening.js';
 import { CONDITION_ICONS } from './pixicons.js';
@@ -153,10 +153,12 @@ function paintChart() {
     const y = yAt(lat);
     for (let x = B; x < W - B; x++) if (x % 4 < 2 && sea(x, y, 2)) pix.plot(x, y, C.red, 0.45);
   }
-  // ---- what fills the empty places (src/client/chartdeco.js): the lines and the waves keep clear of it
-  const AT_SEA = [['indiaman', 290, 221], ['pink', 22, 28], ['junk', 392, 138], ['dhow', 225, 119], ['whale', 72, 169]];   // name, left, top
-  const SERPENT = [190, 241];
-  const kept = [...AT_SEA.map(([n, x, y]) => ({ x, y, ...sizeOf(n) })), { x: SERPENT[0] - 2, y: SERPENT[1] - 12, w: 63, h: 14 }];
+  // ---- what fills the empty places: ships, sea monsters and beasts engraved on charts of the age
+  // (assets/chart-engravings.js), a screen pixel to the pixel, twice as fine as the chart. The lines and the
+  // waves keep clear of those at sea. Name, left and top in screen pixels.
+  const AT_SEA = [['ship_broad', 20, 24], ['ship_great', 126, 280], ['ship_quarter', 562, 394], ['monster_tusk', 456, 424],
+    ['monster_pair', 348, 450], ['monster_turtle', 744, 214]];
+  const kept = AT_SEA.map(([n, x, y]) => ({ x: x >> 1, y: y >> 1, w: ENGRAVINGS[n][0].length + 1 >> 1, h: ENGRAVINGS[n].length + 1 >> 1 }));
   const off = (x, y, m) => !kept.some((k) => x >= k.x - m && x < k.x + k.w + m && y >= k.y - m && y < k.y + k.h + m);
   const clear = (x, y) => sea(x, y, 2) && off(x, y, 1);
   { const y = yAt(0); for (let x = B; x < W - B; x++) if (clear(x, y)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
@@ -167,26 +169,13 @@ function paintChart() {
     pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, clear);
   }
   Opening.prototype.paintRose(pix, cx, cy, 22, true);
-  // ---- molehill mountains inland, waves and a ship at sea
-  for (const [lon, lat, count] of [[-5, 29, 4], [26, -9, 5], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [134, -17, 3], [44, 39, 3]]) {
-    for (let i = 0; i < count; i++) {
-      const [u, v] = drawnAt(lon, lat), x = Math.round(u * W) + i * 5, y = Math.round(v * H + 2 * Math.sin(i + lat));
-      if (d[y * W + x] < -4 && d[(y + 3) * W + x + 6] < -4) pix.sprite('hill', x, y, i % 2);
-    }
-  }
+  // ---- waves on the open sea
   for (let y = B + 6; y < H - B - 6; y += 11) for (let x = B + 6; x < W - B - 10; x += 13) {
     const wx = x + Math.floor(hash(x, y, 61) * 8), wy = y + Math.floor(hash(x, y, 67) * 6);
     if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6 || !off(wx, wy, 8) || !off(wx + 6, wy + 1, 8)) continue;   // clear of the rose and the Line
     pix.sprite('wave', wx, wy);
   }
-  for (const [n, x, y] of AT_SEA) {
-    stamp(pix, n, x, y);
-    const { w, h } = sizeOf(n);
-    if (n !== 'whale') for (let i = -3; i < w + 3; i += 3) pix.plot(x + i, y + h, C.faded, 0.8);   // the sea she sits in
-  }
-  serpent(pix, ...SERPENT);
-  // ashore, each where its country falls on the chart as drawn: the Nile out of her two lakes under the
-  // Mountains of the Moon, the wall of China, and the beasts and tents that stand for what was not known
+  // ashore: the Nile out of her two lakes, as Ptolemy had it
   const spot = (lon, lat) => { const [u, v] = drawnAt(lon, lat); return [Math.round(u * W), Math.round(v * H)]; };
   const NILE = [[31, 31], [31.5, 26], [33, 21], [34, 15], [33.5, 9], [32, 3]];
   const river = (a, b) => {   // a wandering line, as a pen draws a river it has only heard of
@@ -199,24 +188,10 @@ function paintChart() {
     const [x, y] = spot(...at);
     for (let j = -1; j <= 1; j++) for (let i = -3; i <= 3; i++) if (Math.abs(i) < 3 || !j) pix.plot(x + i, y + j, Math.abs(i) === 3 || j ? C.ink : C.seaWash);
   }
-  { // the wall of China: a crenellated line with a tower every few leagues
-    const [x0, y0] = spot(102, 40), [x1, y1] = spot(118, 41);
-    for (let x = x0; x <= x1; x++) {
-      const y = Math.round(y0 + (y1 - y0) * (x - x0) / (x1 - x0)), i = x - x0;
-      pix.plot(x, y, C.ink);
-      if (i % 9 < 3) { pix.plot(x, y - 1, C.ink); pix.plot(x, y - 2, C.ink); } else if (i % 2) pix.plot(x, y - 1, C.ink);
-    }
-  }
-  const ASHORE = [   // name, the longitude and latitude of its middle
-    ['elephant', 2, 19], ['palm', -9, 13], ['palm', 24, 19], ['pyramids', 28, 27], ['lion', 22, -15], ['camel', 56, 32],
-    ['town', 2, 47], ['town', 13, 48.5], ['town', 50, 54], ['town', 77.5, 21.5], ['tent', 70, 50], ['tent', 73, 48], ['tent', 76, 50.5], ['bear', 77, 61], ['dragon', 113, 51],
-    ...[[54, 62], [57, 60], [60, 62.5], [63, 60.5], [66, 62], [58, 64]].map(([lon, lat]) => ['fir', lon, lat]),
-  ];
-  for (const [n, lon, lat] of ASHORE) { const [x, y] = spot(lon, lat), { w, h } = sizeOf(n); stamp(pix, n, x - (w >> 1), y - (h >> 1)); }
   // ---- the names, in the Latin of the day
   const name = (str, lon, lat, opt = {}) => { const [u, v] = drawnAt(lon, lat); return text(pix, str, Math.round(u * W), Math.round(v * H), { spacing: 2, col: C.faded, ...opt }); };
   name('EUROPA', 31, 49.5, { col: C.ink, spacing: 3 });
-  name('ASIA', 92, 44, { col: C.ink, spacing: 4 });
+  name('ASIA', 92, 49, { col: C.ink, spacing: 4 });
   name('TARTARIA', 100, 62);
   name('AFRICA', 18, 11, { col: C.ink, spacing: 4 });
   name('ARABIA', 47.5, 22, { spacing: 0 });
@@ -228,11 +203,34 @@ function paintChart() {
   name('MARE INDICUM', 86, -9.5, { col: C.ink, spacing: 2 });
   name('MARE CHINENSE', 122, 13.5, { spacing: 0 });
   name('AEQUATOR', 61, 1.8, { col: C.ink, spacing: 1 });
-  name('TROPICUS CAPRICORNI', 74, -26, { col: C.red, spacing: 0 });
   // ---- the title, in a cartouche out in the Aethiopian Ocean
   cartouche(pix, 7, 186, 108, 242);
   frame(pix, B);
-  return background = pix.img;
+  // ---- the chart at two screen pixels to the pixel, and the engravings over it at one
+  const fine = new ImageData(W * 2, H * 2), src = pix.img.data, out = fine.data;
+  for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) {
+    const i = ((y >> 1) * W + (x >> 1)) * 4, o = (y * W * 2 + x) * 4;
+    out[o] = src[i]; out[o + 1] = src[i + 1]; out[o + 2] = src[i + 2]; out[o + 3] = 255;
+  }
+  const INKS = { k: C.ink, f: C.faded, e: C.edge };
+  const engrave = (n, x0, y0) => ENGRAVINGS[n].forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const c = INKS[row[i]], x = x0 + i, y = y0 + j;
+      if (!c || x < B * 2 || y < B * 2 || x >= (W - B) * 2 || y >= (H - B) * 2) continue;
+      const o = (y * W * 2 + x) * 4;
+      out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2];
+    }
+  });
+  for (const [n, x, y] of AT_SEA) engrave(n, x, y);
+  // ashore, each by the longitude and latitude of its middle
+  const ASHORE = [['elephant', -1, 19], ['lion', 17, 22], ['rhinoceros', 24, -24], ['serpent', 62, 37],
+    ['dragon', 112, 52], ['trees', 58, 61], ['range', 89, 36], ['range', 28, -11], ['hill', -4, 31], ['hill', 2, 33], ['hill', 12, 46], ['hill', 18, 47.5],
+    ['hill', 43, 41.5], ['hill', 49, 40.5], ['hill', 38, 10], ['hill', 41, 7]];
+  for (const [n, lon, lat] of ASHORE) {
+    const [u, v] = drawnAt(lon, lat), p = ENGRAVINGS[n];
+    engrave(n, Math.round(u * W * 2 - p[0].length / 2), Math.round(v * H * 2 - p.length / 2));
+  }
+  return background = fine;
 }
 
 /** A framed title with curled corners, as on the opening chart, and a scale of leagues under it. */
@@ -279,7 +277,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
     <header><h2>Choose a voyage</h2><button type="button" data-close>Close (V)</button></header>
     <div class="voyage-atlas">
       <div class="voyage-sheet" role="group" aria-label="Voyage destinations">
-        <canvas width="${width}" height="${height}" aria-hidden="true"></canvas>
+        <canvas width="${width * 2}" height="${height * 2}" aria-hidden="true"></canvas>
       </div>
       <section class="voyage-brief">
         <div aria-live="polite" aria-atomic="true">

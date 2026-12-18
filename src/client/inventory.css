@@ -191,18 +191,18 @@
 #inventory .vessel-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 9px; color: var(--val); }
 
 /* ---- her portrait (src/client/shipview.js): her model on water, in one canvas ---- */
-#inventory .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
+:is(#inventory, #voyages) .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }
 /* its ruled edge lies over the picture */
-#inventory .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
-#inventory .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: var(--saber, grab); image-rendering: auto; }
-#inventory .turning, #inventory .turning .vs-gl { cursor: var(--saber, grabbing); }
+:is(#inventory, #voyages) .vessel-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paperLo), inset 0 0 0 7px var(--ink); }
+:is(#inventory, #voyages) .vs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: var(--saber, grab); image-rendering: auto; }
+:is(#inventory, #voyages) .turning, :is(#inventory, #voyages) .turning .vs-gl { cursor: var(--saber, grabbing); }
 
 
 
 
 /* over the stage: what is being looked at, and the way back */
-#inventory .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
-#inventory .vs-title { padding: 3px 9px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: var(--plate); }
+:is(#inventory, #voyages) .vs-chips { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+:is(#inventory, #voyages) .vs-title { padding: 3px 9px; font-size: 9px; letter-spacing: 0.14em; color: #2a1a0c; background: var(--paperHi); box-shadow: var(--plate); }
 #inventory .part-view .vs-title { background: #f2d27a; }
 
 #inventory .fitting { width: 52px; height: 52px; padding: 2px; background: rgba(56, 38, 22, 0.55); border: 8px solid transparent; border-image: var(--inv-brass) 4 fill; box-shadow: none; image-rendering: pixelated; }

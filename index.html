@@ -435,6 +435,47 @@
   #voyages h2:focus { outline: none; }
   #voyages h3 { font-size: 13px; margin: 14px 0 6px; }
   #voyages p { margin: 8px 0; }
+  /* the sides at home (src/client/sides.js): the Crown's agent, the Brethren's quartermaster, the notice board */
+  #sides { inset: 0; margin: auto; width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 56px); overflow: hidden auto; pointer-events: auto; z-index: 6; padding: 8px 14px; box-sizing: border-box; font: 11px/1.6 Silkscreen, monospace; }
+  #sides:has(.rolls) { width: min(860px, calc(100vw - 40px)); }
+  #sides[hidden] { display: none; }
+  #sides::backdrop { background: #120c0780; }
+  #sides h2 { margin: 0; font-size: 19px; color: var(--val); }
+  #sides h2:focus { outline: none; }
+  #sides h3 { margin: 14px 0 6px; font-size: 13px; color: var(--val); }
+  #sides p { margin: 6px 0; }
+  #sides .hint, #sides .small { opacity: 0.8; }
+  #sides .warn { color: var(--red); opacity: 1; }
+  #sides ul.terms { margin: 4px 0; padding-left: 16px; }
+  #sides .kv, #sideCard .kv { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0; }
+  #sides .kv b, #sideCard .kv b { color: var(--val); font-weight: 400; }
+  #sides .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 2px; }
+  #sides .acts .why { flex-basis: 100%; opacity: 0.8; }
+  #sides button { font: inherit; color: var(--ink); background: var(--ochre); border: 0; box-shadow: var(--plate); padding: 6px 11px; cursor: var(--saber-hot, pointer); }
+  #sides button.alt { background: var(--paperHi); }
+  #sides button.crown { background: var(--red); }
+  #sides button.on { background: var(--ochre); }
+  #sides button:hover:not(:disabled) { background: var(--ochre); }
+  #sides button:disabled { opacity: 0.45; cursor: var(--saber, default); }
+  #sides button.close { position: absolute; top: 6px; right: 8px; padding: 2px 8px; background: transparent; box-shadow: none; font-size: 16px; }
+  #sides .rolls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  #sides ol.tally { list-style: none; margin: 0; padding: 0; }
+  #sides ol.tally li { display: grid; grid-template-columns: 2em 1fr auto; gap: 6px; padding: 2px 0; border-top: 1px solid var(--paperLo); align-items: baseline; }
+  #sides ol.tally li:first-child { border-top: 0; }
+  #sides ol.tally li.me { color: var(--red); }
+  #sides ol.tally li.gap, #sides ol.tally li.empty { display: block; opacity: 0.7; }
+  #sides ol.tally .rank { text-align: right; opacity: 0.75; }
+  #sides ol.tally .who small { display: block; opacity: 0.75; }
+  #sides ol.tally .num { color: var(--val); }
+  #sides ul.log { margin: 6px 0; padding-left: 16px; opacity: 0.85; }
+  #sides label.web { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; }
+  #sides a { color: var(--val); }
+  #sideCard { position: fixed; z-index: 7; width: 260px; padding: 6px 10px 8px; font: 11px/1.5 Silkscreen, monospace; pointer-events: none; }
+  #sideCard[hidden] { display: none; }
+  #sideCard h3 { margin: 0 0 4px; font-size: 12px; }
+  #sideCard .small { margin: 2px 0 4px; opacity: 0.8; }
+  #sideCard .bar { margin: 2px 0 6px; }
+  #purse .fac { cursor: var(--saber-hot, pointer); pointer-events: auto; }
   #voyages header, #voyages footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
   #voyages footer { padding-top: 10px; border-top: 6px double var(--val); }
   #voyages dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; background: #38261610; padding: 10px; margin: 12px 0; }
@@ -730,6 +771,8 @@
 <div id="yard" class="panel" hidden role="dialog" aria-label="Shipyard"></div>
 <dialog id="voyages" class="panel" hidden aria-label="Voyages"></dialog>
 <dialog id="voyageEnd" class="panel" hidden aria-label="The voyage is over"></dialog>
+<dialog id="sides" class="panel" hidden aria-label="Sides and the Tally"></dialog>
+<div id="sideCard" class="panel" hidden role="tooltip"></div>
 <div id="debugPanel" class="panel" hidden role="dialog" aria-label="Debug: ship, map and equipment"></div>
 
 <div id="home" hidden><div id="menu" class="panel" role="dialog" aria-label="Set a course"></div></div>

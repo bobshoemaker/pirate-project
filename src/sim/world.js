@@ -33,6 +33,9 @@ import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder, CLAIM_TIME } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
 import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
+import { initSides, sideCommand, sidesSummary, tallyFor, markDebug } from './sides.js';
+/** A debug order (the debug panel's): a captain who gives one is never ranked on the Tally. */
+export const isDebugOrder = (c) => typeof c === 'string' && (c.startsWith('debug') || c === 'spawnEnemy');
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const BASE_ORDERS = new Set(['stow', 'load', 'lock', 'unlock', 'patch', 'raid', 'build', 'enter', 'exit', 'move']);
@@ -60,6 +63,7 @@ const PRIZE_RATE = 70;                   // gold's worth a second her people car
 export const ENGAGE_TIME = 30;
 const LASHED_RELOAD = 2;                 // a ship lashed in a boarding reloads her far side's guns this much slower
 const OUTLAW_TIME = 300;                 // seconds a Crown captain caught at piracy is outlawed
+const OUTLAW_VOYAGE = 1e9;               // ...on a voyage: till it ends
 const START_GOLD = 200;
 const VAULT_MAX = 400;                   // a captain's vault without a cove (the strongroom sets it; see bases.js)
 const RAID_COOLDOWN = 30 * 60 * 1000;    // ms a raided warehouse is left alone after
@@ -472,6 +476,7 @@ export class World {
       inputs: [], ack: 0, atPort: null, respawn: 0, ship: null,
     };
     if (!FACTIONS[p.profile.faction] || p.profile.faction === 'trade' || p.profile.faction === 'garrison') p.profile.faction = 'none';
+    initSides(p.profile);      // sides, standing and notoriety (src/sim/sides.js)
     p.profile.uid ||= Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')).join('');
     p.profile.vault ||= 0;
     const legacyFleet = !!(p.profile.inventory || p.profile.loadout);
@@ -757,6 +762,7 @@ export class World {
     if (!p || !msg) return;
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     const s = p.ship, prof = p.profile;
+    if (this.debug && isDebugOrder(msg.c)) markDebug(prof);     // never ranked on the Tally after (src/sim/sides.js)
     if (prof.fleet.pendingLoss && msg.c !== 'name' && msg.c !== 'origin') return say('Your deployed ship was lost. Recovery is underway.');
     if (msg.c === 'origin') {                // where the captain hails from, and a man's voice or a woman's: nothing more
       const o = originOf(msg.origin);
@@ -788,6 +794,8 @@ export class World {
     if (msg.c === 'debugItem') return this.debugItem(p, msg.item, msg.grade, say);
     if (msg.c === 'debugContracts') return this.debugContracts(p, say);
     if (msg.c === 'prize') return prizeOrder(this, p, msg, say);
+    if (msg.c === 'side') return sideCommand(p, msg, say);
+    if (msg.c === 'tally') return this.emit({ t: 'tally', to: id, board: tallyFor(prof.uid) });
     const port = p.atPort && this.portById.get(p.atPort);
     if (!port) return say('You must be at anchor in a port');
     const owner = portOwner(port.control);
@@ -1662,12 +1670,20 @@ export class World {
       target.aggro = { by: from.id, t: this.t };
       // captain against captain: both are in a fight now, and neither may slip away while it is on (src/sim/voyage.js)
       if (from.owner && target.owner && from !== target) from.engagedUntil = target.engagedUntil = this.t + ENGAGE_TIME;
-      // a Crown captain who fires on merchantmen or the Crown's own ships is a pirate in all but name
-      if (from.faction === 'crown' && (target.faction === 'trade' || (target.faction === 'crown' && !isOutlaw(target, this.t)))) {
-        if (!isOutlaw(from, this.t) && from.owner) this.emit({ t: 'toast', to: from.owner, text: 'Piracy! The Crown has declared you an outlaw' });
-        from.outlawUntil = this.t + OUTLAW_TIME;
-      }
+      // a Crown captain who fires on merchantmen or the Crown's own ships (on a voyage, its garrison's navy) is a pirate
+      // in all but name
+      if (from.faction === 'crown' && (target.faction === 'trade' || (target.faction === 'garrison' && target.ai?.quarry !== from.id) || (target.faction === 'crown' && !isOutlaw(target, this.t)))) this.outlaw(from);
     }
+  }
+
+  /**
+   * A Crown captain caught at piracy: an outlaw for OUTLAW_TIME, or on a voyage till it ends, treated as a pirate by the
+   * Crown's ships and forts (src/sim/factions.js isOutlaw).
+   */
+  outlaw(s) {
+    if (s.faction !== 'crown') return;
+    if (!isOutlaw(s, this.t) && s.owner) this.emit({ t: 'toast', to: s.owner, text: this.map ? 'Piracy! You are an outlaw for the rest of this voyage: the navy and the forts will fire on you' : 'Piracy! The Crown has declared you an outlaw' });
+    s.outlawUntil = this.map ? OUTLAW_VOYAGE : this.t + OUTLAW_TIME;
   }
 
   updateBalls(dt) {
@@ -1804,6 +1820,11 @@ export class World {
     const near = this.nearestPort(ship.x, ship.y);
     const close = near && Math.hypot(near.x - ship.x, near.y - ship.y) < 9000 ? near : null;
     const kp = killer.owner && this.players.get(killer.owner);
+    // (on a voyage the bounty and standing go by src/sim/sides.js: Voyage.onSinking)
+    if (this.map) {
+      if (ship.owner || killer.owner) this.news(`The ${killer.name} sank the ${ship.name}`);
+      return;
+    }
     if (killer.faction === 'crown' && (ship.faction === 'pirate' || isOutlaw(ship, this.t))) {
       if (kp) {
         const bounty = ship.owner ? 150 : 80;
@@ -2171,7 +2192,8 @@ export class World {
     s.itemCargoWeight = cargoWeight(p.profile.inventory.cargo);
     if (!p.voyage?.done) syncLayout(p.profile.inventory, s);
     return {
-      ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(s.outlawUntil - this.t) : 0,
+      ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(Math.min(s.outlawUntil - this.t, 1e6)) : 0, outlawVoyage: !!this.map && isOutlaw(s, this.t),
+      sides: sidesSummary(p.profile),
       name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', voyages: p.profile.voyages || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
       repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
       inside: !!p.inside,

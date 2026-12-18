@@ -336,6 +336,8 @@ function win(world, b, struck) {
   if (p.voyage) p.voyage.boarded = (p.voyage.boarded || 0) + 1;
   deed(p, 'board');
   if (shipKind(d) === 'treasure' && !d.treasureTaken) { d.treasureTaken = true; deed(p, 'treasure'); }
+  // taken counts for her sides as sunk does, once (src/sim/sides.js; Voyage.sinkSides)
+  if (world.sinkSides) world.sinkSides(p, d, shipKind(d));
 }
 
 function repel(world, b) {

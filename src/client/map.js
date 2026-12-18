@@ -185,7 +185,7 @@ export class MapView extends Opening {
    */
   voyagePins(pix, P, me) {
     const { sites = [], edges = [] } = this.world;
-    const marks = this.wayMarks(P, me);
+    const marks = this.wayMarks(P);
     for (const m of marks) this.wayRing(pix, m);
     for (const q of sites) {
       const [x, y] = P(q.fx, q.fy), bare = q.sacked || (q.loot < 10 && q.people <= 0), settled = q.kind === 'village' || q.kind === 'town';
@@ -220,7 +220,7 @@ export class MapView extends Opening {
     for (const m of marks) this.wayMark(pix, m);
     // the key clear of the ways out and of her (a ringed ship 22 px round)
     const ship = me ? (([x, y]) => [{ x: x - 26, y: y - 26, w: 52, h: 52 }])(P(me.x, me.y)) : [];
-    this.voyageKey(pix, [...marks.flatMap((m) => [m.slip, m.arrow]), ...ship]);
+    this.voyageKey(pix, [...marks.map((m) => m.arrow), ...ship]);
     this.treasurePin(pix, P, edges);
     if (me) {
       const [x, y] = P(me.x, me.y);
@@ -232,49 +232,28 @@ export class MapView extends Opening {
 
   /**
    * Where each way off a voyage's chart is marked. They lie on the chart's edge, so each has an arrow just inside the
-   * frame pointing off the chart, and beside it, on a slip of paper that reads over the coast and the rose, whether it
-   * is open (and the nearest open one to her), closing and when, or closed, and its name. Green open, ochre closing,
-   * red closed (and crossed out), but always said in words too.
+   * frame pointing off the chart: green open, ochre closing, red closed (and crossed out). The key says which is which,
+   * so there are no words by them on the chart. At sea, the compass points to the nearest, and pointing at one gives
+   * its name and when it closes (src/client/poi.js).
    */
-  wayMarks(P, me) {
+  wayMarks(P) {
     const { W, H, B } = this, edges = this.world.edges || [];
-    let near = null, nd = Infinity;
-    if (me) for (const e of edges) { const d = Math.hypot(e.x - me.x, e.y - me.y); if (!e.closed && d < nd) { nd = d; near = e; } }
     const lo = B + 3, marks = [];
     for (const e of edges) {
       const [x, y] = P(e.x, e.y);
       // which side of the chart it leads off: the nearest
       const side = [[x - B, -1, 0], [W - B - x, 1, 0], [y - B, 0, -1], [H - B - y, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-      const [, dx, dy] = side, along = dx ? 'y' : 'x';
+      const [, dx, dy] = side;
       const soon = this.world.closesIn?.(e) ?? null;
       const state = e.closed ? 'closed' : soon !== null ? 'closing' : 'open';
       const col = state === 'closed' ? C.red : state === 'closing' ? GOLD_INK : C.green;
       const fill = state === 'closing' ? C.none : col;
-      const head = state === 'closed' ? 'CLOSED' : state === 'closing' ? `CLOSES IN ${Math.floor(soon / 60)}:${String(soon % 60).padStart(2, '0')}`
-        : e === near ? 'WAY OUT · NEAREST' : 'WAY OUT';
-      const lines = [[head, col], [e.name.toUpperCase(), C.ink]];
       // the arrow: its point at the frame, 14 px long, 13 across
       const ax = dx ? (dx < 0 ? lo : W - lo) : Math.max(lo + 7, Math.min(W - lo - 7, x));
       const ay = dy ? (dy < 0 ? lo : H - lo) : Math.max(lo + 7, Math.min(H - lo - 7, y));
-      const arrow = { x: Math.min(ax, ax - dx * 14) - (dy ? 7 : 0), y: Math.min(ay, ay - dy * 14) - (dx ? 7 : 0), w: dx ? 15 : 15, h: dx ? 15 : 15 };
-      // the slip, on the chart's side of the arrow
-      const sw = Math.max(...lines.map((l) => measure(l[0], 8, 0))) + 8, sh = lines.length * 9 + 4;
-      let sx = dx ? (dx < 0 ? ax + 18 : ax - 18 - sw) : ax - sw / 2;
-      let sy = dy ? (dy < 0 ? ay + 18 : ay - 18 - sh) : ay - sh / 2;
-      marks.push({ e, x, y, r: Math.max(6, Math.round(e.r * this.k)), dx, dy, along, ax, ay, col, fill, state, lines, arrow, slip: { x: sx, y: sy, w: sw, h: sh } });
+      const arrow = { x: Math.min(ax, ax - dx * 14) - (dy ? 7 : 0), y: Math.min(ay, ay - dy * 14) - (dx ? 7 : 0), w: 15, h: 15 };
+      marks.push({ e, x, y, r: Math.max(6, Math.round(e.r * this.k)), dx, dy, ax, ay, col, fill, state, arrow });
     }
-    // kept inside the frame, and off each other: one that would cover another is moved along the edge
-    const clamp = (b) => { b.x = Math.round(Math.max(lo, Math.min(W - lo - b.w, b.x))); b.y = Math.round(Math.max(lo, Math.min(H - lo - b.h, b.y))); };
-    const over = (a, b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h + 2 && b.y < a.y + a.h + 2;
-    marks.forEach((m, i) => {
-      clamp(m.slip);
-      for (let k = 0; k < 2; k++) for (const o of marks.slice(0, i)) {
-        if (!over(m.slip, o.slip)) continue;
-        if (m.along === 'y') m.slip.y = m.slip.y >= o.slip.y ? o.slip.y + o.slip.h + 3 : o.slip.y - m.slip.h - 3;
-        else m.slip.x = m.slip.x >= o.slip.x ? o.slip.x + o.slip.w + 3 : o.slip.x - m.slip.w - 3;
-        clamp(m.slip);
-      }
-    });
     return marks;
   }
 
@@ -284,15 +263,9 @@ export class MapView extends Opening {
     for (let j = 0; j < n; j += 2) { const t = j / n * Math.PI * 2; pix.plot(Math.round(m.x + Math.cos(t) * m.r), Math.round(m.y + Math.sin(t) * m.r), m.col); }
   }
 
-  /** A way out's arrow off the chart and its slip. */
+  /** A way out's arrow off the chart. */
   wayMark(pix, m) {
     this.wayArrow(pix, m.ax, m.ay, m.dx, m.dy, m.fill, m.state === 'closed');
-    const { x, y, w, h } = m.slip;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) pix.plot(x + i, y + j, C.paperHi);
-    pix.line(x - 1, y - 1, x + w, y - 1, m.col); pix.line(x - 1, y + h, x + w, y + h, m.col);
-    pix.line(x - 1, y - 1, x - 1, y + h, m.col); pix.line(x + w, y - 1, x + w, y + h, m.col);
-    pix.line(x, y + h + 1, x + w + 1, y + h + 1, C.edge); pix.line(x + w + 1, y, x + w + 1, y + h + 1, C.edge);
-    m.lines.forEach(([str, col], i) => text(pix, str, x + 4, y + 6 + i * 9, { align: 'left', col, halo: null }));
   }
 
   /** An arrow pointing (dx, dy) with its point at (x, y): filled in col, edged in ink; crossed out if closed. */
@@ -416,7 +389,7 @@ export class MapView extends Opening {
     if (own) { const [x, y] = P(own.bx, own.by); taken.push(box(x - 26, y - 18, 52, 26)); }
     // a voyage's marks are drawn over the chart, not painted into it: keep clear of them too
     for (const q of this.world.voyage ? (this.world.sites || []).filter((q) => q.kind !== 'tribe' || this.world.found?.has(q.id)) : []) { const [x, y] = P(q.fx, q.fy); taken.push(box(x - 5, y - 8, measure(q.name.toUpperCase(), 8, 0) + 14, 22)); }
-    if (this.world.voyage) for (const m of this.wayMarks(P, null)) taken.push(m.arrow, m.slip);
+    if (this.world.voyage) for (const m of this.wayMarks(P)) taken.push(m.arrow);
     const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const sea = (x, y) => { const v = dm?.[Math.round(y) * W + Math.round(x)]; return v === undefined ? 1 : v; };
     const out = [];

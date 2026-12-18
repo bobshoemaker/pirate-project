@@ -171,7 +171,7 @@ export class Host {
       const info = [];
       for (const o of ships) {
         const ver = o.infoVer || 0;
-        if (se.known.get(o.id) !== ver) { se.known.set(o.id, ver); info.push([o.id, o.name, o.owner ? 1 : 0]); }
+        if (se.known.get(o.id) !== ver) { se.known.set(o.id, ver); info.push([o.id, o.name, o.owner ? 1 : 0, o.bounty || 0, o.title || '']); }
       }
       if (se.known.size > 400) for (const id of se.known.keys()) if (!w.ships.has(id)) se.known.delete(id);
       se.send(encodeSnapshot(w.t, ships, crates));

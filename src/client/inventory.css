@@ -186,7 +186,6 @@
 /* her notes: one line under the row */
 #inventory .vessel-info { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
 #inventory .vessel-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 9px; color: var(--val); }
-#inventory .vessel-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* ---- her portrait (src/client/shipview.js): her model on water, in one canvas ---- */
 #inventory .vessel-stage { position: relative; min-width: 0; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #2f7480; }

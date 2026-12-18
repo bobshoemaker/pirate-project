@@ -15,7 +15,8 @@
  * the Caribbean itself is only home now, with no sailing on it (?home, or the old ?sea=caribbean).
  */
 import { LOOT_SPEED, weight, SEARCH_TIME, ammoLeft, goldIn } from './sim/inventory.js';
-import { mountVoyageMap } from './client/voyagemap.js';
+import { mountVoyageMap, chartVignette } from './client/voyagemap.js';
+import { ShipView as ShipPortrait } from './client/shipview.js';
 import { departureReview, manifestFor, voyageDetails } from './client/departure.js';
 import { Inventory } from './client/inventory.js';
 import { QuickBar, QUICK_SLOTS } from './client/quickbar.js';
@@ -2233,18 +2234,25 @@ function openInventory(tab, trader) {
 // Selecting a chart pin never deploys a vessel. Keep the choice while the captain visits the loadout.
 const voyagePicker = $('voyages');
 const chartDetails = m => voyageDetails(m, net?.mode === 'offline' ? Number(params.get('minutes')) : undefined);
-let selectedMap = null, reviewKey = '';
+let selectedMap = null, reviewKey = '', reviewShip = null;
 const loadoutKey = (p) => JSON.stringify([p.fleet?.activeId, p.ship.loadout, p.inventory.layout, p.ship.crew, Math.ceil(p.ship.hull)]);
 function reviewVoyage(m) {
   voyagePicker.classList.remove('chart-open');
+  voyagePicker.classList.add('review-open');
   selectedMap = m;
   reviewKey = loadoutKey(profile);
   voyagePicker.innerHTML = departureReview(m, profile, esc, chartDetails(m));
+  // her portrait as she will sail (the ledger's, src/client/shipview.js) and the corner of the chart she is bound for
+  reviewShip ||= new ShipPortrait();
+  voyagePicker.querySelector('[data-stage]').append(reviewShip.el);
+  reviewShip.update(profile.ship, {}, { home: false });
+  voyagePicker.querySelector('[data-chart]').append(chartVignette(m));
   voyagePicker.scrollTop = 0;
   voyagePicker.querySelector('h2').focus({ preventScroll: true });
 }
 function chooseMap(previous) {
   selectedMap = null;
+  voyagePicker.classList.remove('review-open');
   voyagePicker.classList.add('chart-open');
   voyagePicker.scrollTop = 0;
   mountVoyageMap(voyagePicker, { maps: MAPS, previous: previous?.id, details: chartDetails });

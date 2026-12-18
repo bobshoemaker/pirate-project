@@ -339,6 +339,9 @@
   #map .sheet { position: relative; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7); }
   #map canvas { display: block; image-rendering: pixelated; }
   #map canvas.pins { position: absolute; left: 0; top: 0; }
+  /* the voyage key's slip: the one part of the chart that takes the pointer (src/client/map.js voyageKey) */
+  #map .keyhit { position: absolute; pointer-events: auto; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+  #map .keyhit:focus-visible { outline: 2px solid var(--ink, #2a1d12); outline-offset: 1px; }
   #map .sheet.gilded { box-shadow: none; }
   #map canvas.gilt { position: absolute; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 8px 30px rgba(0, 0, 0, 0.7)); }
   #opening { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #3b2a1b 0%, #1c130c 70%, #120c07 100%); }

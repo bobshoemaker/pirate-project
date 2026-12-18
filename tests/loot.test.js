@@ -338,3 +338,31 @@ test('something thrown overboard floats beside her in a crate of her jetsam, for
   // not at home, and not what is not in the hold
   w.command(p.id, { c: 'inventory', action: 'overboard', from: 1 }); assert.equal([...w.crates.values()].filter((k) => !before.has(k.id)).length, 0);
 });
+
+test('a fitting in searched loot goes straight onto her at sea; what it replaces goes into the hold, and a refused fit leaves it in the box', async () => {
+  const { UPGRADES } = await import('../src/ships.js');
+  const p = atSea(), slot = UPGRADES.swivels.slot;
+  const other = Object.keys(UPGRADES).find((k) => k !== 'swivels' && UPGRADES[k].slot === slot);
+  const id = crate(p, { upgrade_swivels: 1, jewels: 1 });
+  const equip = (item, extra = {}) => w.command(p.id, { c: 'inventory', action: 'equip', source: 'loot', crate: id, item, slot, index: 0, ...extra });
+  equip('upgrade_swivels'); assert.deepEqual(p.ship.loadout.upgrades, [], 'not before it is searched');
+  w.command(p.id, { c: 'search', id }); ticks(SEARCH_TIME + 0.2);
+  equip('upgrade_swivels', { slot: 'battery' }); assert.deepEqual(p.ship.loadout.upgrades, [], 'only into a slot of its kind');
+  assert.equal(w.crates.get(id).items.upgrade_swivels, 1);
+  equip('upgrade_swivels');
+  assert.deepEqual(p.ship.loadout.upgrades, ['swivels']);
+  assert.equal(w.crates.get(id).items.upgrade_swivels, undefined, 'out of the box');
+  assert.ok(!w.crates.get(id).box.layout.some((e) => e && entryId(e) === 'upgrade_swivels'));
+  assert.deepEqual(p.profile.inventory.cargo, {}, 'nothing came off');
+  if (other) {
+    // a second of the same kind in its place: the first comes off into her hold
+    w.crates.get(id).items['upgrade_' + other] = 1; w.crates.get(id).box = null;
+    equip('upgrade_' + other);
+    assert.deepEqual(p.ship.loadout.upgrades, [other]);
+    assert.equal(p.profile.inventory.cargo.upgrade_swivels, 1);
+  }
+  // not in a fight
+  w.crates.get(id).items.upgrade_swivels = 1; w.crates.get(id).box = null;
+  p.ship.lastHit = { by: 999, t: w.t };
+  equip('upgrade_swivels'); assert.equal(w.crates.get(id).items.upgrade_swivels, 1);
+});

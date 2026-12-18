@@ -870,7 +870,18 @@ function performCommand(world, p, msg, say) {
   // (World.shipyard says when; at sea it swaps what comes off into the hold).
   const home = p.inside;
   if (msg.action === 'equip') {
-    if (!def || !['battery', 'equipment'].includes(def.kind) || !(home ? ['cargo', 'stash'] : ['cargo']).includes(msg.source) || !inv[msg.source][msg.item]) return say(home ? 'That equipment is not available' : 'Only what is in her hold can be fitted at sea');
+    // at sea, also straight out of a searched crate or a struck ship's hold: what comes off goes into her hold
+    let crate = null, from = -1;
+    if (msg.source === 'loot' && !home) {
+      const { c, why } = world.lootSource ? world.lootSource(p, Number(msg.crate)) : (() => { const c = world.crates?.get(Number(msg.crate)); return { c, why: lootBlocked(p, c, world.t) }; })();
+      if (why) return say(why);
+      if (!c.ship && !searchedBy(c, p)) return say('Search it first');
+      if (!def || !c.items[msg.item]) return say('That is not in the loot');
+      const box = lootBox(c);
+      from = Number.isInteger(msg.from) && entryId(box.layout[msg.from]) === msg.item ? msg.from : box.layout.findLastIndex((e) => entryId(e) === msg.item);
+      crate = c;
+    }
+    if (!def || !['battery', 'equipment'].includes(def.kind) || !(home ? ['cargo', 'stash'] : ['cargo', 'loot']).includes(msg.source) || !(crate || inv[msg.source]?.[msg.item])) return say(home ? 'That equipment is not available' : 'Only what is in her hold or the loot can be fitted at sea');
     const kind = def.kind === 'battery' ? 'battery' : def.slot;
     if (msg.slot !== kind) return say('This item does not fit that equipment slot');
     const next = structuredClone(ship.loadout), index = msg.index;
@@ -884,7 +895,15 @@ function performCommand(world, p, msg, say) {
     }
     const stash = { ...inv.stash }, cargo = { ...inv.cargo };
     if (home && msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
-    if (!world.shipyard(p, next, say)) { inv.stash = stash; inv.cargo = cargo; }
+    // out of the loot: counted into her hold for the refit (which takes it from there), so out of the box only if it goes on
+    if (crate) add(inv.cargo, msg.item, 1);
+    if (!world.shipyard(p, next, say)) { inv.stash = stash; inv.cargo = cargo; return; }
+    if (crate) {
+      const box = lootBox(crate);
+      if (from >= 0) box.layout[from] = null;
+      add(crate.items, msg.item, -1);
+      if (!Object.keys(crate.items).length && !crate.ship && !crate.wreck) world.crates.delete(crate.id);
+    }
     return;
   }
   if (msg.action === 'unequip') {

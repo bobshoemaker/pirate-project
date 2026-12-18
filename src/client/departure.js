@@ -22,7 +22,7 @@ export function company(m, sea) {
   const room = sea.room || SIZES[m.size].captains, n = sea.captains || 0;
   const who = sea.pool === 'beginner' ? 'beginners' : 'captains';
   return {
-    players: n ? `${n} ${n === 1 ? who.slice(0, -1) : who} out now · up to ${room}` : `Up to ${room} ${who}`,
+    players: n ? `${n} of ${room} ${who}` : `Up to ${room} ${who}`,      // out now, of the most it holds
     line: sea.pool === 'beginner'
       ? 'Shared with other captains in beginner boats. They can attack you and search your wreck, and you theirs.'
       : 'Shared with other captains. They can attack you and search your wreck, and you theirs.',

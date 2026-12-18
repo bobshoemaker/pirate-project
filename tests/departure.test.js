@@ -105,8 +105,8 @@ test('the voyage chart says who else sails: alone offline or as a guest, others 
   assert.equal(company(m, null).players, 'Solo');
   assert.match(company(m, { shared: false }).line, /Log in to an account/);
   assert.equal(company(m, { shared: true, pool: 'open', captains: 0 }).players, `Up to ${room} captains`);
-  assert.equal(company(m, { shared: true, pool: 'open', captains: 1, room }).players, `1 captain out now · up to ${room}`);
-  assert.equal(company(m, { shared: true, pool: 'beginner', captains: 3, room }).players, `3 beginners out now · up to ${room}`);
+  assert.equal(company(m, { shared: true, pool: 'open', captains: 1, room }).players, `1 of ${room} captains`);
+  assert.equal(company(m, { shared: true, pool: 'beginner', captains: 3, room }).players, `3 of ${room} beginners`);
   assert.match(company(m, { shared: true, pool: 'beginner' }).line, /beginner boats/);
   assert.match(company(m, { shared: true, pool: 'open' }).line, /can attack you/);
   // the review always has the line, so the risk below it never moves

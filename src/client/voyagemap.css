@@ -121,3 +121,57 @@
   #voyages .voyage-sheet button[data-pin="cyclades"] { flex-direction: column-reverse; transform: translate(-22px, calc(-100% + 17px)); align-items: flex-start; }
   #voyages .voyage-sheet button[data-pin="sound"] { transform: translate(-22px, -76%); }
 }
+
+/* ---- the departure review (src/client/departure.js): the chart's corner, her portrait, her stores in pictures ---- */
+#voyages.review-open { width: min(900px, calc(100vw - 40px)); }
+#voyages .dep-head { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; }
+.dep-chart { width: 208px; height: 124px; flex: none; }
+.chart-vignette { position: relative; width: 100%; height: 100%; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--paperLo), 0 0 0 6px var(--ink); margin: 6px; box-sizing: border-box; width: calc(100% - 12px); height: calc(100% - 12px); overflow: hidden; }
+.chart-vignette canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.chart-vignette .chart-seal { position: absolute; transform: translate(-50%, -50%); }
+.dep-title small { font-size: 10px; color: var(--val); letter-spacing: 0.1em; text-transform: uppercase; }
+#voyages .dep-title h2 { margin: 0 0 8px; color: var(--red); }
+#voyages dl.dep-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; background: none; padding: 0; margin: 0; border-top: 6px double var(--faded); }
+.dep-facts > div { padding: 6px 8px 2px 0; }
+.dep-facts dt { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--ink); font-weight: normal; }
+.dep-facts dt svg { width: 20px; height: 20px; flex: none; }
+#voyages .dep-facts dd { display: flex; align-items: center; gap: 8px; margin: 2px 0 0 26px; font-size: 12px; min-height: 18px; }
+.dep-facts .bar { width: 44px; flex: none; }
+.dep-body { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 16px; margin: 12px 0 8px; padding: 10px; background: #38261610; }
+.dep-stage { height: 164px; }
+#voyages .dep-stage .vessel-stage { height: 100%; }
+#voyages .dep-body h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 11px; color: var(--val); text-transform: uppercase; letter-spacing: 0.06em; }
+#voyages .dep-body h3 small { font-size: 10px; color: var(--ink); font-weight: normal; letter-spacing: normal; }
+#voyages .dep-ship h3 { margin: 10px 0 6px; font-size: 13px; color: var(--ink); }
+.dep-gauge { display: grid; grid-template-columns: 20px 40px minmax(0, 1fr) 84px; gap: 6px; align-items: center; margin: 4px 0; font-size: 10px; }
+.dep-gauge svg { width: 20px; height: 20px; }
+.dep-gauge b { text-align: right; }
+.dep-lists { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.dep-lists section + section { border-top: 2px solid #80603e44; padding-top: 6px; }
+.dep-lists ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; min-height: 34px; }
+.dep-item { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 4px; background: var(--paperHi); box-shadow: var(--plate); font-size: 10px; }
+.dep-item img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.dep-item.none { opacity: 0.5; }
+.dep-empty { align-self: center; font-size: 10px; opacity: 0.7; }
+#voyages p.dep-status, #voyages p.dep-side { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; min-height: 40px; font-size: 10px; line-height: 1.5; box-sizing: border-box; }
+#voyages p.dep-status.warning { padding: 3px 8px; }
+#voyages p.dep-status.warning button { display: inline-block; margin: 0 0 0 auto; flex: none; padding: 4px 8px; }
+.dep-status svg, .dep-side svg, .dep-rules svg { width: 30px; height: 30px; flex: none; }
+#voyages .dep-rules p { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+#voyages .dep-head [data-change] { position: absolute; top: 4px; right: 0; float: none; margin: 0; }
+#voyages .dep-title h2 { padding-right: 150px; }
+/* what is at risk, the way out, the way back and Set Sail stay in view however short the window: the review
+   scrolls under them */
+.dep-foot { position: sticky; bottom: -8px; margin: 0 -4px; padding: 2px 4px 8px; background: var(--paper); z-index: 2; box-shadow: 0 -2px 0 #80603e44; }
+@media (max-width: 760px) {
+  #voyages .dep-head { grid-template-columns: minmax(0, 1fr); }
+  .dep-chart { display: none; }
+  #voyages dl.dep-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dep-body { grid-template-columns: 1fr; }
+}
+@media (max-height: 740px) {
+  .dep-chart { width: 148px; height: 88px; }
+  .dep-stage { height: 120px; }
+  .dep-body { margin: 8px 0 4px; padding: 8px 10px; }
+  #voyages .dep-rules p { margin: 3px 0; }
+}

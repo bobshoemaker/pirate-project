@@ -92,6 +92,9 @@ const LOADOUT_OF = {
 const npcLoadout = (role) => pick(LOADOUT_OF[role]);
 const MUSKET_RANGE = 75;
 const DEBUG_MAX = 6;                     // spawned enemies a captain may have afloat at once
+const BUMP_LIGHT = 5;                    // hull points: a blow up to this (a hard knock, not planking stove in) can be a mishap
+const BUMP_MEETING = 3;                  // s: blows this soon after the first are the same collision
+const BUMP_MEMORY = 120;                 // s: a second collision with the same ship within this is no mishap
 const FIGHT_MEMORY = 60;                 // seconds a ship counts as in a fight after shots were exchanged
 
 /** The loadout a captain sails, or the standard frigate if she has none (or one no longer allowed). */
@@ -2027,27 +2030,56 @@ export class World {
   /** Hulls never pass through each other, and a hard blow does harm (src/sim/collide.js). */
   collisions() {
     collide(this.ships.values(), (x, y, r) => this.shipsNear(x, y, r), this.t, this.contacts, (ev) => this.emit(ev),
-      (s, by, pts, part, other, close) => this.rammed(s, by, pts, part, close, other),
+      (s, by, pts, part, other, close, ironRam) => this.rammed(s, by, pts, part, close, other, ironRam),
       (s) => { if (!s.sinking) ground(s, this.env); },
       // two ships lashed together for boarding lie where the boarding puts them (src/sim/boarding.js)
       (a, b) => this.boardings.size > 0 && [...this.boardings.values()].some((x) => (x.a === a && x.d === b) || (x.a === b && x.d === a)));
   }
 
-  /** She took a blow from another hull: by is the ship that ran into her, if it was the other. */
-  rammed(s, by, pts, part, close, other) {
+  /**
+   * She took a blow from another hull: by is the ship that ran into her, if it was the other, and ironRam whether it was
+   * the iron ram on her bow that struck.
+   */
+  rammed(s, by, pts, part, close, other, ironRam = false) {
     // a captain's prizes keep station on her: they bump, but they don't hole each other
     const fleet = (x) => x.prizeOf ?? x.owner;
     if ((s.prizeOf || other.prizeOf) && fleet(s) === fleet(other)) return;
     // NPCs jostling in a convoy or a harbour mouth knock each other about, but don't wreck the traffic
     if (!s.owner && !other.owner && other.ai?.target !== s.id && s.ai?.target !== other.id) pts *= 0.25;
     const r = blowHarm(s, pts, part);
+    // deliberately running into her is an attack: she fights back, and the Crown takes note. NPCs jostling don't start a war,
+    // and a captain's first light bump is taken for a mishap (see bumpExcused)
+    const attack = by && pts > 1.5 && (by.owner || by.ai?.target === s.id);
+    const mishap = attack && by.owner && this.bumpExcused(s, by, pts, ironRam);
     if (r.text) {
       // by is null when she did the ramming: her own bow is only news if it was badly hurt
       if (s.owner && (by || pts > 5)) this.emit({ t: 'feed', to: s.owner, us: true, text: by ? `${r.text}: the ${by.name} ran into us` : 'Our bow is stove in by the blow', big: pts > 8, n: r.killed });
-      if (by?.owner) this.emit({ t: 'feed', to: by.owner, us: false, text: `Rammed the ${s.name}! ${pts > 8 ? 'Her side caves in' : 'Planking stove in'}`, big: pts > 8, n: r.killed });
+      if (by?.owner && !mishap) this.emit({ t: 'feed', to: by.owner, us: false, text: `Rammed the ${s.name}! ${pts > 8 ? 'Her side caves in' : 'Planking stove in'}`, big: pts > 8, n: r.killed });
     }
-    // deliberately running into her is an attack: she fights back, and the Crown takes note. NPCs jostling don't start a war
-    if (by && pts > 1.5 && (by.owner || by.ai?.target === s.id)) this.struck(s, { from: by });
+    if (mishap) {
+      const b = by.bumps.get(s.id);
+      if (!b.warned) this.emit({ t: 'toast', to: by.owner, text: `You ran into the ${s.name}. Do it again and she'll take it as an attack` });
+      b.warned = true;
+    } else if (attack) this.struck(s, { from: by });
+  }
+
+  /**
+   * A captain who runs into a ship by mistake: the first light blow she gives a ship isn't taken as an attack (no grudge,
+   * no fight to hold her, no outlawry), though the harm is done all the same. The blows of the one meeting (a bounce and a
+   * second knock within BUMP_MEETING) count as one mishap, as long as together they stay light. Another meeting within
+   * BUMP_MEMORY is an attack, and so is a heavy blow, a blow of an iron ram, and any blow between ships already fighting.
+   */
+  bumpExcused(s, by, pts, ironRam) {
+    if (ironRam || pts > BUMP_LIGHT) return false;
+    const fighting = (x, y) => x.aggro?.by === y.id && this.t - x.aggro.t < FIGHT_MEMORY;
+    if (fighting(s, by) || fighting(by, s) || (s.ai?.target === by.id && s.ai.hunting)) return false;
+    const bumps = (by.bumps ||= new Map());
+    for (const [id, b] of bumps) if (this.t - b.t > BUMP_MEMORY) bumps.delete(id);
+    const b = bumps.get(s.id);
+    if (!b) { bumps.set(s.id, { t: this.t, at: this.t, pts, warned: false }); return true; }
+    if (this.t - b.at > BUMP_MEETING || b.pts + pts > BUMP_LIGHT) return false;
+    b.t = this.t; b.pts += pts;
+    return true;
   }
 
   // -------------------------------------------------------------------------

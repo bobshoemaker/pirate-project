@@ -19,6 +19,45 @@ const lonAt = (x) => bounds.west + (x + 0.5) / width * (bounds.east - bounds.wes
 const latAt = (y) => bounds.north - (y + 0.5) / height * (bounds.north - bounds.south);
 const xAt = (lon) => Math.round(project(lon, 0)[0] * width), yAt = (lat) => Math.round(project(0, lat)[1] * height);
 
+/**
+ * The survey's errors. A chart of 1715 had its latitudes nearly right and its longitudes
+ * poorly, each coast drawn from its own pilots' reckoning, and the places its makers
+ * knew best (or wanted most) drawn too large. So the true coastline is bent before it
+ * is inked: a slow drift, mostly east and west, a wobble of the pen, and a few lands
+ * swollen as the old charts swell them. `drift(x, y)` is how far, in chart pixels, the
+ * true place of what is drawn at (x, y) lies from it.
+ */
+const SWELL = [   // lon, lat, radius in degrees, how much larger (smaller if negative), [east-west only]
+  [81, 7.5, 5, 0.55],        // Ceylon, the Taprobana of the ancients, always too large
+  [137, 36, 9, 0.32],        // Japan, known from the Jesuits' and the Dutch factors' reports
+  [102, 2, 9, 0.22],         // the Malay peninsula and Sumatra, where the spice ships went
+  [47, -19, 8, 0.28],        // Madagascar
+  [22, -22, 16, 0.12],       // the south of Africa, too broad
+  [16, 64, 9, 0.2],          // Scandinavia
+  [47, 22, 9, 0.14],         // Arabia
+  [78, 16, 11, -0.14],       // India, a little too slight
+  [18, 37, 20, 0.13, true],  // the Mediterranean, drawn too long since Ptolemy
+];
+function drift(x, y) {
+  let dx = (fbm(x / 60, y / 60, 3, 3) - 0.47) * 22 + (fbm(x / 17, y / 17, 5, 2) - 0.47) * 9;
+  let dy = (fbm(x / 60, y / 60, 9, 3) - 0.47) * 11 + (fbm(x / 17, y / 17, 13, 2) - 0.47) * 7;
+  const px = width / (bounds.east - bounds.west), py = height / (bounds.north - bounds.south);
+  for (const [lon, lat, r, k, flat] of SWELL) {
+    const cx = (lon - bounds.west) * px, cy = (bounds.north - lat) * py;
+    const g = k * Math.exp(-(((x - cx) / (r * px)) ** 2 + ((y - cy) / ((flat ? r * 0.4 : r) * py)) ** 2));
+    dx -= g * (x - cx);
+    if (!flat) dy -= g * (y - cy);
+  }
+  return [dx, dy];
+}
+/** Where a true place falls on the chart as drawn, as fractions of its width and height. */
+function drawnAt(lon, lat) {
+  const [u, v] = project(lon, lat), tx = u * width, ty = v * height;
+  let x = tx, y = ty;
+  for (let i = 0; i < 12; i++) { const [dx, dy] = drift(x, y); x = tx - dx; y = ty - dy; }
+  return [x / width, y / height];
+}
+
 /** How well a coast was charted in 1715: 2 surveyed, 1 guessed at (drawn dotted), 0 not at all. */
 function charted(lon, lat) {
   if (lat < -10.5 && lon > 142.5) return 0;                 // New Holland's east coast: Cook, 1770
@@ -53,6 +92,20 @@ function paintChart() {
     if (lon > 45 && lon < 56.5 && lat > 35.8 && lat < 48) earth[i] = ((lon - 51.2) / 6.6) ** 2 + ((lat - 42) / 4.6) ** 2 > 1;
     if (lon > 141 && lon < 143.6 && lat < -9 && lat > -11) earth[i] = 1;               // Torres Strait, not yet sailed
   }
+  // bend the true coasts as the survey had them; `from` keeps each pixel's true place, for what was known of it
+  const truth = earth.slice(), from = new Float32Array(W * H * 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const [dx, dy] = drift(x, y), sx = x + dx, sy = y + dy, i = y * W + x;
+    from[i * 2] = lonAt(sx); from[i * 2 + 1] = latAt(sy);
+    earth[i] = truth[Math.max(0, Math.min(H - 1, Math.round(sy))) * W + Math.max(0, Math.min(W - 1, Math.round(sx)))];
+  }
+  // drawn from a pilot's sketch, not a survey: the small ins and outs of the shore are rounded away
+  const sketch = earth.slice();
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    let n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) n += sketch[(y + j) * W + x + i];
+    earth[y * W + x] = n > 4;
+  }
   // how far each pixel is from the coast: + out at sea, - inland (a two-pass chamfer)
   const far = 99, d = new Int16Array(W * H);
   for (const wet of [0, 1]) {
@@ -73,7 +126,7 @@ function paintChart() {
   const sea = (x, y, m = 1) => x >= B && y >= B && x < W - B && y < H - B && d[y * W + x] > m;
   // ---- the paper, the coasts and their colouring
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, q = d[i], lon = lonAt(x), lat = latAt(y), known = charted(lon, lat);
+    const i = y * W + x, q = d[i], lon = from[i * 2], lat = from[i * 2 + 1], known = charted(lon, lat);
     const th = BAYER[(y & 3) * 4 + (x & 3)];
     const edge = Math.min(x, W - 1 - x, y, H - 1 - y) / Math.min(W, H);
     const stain = Math.max(0, fbm(x * 0.015 + 40, y * 0.015, 21, 3) - 0.64) * 2;
@@ -112,7 +165,7 @@ function paintChart() {
   // ---- molehill mountains inland, waves and a ship at sea
   for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 3], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [128, -24, 3], [44, 39, 3]]) {
     for (let i = 0; i < count; i++) {
-      const x = xAt(lon) + i * 5, y = yAt(lat) + Math.round(2 * Math.sin(i + lat));
+      const [u, v] = drawnAt(lon, lat), x = Math.round(u * W) + i * 5, y = Math.round(v * H + 2 * Math.sin(i + lat));
       if (d[y * W + x] < -4 && d[(y + 3) * W + x + 6] < -4) pix.sprite('hill', x, y, i % 2);
     }
   }
@@ -124,19 +177,19 @@ function paintChart() {
   pix.sprite('ship', 250, 145, false, 2);
   for (let i = -5; i <= 5; i++) pix.plot(263 + i * 4, 166, C.faded, 0.8);
   // ---- the names, in the Latin of the day
-  const name = (str, lon, lat, opt = {}) => text(pix, str, xAt(lon), yAt(lat), { spacing: 2, col: C.faded, ...opt });
+  const name = (str, lon, lat, opt = {}) => { const [u, v] = drawnAt(lon, lat); return text(pix, str, Math.round(u * W), Math.round(v * H), { spacing: 2, col: C.faded, ...opt }); };
   name('EUROPA', 31, 49.5, { col: C.ink, spacing: 3 });
   name('ASIA', 92, 44, { col: C.ink, spacing: 4 });
   name('TARTARIA', 100, 62);
   name('AFRICA', 18, 11, { col: C.ink, spacing: 4 });
   name('ARABIA', 47.5, 22, { spacing: 0 });
-  name('INDIA', 77, 16);
+  name('INDIA', 77, 28, { spacing: 1 });
   name('CHINA', 106, 33);
   name('IAPONIA', 133.5, 41, { spacing: 1 });
   name('NOVA', 126, -21.5, { col: C.ink, spacing: 2 });
   name('HOLLANDIA', 126, -25.5, { col: C.ink, spacing: 1 });
   name('MARE INDICUM', 86, -9.5, { col: C.ink, spacing: 2 });
-  name('MARE CHINENSE', 117.5, 13.5, { spacing: 0 });
+  name('MARE CHINENSE', 122, 13.5, { spacing: 0 });
   name('AEQUATOR', 61, 1.8, { col: C.ink, spacing: 1 });
   name('TROPICUS CAPRICORNI', 74, -26, { col: C.red, spacing: 0 });
   // ---- the title, in a cartouche out in the Aethiopian Ocean
@@ -209,7 +262,7 @@ export function mountVoyageMap(dialog, { maps, previous, details }) {
   const pins = maps.map((m) => {
     const pin = document.createElement('button');
     const { west, east, north, south } = m.bounds;
-    const [x, y] = project((west + east) / 2, (north + south) / 2);
+    const [x, y] = drawnAt((west + east) / 2, (north + south) / 2);
     pin.type = 'button';
     pin.dataset.pin = m.id;
     pin.setAttribute('aria-label', m.name);

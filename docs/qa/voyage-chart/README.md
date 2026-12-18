@@ -19,7 +19,9 @@ the ship had 24 rounds. No touch device was used.
 ## Maintaining the chart
 
 The overview uses Natural Earth coastlines from the installed world-atlas package.
-Run `node tools/build_voyage_chart.mjs` when the map bounds or resolution change.
+Run `node tools/build_voyage_chart.mjs` when the map bounds or resolution change. The tool
+generalizes the coast to a 1715 chart-maker's strokes: tune `COARSE`, `KEEP`, `NARROW` and
+`STRAITS` there, not the modern data.
 The generated spans in `assets/voyage-chart.js` are drawn with the game's chart palette.
 Keep the CSS aspect ratio in sync with the generated width and row count.
 

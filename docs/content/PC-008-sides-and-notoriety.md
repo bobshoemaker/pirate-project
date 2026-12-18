@@ -29,6 +29,7 @@ in a way that fits the extraction loop: prepare at home, take a risk at sea, kee
 4. It works for one captain now and for shared voyages later, without punishing innocent captains for someone
    else's crimes.
 5. It keeps the rule from `docs/EXTRACTION_SYSTEMS.md`: gold you earn at sea is at risk until you get home.
+6. Standing is something to be proud of: a public Tally of each side's top captains, and titles to earn.
 
 ## Step 0: Clean up (small, do first)
 
@@ -148,8 +149,8 @@ The response follows the wanted captain. Other captains' voyages aren't changed.
   can't cash one at all.
 - **Stopping bounty farming.** Sinking a captain clears most of their notoriety, so the bounty can only be claimed
   once. It only rebuilds through new crimes, which cost the wanted captain real risk. Also, one hunter can claim the
-  same wanted captain at most once per real-time day. Once shared voyages exist, add: no warrant between captains
-  who joined the sitting together.
+  same wanted captain at most once per real-time day. Once shared voyages exist, also: no warrant between captains
+  who queued together (see step 4 for why this one exception is suggested).
 
 ### Who can see it
 
@@ -173,6 +174,85 @@ When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
   the sitting, so players can choose to avoid them or go hunting.
 - **Captains in the same fight:** the bounty goes to whoever dealt the sinking blow (`lastHit`), as with NPCs now.
 - **A captain who disconnects** (their ship is held by its crew, `src/sim/host.js`) still counts as the quarry.
+- **Captains who queue together are treated separately (decided).** Queuing together is new: today there is no way
+  to set out with a friend. Once there is, nothing is shared or pooled:
+  - Each captain's standing and notoriety change only for their own deeds.
+  - Hunters are sent after each wanted captain separately. A friend sailing alongside is not their quarry, but
+    like anyone else they're fired on if they fire on the hunters.
+  - Protection follows each captain's own side. A Crown privateer and a Brethren captain can sail together: the
+    navy holds fire on the first and fires on the second. If the privateer fires on the navy to help, the
+    privateer becomes an outlaw.
+  - Shots between them do harm as usual.
+- **The one suggested exception is the warrant.** Without it, two friends could launder gold: one runs up a bounty
+  in a free beginner boat, the other sinks them, cashes the warrant and picks up their plunder. The suggestion is
+  that a captain who queued with a wanted captain gets no warrant for sinking them. Targeting and protection stay
+  independent. This needs the owner's yes; see the open questions.
+
+## Step 5: The Tally and titles
+
+A public record of the captains of each side, and titles to earn with standing.
+
+### The Tally
+
+Three lists, each showing the top 20 and, below them, your own place if you're further down:
+
+- **The Crown's roll:** captains sworn to the Crown, ranked by Crown standing.
+- **The Brethren's roll:** captains who signed the Articles, ranked by Brethren standing.
+- **The Crown's wanted list:** the most notorious captains right now, with their bounties. This one changes from
+  hour to hour, and Unaligned captains can be on it.
+
+Each line shows the captain's name, chosen title, rank and standing. Nothing else about the captain is shown.
+
+Who appears:
+- **Only captains sworn to a side are on its roll.** Unaligned captains earn standing but aren't ranked. Changing
+  sides takes you off the old roll, since your standing with that side resets (decision 4).
+- **Only captains with an account** (`server/accounts.js`), and only for play on the server. Guests have
+  throwaway names, and offline play isn't checked by the server.
+- **No captain who has used a debug order** (spawning ships and the like) is ranked. Mark the profile the first time
+  one is used. Debug orders are on by default on the server (`server/server.js:111`, `NO_DEBUG`), so the public
+  server should also run with `NO_DEBUG=1` before the Tally opens.
+
+Where to see it:
+- **In the cove:** a notice board between the Crown's agent and the Brethren's quartermaster shows both rolls and
+  the wanted posters. It's one click away, not on the main screen.
+- **On the web:** a public `/tally` page beside the home page (`home/`). The server works the lists out from the
+  saved profiles once a minute and serves them as JSON for the page.
+
+Seasons: if the rolls rank all-time standing, the first captains to play stay at the top forever. Suggestion:
+**rank standing earned this season** (guess: four weeks), while titles go by lifetime standing. At each season's
+end, the top captain of each roll gets that season's crowning title to keep. This is an open question below.
+
+### Titles
+
+Titles come from standing with the side you're sworn to. Each new one gets a notice. You choose which of yours to
+show; it appears after your name in the top bar, on your ship card at sea and on the Tally.
+
+| Standing | Crown | Brethren |
+|---:|---|---|
+| On joining | Privateer | Sea Rover |
+| 50 | Commissioned Captain | Buccaneer |
+| 150 | Commodore | Sea Wolf |
+| 300 | Scourge of the Brethren | Terror of the Main |
+| Top of a season's roll | Admiral of the Privateers | Captain of the Coast |
+
+- **Pace (a guess to check):** a voyage of steady fighting earns 15–30 standing, so Buccaneer takes 2–3 voyages,
+  Sea Wolf about 7 and Terror of the Main about 15.
+- **Most Wanted** is shown automatically next to the chosen title while notoriety is 75 or more, and can't be
+  hidden.
+- **Changing sides:** the old side's titles can no longer be shown, though season titles are kept. The new side's
+  titles start again from Privateer or Sea Rover.
+- **Ledger:** progress to the next title is a thin gauge in the ledger, like the others: "38 more Crown standing to
+  Commodore".
+
+### Things to settle before it's public
+
+- **Names:** captains name themselves, and the Tally puts those names on a public web page. It needs a simple word
+  filter for names, and a way for the owner to hide a captain from the Tally.
+- **Farming:** standing counts right away (decision 3), so a captain could earn it and then lose a cheap boat on
+  purpose to keep it. On a public ranking that matters more. If playtests show it, add a small standing loss on
+  being sunk.
+- **Alt accounts:** one person with two accounts could feed one from the other, through warrants or by sinking.
+  The warrant rules above limit this. Watch the top of each roll after launch.
 
 ## Tests (sim, `tests/`)
 
@@ -187,6 +267,11 @@ When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
 - A warrant goes into the hold of the captain who sank a wanted one, is paid only at home, is lost and floats up
   if they're sunk, and can't be claimed twice in a day.
 - The hunter cap holds with several wanted captains in one sitting.
+- Two captains who queued together: each one's standing, notoriety, hunters and protection follow only their own
+  side and deeds.
+- The Tally ranks only sworn captains with accounts, leaves out anyone who used a debug order, and takes a captain
+  off a roll when they change sides. Its JSON holds names, titles, ranks and standing only.
+- Titles unlock at their standing, can't be shown after leaving that side, and Most Wanted shows at 75 notoriety.
 
 ## Playtest: what to watch
 
@@ -208,11 +293,19 @@ When sittings are shared again (reuse an open, joinable sitting in `voyageFor`):
 4. **Joining a side costs 300 gold or a letter of marque.** Changing sides costs it again and resets standing with
    the side you leave; going back to Unaligned is free.
 
-Still open, for when shared voyages return: should captains who sailed in together share a side's protection
-(no warrant, no friendly fire between them)?
+5. **Captains who queue together are treated separately (December 18):** standing applies to each of them
+   alone, and targeting and protection are independent.
+6. **There will be a public Tally** of the top captains of each side, and titles unlocked by side and standing
+   (December 18). See step 5.
+
+Still open:
+- Should a captain get no warrant for sinking someone they queued with? This plan suggests that one exception, to
+  stop friends laundering bounties (step 4).
+- Should the rolls rank this season's standing (suggested, four weeks) or all-time standing?
+- Should captains be able to keep their name off the public web page, while still appearing in the cove?
 
 ## Not in this plan
 
 - Port control and the closed Caribbean's port-ownership rules (`portOwner`, `shiftPort`): they stay unused.
-- Parties, crews of players, or guilds.
+- Building the way to queue together with friends; this plan only says how its captains are treated. Guilds.
 - New maps or new NPC ship types beyond the hunter role.

@@ -283,15 +283,16 @@ export class Inventory {
     this.looking = setTimeout(() => this.vessel.setView(part || 'ship'), part ? 90 : 260);
   }
   /**
-   * The loot box's cells are the hold's size, so a thing is as big in one as in the other: the hold's cell is worked out
-   * from the room round it (inventory.css), so it is measured here and handed to the box, after every redraw and resize.
+   * The loot box's and the storehouse's cells are the hold's size, so a thing is as big in one as in the other: the hold's
+   * cell is worked out from the room round it (inventory.css), so it is measured here and handed on, after every redraw and resize.
    */
   matchLootCells() {
-    const hold = this.root.querySelector('.hold-pane'), grid = hold?.querySelector('.item-grid'), box = this.root.querySelector('.loot-box');
-    if (!grid || !box) return;
-    const cell = parseFloat(getComputedStyle(grid).gridAutoRows);
+    const hold = this.root.querySelector('.hold-pane'), grid = hold?.querySelector('.item-grid');
+    if (!grid) return;
+    const cell = parseFloat(getComputedStyle(grid).gridAutoRows), dense = hold.classList.contains('dense');
     if (cell > 0) this.root.style.setProperty('--loot-cell', cell + 'px');
-    box.classList.toggle('dense', hold.classList.contains('dense'));
+    this.root.querySelector('.loot-box')?.classList.toggle('dense', dense);
+    this.root.querySelector('.storage-pane > .item-grid')?.classList.toggle('dense', dense);
   }
   /** Mark where a dragged item would land in the hold's grid (or the loot box's, with loot set): `entry` at cell `index`, green if it fits. Null clears it. */
   mark(entry, index, ok, loot = false) {

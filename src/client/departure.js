@@ -45,6 +45,14 @@ export function manifestFor({ ship, inventory: inv }) {
   return { rounds, empty, pack, cargo, gear: equipmentIds(ship.loadout), cells: weight(inv.cargo) + ship.cargo };
 }
 
+/** Her side on this voyage, in a line: what will fire on her and what lets her be (src/sim/sides.js). */
+function sideLine(sd, esc) {
+  if (!sd || sd.faction === 'none') return 'Unaligned · every ship is against you';
+  const t = sd.title ? ` (${esc(sd.title)})` : '';
+  return sd.faction === 'crown' ? `Crown privateer${t} · the navy and forts hold fire unless you attack a merchantman, the navy, a fort or a town`
+    : `Brethren${t} · raiders hold fire; the navy and forts fire on sight`;
+}
+
 export function departureReview(m, profile, esc, info = voyageDetails(m)) {
   const { ship, fleet, voyages } = profile;
   const { rounds, empty, pack, cargo, gear, cells } = manifestFor(profile);
@@ -60,7 +68,9 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
       <dt>Usable shot</dt><dd>${ammo}</dd>
       <dt>Cargo at risk</dt><dd>${cells}/${ship.holdMax} cells · ${goods || 'Empty'}</dd>
       <dt>Fitted gear</dt><dd>${gear.map((id) => esc(ITEMS[id].name)).join(', ')}</dd>
+      <dt>Side</dt><dd>${sideLine(profile.sides, esc)}</dd>
     </dl>
+    ${profile.sides?.hunters ? `<div class="warning">${esc(profile.sides.tier)}: the Crown will send ${profile.sides.hunters === 1 ? 'a warship' : `a squadron of ${profile.sides.hunters}`} after you a few minutes in${profile.sides.bounty ? `, and ${profile.sides.bounty} gold is on your head for any captain who sinks you` : ''}.</div>` : ''}
     ${empty ? `<div class="warning">No compatible shot aboard. Your broadside cannot fire. ${remedy}</div>` : ''}
     <p><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</p>
     <p class="risk">Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</p>

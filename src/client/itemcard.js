@@ -57,7 +57,7 @@ export function itemCard(entry, profile, { expanded = false, stock = false, fit 
   if (stock) facts.push([d.count ? 'Buy full lot' : 'Buy', gold(d.price)]);
   if (coins) facts.push(['On extraction', gold(n)]);
   else if (loot) {
-    const value = unknown ? Math.floor(d.price * RARE_FENCE) : sellPrice(id, profile.traders);
+    const value = unknown ? Math.floor(d.price * RARE_FENCE) : sellPrice(id, profile.traders, undefined, profile.faction);
     facts.push([unknown ? 'Minimum value' : 'Trade value', gold(value)], ['Per cell', gold(value / (w*h))]);
     if (unknown) body += note('Unappraised · Show at the hideout');
     if (expanded && !unknown) {
@@ -66,7 +66,7 @@ export function itemCard(entry, profile, { expanded = false, stock = false, fit 
       if (value > d.price) facts.push(['Tier bonus included', '+' + gold(value - d.price)]);
     }
     if (rare && expanded) facts.push(['Found in', RARE_PLACES[rare.from].name]);
-  } else facts.push(['Resale', gold(Math.floor(sellPrice(id, profile.traders) * n / (d.count || 1)))]);
+  } else facts.push(['Resale', gold(Math.floor(sellPrice(id, profile.traders, undefined, profile.faction) * n / (d.count || 1)))]);
   facts.push(['Cargo weight', cargoWeight({[id]:1})]);
   body += rows(facts) + contractHint(profile, id);
   if (expanded && (ammo || use || fit || loot)) {

@@ -24,7 +24,7 @@ import { dropCrates, crateCount, sourceOf } from './plunder.js';
  * world's ports or coves, so the ships, guns, damage and AI all work the same.
  * The server runs one per sitting (server/server.js); offline, the browser runs one.
  */
-import { World, NAMES, pick, rand, MERCHANT_SPEED, ENGAGE_TIME } from './world.js';
+import { World, NAMES, pick, rand, MERCHANT_SPEED, ENGAGE_TIME, isDebugOrder } from './world.js';
 import { ITEMS } from './inventory.js';
 import { CLASSES, classesIn } from '../ships.js';
 import { Chart, CELL } from './chart.js';
@@ -40,6 +40,8 @@ import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, dismissFleet, homePrize } from './boarding.js';
 import { MARKETS, PATCH_SECS, TRIBE, refusal, deal, exploreFind, tribeFind, stow, market, pay, purse } from './settlements.js';
 import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
+import { isOutlaw } from './factions.js';
+import { sideDeed, bankNotoriety, claimBounty, bountyOf, tierOf, titleOf, markDebug, RAIDER_BOUNTY } from './sides.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
 const EXIT_TIME = 10;          // seconds she must hold inside it to get clear away
@@ -62,6 +64,13 @@ const ENTRY_SITES = 1100;      // ...and this far from every fort, town and vill
 const ENTRY_FAR = 6000;        // where there is the choice, no further than this from the nearest way out
 const WARN = [300, 120, 60];   // seconds left when everyone is told
 const PRIZE_ESCAPE = 2500;     // art px: prizes this near their captain when she gets out go with her
+const HUNT_DELAY = 180;        // seconds into her voyage the Crown's hunters come in after a notorious captain
+const HUNT_WARN = 60;          // ...she hears of them this long before
+const HUNT_REPORT = 60;        // seconds between reports of where she is, for them to make for
+const HUNT_SLOP = 300;         // art px a report may be out by
+const HUNT_CAP = 6;            // hunters on one chart at most, whoever they are after
+/** The point of the compass an angle (screen: x east, y south) looks toward. */
+const compass = (a) => ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'][((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 // Ships the captains don't sail come in from beyond the chart and go off it the same way, and are
 // let go only this far past its edge: further than any captain, kept on the chart, can see (VIEW).
 // They come in from OFF_CHART - 250 (an escort a little further out on her quarter).
@@ -792,6 +801,11 @@ export class Voyage extends World {
     p.profile.inventory.raid = { id: `${p.profile.uid}-${Date.now()}`, map: this.map.id };
     syncLayout(p.profile.inventory, p.ship);
     p.voyage = { from: at.side || 'sea', landing: null, exit: null, done: null, taken: [], sunk: 0, started: this.t };
+    // the price on her head and her title, for everyone who sights her (src/sim/host.js info, src/client/status.js)
+    p.ship.bounty = bountyOf(p.profile); p.ship.title = titleOf(p.profile);
+    // the Crown's hunters, if she is notorious enough: sent after her a while in (updateHunters)
+    const tier = tierOf(p.profile.sides?.notoriety || 0);
+    if (tier.hunters) p.voyage.hunt = { n: tier.hunters, at: this.t + HUNT_DELAY, warned: false, sent: false, tier: tier.name };
     this.news(at.side ? `${p.profile.name} comes in from the ${at.side}` : `${p.profile.name} is sighted`);
     this.emit({ t: 'toast', to: p.id, text: `${this.map.name}: ${Math.round((this.endsAt - this.t) / 60)} minutes to plunder what you can and get out` });
     return p;
@@ -964,7 +978,8 @@ export class Voyage extends World {
       bindVessel(prof, prof.fleet.starter);
     }
     prof.inventory.raid = null;
-    v.done = { result, haul, map: this.map.id, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList,
+    const notoriety = bankNotoriety(p, result);
+    v.done = { result, haul, map: this.map.id, sides: (v.sides || []).slice(), notoriety, minutes: Math.round((this.t - v.started) / 6) / 10, taken: v.taken.slice(), sunk: v.sunk, boarded: v.boarded || 0, prizes: prizeList,
       contracts: contracts.map(([t, c]) => ({ trader: TRADERS[t]?.name || t, name: c.name })) };
     // over while she was away: her captain hears how it ended next time they come ashore (World.join)
     if (p.away) prof.whileAway = { result, haul, map: this.map.name };
@@ -982,6 +997,7 @@ export class Voyage extends World {
     if (!p || !msg) return;
     const say = (text) => this.emit({ t: 'toast', to: id, text });
     if (p.voyage?.done) return;
+    if (this.debug && isDebugOrder(msg.c)) markDebug(p.profile);     // never ranked on the Tally after (src/sim/sides.js)
     if (msg.c === 'inventory' || msg.c === 'search' || msg.c === 'prize') return super.command(id, msg);
     if (msg.c === 'land') return this.land(p, say);
     if (msg.c === 'deal' || msg.c === 'explore') return this.dealings(p, msg, say);
@@ -1010,6 +1026,7 @@ export class Voyage extends World {
     if (s.speed > LAND_SPEED) return say('Heave to or let go the anchor before you put the boats over');
     if (s.crew < s.crewMax * 0.3) return say('Too few hands to spare for a landing party');
     if (v.task) this.endTask(p);
+    this.outlaw(s);               // a Crown privateer who raids the Crown's coast is an outlaw
     v.landing = { site: site.id, t: 0, clock: 0 };
     if (SITE_KINDS[site.kind].settled) {
       (site.foes ||= new Set()).add(p.profile.uid);     // they won't deal with her again,
@@ -1185,6 +1202,7 @@ export class Voyage extends World {
       const R = q.radius * WALL_AT + reach;   // reach: a bomb bursting this far outside the walls still shakes them
       if (Math.abs(b.x - q.fort.x) > R || Math.abs(b.y - q.fort.y) > R || Math.hypot(b.x - q.fort.x, b.y - q.fort.y) > R) continue;
       if (q.hp > 0 && b.from) {
+        this.outlaw(b.from);      // a Crown privateer who fires on the Crown's forts is an outlaw
         q.hp = Math.max(0, q.hp - b.ammo.hull * 2 * (b.power ?? 1));
         q.lastHit = { by: b.from.id, t: this.t };
         if (!q.alarmed || this.t - q.alarmed > 30) { q.alarmed = this.t; this.alarm(q, b.from); }
@@ -1221,6 +1239,7 @@ export class Voyage extends World {
       let best = null, bd = Math.min(q.range, this.sightRange());
       for (const s of this.shipsNear(q.fort.x, q.fort.y, bd)) {
         if (s.gone || s.sinking || !(s.owner || s.faction === 'pirate')) continue;
+        if (s.faction === 'crown' && !isOutlaw(s, this.t)) continue;      // a Crown privateer, let alone (src/sim/sides.js)
         const d = Math.hypot(s.x - q.fort.x, s.y - q.fort.y);
         if (d < bd) { bd = d; best = s; }
       }
@@ -1257,6 +1276,7 @@ export class Voyage extends World {
       this.updateTask(p);
       this.lonely(p);
       this.sightCamps(p);
+      this.updateHunters(p);
       // a captain away: only a count already running goes on (steerAway keeps her in the ring)
       if (!p.away || p.away.counting) this.updateExit(p);
     }
@@ -1440,6 +1460,7 @@ export class Voyage extends World {
     s.crew += join; q.people -= join;
     v.taken.push(q.id);
     deed(p, q.kind === 'castle' ? 'raid_castle' : q.kind === 'town' ? 'raid_town' : q.kind === 'village' ? 'raid_village' : 'raid_fort');
+    sideDeed(p, SITE_KINDS[q.kind].settled ? 'raid_town' : 'raid_fort', `${SITE_KINDS[q.kind].settled ? 'sacked' : 'stormed'} ${q.name}`);
     deed(p, 'recruit', join);
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
@@ -1495,6 +1516,93 @@ export class Voyage extends World {
     if (v.exit.t >= EXIT_TIME) this.finish(p, 'escaped');
   }
 
+  /**
+   * What a sinking does to her sides (src/sim/sides.js): her standing, the crime of it, the Crown's prize money for a raider
+   * sunk by a privateer, and the bounty on a captain's head. A ship she already took by boarding counted then.
+   */
+  sinkSides(kp, ship, kind) {
+    if (ship.sidesDone) return;
+    ship.sidesDone = true;
+    if (kind) sideDeed(kp, kind === 'treasure' ? 'treasure' : 'sink_' + kind, `sank the ${ship.name}`);
+    if (kind === 'pirate' && kp.profile.faction === 'crown' && kp.ship.faction === 'crown' && !isOutlaw(kp.ship, this.t)) this.payBounty(kp, RAIDER_BOUNTY, `The Crown’s prize money for the ${ship.name}`);
+    const vp = ship.owner && this.players.get(ship.owner);
+    if (vp && vp !== kp) {
+      const was = bountyOf(vp.profile);
+      const c = claimBounty(kp, vp);
+      if (was) {
+        sideDeed(kp, 'sink_wanted', `sank ${vp.profile.name}, wanted by the Crown`);
+        if (c.gold) this.payBounty(kp, c.gold, `The bounty on ${vp.profile.name}`);
+        else if (c.why) this.emit({ t: 'toast', to: kp.id, text: c.why });
+        this.news(`${kp.profile.name} sank ${vp.profile.name}, wanted by the Crown${c.gold ? `, and claims ${c.gold} gold` : ''}`);
+      }
+    }
+  }
+
+  /**
+   * The Crown's hunters after a notorious captain (src/sim/sides.js TIERS): she is warned HUNT_WARN seconds before they
+   * come in over the horizon by the way out nearest her, then they hunt her alone (src/sim/ai.js), knowing where she is
+   * only from the reports that reach them every HUNT_REPORT seconds. No more than HUNT_CAP of them on one chart.
+   */
+  updateHunters(p) {
+    const H = p.voyage.hunt, s = p.ship;
+    if (!H || s.sinking) return;
+    if (!H.sent) {
+      const edge = this.edges.reduce((a, e) => (Math.hypot(e.x - s.x, e.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? e : a), this.edges[0]);
+      if (!H.warned && this.t >= H.at - HUNT_WARN) {
+        H.warned = true; H.edge = edge.id;
+        this.emit({ t: 'toast', to: p.id, text: `${H.tier}: the Crown has sent ${H.n === 1 ? 'a warship' : `a squadron of ${H.n}`} after you. ${H.n === 1 ? 'She comes' : 'They come'} in from the ${compass(edge.inward + Math.PI)} soon` });
+      }
+      if (this.t < H.at) return;
+      H.sent = true;
+      const hunting = [...this.ships.values()].filter((o) => o.ai?.hunter && !o.sinking).length;
+      const n = Math.min(H.n, Math.max(0, HUNT_CAP - hunting));
+      if (!n) return;
+      const at = this.edgeById(H.edge) || edge;
+      H.ids = this.hunterLoadouts(n).map((loadout, i) => {
+        const e = new Ship(loadout);
+        e.ai = { role: 'navy', hunter: true, extra: true, quarry: s.id, patrol: { x: s.x, y: s.y }, report: { x: s.x, y: s.y, t: this.t } };
+        e.faction = 'garrison';
+        e.name = pick(NAMES.navy);
+        e.cargo = Math.round(rand(60, 160));
+        const [bx, by] = this.beyond(at, OFF_CHART - 250 - i * 160);
+        e.refit(bx + Math.cos(at.inward + Math.PI / 2) * (i - (n - 1) / 2) * 140, by + Math.sin(at.inward + Math.PI / 2) * (i - (n - 1) / 2) * 140, at.inward);
+        e.sail = 2; e.set = [1, 1]; e.speed = 20;
+        this.ships.set(e.id, e);
+        return e.id;
+      });
+      H.report = this.t;
+      this.news(`A Crown squadron comes in from the ${compass(at.inward + Math.PI)}, hunting ${p.profile.name}`);
+      return;
+    }
+    if (this.t - (H.report || 0) < HUNT_REPORT) return;
+    H.report = this.t;
+    // a report of where she was: near enough to find her by, if she does not move off
+    const off = rand(0, HUNT_SLOP), a = rand(0, TAU);
+    for (const id of H.ids || []) {
+      const e = this.ships.get(id);
+      if (e?.ai?.quarry === s.id) e.ai.report = { x: s.x + Math.cos(a) * off, y: s.y + Math.sin(a) * off, t: this.t };
+    }
+  }
+
+  /** The warships the Crown sends, from the navy's classes in these waters: heavier the more notorious she is. */
+  hunterLoadouts(n) {
+    const here = [...new Set(this.map.waters.flatMap((w) => classesIn(w, true)))].filter((c) => ['frigate', 'galleon', 'brig', 'xebec', 'junk'].includes(c));
+    const list = (here.length ? here : ['frigate', 'brig']).sort((a, b) => (CLASSES[b].value || 0) - (CLASSES[a].value || 0));
+    // Noticed: the lightest; Wanted: the next heaviest and the lightest; Most Wanted: the heaviest, the next and the lightest
+    const last = list[list.length - 1], second = list[Math.min(1, list.length - 1)];
+    const pickCls = n === 1 ? [last] : n === 2 ? [second, last] : [list[0], second, last];
+    return pickCls.map((cls) => ({ cls, battery: CLASSES[cls].battery, upgrades: CLASSES[cls].slots.guns > 0 ? ['locks'] : [] }));
+  }
+
+  /** Prize money in coin, stowed in her hold: hers when she gets home with it, like any plunder. What will not fit floats. */
+  payBounty(kp, gold, what) {
+    const s = kp.ship, inv = kp.profile.inventory;
+    syncLayout(inv, s);
+    const took = stowGold(inv, gold, s.holdMax - s.cargo, s);
+    if (took < gold) this.wreckAt(s.x, s.y, {}, gold - took, 'Prize money');
+    this.emit({ t: 'toast', to: kp.id, text: `${what}: ${gold} gold${took < gold ? `, ${took} of it in your hold and the rest in a crate alongside (your hold is full)` : ' in your hold'}. Get it home to keep it.` });
+  }
+
   /** Sinking someone on a voyage counts on her record, then World's usual reckoning. */
   onSinking(ship) {
     // a ship her captain quit: World leaves what was in her hold (ship.adrift.lots) in her crates
@@ -1505,6 +1613,7 @@ export class Voyage extends World {
       const kind = shipKind(ship);
       if (kind === 'treasure') { if (!ship.treasureTaken) { ship.treasureTaken = true; deed(kp, 'treasure'); } }
       else if (kind) deed(kp, 'sink_' + kind);
+      this.sinkSides(kp, ship, kind);
     }
     super.onSinking(ship);
     if (ship.adrift) ship.adrift.lots = [];

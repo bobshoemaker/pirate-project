@@ -3,6 +3,7 @@ import { ITEMS, add, entryId, entryLeft, takeLots, plainItem, turnEntry, pack, f
 import { CLASSES, WORK } from '../ships.js';
 import { setContracts } from './deeds.js';
 import { RARES, RARE_FENCE, isRare, rareRep, rareNotes } from './rares.js';
+import { FENCE_BONUS } from './sides.js';
 const stock = (tier, ids) => ids.split(' ').map(item => ({item,tier}));
 const fittings = (tier, ids) => stock(tier,ids).map(v=>({...v,item:'upgrade_'+v.item}));
 /** The parts a trader sells (src/ships.js WORK sold), at the tier each is sold at. */
@@ -152,12 +153,16 @@ export function offerInfo(id,offer) {
  const d=id==='elias'?CLASSES[offer.item]:ITEMS[offer.item];
  return {...offer,name:d.name,price:id==='elias'?d.value:d.price,description:id==='elias'?`${d.cargoSlots} cargo cells. Standard battery included. Added to your fleet without changing your active vessel.`:d.description};
 }
-/** What a trader pays for one of a thing (to: the trader; by default whoever wants it). */
-export function sellPrice(id,state={},to=ownerOf(id)) {
+/**
+ * What a trader pays for one of a thing (to: the trader; by default whoever wants it). side: the captain's side; one of
+ * the Brethren is paid FENCE_BONUS more for plunder (src/sim/sides.js).
+ */
+export function sellPrice(id,state={},to=ownerOf(id),side=null) {
  const d=ITEMS[id];if(!d)return 0;
  if(d.kind!=='loot')return Math.floor(d.price/2);
- if(to!==ownerOf(id))return to!=='tom'?0:Math.floor(d.price*(isRare(id)?RARE_FENCE:FENCE));
- return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100);
+ const more=side==='pirate'?1+FENCE_BONUS:1;
+ if(to!==ownerOf(id))return to!=='tom'?0:Math.floor(d.price*(isRare(id)?RARE_FENCE:FENCE)*more);
+ return Math.floor(d.price*(100+(progress(state[to],to).tier-1)*TIER_BONUS)/100*more);
 }
 /** Quote the same last lots that takeLots removes, including partially spent supplies. */
 export function saleValue(inv, item, qty, each) {
@@ -221,15 +226,15 @@ export function traderCommand(world,p,msg,say) {
   if(!shows(msg.trader,msg.item))return say('Only a rare find needs showing');
   if(!(inv.stash[msg.item]>0))return say('Bring it to the hideout: it must be in your stash');
   const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS)),name=ITEMS[msg.item].name.toLowerCase();
-  if(ownerOf(msg.item)===msg.trader){notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];return say(`${t.name} looks the ${name} over: "I’ll give you ${sellPrice(msg.item,profile.traders,msg.trader)} gold for that."`);}
+  if(ownerOf(msg.item)===msg.trader){notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];return say(`${t.name} looks the ${name} over: "I’ll give you ${sellPrice(msg.item,profile.traders,msg.trader,profile.faction)} gold for that."`);}
   if(!notes.known[msg.item]){const no=notes.tried[msg.item]||=[];if(!no.includes(msg.trader))no.push(msg.trader);}
-  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll fence it for ${sellPrice(msg.item,profile.traders,'tom')} gold.`:`${t.name} has no use for the ${name}.`);
+  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll fence it for ${sellPrice(msg.item,profile.traders,'tom',profile.faction)} gold.`:`${t.name} has no use for the ${name}.`);
  }
  if(msg.action==='sell') {
   if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');
   if((inv.stash[msg.item]||0)<qty)return say('Not enough items in storage');
   // a lot partly used (shot fired from it) fetches its share: the last lots in the stash go, as takeLots takes them
-  const value=saleValue(inv,msg.item,qty,sellPrice(msg.item,profile.traders,msg.trader));
+  const value=saleValue(inv,msg.item,qty,sellPrice(msg.item,profile.traders,msg.trader,profile.faction));
   if(!Number.isSafeInteger(profile.gold+value))return say('Gold limit reached');
   takeLots(inv,'stash',msg.item,qty);
   profile.gold+=value;

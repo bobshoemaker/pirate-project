@@ -16,6 +16,7 @@
  * The same yard for every captain, laid out by hand below. Nothing here is sent to the server.
  */
 import { TRADERS } from '../sim/traders.js';
+import { SIDE_PEOPLE } from './sides.js';
 import manifest from '../../assets/manifest.js';
 import { packStack } from './voxstack.js';
 import { PIECES, berth, RES } from './yardart.js';
@@ -47,7 +48,7 @@ export function chartBytes() {
 }
 /** How cleared and level the ground is at a point of the yard's frame (across, seaward): 1 on the working ground. */
 export function cleared(lx, ly) {
-  const dx = Math.abs(lx) - 84, dy = Math.abs(ly + 60) - 60;
+  const dx = Math.abs(lx) - 112, dy = Math.abs(ly + 60) - 60;
   const d = Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - 14;   // a rounded box
   const t = Math.max(0, Math.min(1, -d / 26));
   return t * t * (3 - 2 * t);
@@ -86,6 +87,10 @@ export const PLACES = [
   { id: 'nessa', kind: 'trader', piece: 'tavern', x: 24, y: -110, z: 19 },
   { id: 'inez', kind: 'trader', piece: 'provisions', x: 66, y: -88, z: 14, heading: 2.2 },
   { id: 'store', kind: 'store', piece: 'storehouse', x: 46, y: -40, z: 17, name: 'The storehouse', what: 'Your stash' },
+  // the sides (src/sim/sides.js, src/client/sides.js): the Crown's agent, the Brethren's agent, and the Tally
+  { id: 'crown', kind: 'side', piece: 'customs', x: 94, y: -34, z: 18, heading: S + 0.5 },
+  { id: 'pirate', kind: 'side', piece: 'quarters', x: -98, y: -50, z: 14, heading: S - 0.4 },
+  { id: 'board', kind: 'tally', piece: 'board', x: 0, y: -84, z: 12, name: 'The notice board', what: 'The Tally and your record' },
   { id: 'voyage', kind: 'voyage', piece: 'jetty', x: -84, y: 18, z: 9, name: 'The jetty', what: 'Choose a voyage', reach: [0, 14, 9] },
 ];
 /** What only stands about: [piece, x, y, heading]. */
@@ -102,8 +107,8 @@ export const PROPS = [
 const ROCKS = [[-246, 96, 1, 0.3], [-214, 124, 0.7, 2.1], [262, 104, 1, 4.0], [236, 132, 0.6, 1.2], [-300, 150, 0.8, 5.0]];
 
 const local = (lx, ly) => [YARD.x + lx, YARD.y + ly];
-const title = (p) => (p.kind === 'trader' ? TRADERS[p.id].name : p.name);
-const sub = (p) => (p.kind === 'trader' ? TRADERS[p.id].role : p.what);
+const title = (p) => (p.kind === 'trader' ? TRADERS[p.id].name : p.kind === 'side' ? SIDE_PEOPLE[p.id].name : p.name);
+const sub = (p) => (p.kind === 'trader' ? TRADERS[p.id].role : p.kind === 'side' ? SIDE_PEOPLE[p.id].role : p.what);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Yard {
@@ -189,6 +194,7 @@ export class Yard {
     if (p.kind === 'trader') this.actions.trader(p.id);
     else if (p.kind === 'store') this.actions.store();
     else if (p.kind === 'ship') this.actions.ship();
+    else if (p.kind === 'side' || p.kind === 'tally') this.actions.side(p.id);
     else this.actions.voyages();
   }
 
@@ -364,6 +370,9 @@ export class Yard {
       html += btn(profile.ship.hull < b.patch ? `Patch hull to ${b.patch}%` : 'Patch ship', { c: 'patch' });
     }
     html += `<details class="yard-traders"><summary>Traders</summary><div class="places">${merchants}</div></details>`;
+    const sides = PLACES.filter((p) => p.kind === 'side' || p.kind === 'tally').map((p) =>
+      `<button data-place="${p.id}" class="place"><b>${esc(title(p))}</b><small>${esc(sub(p))}</small></button>`).join('');
+    html += `<details class="yard-traders"><summary>Sides and the Tally</summary><div class="places">${sides}</div></details>`;
     html += '<button data-voyages class="crown">Choose a voyage (V)</button>';
     html += '<p class="hint">Drag to turn · WASD to move · Zoom with wheel</p>';
     return html;

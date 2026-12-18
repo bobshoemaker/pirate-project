@@ -367,6 +367,75 @@ export const PIECES = {
     return { vox: V, pick: 14 };
   },
 
+  /**
+   * The Crown's agent (src/sim/sides.js): a whitewashed customs house under red tiles, the Crown's red flag at its door,
+   * a sentry box painted in the Crown's red and white beside it, and the strongbox the prize money comes out of.
+   */
+  customs() {
+    const V = new Vox(46, 40, 40);
+    house(V, 8, 6, 0, 24, 18, 12, { wall: P.white, wallB: P.wallB, foot: P.stoneB, roof: [P.tile, P.tileB, P.tileC, P.tile], lit: true, chimney: [18, 3] });
+    flagpole(V, 36, 26, 0, 26, P.red);
+    V.box(33, 29, 0, 37, 33, 9, (x, y, z) => (z === 9 ? P.slate : (z >> 1) % 2 ? P.red : P.white));    // the sentry box
+    V.box(34, 33, 1, 36, 33, 6, P.dark);
+    V.box(17, 24, 0, 22, 25, 0, P.stoneB);                           // the step at the door
+    crate(V, 10, 27, 0, 5, 4);
+    V.box(11, 27, 2, 13, 27, 2, P.iron);                             // the strongbox's hasp
+    return { vox: V, pick: 14 };
+  },
+
+  /**
+   * The Brethren's agent (src/sim/sides.js): a tent of patched sailcloth on a spar, the black flag over it, and
+   * at its mouth a table with the Articles laid out for signing, kegs and a rack of cutlasses.
+   */
+  quarters() {
+    const V = new Vox(46, 42, 36);
+    const x0 = 8, x1 = 31, y0 = 8, y1 = 24, span = y1 - y0 + 1;
+    for (let s = 0; s < span; s++) {
+      const d = Math.min(s + 0.5, span - s - 0.5), h = Math.round(d * 1.15);
+      for (let x = x0; x <= x1; x++) {
+        const c = pick([P.canvas, P.canvasB, P.canvas, P.sack], hash(x >> 2, s >> 2, 7));
+        V.set(x, y0 + s, h, c); V.set(x, y0 + s, h - 1, c);
+      }
+      // its ends: closed at the back, its front laced back into a dark mouth
+      for (let z = 0; z < h; z++) {
+        V.set(x0, y0 + s, z, P.canvasB);
+        V.set(x1, y0 + s, z, Math.abs(s - span / 2) < 3 && z < h - 2 ? P.dark : P.canvasB);
+      }
+    }
+    V.box(x0 - 1, y0 + 8, 10, x1 + 1, y0 + 8, 11, P.beam);            // the ridge spar
+    flagpole(V, 36, 10, 0, 24, P.tar);
+    V.box(33, 24, 0, 41, 27, 3, planksX(WOOD));                      // the table at its mouth
+    V.box(35, 25, 4, 38, 26, 4, P.white);                            // the Articles, and a quill
+    V.set(39, 25, 5, P.dark);
+    cask(V, 12, 31, 0); cask(V, 16, 32, 0, 4); cask(V, 14, 31, 5, 4, 1.4);
+    V.box(22, 30, 0, 22, 30, 7, P.post); V.box(28, 30, 0, 28, 30, 7, P.post); V.box(22, 30, 6, 28, 30, 6, P.beam);   // the rack
+    for (const x of [23, 25, 27]) { V.box(x, 31, 1, x, 31, 5, P.ironB); V.set(x, 31, 6, P.gold); }
+    return { vox: V, pick: 13 };
+  },
+
+  /**
+   * The notice board where the Tally is posted (server/tally.js): a plank board on two posts under a little shingled
+   * roof, each side's roll and the Crown's wanted bills pinned to it. Its face is +y.
+   */
+  board() {
+    const V = new Vox(28, 12, 26);
+    for (const x of [3, 24]) V.box(x, 4, 0, x, 5, 18, P.post);
+    V.box(3, 5, 6, 24, 5, 17, (x, y, z) => pick(WOOD, hash(x >> 1, z, 4)));
+    V.box(2, 3, 19, 25, 8, 19, (x, y) => pick([P.shingle, P.shingleB], hash(x >> 1, y, 5)));
+    V.box(2, 5, 20, 25, 6, 20, P.shingleB);
+    // the two rolls, long sheets with their lines in ink, and the wanted bills under the Crown's red seal
+    for (const [x, z0, z1] of [[5, 9, 16], [11, 9, 16]]) {
+      V.box(x, 6, z0, x + 4, 6, z1, P.white);
+      for (let z = z0 + 1; z < z1; z += 2) V.box(x + 1, 6, z, x + 3, 6, z, P.slateB);
+    }
+    for (const x of [17, 21]) {
+      V.box(x, 6, 10, x + 2, 6, 15, P.tallow);
+      V.box(x + 1, 6, 14, x + 1, 6, 14, P.dark);
+      V.set(x + 1, 6, 11, P.red);
+    }
+    return { vox: V, pick: 10 };
+  },
+
   /** Old Tom's chandlery: a tarred shack with a lean-to, an anchor against its wall, coils of rope and a hung net. */
   chandlery() {
     const V = new Vox(44, 38, 24);

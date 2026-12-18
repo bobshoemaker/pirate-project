@@ -382,7 +382,6 @@
 /* ---- the foot of the page ---------------------------------------------------------------- */
 #inventory footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px 0; border-top: 6px double var(--ink); }
 #inventory footer > span { font-size: 9px; color: var(--faded); letter-spacing: 0.06em; }
-#inventory footer > span.notice { color: var(--red); }
 
 /* ---- the traders: their portraits hang in gilt frames ----------------------------------- */
 /* One frame for every page: the tabs above stay put, the storehouse stays on the right, and only the left column

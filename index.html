@@ -608,7 +608,8 @@
   #purse { width: max-content; max-width: min(62vw, calc(100vw - 510px)); }
   #purse #who { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
   body:not(.inside) #purse .at-cove { display: none; }
-  #toast { max-width: min(510px, calc(100vw - 64px)); z-index: 3; }
+  /* over the ledger too (z-index 110), so what it has to say is seen there; the pointer goes through it */
+  #toast { max-width: min(510px, calc(100vw - 64px)); z-index: 130; pointer-events: none; }
   #news:not([hidden]), #exitCount:not([hidden]) { top: var(--belowPurse, 76px); }
   body.exiting #news:not([hidden]) { top: calc(var(--belowPurse, 76px) + 104px); }
   @media (max-width: 1120px) {

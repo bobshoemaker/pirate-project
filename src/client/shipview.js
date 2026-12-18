@@ -58,13 +58,16 @@ function sceneFor(model) {
 }
 
 export class ShipView {
-  constructor() {
+  /** opts.bare: the ship alone on the page, without the sea (the ledger's carousels). */
+  constructor(opts = {}) {
+    this.bare = !!opts.bare;
     this.view = 'ship'; this.art = ''; this.size = [0, 0]; this.scenes = new Map(); this.labels = {};
     this.yaw = YAW; this.cam = null; this.drift = [0, 0]; this.last = 0;
     this.el = document.createElement('div'); this.el.className = 'vessel-stage ship-view loading';
     this.el.innerHTML = '<canvas class="vs-gl"></canvas><div class="vs-chips"><span class="vs-title"></span></div>';
     this.canvas = this.el.querySelector('.vs-gl');
-    try { this.gl = new ShipGL(this.canvas); } catch (e) { console.error(e); this.el.classList.add('no-gl'); }
+    if (this.bare) this.el.classList.add('bare');
+    try { this.gl = new ShipGL(this.canvas, { bare: this.bare }); } catch (e) { console.error(e); this.el.classList.add('no-gl'); }
     // dragging the water or the ship turns her
     this.el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('.vessel-condition, .vessel-stats')) return;

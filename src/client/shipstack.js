@@ -297,6 +297,48 @@ void main() {
   o = vec4(col, 1.0);
 }`;
 
+// No sea: the ship alone on the page (the ledger's carousels), ringed in the art's dark ink and casting a soft shadow
+// on the paper below her, as if she floated over it. Written premultiplied, for a canvas that lets the page show through.
+const BARE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uView;
+uniform vec3 uCam;
+uniform vec2 uRot;
+uniform float uPx;           // canvas px to the CSS px
+uniform sampler2D uShip;
+uniform sampler2D uCol;
+uniform vec4 uHull;
+uniform vec4 uWater[3];
+uniform vec4 uWaterSize[3];
+out vec4 o;
+float hullAt(vec2 g, int i) {
+  vec2 p = vec2(g.x * uRot.x + g.y * uRot.y, -g.x * uRot.y + g.y * uRot.x) / uHull.w + uHull.xy * 0.5;
+  vec2 q = floor(p) - uWater[i].zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x >= uWaterSize[i].x || q.y >= uWaterSize[i].y) return 0.0;
+  return texelFetch(uCol, ivec2(uWater[i].xy + q), 0).a;
+}
+void main() {
+  ivec2 f = ivec2(gl_FragCoord.xy);
+  vec4 sp = texelFetch(uShip, f, 0);
+  if (sp.a > 0.5) { o = vec4(sp.rgb, 1.0); return; }
+  // the ink line round her, two CSS px wide
+  float r = 2.0 * uPx, ink = 0.0;
+  for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) {
+    if (float(x * x + y * y) > r * r + 0.5) continue;
+    ink = max(ink, step(0.5, texelFetch(uShip, f + ivec2(x, y), 0).a));
+  }
+  if (ink > 0.5) { o = vec4(vec3(0.165, 0.102, 0.047), 1.0); return; }
+  // her shadow on the paper: her hull at the water, lit from the upper left, a little below and to the right of her
+  vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y);
+  vec2 g = (px - uCam.xy) / uCam.z;  g.y /= ${SQUASH};
+  vec2 drop = vec2(5.0, 30.0);
+  float sh = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sh += hullAt(g - drop + vec2(x, y) * 3.0, 1);
+  float a = sh / 9.0 * 0.22;
+  o = vec4(vec3(0.165, 0.102, 0.047) * a, a);
+}`;
+
 // ---- the renderer --------------------------------------------------------------------------
 
 function program(gl, vs, fs) {
@@ -324,12 +366,13 @@ function program(gl, vs, fs) {
  * Ship and water are both drawn every frame: her canvas ripples in the wind as at sea (CLOTH_GLSL in src/shaders.js).
  */
 export class ShipGL {
-  constructor(canvas) {
-    this.canvas = canvas;
-    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' });
+  /** opts.bare: no sea, the ship alone over a see-through canvas (BARE_FS). */
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas; this.bare = !!opts.bare;
+    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: this.bare, premultipliedAlpha: true, depth: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.stack = program(gl, STACK_VS, STACK_FS);
-    this.sea = program(gl, FULL_VS, SEA_FS);
+    this.sea = program(gl, FULL_VS, this.bare ? BARE_FS : SEA_FS);
     this.corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -457,6 +500,17 @@ export class ShipGL {
     const { p, u } = this.sea, [w, h] = this.size, hull = this.parts[0];
     gl.viewport(0, 0, w, h);
     gl.useProgram(p);
+    if (this.bare) {
+      gl.uniform2f(u.uView, w, h); gl.uniform3f(u.uCam, ...st.cam); gl.uniform2f(u.uRot, Math.cos(st.yaw), Math.sin(st.yaw));
+      gl.uniform1f(u.uPx, st.px || 1);
+      gl.uniform4f(u.uHull, hull.s.w, hull.s.h, hull.s.cols, hull.s.vs);
+      gl.uniform4fv(u.uWater, this.water.flatMap((r) => [r[0], r[1], r[2], r[3]]));
+      gl.uniform4fv(u.uWaterSize, this.water.flatMap((r) => [r[4], r[5], 0, 0]));
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shipTex); gl.uniform1i(u.uShip, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hull.col); gl.uniform1i(u.uCol, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
     gl.uniform2f(u.uView, w, h); gl.uniform3f(u.uCam, ...st.cam); gl.uniform2f(u.uRot, Math.cos(st.yaw), Math.sin(st.yaw));
     gl.uniform1f(u.uTime, st.time); gl.uniform2f(u.uSwell, 0.83, 0.56); gl.uniform2f(u.uSun, SUN[0], SUN[1]);
     gl.uniform2f(u.uDrift, st.drift[0], st.drift[1]); gl.uniform1f(u.uLively, st.lively);

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Voyage } from '../src/sim/voyage.js';
 import { hostile, friendly } from '../src/sim/factions.js';
-import { initSides, sideCommand, gain, bankNotoriety, claimBounty, titleOf, titlesOf, nextTitle, tierOf, bountyOf, seasonOf,
+import { initSides, sideCommand, bankNotoriety, claimBounty, titleOf, titlesOf, nextTitle, tierOf, bountyOf, seasonOf,
   NOTORIETY, JOIN_FEE, LETTER, TIERS, SEASON_DAYS, SEASON_START, SEASON_TITLES } from '../src/sim/sides.js';
 import { sellPrice } from '../src/sim/traders.js';
 import { buildTally, publicTally, boardFor, crownSeasons, giveHonors, cleanName } from '../server/tally.js';
@@ -12,7 +12,7 @@ import polys from '../assets/maps/strait.js';
 
 const quiet = { npcs: { trader: 1, navy: 1, raider: 1 } };
 const voyage = () => new Voyage('strait', polys, { ...quiet, debug: true });
-const sides = (over = {}) => ({ v: 1, notoriety: 0, season: { id: seasonOf(), crown: 0, pirate: 0 }, honors: [], claims: {}, log: [], pause: 0, ...over });
+const sides = (over = {}) => ({ v: 1, notoriety: 0, season: { id: seasonOf(), crown: 0, pirate: 0 }, honors: [], claims: {}, log: [], counted: 2, ...over });
 const said = () => { const out = []; const say = (t) => out.push(t); say.out = out; return say; };
 const npc = (w, faction) => [...w.ships.values()].find((s) => !s.owner && s.faction === faction && !s.ai?.role?.startsWith('escort'));
 
@@ -86,19 +86,25 @@ test('sinking moves standing at once, and the crimes are reported only when she 
   assert.equal(p.voyage.done.sides.length, 1);
 });
 
-test('notoriety is the work of many voyages: capped a voyage, slower the higher it is, lost a little on sinking', () => {
-  assert.equal(gain(0, 99), NOTORIETY.cap);
-  assert.ok(gain(70, 4) < gain(10, 4));
-  // the floor: a captain who commits the most crimes she can on every voyage and always gets home
-  const floor = (at) => { let n = 0, v = 0; while (n < at && v < 1000) { n += gain(n, 99); v++; } return v; };
-  assert.ok(floor(TIERS[1].at) >= 7, `Noticed in ${floor(TIERS[1].at)}`);
-  assert.ok(floor(TIERS[3].at) >= 25, `Most Wanted in ${floor(TIERS[3].at)}`);
+test('notoriety: a point for each voyage she gets home from with a crime, nothing for a quiet one or a sinking', () => {
+  assert.deepEqual(TIERS.map((t) => t.at), [0, 10, 40, 100], 'Most Wanted is a hundred voyages at the least');
   const prof = { name: 'X', sides: sides({ notoriety: 40 }) };
   initSides(prof);
-  bankNotoriety({ profile: prof, voyage: { crimes: 9 } }, 'sunk');
-  assert.equal(prof.sides.notoriety, 40 - NOTORIETY.sunk, 'sunk: her crimes are lost and a little more');
+  const r = bankNotoriety({ profile: prof, voyage: { crimes: 9 } }, 'escaped');
+  assert.equal(prof.sides.notoriety, 41, 'one point however many crimes');
+  assert.equal(r.change, 1);
+  bankNotoriety({ profile: prof, voyage: { crimes: 3 } }, 'sunk');
+  assert.equal(prof.sides.notoriety, 41, 'sunk: her crimes go down with her, and nothing more');
   bankNotoriety({ profile: prof, voyage: {} }, 'escaped');
-  assert.equal(prof.sides.notoriety, 40 - NOTORIETY.sunk - NOTORIETY.quiet, 'a quiet voyage');
+  assert.equal(prof.sides.notoriety, 41, 'a quiet voyage changes nothing');
+  prof.sides.notoriety = NOTORIETY.max;
+  bankNotoriety({ profile: prof, voyage: { crimes: 1 } }, 'escaped');
+  assert.equal(prof.sides.notoriety, NOTORIETY.max);
+  // a save from the day it was counted another way starts again from nothing
+  const old = { name: 'O', sides: { v: 1, notoriety: 62.4, season: { id: seasonOf(), crown: 0, pirate: 0 }, honors: [], claims: {}, log: [], pause: 2 } };
+  initSides(old);
+  assert.equal(old.sides.notoriety, 0);
+  assert.equal(old.sides.pause, undefined);
 });
 
 test('a notorious captain is warned, then hunted by warships that come for her alone', () => {
@@ -122,7 +128,7 @@ test('a notorious captain is warned, then hunted by warships that come for her a
 
 test('a quiet captain is not hunted', () => {
   const w = voyage();
-  const p = w.join({ name: 'Q', gold: 0, sides: sides({ notoriety: 10 }) });
+  const p = w.join({ name: 'Q', gold: 0, sides: sides({ notoriety: TIERS[1].at - 1 }) });
   assert.equal(p.voyage.hunt, undefined);
 });
 
@@ -135,13 +141,12 @@ test('the bounty: paid in coin to the captain who sinks a wanted one, by side, o
   const c = claimBounty(crown, victim, now);
   assert.equal(c.gold, TIERS[2].bounty);
   assert.equal(victim.profile.sides.notoriety, 60 - NOTORIETY.claimed);
-  assert.equal(bountyOf(victim.profile), 0, 'off her head for a while');
-  victim.profile.sides.pause = 0;
+  assert.equal(bountyOf(victim.profile), TIERS[2].bounty, 'still Wanted');
   assert.equal(claimBounty(crown, victim, now + 1000).gold, 0, 'once a day');
   const unaligned = { profile: { uid: 'u', name: 'U', faction: 'none', sides: sides() }, voyage: {} };
   initSides(unaligned.profile);
   assert.equal(claimBounty(unaligned, victim, now).gold, TIERS[2].bounty / 2);
-  victim.profile.sides.pause = 0;
+  assert.equal(victim.profile.sides.notoriety, 60 - 2 * NOTORIETY.claimed);
   const friend = { profile: { uid: 'f', name: 'F', faction: 'crown', sides: sides() }, voyage: { party: 7 } };
   initSides(friend.profile);
   victim.voyage.party = 7;
@@ -150,7 +155,7 @@ test('the bounty: paid in coin to the captain who sinks a wanted one, by side, o
 
 test('on a voyage, sinking a wanted captain puts her bounty in the hold as coin', () => {
   const w = voyage();
-  const v = w.join({ name: 'Wanted', gold: 0, faction: 'pirate', sides: sides({ notoriety: 80 }) });
+  const v = w.join({ name: 'Wanted', gold: 0, faction: 'pirate', sides: sides({ notoriety: 100 }) });
   const k = w.join({ name: 'Hunter', gold: 0, faction: 'crown', sides: sides() });
   assert.equal(v.ship.bounty, TIERS[3].bounty);
   v.ship.lastHit = { by: k.ship.id, t: w.t };

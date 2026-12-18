@@ -257,10 +257,22 @@
   #board.card .row2 button.alt { width: auto; white-space: nowrap; }
   #board.card .row2 button { margin: 4px 0 2px; }
   #board.card .market { margin: 4px 0 6px; }
-  #board.card .market h3 { font-size: 9px; margin: 6px 0 2px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
-  #board.card .buys { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 4px; margin-bottom: 4px; }
-  #board.card .buys button { margin: 0; padding: 3px 4px; font-size: 9px; line-height: 1.3; display: grid; text-align: left; }
-  #board.card .buys button small { font-size: 7px; opacity: 0.7; }
+  /* a village's or town's market: selling and buying under two like headings, in the same tiles, two to a row. Only the
+     money differs: what they'd pay you in green, what you'd pay them in red. */
+  #board.card .market h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 9px; font-weight: 700; margin: 8px 0 3px; padding-bottom: 1px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--val); border-bottom: 1px solid rgba(56, 38, 22, 0.3); }
+  #board.card .market h3 em { font-style: normal; font-weight: 400; font-size: 8px; letter-spacing: 0.04em; text-transform: none; color: var(--faded); }
+  #board.card .deals { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 4px; margin-bottom: 2px; }
+  #board.card .deal { display: flex; min-width: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+  #board.card .deal button { margin: 0; color: var(--ink); background: transparent; box-shadow: none; }
+  #board.card .deal button:hover:enabled { background: var(--ochre); }
+  #board.card .deal .main { flex: 1; min-width: 0; display: grid; padding: 3px 5px; font-size: 9px; line-height: 1.35; }
+  #board.card .deal .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #board.card .deal .terms { font-size: 7px; color: var(--faded); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #board.card .deal .terms b { font-size: 9px; font-weight: 400; }
+  #board.card .deal.sell .terms b { color: var(--okInk); }   /* coin to you */
+  #board.card .deal.buy .terms b { color: var(--red); }      /* coin from you */
+  #board.card .deal .terms i { font-style: normal; color: var(--val); }
+  #board.card .deal .all { width: auto; flex: none; padding: 0 5px; font-size: 8px; text-align: center; border-left: 2px solid var(--ink); }
   #board.card .fill { margin: 1px 0 5px; }
   #board.card .raid { margin: 4px 0; }
   #board button.close { position: absolute; top: -6px; right: 0; width: auto; margin: 0; padding: 0 5px; background: transparent; box-shadow: none; font-size: 14px; line-height: 1.2; }

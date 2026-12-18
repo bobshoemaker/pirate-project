@@ -8,7 +8,11 @@ export function orderFor(p, trader, item, destination, index, turned = false) {
     index, turned, revision: p.purchaseRevision || 0, balance: p.gold, vessel: p.fleet.activeId };
 }
 
-/** Keep a quote separate from the live inventory. Only the submit handler sends it. */
+/**
+ * Keep a quote separate from the live inventory. Only the submit handler sends it.
+ * The summary's rows never come and go as the quantity changes: the note about further lots and the line
+ * for what is wrong keep their room when they have nothing to say, so the buttons stay where they were.
+ */
 export function reviewOrder(ledger, order) {
   if (ledger.dialog?.open) return;
   ledger.hidePop();
@@ -37,10 +41,10 @@ export function reviewOrder(ledger, order) {
     const to = ship ? 'Fleet · inactive berth' : cargo ? CLASSES[p.ship.cls].name+' · Cargo' : 'Stash'+(at==null?'':' · Chest '+(1+Math.floor(at/30)));
     const total = n*d.price;
     summary.innerHTML = `<p>Destination <strong>${to}${slot==null?'':' · Slot '+(1+slot)}</strong></p>
-      ${!ship && n>1?'<p>Additional lots go in the next free spaces.</p>':''}
+      ${ship?'':`<p class="order-note"${n>1?'':' aria-hidden="true"'}>Additional lots go in the next free spaces.</p>`}
       <p>Total <strong>${valid?total+' gold':'—'}</strong></p>
       <p>Remaining balance <strong>${valid&&total<=p.gold?(p.gold-total)+' gold':'—'}</strong></p>
-      ${plan.error?'<p class="short">'+plan.error+'</p>':''}`;
+      <p class="short order-status">${plan.error||''}</p>`;
     confirm.disabled = !!plan.error;
     return plan;
   };

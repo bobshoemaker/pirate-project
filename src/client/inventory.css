@@ -660,6 +660,9 @@
   box-shadow: 0 12px 42px #170f08aa;
 }
 #inventory .purchase::backdrop { background: #140e09aa; }
+/* rows that only sometimes have something to say keep their room, so nothing below them moves */
+#inventory .order-summary .order-note[aria-hidden] { visibility: hidden; }
+#inventory .order-summary .order-status { display: block; min-height: 3.4em; margin-bottom: 0; }
 #inventory .order-item { margin: 12px 0; }
 #inventory .order-item img { width: 76px; height: 70px; object-fit: contain; }
 #inventory .purchase label, #inventory .order-summary p, #inventory .order-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

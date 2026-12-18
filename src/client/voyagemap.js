@@ -1,5 +1,6 @@
 // The chart only chooses a destination. The existing departure review owns deployment.
 import { bounds, spans, width } from '../../assets/voyage-chart.js';
+import { stamp, sizeOf, serpent } from './chartdeco.js';
 import { C, BAYER, fbm, hash, text } from './pix.js';
 import { Opening, Pix, WASH } from './opening.js';
 import { CONDITION_ICONS } from './pixicons.js';
@@ -152,7 +153,12 @@ function paintChart() {
     const y = yAt(lat);
     for (let x = B; x < W - B; x++) if (x % 4 < 2 && sea(x, y, 2)) pix.plot(x, y, C.red, 0.45);
   }
-  const clear = (x, y) => sea(x, y, 2) && !(x > 246 && x < 279 && y > 142 && y < 169);   // not through the ship
+  // ---- what fills the empty places (src/client/chartdeco.js): the lines and the waves keep clear of it
+  const AT_SEA = [['indiaman', 290, 221], ['pink', 22, 28], ['junk', 392, 138], ['dhow', 225, 119], ['whale', 72, 169]];   // name, left, top
+  const SERPENT = [190, 241];
+  const kept = [...AT_SEA.map(([n, x, y]) => ({ x, y, ...sizeOf(n) })), { x: SERPENT[0] - 2, y: SERPENT[1] - 12, w: 63, h: 14 }];
+  const off = (x, y, m) => !kept.some((k) => x >= k.x - m && x < k.x + k.w + m && y >= k.y - m && y < k.y + k.h + m);
+  const clear = (x, y) => sea(x, y, 2) && off(x, y, 1);
   { const y = yAt(0); for (let x = B; x < W - B; x++) if (clear(x, y)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
   // ---- a compass rose out in the Western Ocean, its rhumb lines over the sea
   const cx = 35, cy = yAt(0);          // on the Line, so its east and west rhumbs lie along it
@@ -162,7 +168,7 @@ function paintChart() {
   }
   Opening.prototype.paintRose(pix, cx, cy, 22, true);
   // ---- molehill mountains inland, waves and a ship at sea
-  for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 3], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [134, -17, 3], [44, 39, 3]]) {
+  for (const [lon, lat, count] of [[-5, 29, 4], [26, -9, 5], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [134, -17, 3], [44, 39, 3]]) {
     for (let i = 0; i < count; i++) {
       const [u, v] = drawnAt(lon, lat), x = Math.round(u * W) + i * 5, y = Math.round(v * H + 2 * Math.sin(i + lat));
       if (d[y * W + x] < -4 && d[(y + 3) * W + x + 6] < -4) pix.sprite('hill', x, y, i % 2);
@@ -170,11 +176,43 @@ function paintChart() {
   }
   for (let y = B + 6; y < H - B - 6; y += 11) for (let x = B + 6; x < W - B - 10; x += 13) {
     const wx = x + Math.floor(hash(x, y, 61) * 8), wy = y + Math.floor(hash(x, y, 67) * 6);
-    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6) continue;   // clear of the rose and the Line
+    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6 || !off(wx, wy, 8) || !off(wx + 6, wy + 1, 8)) continue;   // clear of the rose and the Line
     pix.sprite('wave', wx, wy);
   }
-  pix.sprite('ship', 250, 145, false, 2);
-  for (let i = -5; i <= 5; i++) pix.plot(263 + i * 4, 166, C.faded, 0.8);
+  for (const [n, x, y] of AT_SEA) {
+    stamp(pix, n, x, y);
+    const { w, h } = sizeOf(n);
+    if (n !== 'whale') for (let i = -3; i < w + 3; i += 3) pix.plot(x + i, y + h, C.faded, 0.8);   // the sea she sits in
+  }
+  serpent(pix, ...SERPENT);
+  // ashore, each where its country falls on the chart as drawn: the Nile out of her two lakes under the
+  // Mountains of the Moon, the wall of China, and the beasts and tents that stand for what was not known
+  const spot = (lon, lat) => { const [u, v] = drawnAt(lon, lat); return [Math.round(u * W), Math.round(v * H)]; };
+  const NILE = [[31, 31], [31.5, 26], [33, 21], [34, 15], [33.5, 9], [32, 3]];
+  const river = (a, b) => {   // a wandering line, as a pen draws a river it has only heard of
+    const [x0, y0] = spot(...a), [x1, y1] = spot(...b), n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= n; i++) { const y = Math.round(y0 + (y1 - y0) * i / n); pix.plot(Math.round(x0 + (x1 - x0) * i / n + Math.sin(y * 0.9)), y, C.faded); }
+  };
+  for (let i = 1; i < NILE.length; i++) river(NILE[i - 1], NILE[i]);
+  for (const at of [[29.5, -3.5], [35.5, -3.5]]) {
+    river([32, 3], at);
+    const [x, y] = spot(...at);
+    for (let j = -1; j <= 1; j++) for (let i = -3; i <= 3; i++) if (Math.abs(i) < 3 || !j) pix.plot(x + i, y + j, Math.abs(i) === 3 || j ? C.ink : C.seaWash);
+  }
+  { // the wall of China: a crenellated line with a tower every few leagues
+    const [x0, y0] = spot(102, 40), [x1, y1] = spot(118, 41);
+    for (let x = x0; x <= x1; x++) {
+      const y = Math.round(y0 + (y1 - y0) * (x - x0) / (x1 - x0)), i = x - x0;
+      pix.plot(x, y, C.ink);
+      if (i % 9 < 3) { pix.plot(x, y - 1, C.ink); pix.plot(x, y - 2, C.ink); } else if (i % 2) pix.plot(x, y - 1, C.ink);
+    }
+  }
+  const ASHORE = [   // name, the longitude and latitude of its middle
+    ['elephant', 2, 19], ['palm', -9, 13], ['palm', 24, 19], ['pyramids', 28, 27], ['lion', 22, -15], ['camel', 56, 32],
+    ['town', 2, 47], ['town', 13, 48.5], ['town', 50, 54], ['town', 77.5, 21.5], ['tent', 70, 50], ['tent', 73, 48], ['tent', 76, 50.5], ['bear', 77, 61], ['dragon', 113, 51],
+    ...[[54, 62], [57, 60], [60, 62.5], [63, 60.5], [66, 62], [58, 64]].map(([lon, lat]) => ['fir', lon, lat]),
+  ];
+  for (const [n, lon, lat] of ASHORE) { const [x, y] = spot(lon, lat), { w, h } = sizeOf(n); stamp(pix, n, x - (w >> 1), y - (h >> 1)); }
   // ---- the names, in the Latin of the day
   const name = (str, lon, lat, opt = {}) => { const [u, v] = drawnAt(lon, lat); return text(pix, str, Math.round(u * W), Math.round(v * H), { spacing: 2, col: C.faded, ...opt }); };
   name('EUROPA', 31, 49.5, { col: C.ink, spacing: 3 });

@@ -1,0 +1,10 @@
+.git
+node_modules
+server/data
+tests
+tools
+docs
+promo
+assets/hd
+**/__pycache__
+*.png.tmp

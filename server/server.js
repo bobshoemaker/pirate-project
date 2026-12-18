@@ -6,23 +6,25 @@
  *
  * It serves the game's files, runs the World (src/sim/world.js) at 30 steps a
  * second, and talks to each browser over a WebSocket at /ws. Captains' profiles
- * the ports' allegiances and captains' bases are kept in server/data/ as JSON, saved every
- * half minute and on shutdown.
+ * the ports' allegiances and captains' bases are kept in one SQLite database, server/data/pirate.db
+ * (server/db.js): each captain is written the moment they are saved, the rest every half minute and on shutdown.
+ * A copy of the database is kept each day in server/data/backups/ (the newest BACKUP_KEEP, 14 by default).
  *
  * Captains who sail out on a voyage (src/sim/voyage.js) connect to /ws?voyage=<map id> and
  * receive a private sitting: each sitting is its own World, run on the
  * same clock, and let go once it is over and empty. /voyages tells the picker what's open.
  *
- * Environment: PORT (default 8080), DATA_DIR (default server/data), START_PORT (a port id where
+ * Environment: PORT (default 8080), DATA_DIR (default server/data), PRODUCTION=1 (a public server: the same as
+ * NO_DEBUG=1, and the server says so as it starts), START_PORT (a port id where
  * every new captain starts, for testing; otherwise each starts at a free port at random),
  * NO_DEBUG=1 (refuse debug orders such as spawning an enemy ship), TRUST_PROXY=1 (the server is behind a proxy that
  * sets X-Forwarded-For, so count sign-up tries by the address in it).
  *
  * It also serves the home page at /home/ (home/), whose form posts an email address to /signup; the addresses are
- * kept in server/data/signups.json (server/signups.js).
+ * kept in the database (server/signups.js).
  *
  * Accounts (server/accounts.js) are signed in with a code emailed to the captain, at /account/... (see accountRoute
- * below); they are kept in server/data/accounts.json. RESEND_API_KEY and MAIL_FROM send the codes through Resend
+ * below); they are kept in the database. RESEND_API_KEY and MAIL_FROM send the codes through Resend
  * (server/mail.js); without them each code is printed in this console.
  */
 import http from 'node:http';
@@ -41,44 +43,49 @@ import { Accounts } from './accounts.js';
 import { mailer, codeMail } from './mail.js';
 import { buildTally, publicTally, boardFor, crownSeasons, giveHonors } from './tally.js';
 import { setTallySource } from '../src/sim/sides.js';
+import { Db, dailyBackup } from './db.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
 const PORT = Number(process.env.PORT) || 8080;
+const PRODUCTION = process.env.PRODUCTION === '1';
+// debug orders (spawning enemies, free gear and the like) are refused on a public server
+const DEBUG = process.env.NO_DEBUG !== '1' && !PRODUCTION;
 fs.mkdirSync(DATA, { recursive: true });
 
 // ---------------------------------------------------------------------------
-// Persistence: plain JSON files, written whole and swapped in atomically.
-// Good for a prototype; a real launch wants a database here.
+// Persistence: one SQLite database (server/db.js). Captains are kept in memory as well, and each is written on its
+// own whenever it is saved; the shared documents (accounts, the world, the Tally, signups) are written whole.
 // ---------------------------------------------------------------------------
+const db = new Db(path.join(DATA, 'pirate.db'));
+const imported = db.importJson(DATA);
+if (imported.length) console.log(`Brought the old saves into the database: ${imported.join(', ')} (kept as .imported)`);
+/** An owner's own settings file in DATA_DIR, such as tally-hidden.json: read, never written. */
 function readJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA, name), 'utf8')); } catch { return fallback; }
 }
-function writeJson(name, value) {
-  const file = path.join(DATA, name), tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(value));
-  fs.renameSync(tmp, file);
-}
 
-const profiles = readJson('profiles.json', {});
+const profiles = db.profiles();
+/** Write one captain as they stand in memory (gone from memory: deleted). */
+const persist = (token) => { if (token) db.putProfile(token, profiles[token] ?? null); };
 // the Tally's seasons: the last one crowned, and season titles waiting for captains who were in play (server/tally.js)
-const tallyState = readJson('tally.json', { last: 0, pending: {} });
+const tallyState = db.doc('tally', { last: 0, pending: {} });
 tallyState.pending ||= {};
 const store = {
   load: (token) => {
     if (!profiles[token]) return null;
     const p = structuredClone(profiles[token]);
-    if (giveHonors(p, tallyState.pending)) { profiles[token] = structuredClone(p); writeJson('tally.json', tallyState); }
+    if (giveHonors(p, tallyState.pending)) db.tx(() => { profiles[token] = structuredClone(p); persist(token); db.putDoc('tally', tallyState); });
     return p;
   },
-  save: (token, profile) => { profiles[token] = structuredClone(profile); writeJson('profiles.json', profiles); },
+  save: (token, profile) => { profiles[token] = structuredClone(profile); persist(token); },
   token: () => crypto.randomBytes(16).toString('hex'),
 };
 
 // ---------------------------------------------------------------------------
 // Early access: the addresses people leave on the home page
 // ---------------------------------------------------------------------------
-const signups = new Signups(readJson('signups.json', []));
+const signups = new Signups(db.doc('signups', []));
 const signupTries = new Throttle();
 /** Who is asking: the address the request came from (or the proxy's word for it, with TRUST_PROXY=1). */
 const fromOf = (req) => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
@@ -112,18 +119,18 @@ function signUp(req, res) {
     const did = signups.add(body.email);
     if (did === 'invalid') return reply(400, { ok: false, error: 'invalid' });
     if (did === 'full') return reply(503, { ok: false, error: 'full' });
-    if (did === 'added') { writeJson('signups.json', signups.list); console.log(`Early access: ${signups.list.length} signed up`); }
+    if (did === 'added') { db.putDoc('signups', signups.list); console.log(`Early access: ${signups.list.length} signed up`); }
     reply(200, { ok: true });      // the same answer for an address already on the list, so the form cannot tell anyone who signed up
   });
 }
 
 const t0 = Date.now();
-const world = new World({ saved: readJson('world.json', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1, debug: process.env.NO_DEBUG !== '1' });
+const world = new World({ saved: db.doc('world', null), startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1, debug: DEBUG });
 // Each captain owns a separate simulation; there are no cross-player raid entities.
 const instances = new Map();
 function instanceFor(token) {
   if (instances.has(token)) return instances.get(token);
-  const privateWorld = new World({ chart: world.chart, saved: profiles[token]?.instanceWorld, debug: process.env.NO_DEBUG !== '1', startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1 });
+  const privateWorld = new World({ chart: world.chart, saved: profiles[token]?.instanceWorld, debug: DEBUG, startPort: process.env.START_PORT, buildScale: Number(process.env.BUILD_SCALE) || 1 });
   const privateStore = { ...store, save: (key, profile) => {
     profile.instanceWorld = privateWorld.save();
     store.save(key, profile);
@@ -146,7 +153,7 @@ const charts = new Map();      // map id -> its Chart
 function voyageFor(map, token) {
   // a map's chart takes a moment to work out, so each is worked out once and shared by its sittings
   const chart = charts.get(map) || charts.set(map, new Chart(MAP_POLYS[map], mapFrame(MAP_BY_ID[map]))).get(map);
-  const world = new Voyage(map, MAP_POLYS[map], { chart, debug: process.env.NO_DEBUG !== '1' });
+  const world = new Voyage(map, MAP_POLYS[map], { chart, debug: DEBUG });
   const v = { id: nextVoyage++, token, map, world, host: new Host(world, store), empty: 0 };
   voyages.set(v.id, v);
   console.log(`Voyage ${v.id} to ${world.map.name} set out`);
@@ -166,23 +173,25 @@ function voyageList() {
   });
 }
 
+/** Everything in play, written as one transaction. */
 function save() {
-  for (const host of instances.values()) host.saveAll();
-  for (const v of voyages.values()) v.host.saveAll();
-  writeJson('profiles.json', profiles);
-  writeJson('accounts.json', accounts.save());
-  writeJson('world.json', world.save());
+  db.tx(() => {
+    for (const host of instances.values()) host.saveAll();
+    for (const v of voyages.values()) v.host.saveAll();
+    db.putDoc('accounts', accounts.save());
+    db.putDoc('world', world.save());
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Accounts: signed in with a code sent by email (server/accounts.js)
 // ---------------------------------------------------------------------------
 // CODE_GAP_MS: how long between codes for one address (tests shorten it; 30 s otherwise)
-const accounts = new Accounts(readJson('accounts.json', {}), process.env.CODE_GAP_MS ? { codeGap: Number(process.env.CODE_GAP_MS) } : {});
+const accounts = new Accounts(db.doc('accounts', {}), process.env.CODE_GAP_MS ? { codeGap: Number(process.env.CODE_GAP_MS) } : {});
 const mail = mailer();
 const codeTries = new Throttle(10, 10 * 60 * 1000);      // codes asked for, from one address
 const accountTries = new Throttle(60, 10 * 60 * 1000);   // everything else, from one address
-const saveAccounts = () => writeJson('accounts.json', accounts.save());
+const saveAccounts = () => db.putDoc('accounts', accounts.save());
 const TOKEN = /^[0-9a-f]{32}$/;
 /** What the menu shows of an account's captain, and whether there is one yet (a new account has none till it sails). */
 const captainOf = (token) => {
@@ -245,9 +254,10 @@ function accountRoute(req, res, route) {
         newToken: () => store.token(),
       });
       if (!r.ok) return reply(r.error === 'invalid' ? 400 : 401, r);
-      if (!profiles[r.account.profile]) profiles[r.account.profile] = {};
-      saveAccounts();
-      writeJson('profiles.json', profiles);
+      db.tx(() => {
+        if (!profiles[r.account.profile]) { profiles[r.account.profile] = {}; persist(r.account.profile); }
+        saveAccounts();
+      });
       console.log(`Account ${r.created ? 'created' : 'signed in'}: ${r.account.id}${r.linked ? ' (took in a guest captain)' : ''}`);
       return reply(200, { ok: true, session: r.session, email: r.account.email, created: r.created, linked: r.linked, captain: captainOf(r.account.profile) });
     }
@@ -267,8 +277,7 @@ function accountRoute(req, res, route) {
       heldFor(r.profile)?.host.abandon(r.profile);
       instances.delete(r.profile);
       delete profiles[r.profile];
-      saveAccounts();
-      writeJson('profiles.json', profiles);
+      db.tx(() => { persist(r.profile); saveAccounts(); });
       console.log(`Account deleted: ${a.id}`);
       return reply(200, { ok: true });
     }
@@ -289,8 +298,10 @@ function refreshTally() {
     for (const h of crowned.honors) (tallyState.pending[h.uid] ||= []).push(h);
     tallyState.last = crowned.last;
     // a captain not in play is given it now; one in play, the next time her profile is loaded
-    for (const [token, prof] of Object.entries(profiles)) if (!liveFor(token).length && !heldFor(token)) giveHonors(prof, tallyState.pending);
-    writeJson('tally.json', tallyState); writeJson('profiles.json', profiles);
+    db.tx(() => {
+      for (const [token, prof] of Object.entries(profiles)) if (!liveFor(token).length && !heldFor(token) && giveHonors(prof, tallyState.pending)) persist(token);
+      db.putDoc('tally', tallyState);
+    });
     for (const h of crowned.honors) console.log(`Season ${h.season}: ${h.title} goes to ${h.uid}`);
   }
   tally = buildTally(profiles, opts);
@@ -354,7 +365,7 @@ wss.on('connection', (ws, req) => {
     waiting = null;
     session = (held ? held.host : map && MAP_BY_ID[map] ? voyageFor(map, instanceToken).host : instanceFor(instanceToken)).open(send);
     session.receive(JSON.stringify({ ...msg, token: instanceToken }));
-    writeJson('profiles.json', profiles);
+    persist(instanceToken);
   };
   ws.on('message', (data) => {
     if (session) return session.receive(data.toString());
@@ -362,7 +373,7 @@ wss.on('connection', (ws, req) => {
     if (waiting && msg?.t === 'abandon') {
       // they give up the ship that was held for them: she goes down, and on into the cove
       heldFor(instanceToken)?.host.abandon(instanceToken);
-      writeJson('profiles.json', profiles);
+      persist(instanceToken);
       start(waiting);
       return;
     }
@@ -374,7 +385,7 @@ wss.on('connection', (ws, req) => {
       if (!account) { send(JSON.stringify({ t: 'signedOut' })); ws.close(); return; }
       instanceToken = account.profile;
     } else instanceToken = typeof msg.token === 'string' && TOKEN.test(msg.token) && profiles[msg.token] && !accounts.owns(msg.token) ? msg.token : store.token();
-    if (!profiles[instanceToken]) profiles[instanceToken] = {};
+    if (!profiles[instanceToken]) { profiles[instanceToken] = {}; persist(instanceToken); }
     // A profile can have only one live captain, including across map transitions.
     for (const host of [...instances.values(), ...[...voyages.values()].map(v => v.host)]) {
       for (const other of [...host.sessions]) if (other.token === instanceToken) {
@@ -386,7 +397,7 @@ wss.on('connection', (ws, req) => {
   });
   const close = () => {
     session?.close();
-    writeJson('profiles.json', profiles);
+    persist(instanceToken);
     const host = instances.get(instanceToken);
     if (host && !host.sessions.size) instances.delete(instanceToken);
   };
@@ -422,8 +433,16 @@ setInterval(() => {
   slowest = 0;
 }, 30000);
 
+// a copy of the database each day, kept in DATA_DIR/backups (checked hourly, and as the server starts)
+const backup = () => {
+  try { const f = dailyBackup(db, DATA, Number(process.env.BACKUP_KEEP) || 14); if (f) console.log(`Backed up to ${f}`); }
+  catch (e) { console.error('The daily backup failed:', e.message); }
+};
+backup();
+setInterval(backup, 3600 * 1000).unref();
+
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => { save(); console.log('Saved. Fair winds.'); process.exit(0); });
+  process.on(sig, () => { save(); db.close(); console.log('Saved. Fair winds.'); process.exit(0); });
 }
 
-server.listen(PORT, () => console.log(`Serving the Caribbean on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Serving the Caribbean on http://localhost:${PORT}${PRODUCTION ? ' (production: debug orders refused)' : ''}`));

@@ -116,9 +116,9 @@ npm install
 npm start
 ```
 
-Then visit `http://localhost:8080`. Set `PORT` to change the port, and `RESEND_API_KEY` and `MAIL_FROM` to email account codes (see Accounts). Captains' profiles, their coves and the ports' allegiances are saved in `server/data/` every half minute and when the server stops.
+Then visit `http://localhost:8080`. Set `PORT` to change the port, and `RESEND_API_KEY` and `MAIL_FROM` to email account codes (see Accounts). Everything is saved in one SQLite database, `server/data/pirate.db` (`server/db.js`): each captain the moment they are saved (an order, a departure, an extraction), the rest every half minute and when the server stops. A copy is kept each day in `server/data/backups/`. A data folder from before the database is brought in on the first start. To host it for players, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-The server also has a home page at `http://localhost:8080/home/`, where people leave an email address for early access; the addresses are kept in `server/data/signups.json` (see `home/README.md`).
+The server also has a home page at `http://localhost:8080/home/`, where people leave an email address for early access; the addresses are kept in the database (see `home/README.md`).
 
 Without a server, serve the folder as plain files (or open it on GitHub Pages) and the browser runs the world itself, with the same code, and you sail alone:
 
@@ -369,7 +369,7 @@ Anyone can play straight away as a **guest**: the captain is kept under a random
 - **Sending the codes.** With `RESEND_API_KEY` and `MAIL_FROM` set (for example `MAIL_FROM="Pirate Project <captains@yourdomain.com>"`, on a domain verified with [Resend](https://resend.com)), the codes are emailed through Resend. Without them nothing is sent, and each code is printed in the server's console instead, which is enough to try accounts out locally.
 - Sailing offline, or with the page served as plain files, there is no server and so no accounts: the panel says so.
 
-The rules are in `server/accounts.js`, the email in `server/mail.js`, the routes (`/account`, `/account/code`, `/account/verify`, `/account/logout`, `/account/logout-all`, `/account/delete-code`, `/account/delete`) in `server/server.js`, and the panel in `src/client/account.js`. Accounts are saved in `server/data/accounts.json`.
+The rules are in `server/accounts.js`, the email in `server/mail.js`, the routes (`/account`, `/account/code`, `/account/verify`, `/account/logout`, `/account/logout-all`, `/account/delete-code`, `/account/delete`) in `server/server.js`, and the panel in `src/client/account.js`. Accounts are saved in the database (`server/db.js`).
 
 ## Sight
 
@@ -721,7 +721,6 @@ This list predates the move to separate raid maps (above); some of it won't appl
 - **Crowds.** One process holds the whole Caribbean. If it ever fills, split the sea into regions run by separate processes with hand-over at the borders, and slow the clock locally in a huge battle rather than drop it.
 - **Logging out at sea.** Today a ship vanishes when her captain disconnects; she should stay at sea, defenceless, for a while first.
 - **Accounts.** Tokens in local storage are fine for a prototype; a launch needs real sign-in.
-- **A database** in place of the JSON files.
 - **Art for the Caribbean's ports and forts** (the voyages have theirs), and flags that show a ship's side.
 - **Coves that grow further**: guard boats, a lookout that warns of ships nearby, a tavern that finds crew, buildings that need cargo as well as gold, upkeep, and NPC raiders who come for poorly defended coves. Raiders could also burn buildings down a level. Inside, more buildings to fill the terraces, paths between them, and a raid you could watch from ashore would make each cove more its owner's own.
 - **Cove sites are numbered** in the order they are found along the chart, so a rebuilt chart renumbers them. Saved coves keep their longitude and latitude, and on loading each goes back to the free berth nearest where it stood (a save from before that is placed from `src/sim/legacy-coves.js`, the berths as they were when the world was drawn at half the scale).

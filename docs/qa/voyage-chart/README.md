@@ -25,6 +25,10 @@ generalizes the coast to a 1715 chart-maker's strokes: tune `COARSE`, `KEEP`, `N
 The generated spans in `assets/voyage-chart.js` are drawn with the game's chart palette.
 Keep the CSS aspect ratio in sync with the generated width and row count.
 
+The chart's pictures (ships, the serpent, beasts, towns) are letter grids in `src/client/chartdeco.js`,
+placed in `paintChart`: those at sea by chart pixel, those ashore by longitude and latitude. Keep them
+clear of the pins and their captions, and quieter than the seals.
+
 For a new voyage, define its bounds, traffic, sites and size in `src/sim/maps.js`.
 Check the short label in `src/client/voyagemap.js` and pin clearance at both widths.
 The briefing in `src/client/departure.js` rates enemy presence by standing pirates and patrols.

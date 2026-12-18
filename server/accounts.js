@@ -1,7 +1,7 @@
 /**
  * Captains' accounts: an email address, signed in with a six-digit code sent to it. No passwords.
  *
- * A captain is still a profile kept under a random token (server/server.js, profiles.json); an account owns one,
+ * A captain is still a profile kept under a random token (server/server.js, in the database: server/db.js); an account owns one,
  * so the same captain can be sailed from any browser. Someone who plays without an account is a guest, as before:
  * their browser keeps the token. Signing up from a guest's browser makes that guest's captain the account's, and
  * from then on the bare token no longer opens it (owns): only a signed-in session does.
@@ -12,7 +12,7 @@
  * also limits how often one connection may ask (server.js).
  *
  * Saved as { accounts: { id: { id, email, profile, created } }, sessions: { hash: { id, created, seen } } }
- * in server/data/accounts.json.
+ * in the database (server/db.js), as the document "accounts".
  */
 import crypto from 'node:crypto';
 import { cleanEmail } from './signups.js';

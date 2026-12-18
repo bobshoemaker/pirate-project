@@ -40,7 +40,7 @@ import { loseCrew, poisson } from '../damage.js';
 import { prizesOf, dismissFleet, homePrize } from './boarding.js';
 import { MARKETS, PATCH_SECS, TRIBE, refusal, deal, exploreFind, tribeFind, stow, market, pay, purse } from './settlements.js';
 import { seedSea, updateSea, survivors, rumour, salvaged, seaState, WRECK_REACH, WRECK_SPEED, SALVAGE_TIME } from './salvage.js';
-import { isOutlaw } from './factions.js';
+import { isOutlaw, spared } from './factions.js';
 import { sideDeed, bankNotoriety, claimBounty, bountyOf, tierOf, titleOf, markDebug, RAIDER_BOUNTY } from './sides.js';
 
 const EXIT_RADIUS = 480;       // art px round a way out within which a ship is leaving by it
@@ -230,8 +230,14 @@ export function fleetLoadout(map, role) {
   const cls = here.length ? pick(here) : FALLBACK[role];
   const C = CLASSES[cls], guns = C.slots.guns > 0;
   // raiders carry swivels for boarding range, warships gunlocks
-  return { cls, battery: C.battery, upgrades: role === 'raider' && guns ? ['swivels'] : role === 'navy' && guns ? ['locks'] : [] };
+  return { cls, battery: C.battery, upgrades: role === 'raider' && guns ? ['swivels'] : role === 'navy' ? navyFit(cls) : [] };
 }
+
+/**
+ * What a warship of the garrison carries in her gun slot: gunlocks, but not on a xebec, whose light guns load quickly
+ * enough already. With them she would reload faster than the beginner boat, with five guns a side to its three.
+ */
+export const navyFit = (cls) => (CLASSES[cls].slots.guns > 0 && cls !== 'xebec' ? ['locks'] : []);
 
 /**
  * Where everything on a voyage's map stands: its sites on the real shore, its
@@ -662,7 +668,7 @@ export class Voyage extends World {
     const fx = Math.cos(from.inward), fy = Math.sin(from.inward);
     for (let i = 0; i < TREASURE_ESCORTS; i++) {
       const station = [1, -1, 0][i % 3];
-      const e = new Ship({ cls, battery: CLASSES[cls].battery, upgrades: CLASSES[cls].slots.guns > 0 ? ['locks'] : [] });
+      const e = new Ship({ cls, battery: CLASSES[cls].battery, upgrades: navyFit(cls) });
       e.ai = { role: 'escort', ward: ship.id, station };
       e.faction = 'garrison';
       e.name = pick(NAMES.navy);
@@ -1178,6 +1184,7 @@ export class Voyage extends World {
 
   /** Word of an attack goes round: the nearest patrol that isn't already fighting comes, one at a time. */
   alarm(site, ship) {
+    this.provoke(ship);
     let best = null, bd = ALARM_RANGE;
     for (const o of this.ships.values()) {
       if (o.ai?.role !== 'navy' || o.sinking || o.ai.broke || o.ai.struck) continue;
@@ -1242,6 +1249,7 @@ export class Voyage extends World {
       for (const s of this.shipsNear(q.fort.x, q.fort.y, bd)) {
         if (s.gone || s.sinking || !(s.owner || s.faction === 'pirate')) continue;
         if (s.faction === 'crown' && !isOutlaw(s, this.t)) continue;      // a Crown privateer, let alone (src/sim/sides.js)
+        if (spared(s)) continue;                                          // a beginner boat that has done no harm
         const d = Math.hypot(s.x - q.fort.x, s.y - q.fort.y);
         if (d < bd) { bd = d; best = s; }
       }
@@ -1361,6 +1369,7 @@ export class Voyage extends World {
     for (const o of this.ships.values()) {
       const ai = o.ai;
       if (!ai || o.sinking || (ai.role !== 'raider' && ai.role !== 'navy') || ai.hunting || ai.target || ai.struck || ai.broke || ai.search) continue;
+      if (ai.role === 'navy' && spared(s)) continue;        // a warship has no business with a beginner boat that has done no harm
       if (ai.sentAt && this.t - ai.sentAt < 120) continue;
       const d = Math.hypot(o.x - s.x, o.y - s.y);
       if (d < bd) { bd = d; best = o; }
@@ -1593,7 +1602,7 @@ export class Voyage extends World {
     // Noticed: the lightest; Wanted: the next heaviest and the lightest; Most Wanted: the heaviest, the next and the lightest
     const last = list[list.length - 1], second = list[Math.min(1, list.length - 1)];
     const pickCls = n === 1 ? [last] : n === 2 ? [second, last] : [list[0], second, last];
-    return pickCls.map((cls) => ({ cls, battery: CLASSES[cls].battery, upgrades: CLASSES[cls].slots.guns > 0 ? ['locks'] : [] }));
+    return pickCls.map((cls) => ({ cls, battery: CLASSES[cls].battery, upgrades: navyFit(cls) }));
   }
 
   /** Prize money in coin, stowed in her hold: hers when she gets home with it, like any plunder. What will not fit floats. */

@@ -34,11 +34,19 @@ export function portOwner(control) {
 /** A Crown captain caught at piracy is an outlaw for a while: the Crown's ships and forts treat her as a pirate. */
 export const isOutlaw = (ship, t) => ship.outlawUntil > t;
 
+/**
+ * A captain in the beginner boat is beneath the garrison's notice: its warships and forts let her alone until she fires
+ * on one of them or on a place ashore, or lands a party (World.provoke), and then for the rest of the voyage. A merchant's
+ * escort still turns on her if she fires on its charge (src/sim/ai.js escort), and the Crown's hunters still come.
+ */
+export const spared = (ship) => ship.cls === 'starter' && !!ship.owner && !ship.provoked;
+
 /** Will a ship of a's side open fire on b unprovoked? */
 export function hostile(a, b, t) {
   if (a === b || b.sinking) return false;
-  // the garrison of a voyage stands for the Crown: it lets a Crown privateer and her prizes alone, unless she is an outlaw
-  if (a.faction === 'garrison') return b.faction === 'crown' ? isOutlaw(b, t) : !!b.owner || !!b.prizeOf || b.faction === 'pirate';
+  // the garrison of a voyage stands for the Crown: it lets a Crown privateer and her prizes alone, unless she is an outlaw,
+  // and a beginner boat that has done it no harm
+  if (a.faction === 'garrison') return b.faction === 'crown' ? isOutlaw(b, t) : !spared(b) && (!!b.owner || !!b.prizeOf || b.faction === 'pirate');
   if (a.faction === 'crown') return b.faction === 'pirate' || isOutlaw(b, t);
   if (a.faction === 'pirate') return b.faction !== 'pirate' && b.faction !== 'garrison';
   return false;

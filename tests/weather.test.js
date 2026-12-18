@@ -181,6 +181,7 @@ test('a fort fires only at what its gunners can see: not into the fog', () => {
   for (const [weather, fires] of [[[], true], [thick, false]]) {
     const w = new Voyage('strait', polys, { ...quiet, weather });
     const p = w.join({ name: 'Anne' }), me = p.ship;
+    me.provoked = true;        // the garrison's forts let a beginner boat alone until she provokes them (tests/garrison.test.js)
     w.updateWeather();
     // a fort with guns, and a spot in its reach but past what can be seen in fog
     const q = w.places.find((o) => o.guns > 0 && o.range > 360);

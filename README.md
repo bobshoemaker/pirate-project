@@ -260,6 +260,9 @@ The plan and its numbers are `docs/content/PC-008-sides-and-notoriety.md`; the r
 - **The Crown:** the navy, its escorts and the forts let you alone, and a raider you sink pays 40 gold of prize money. Fire on a merchantman, a navy ship or a fort, or land on a town, and you are an **outlaw** until the voyage ends: then they fire on you like anyone else.
 - **The Brethren:** the raiders let you alone and the storehouse pays 10% more for plunder, but the navy and forts fire on you on sight.
 - **Unaligned:** everyone may fire on you, and you on everyone.
+- **In the beginner boat**, whatever your side, the garrison's warships and forts leave you alone. That lasts until you fire on one of them or on a place ashore, or land a party; then you are told so, and they fire on you for the rest of the voyage. A merchantman's escort still turns on you if you fire on her charge, and the Crown's hunters still come for a notorious captain (`spared` in `src/sim/factions.js`, `World.provoke`).
+
+**The garrison's warships** carry gunlocks, except its xebecs: their light guns load fast enough already, and with gunlocks they would out-load the beginner boat with five guns a side to its three (`navyFit` in `src/sim/voyage.js`). An NPC captain changes her shot as you do (grape close aboard, chain now and then to cut a ship's rigging, round shot otherwise), and pays the same half a reload to draw what is loaded (`chooseShot` in `src/sim/ai.js`).
 
 **Standing** with each side moves the moment you do something at sea, and stays if you are sunk afterward: sinking a merchantman, a navy ship, a raider or a wanted captain, carrying off treasure, raiding a town or a fort. Hover the badge at the top of the screen for your record: standing with both sides, the next title, notoriety.
 

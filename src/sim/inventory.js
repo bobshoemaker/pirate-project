@@ -730,7 +730,7 @@ function performCommand(world, p, msg, say) {
         const i = Array.from({ length: box.size }, (_, k) => k).find((k) => fits(slots, t, k, 'loot', box.size));
         if (i === undefined) continue;
         slots[i] = t; box.layout = slots; add(c.items, entryId(t), 1);
-        return say(`${msg.n} split off`);
+        return;      // (a thing moved in the ledger says nothing: it is there to be seen)
       }
       return say('No room in the box to split it off');
     }
@@ -748,7 +748,7 @@ function performCommand(world, p, msg, say) {
         slots[from] = displaced;
       }
       box.layout = slots;
-      return say('Moved in the box');
+      return;
     }
     if (msg.action === 'take') {
       // one thing aboard: into the cell it was dropped on (turned as it was carried), or wherever it first fits
@@ -771,7 +771,7 @@ function performCommand(world, p, msg, say) {
       // the last thing taken out of a crate adrift: it is gone. A wreck's crate stays, picked clean, and only a search
       // shows another captain so; a ship's hold stays with her, empty
       if (!Object.keys(c.items).length && !c.ship && !c.wreck) world.crates.delete(c.id);
-      return say(`${def.name} taken aboard`);
+      return;
     }
     // something from the hold left in the loot, to make room for better
     const held = Number.isInteger(msg.from) && msg.from >= 0 ? inv.layout.cargo[msg.from] : null, id = held && entryId(held);
@@ -786,7 +786,7 @@ function performCommand(world, p, msg, say) {
     if (to < 0) return say(`No room left in the ${c.source.toLowerCase()}`);
     slots[to] = entry; box.layout = slots;
     add(inv.cargo, id, -1); add(c.items, id, 1); inv.layout.cargo[msg.from] = null;
-    return say(`${ITEMS[id].name} left in the ${c.source.toLowerCase()}`);
+    return;
   }
   if (msg.action === 'move' || msg.action === 'reorder') {
     const source = msg.source || msg.bag, destination = msg.destination || msg.bag, {from,to} = msg;
@@ -807,7 +807,7 @@ function performCommand(world, p, msg, say) {
       if (displaced) { add(inv[destination],entryId(displaced),-1); add(inv[source],entryId(displaced),1); }
     }
     inv.layout[source]=a; inv.layout[destination]=b;
-    return say('Item moved');
+    return;
   }
   if (msg.action === 'rotate') {
     // a quarter turn where it lies: the cargo at sea, the stash only at home
@@ -820,7 +820,7 @@ function performCommand(world, p, msg, say) {
     cells[at] = null;
     if (!fits(cells, turned, at, name, limit, ship)) return say('No room to turn it there');
     cells[at] = turned; inv.layout[name] = cells;
-    return say('Item turned');
+    return;
   }
   if (msg.action === 'merge') {
     // one lot put into another of its line: as much as the other has room for goes in, and the rest stays where it
@@ -848,9 +848,7 @@ function performCommand(world, p, msg, say) {
       // the last thing out of a crate adrift: it is gone, as when taken (a wreck's crate and a ship's hold stay, empty)
       if (crate && msg.bag === 'loot' && !Object.keys(crate.items).length && !crate.ship && !crate.wreck) world.crates.delete(crate.id);
     }
-    // (and what stays behind is said: a lot only holds so many)
-    const d = item(entryId(b)), rest = entryLeft(a) - n, what = isGold(entryId(b)) ? 'a pile' : 'a lot';
-    return say(rest > 0 ? `${n} put in: ${what} holds ${d.count} ${d.unit}, so ${rest} stay${rest === 1 ? 's' : ''} where ${rest === 1 ? 'it was' : 'they were'}` : `${n} put in`);
+    return;
   }
   if (msg.action === 'split') {
     // split some off a lot into a smaller one, in the first clear space
@@ -863,7 +861,7 @@ function performCommand(world, p, msg, say) {
       if (!Number.isInteger(msg.n) || msg.n < 1 || msg.n >= left) return say(`Split off between 1 and ${left - 1}`);
       cells[at] = withLeft(e, left - msg.n);
       if (!putLot(inv, name, splitLot(e, msg.n), limit, hold)) { cells[at] = e; return say('No room to split it off'); }
-      return say(`${msg.n} split off`);
+      return;
     }
   }
   // Fitting and taking off: at home from and to the storehouse or the hold, at sea from and to the hold only
@@ -897,7 +895,7 @@ function performCommand(world, p, msg, say) {
     if (home && msg.source === 'cargo') { add(inv.cargo, msg.item, -1); add(inv.stash, msg.item, 1); }
     // out of the loot: counted into her hold for the refit (which takes it from there), so out of the box only if it goes on
     if (crate) add(inv.cargo, msg.item, 1);
-    if (!world.shipyard(p, next, say)) { inv.stash = stash; inv.cargo = cargo; return; }
+    if (!world.shipyard(p, next, say, true)) { inv.stash = stash; inv.cargo = cargo; return; }
     if (crate) {
       const box = lootBox(crate);
       if (from >= 0) box.layout[from] = null;
@@ -916,7 +914,7 @@ function performCommand(world, p, msg, say) {
     // Reserve the destination cell before checking a smaller hold after removal.
     if (home && msg.destination === 'cargo') add(inv.cargo, msg.item, 1);
     const next = { ...ship.loadout, upgrades: ship.loadout.upgrades.filter((id) => id !== msg.item.slice(8)) };
-    if (!world.shipyard(p, next, say)) { inv.stash = oldStash; inv.cargo = oldCargo; }
+    if (!world.shipyard(p, next, say, true)) { inv.stash = oldStash; inv.cargo = oldCargo; }
     else {
       if (home && msg.destination === 'cargo') add(inv.stash, msg.item, -1);
       syncLayout(inv, p.ship);
@@ -949,7 +947,6 @@ function performCommand(world, p, msg, say) {
     lots.push(...takeLots(inv, src, msg.item, qty - lots.length));
     for (const e of lots) if (!putLot(inv, dst, e, dst === 'cargo' ? ship.holdMax - ship.cargo : Infinity, dst === 'cargo' ? ship : Infinity)) add(inv[dst], msg.item, 1);
   } else return say('Unknown inventory action');
-  say('Inventory updated');
 }
 
 /** A bag that does not fit its grid at all is laid out past the grid's end rather than lost: in rows after a hold's own. */

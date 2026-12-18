@@ -935,7 +935,7 @@ export class World {
    * her own crew fit what is in her hold, and what comes off goes into the hold, so nothing is fitted at sea that she
    * does not carry. Either way not while she is fighting, burning or going down.
    */
-  shipyard(p, loadout, say) {
+  shipyard(p, loadout, say, quiet = false) {
     const s = p.ship, prof = p.profile, home = p.inside;
     if (home) {
       const own = p.atBase && this.bases.get(p.atBase)?.owner === prof.uid;
@@ -972,7 +972,8 @@ export class World {
     syncLayout(prof.inventory, next);
     this.index();
     this.emit({ t: 'info', ship: next.id, x: next.x, y: next.y });
-    say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
+    // (a fitting dragged on in the ledger is seen on her: only a refit ordered at the yard is told)
+    if (!quiet) say(`Fitted out: a ${st.name.toLowerCase()} worth ${st.value.toLocaleString('en')}`);
     return true;
   }
 

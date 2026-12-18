@@ -79,7 +79,7 @@ export function partCommand(world, p, msg, say) {
     if (!fitted.includes(combo)) { fitted.push(combo); deed(p, 'mod'); }
     pcells[pat] = null; add(inv[msg.partBag], msg.part, -1);
     cells[at] = turnEntry(into, isTurned(held)); add(inv[msg.bag], id, -1); add(inv[msg.bag], into, 1);
-    return say(`Fitted: ${ITEMS[msg.part].name.toLowerCase()} in the ${ITEMS[id].name.toLowerCase()}`);
+    return;      // (it can be seen where it went)
   }
   if (msg.action === 'removePart') {
     const w = typeof msg.work === 'string' && workOf(pieceParts(id).piece).includes(msg.work) ? msg.work : null;
@@ -89,7 +89,7 @@ export function partCommand(world, p, msg, say) {
     if (!put) return say(home ? 'No room for the part in the stash or the hold' : 'No room in the hold for the part');
     const into = withoutPart(id, w);
     cells[at] = turnEntry(into, isTurned(held)); add(inv[msg.bag], id, -1); add(inv[msg.bag], into, 1);
-    return say(`Taken out: ${ITEMS[part].name.toLowerCase()}${put !== msg.bag ? `, into the ${put === 'cargo' ? 'hold' : 'stash'}` : ''}`);
+    return;      // (it can be seen where it went)
   }
   return say('Unknown order');
 }

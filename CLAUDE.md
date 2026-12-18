@@ -88,7 +88,8 @@ For every new player-facing feature or change, apply
 implementation and when verifying the result. This also applies when a gameplay
 rule changes what players need to understand. Keep essential actions, costs,
 risks and feedback clear; reveal advanced details on demand; follow existing
-visual conventions and avoid upfront information overload. Match review depth
+visual conventions and avoid upfront information overload. Hold layouts still: a line that only
+sometimes applies keeps its room when it has nothing to say, so changing a value never moves the controls around it. Match review depth
 to the change, and assess backend-only work for UI impact rather than requiring
 unrelated visual changes. Report unresolved usability issues at the milestone
 handoff so the owner can review them personally.

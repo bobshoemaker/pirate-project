@@ -8,6 +8,16 @@ export function servicePrice(s, stats = s.stats) {
   const spares = Math.max(0, (stats?.jury || 0) - (s.spares || 0));
   return missing || spares ? Math.max(SERVICE_PRICE, Math.ceil(missing * CREW_PRICE + spares * SERVICE_PRICE)) : 0;
 }
+/** What the yards ask for a whole hull, from a wreck: the port yards' rate for hull damage. */
+export const REPAIR_RATE = 200;
+/**
+ * At home: the fee to make her whole. Your own carpenters patch the hull up to `patch` (the shipyard's patch level)
+ * and her rigging and guns for nothing, so only the hull above that is paid for.
+ */
+export function repairPrice(s, patch = 0) {
+  const missing = 100 - Math.max(s.hull, patch);
+  return missing >= 0.5 ? Math.max(10, Math.round(missing / 100 * REPAIR_RATE)) : 0;
+}
 export const OWNED_CLASSES = ['sloop', 'brig', 'frigate'];
 export const vessel = (profile, id = profile.fleet.activeId) => id === 'starter' ? profile.fleet.starter : profile.fleet.owned.find(v => v.id === id);
 const record = (id, cls, loadout = defaultLoadout(cls)) => ({ id, cls, loadout: structuredClone(loadout), cargo: {}, layout: [], condition: null });

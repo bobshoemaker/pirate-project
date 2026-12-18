@@ -11,7 +11,7 @@ import { initTraders, contractById } from './traders.js';
 import { deed } from './deeds.js';
 import { initInventory, inventoryCommand, fittedLots, cargoWeight, weight, add, exchange, syncLayout, raidLoot, cargoLoot, canPack, cleanBag, LOOT_REACH, LOOT_SPEED, SEARCH_TIME, lootBlocked, searchedBy, lootBox, spendAmmo, ammoLeft, putLot, debugItem, ITEMS, gradeName, goldEntries, bagOf, boxOf, footprint, entryId, turnEntry } from './inventory.js';
 import { holdOf, holdValue, holdEmpty, lootValue, lotsIn, entriesOf, dropCrates, crateCount, loseCoin, sourceOf, holdBlocked, openHolds, takeOneLot, SUNK_LOSS } from './plunder.js';
-import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, saleBlocked, resaleValue } from './fleet.js';
+import { initFleet, vessel, bindVessel, snapshotVessel, buyVessel, beginLoss, fleetSummary, servicePrice, repairPrice, saleBlocked, resaleValue } from './fleet.js';
 import { putLot as stowLot, isGold as goldLot, entryLeft as lotLeft, stowGold, debugItem as debugPiece } from './inventory.js';
 import polys from '../../assets/chart.js';
 import manifest from '../../assets/manifest.js';
@@ -863,6 +863,21 @@ export class World {
     s.crew=s.crewMax; s.wounded=0; s.spares=s.stats.jury;
     snapshotVessel(p);
     say('Crew and fitted spares replenished. Hull and system damage are unchanged.');
+  }
+
+  /** The yard at home, for a fee: her hull made whole past what the carpenters patch, and rigging, guns and anchors with it. Crew, cargo, sail and ammo stay as they are. */
+  repairVessel(p, say) {
+    const s = p.ship, prof = p.profile;
+    if (!p.inside || this.bases.get(p.atBase)?.owner !== prof.uid || s.sinking || prof.fleet.pendingLoss) return say('Repair your active vessel at your shipyard');
+    const cost = repairPrice(s, this.bases.get(p.atBase).stats.patch);
+    if (cost <= 0) return say(s.hull < 100 || s.rigging < 1 ? 'Patch her: your own carpenters do that for nothing' : 'She is sound');
+    if (prof.gold < cost) return say(`Repairs cost ${cost} gold`);
+    prof.gold -= cost;
+    const keep = { crew: s.crew, wounded: s.wounded, cargo: s.cargo, x: s.x, y: s.y, heading: s.heading, sail: s.sail, ammo: s.ammo };
+    s.refit(keep.x, keep.y, keep.heading);
+    Object.assign(s, { crew: keep.crew, wounded: keep.wounded, cargo: keep.cargo, sail: keep.sail, ammo: keep.ammo, set: [keep.sail >= 1 ? 1 : 0, keep.sail >= 2 ? 1 : 0] });
+    snapshotVessel(p);
+    say(`Repaired for ${cost} gold. Hull, rigging and guns are sound.`);
   }
 
   acquireVessel(p, cls, say) {
@@ -2195,7 +2210,7 @@ export class World {
       ship: s.state(), ack: p.ack, atPort: p.atPort, outlaw: isOutlaw(s, this.t) ? Math.ceil(Math.min(s.outlawUntil - this.t, 1e6)) : 0, outlawVoyage: !!this.map && isOutlaw(s, this.t),
       sides: sidesSummary(p.profile),
       name: p.profile.name, origin: p.profile.origin || null, voice: p.profile.voice || 'm', voyages: p.profile.voyages || null, faction: p.profile.faction, gold: p.profile.gold, standing: p.profile.standing,
-      repair: Math.round(s.wear * 400), serviceCost: servicePrice(s),
+      repair: Math.round(s.wear * 400), serviceCost: servicePrice(s), repairCost: p.inside ? repairPrice(s, this.bases.get(p.atBase)?.stats.patch) : 0,
       inside: !!p.inside,
       fleet: fleetSummary(p, guns),
       purchaseRevision: p.profile.purchaseRevision || 0, traders: p.profile.traders, rares: p.profile.rares,

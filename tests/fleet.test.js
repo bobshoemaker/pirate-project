@@ -92,3 +92,20 @@ test('unfitted spare resource cannot rig a mast and parked vessel service is iso
  cmd('selectShip',other);const parked=structuredClone(p.profile.fleet.owned[0]);p.ship.crew=10;cmd('service');assert.equal(p.ship.crew,20);assert.deepEqual(p.profile.fleet.owned[0],parked);
  cmd('selectShip','v1');assert.equal(p.ship.crew,17);assert.equal(p.ship.spares,1);assert.equal(p.ship.felled[mast],true);
 });
+
+test('paid repair at home: hull past the patch level for a fee, everything else kept; refused when sound, poor or away',()=>{
+ const {w,p,cmd}=setup({loadout:defaultLoadout('sloop')});
+ const patch=w.bases.get(p.atBase).stats.patch;assert.ok(patch<100);
+ p.ship.hull=40;p.ship.crew=12;p.ship.wounded=3;p.ship.ammo='chain';for(const rig of p.ship.rigs)rig.hp=50;
+ const price=Math.round((100-patch)/100*200);assert.equal(w.me(p).repairCost,price);
+ p.profile.gold=price-1;cmd('repair');assert.equal(p.ship.hull,40);assert.equal(p.profile.gold,price-1);
+ p.profile.gold=price+5;cmd('repair');assert.equal(p.profile.gold,5);assert.equal(p.ship.hull,100);assert.equal(p.ship.rigging,1);
+ assert.equal(p.ship.crew,12);assert.equal(p.ship.wounded,3);assert.equal(p.ship.ammo,'chain');
+ assert.equal(w.me(p).repairCost,0);cmd('repair');assert.equal(p.profile.gold,5);
+ // the yard's fee only for the hull above what her own carpenters patch: below it, the price stops growing
+ p.ship.hull=patch+10;assert.equal(w.me(p).repairCost,20*2);
+ // the repair is kept when she is saved and comes back
+ p.profile.gold=100;cmd('repair');w.checkpoint(p);const {p:q}=setup(JSON.parse(JSON.stringify(p.profile)));assert.equal(q.ship.hull,100);
+ // not at sea
+ p.ship.hull=50;w.command(p.id,{c:'exit'});assert.equal(w.me(p).repairCost,0);cmd('repair');assert.equal(p.ship.hull,50);assert.equal(p.profile.gold,60);
+});

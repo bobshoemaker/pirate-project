@@ -86,6 +86,20 @@ export class MapView extends Opening {
     super(el, world);
     this.fill = [0.94, 0.88];      // leave the edges of the screen to the game going on behind it
     this.live = { ports: [], me: null, bases: [], mine: null };
+    // a voyage's key folds away to a small slip: pointing at it (or focusing it) opens it, and a click keeps it open
+    // till the next. The chart lets the pointer through to the game behind it; only this button over the key takes it
+    this.keyOpen = false; this.keyPinned = false;
+    const hit = this.keyHit = document.createElement('button');
+    hit.type = 'button'; hit.className = 'keyhit'; hit.hidden = true;
+    hit.setAttribute('aria-label', 'Chart key: what the marks mean');
+    hit.setAttribute('aria-expanded', 'false');
+    const open = (v) => { this.keyOpen = v; this.drawPins(); };
+    hit.addEventListener('pointerenter', () => open(true));
+    hit.addEventListener('pointerleave', () => open(false));
+    hit.addEventListener('focus', () => open(true));
+    hit.addEventListener('blur', () => open(false));
+    hit.addEventListener('click', (e) => { e.stopPropagation(); this.keyPinned = !this.keyPinned; if (!this.keyPinned) this.keyOpen = false; this.drawPins(); });
+    el.querySelector('.sheet').append(hit);
   }
 
   get open() { return !this.el.hidden; }
@@ -132,6 +146,7 @@ export class MapView extends Opening {
     if (!this.W || !this.live) return;
     const { ports, me, bases, mine } = this.live;
     const pix = new Pix(this.W, this.H);
+    if (!this.world.voyage && this.keyHit) this.keyHit.hidden = true;
     const P = (x, y) => { const [a, b] = this.at(x, y); return [Math.round(a), Math.round(b)]; };
     this.routes(pix, P);
     if (this.world.voyage) { this.voyagePins(pix, P, me); return; }
@@ -220,7 +235,8 @@ export class MapView extends Opening {
     for (const m of marks) this.wayMark(pix, m);
     // the key clear of the ways out and of her (a ringed ship 22 px round)
     const ship = me ? (([x, y]) => [{ x: x - 26, y: y - 26, w: 52, h: 52 }])(P(me.x, me.y)) : [];
-    this.voyageKey(pix, [...marks.map((m) => m.arrow), ...ship]);
+    const names = sites.filter((q) => q.kind !== 'tribe' || this.world.found?.has(q.id)).map((q) => { const [x, y] = P(q.fx, q.fy); return { x: x - 5, y: y - 8, w: measure(q.name.toUpperCase(), 8, 0) + 14, h: 22 }; });
+    this.voyageKey(pix, [...marks.map((m) => m.arrow), ...(this.titleBox ? [this.titleBox] : [])], names, marks.map((m) => ({ x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r })), ship);
     this.treasurePin(pix, P, edges);
     if (me) {
       const [x, y] = P(me.x, me.y);
@@ -286,22 +302,58 @@ export class MapView extends Opening {
   }
 
   /**
-   * The key to a voyage's chart, in a corner clear of the ways out (not the top left, where its title is): how a way
+   * The key to a voyage's chart, in a corner clear of the ways out and of its title, or wherever it hides least: how a way
    * out is marked and what getting out by one takes, and your ship and the trade routes.
    */
-  voyageKey(pix, keepOff) {
-    const rows = [['open', `WAY OUT: HOLD ${EXIT_TIME} S INSIDE`], ['closing', 'CLOSING SOON'], ['closed', 'CLOSED'], ['ship', 'YOUR SHIP'], ['route', 'TRADE ROUTE']];
-    const lh = 13, w = Math.max(...rows.map((r) => measure(r[1], 8, 0))) + 30, h = rows.length * lh + 6;
+  voyageKey(pix, keepOff, names = [], rings = [], her = []) {
+    // folded, a slip with the three arrows on it and KEY; open, every mark and what getting out takes (on a line of its
+    // own under the first, faded, so the key stays narrow)
+    const rows = [['open', 'WAY OUT', `HOLD ${EXIT_TIME} S INSIDE`], ['closing', 'CLOSING SOON'], ['closed', 'CLOSED'], ['ship', 'YOUR SHIP'], ['route', 'TRADE ROUTE']];
+    const lh = 13, sub = 9, w = Math.max(...rows.flatMap((r) => r.slice(1).map((l) => measure(l, 8, 0)))) + 30;
+    const h = rows.length * lh + rows.filter((r) => r[2]).length * sub + 6;
+    const tw = 3 * 13 + measure('KEY', 8, 1) + 16, th = 14;
     const { W, H, B } = this, m = B + 5;
     const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const spots = [[W - m - w, m], [W - m - w, H - m - h], [m, H - m - h]].map(([x, y]) => ({ x, y, w, h }));
-    const at = spots.find((b) => !keepOff.some((q) => over(b, q))) || spots[0];
-    const x0 = at.x, y0 = at.y, x1 = x0 + w, y1 = y0 + h;
+    // the slip in a corner clear of the arrows, the title, her, the names of places and the rings of the ways out; else
+    // wherever on the chart hides least: never an arrow or the title if it can help it, then as few names as it can,
+    // then rings, the rose and the chart's own names (this.taken), and over land rather than sea. That place is worked
+    // out once for the chart (her ship goes over it, so she never hides under it), so it does not wander as she sails
+    const corners = [[W - m - tw, m], [W - m - tw, H - m - th], [m, H - m - th]].map(([x, y]) => ({ x, y, w: tw, h: th }));
+    const hides = (b) => (keepOff.some((q) => over(b, q)) ? 1000 : 0) + names.filter((q) => over(b, q)).length * 10 + rings.filter((q) => over(b, q)).length * 5;
+    let at = corners.find((b) => !hides(b) && !her.some((q) => over(b, q)));
+    const fit = `${W}x${H}:${names.length}`;
+    if (!at && this.keyAt?.fit === fit) at = this.keyAt.at;
+    if (!at) {
+      const { dm } = this, drawn = this.taken || [];
+      const wet = (b) => { let n = 0, k = 0; for (let y = b.y; y <= b.y + th; y += 4) for (let x = b.x; x <= b.x + tw; x += 4) { k++; if (dm[y * W + x] > 0) n++; } return n / k; };
+      let best = Infinity;
+      for (let y = m; y <= H - m - th; y += 4) for (let x = m; x <= W - m - tw; x += 4) {
+        const b = { x, y, w: tw, h: th }, c = hides(b) + drawn.filter((q) => over(b, q)).length * 10 + wet(b) * 4;
+        if (c < best) { best = c; at = b; }
+      }
+      at ||= corners[0];
+      this.keyAt = { fit, at };
+    }
+    const open = this.keyOpen || this.keyPinned;
+    // open, it grows from the slip's corner toward the middle of the chart
+    const box = open ? {
+      x: Math.max(m, Math.min(W - m - w, at.x + tw / 2 > W / 2 ? at.x + tw - w : at.x)),
+      y: Math.max(m, Math.min(H - m - h, at.y + th / 2 > H / 2 ? at.y + th - h : at.y)), w, h,
+    } : at;
+    const x0 = Math.round(box.x), y0 = Math.round(box.y), x1 = x0 + box.w, y1 = y0 + box.h;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
     pix.line(x0, y0, x1, y0, C.ink); pix.line(x0, y1, x1, y1, C.ink); pix.line(x0, y0, x0, y1, C.ink); pix.line(x1, y0, x1, y1, C.ink);
     pix.line(x0 + 1, y1 + 1, x1 + 1, y1 + 1, C.edge); pix.line(x1 + 1, y0 + 1, x1 + 1, y1 + 1, C.edge);
-    rows.forEach(([kind, label], i) => {
-      const cy = y0 + 9 + i * lh, ix = x0 + 11;
+    this.placeKeyHit({ x: x0, y: y0, w: box.w + 2, h: box.h + 2 }, open);
+    if (!open) {
+      ['open', 'closing', 'closed'].forEach((kind, i) => this.wayArrow(pix, x0 + 13 + i * 13, y0 + 7, 1, 0, kind === 'closed' ? C.red : kind === 'closing' ? C.none : C.green, kind === 'closed', 9, 3));
+      text(pix, 'KEY', x0 + 3 * 13 + 7, y0 + 7, { align: 'left', col: C.ink, halo: null, spacing: 1 });
+      return;
+    }
+    let cy = y0 + 9 - lh;
+    rows.forEach(([kind, label, more]) => {
+      cy += lh;
+      const ix = x0 + 11;
       if (kind === 'open' || kind === 'closing' || kind === 'closed') {
         this.wayArrow(pix, ix + 6, cy, 1, 0, kind === 'closed' ? C.red : kind === 'closing' ? C.none : C.green, kind === 'closed', 11, 4);
       } else if (kind === 'ship') {
@@ -309,7 +361,18 @@ export class MapView extends Opening {
         if (top) this.shipFrom(pix, top, ix + 1, cy, 1, 0, 15 / top.h); else this.pointer(pix, ix, cy, 1, 0);
       } else for (let d = -6; d <= 6; d += 3) pix.plot(ix + d, cy, ROUTE);
       text(pix, label, x0 + 23, cy, { align: 'left', col: C.ink, halo: null });
+      if (more) { cy += sub; text(pix, more, x0 + 23, cy, { align: 'left', col: C.faded, halo: null }); }
     });
+  }
+
+  /** The button over the key, in screen pixels over the chart's own (b, in the chart's pixels). */
+  placeKeyHit(b, open) {
+    const hit = this.keyHit, s = this.pins.offsetWidth / this.W || 1;
+    if (!hit) return;
+    hit.hidden = false;
+    Object.assign(hit.style, { left: b.x * s + 'px', top: b.y * s + 'px', width: b.w * s + 'px', height: b.h * s + 'px' });
+    hit.setAttribute('aria-expanded', String(open));
+    hit.title = open ? (this.keyPinned ? 'Click to fold the key away' : 'Click to keep the key open') : '';
   }
 
   /**

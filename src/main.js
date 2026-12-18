@@ -48,7 +48,7 @@ import { placeHamlets, Flotsam, pickPoi, describePoi, poiCard } from './client/p
 import { shipCard } from './client/shipcard.js';
 import { MARKETS, PATCH_SECS, TRIBE, salePrice, buyPrice } from './sim/settlements.js';
 import { WRECK_REACH, WRECK_SPEED } from './sim/salvage.js';
-import { ITEMS, debugItems } from './sim/inventory.js';
+import { ITEMS, debugItems, iconFor } from './sim/inventory.js';
 import { Opening } from './client/opening.js';
 import { askOrigin } from './client/hail.js';
 import { ORIGINS, origin as originOf, voiceOf } from './sim/origins.js';
@@ -2133,37 +2133,44 @@ function siteSection(q) {
       const purse = coinAboard() + (profile.gold || 0), wants = q.wants || [];
       const nameOf = (id) => esc(ITEMS[id].name.toLowerCase());
       html += `<p>${wants.length ? `Short of ${wants.map(nameOf).join(', ')}: they pay well for those.` : 'They will buy what you carry, and sell what they have.'}</p>`;
-      // Selling and buying are the same tile, two to a row: the thing, what it comes to, how many, and an All at its end
-      // where there is more than one. The money tells them apart: what you'd be paid in green (+), what you'd pay in red (−).
+      // Selling and buying are the same tile, two to a row: the thing's picture and name, what it comes to, how many, and
+      // an All at its end where there is more than one. The money tells them apart: what you'd be paid in green (+), what
+      // you'd pay in red (−), each by a gold piece. `off` is why it can't be done, shown on the tile when it is grayed.
+      const coin = '<i class="coin" aria-hidden="true"></i>';
       const tile = (side, id, price, count, note, cmd, all, off) => {
-        const name = esc(ITEMS[id].name), what = side === 'sell' ? `Sell one for ${price} gold` : `Buy one for ${price} gold`;
-        return `<div class="deal ${side}"><button class="main" data-cmd='${JSON.stringify(cmd)}' title="${what}"${off ? ' disabled' : ''}>`
-          + `<span class="name">${name}</span><span class="terms"><b>${side === 'sell' ? '+' : '−'}${price}</b> · ${note}</span></button>`
-          + (count > 1 ? `<button class="all" data-cmd='${JSON.stringify(all)}' title="${side === 'sell' ? 'Sell' : 'Buy'} all ${count}"${off ? ' disabled' : ''}>All ${count}</button>` : '') + '</div>';
+        const name = esc(ITEMS[id].name), what = off || (side === 'sell' ? `Sell one for ${price} gold` : `Buy one for ${price} gold`);
+        const each = side === 'sell' ? `Sell all ${count}` : `Buy all ${count}, or as many as you can pay for`;
+        return `<div class="deal ${side}${off ? ' off' : ''}"><button class="main" data-cmd='${JSON.stringify(cmd)}' title="${esc(what)}"${off ? ' disabled' : ''}>`
+          + `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`
+          + `<span class="name">${name}</span><span class="terms">${coin}<b>${side === 'sell' ? '+' : '−'}${price}</b> · ${note}</span></button>`
+          + (count > 1 ? `<button class="all" data-cmd='${JSON.stringify(all)}' title="${esc(off || each)}"${off ? ' disabled' : ''}>All ${count}</button>` : '') + '</div>';
       };
       const sells = Object.entries(bag).filter(([id, n]) => n > 0 && salePrice(q, id) > 0)
         .sort(([a], [b]) => (wants.includes(b) - wants.includes(a)) || salePrice(q, b) - salePrice(q, a));
       html += '<div class="market">';
-      html += `<h3><span>Sell to them</span><em>${Math.round(q.loot)} in their strongbox</em></h3>`;
+      html += `<h3><span>Sell to them</span><em>${coin}${Math.round(q.loot)} in their strongbox</em></h3>`;
       if (sells.length) {
         html += '<div class="deals">';
         for (const [id, n] of sells) {
           const price = salePrice(q, id);
           html += tile('sell', id, price, n, `${n} aboard${wants.includes(id) ? ' · <i>wanted</i>' : ''}`,
-            { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'sell', item: id, n }, price > q.loot);
+            { c: 'deal', site: q.id, act: 'sell', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'sell', item: id, n }, price > q.loot && `Their strongbox holds only ${Math.round(q.loot)} gold`);
         }
         html += '</div>';
+        if (sells.some(([id]) => salePrice(q, id) > q.loot)) html += `<p class="hint">The grayed ones are worth more than their strongbox holds.</p>`;
       } else html += '<p class="hint">Nothing in your hold they want to buy.</p>';
       // what they sell: the same tiles, with how many they have left
       const stock = Object.entries(q.stock || {}).filter(([, n]) => n > 0);
-      html += `<h3><span>Buy from them</span><em>you have ${Math.floor(purse)}</em></h3>`;
+      html += `<h3><span>Buy from them</span><em>you have ${coin}${Math.floor(purse)}</em></h3>`;
       if (stock.length) {
         html += '<div class="deals">';
         for (const [id, n] of stock) {
           const price = buyPrice(q, id);
-          html += tile('buy', id, price, n, `${n} left`, { c: 'deal', site: q.id, act: 'buy', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'buy', item: id, n }, purse < price);
+          html += tile('buy', id, price, n, `${n} left`, { c: 'deal', site: q.id, act: 'buy', item: id, n: 1 }, { c: 'deal', site: q.id, act: 'buy', item: id, n }, purse < price && `You have ${Math.floor(purse)} gold; one costs ${price}`);
         }
-        html += '</div><p class="hint">You pay with the coin in your hold first, then your purse.</p>';
+        html += '</div>';
+        if (stock.some(([id]) => buyPrice(q, id) > purse)) html += `<p class="hint">The grayed ones cost more than you have.</p>`;
+        html += '<p class="hint">You pay with the coin in your hold first, then your purse.</p>';
       } else html += '<p class="hint">They have nothing to sell just now.</p>';
       if (m.hire) {
         const room = Math.max(0, Math.floor(sh.crewMax - sh.crew)), can = Math.min(room, q.people, Math.floor(purse / m.hire));
@@ -2179,7 +2186,7 @@ function siteSection(q) {
     }
     if (!task && !q.raider) {
       html += btn(near ? `Raid it · land an armed party · ${k.storm} s` : 'Bring her in closer to raid', { c: 'land' }, 'crown', !near || !slow);
-      html += `<p class="hint">About ${Math.round(q.loot)} in its strongbox, but its people fight, and once you raid it no village or town on this coast will deal with you.</p>`;
+      html += `<p class="hint">About <i class="coin" aria-hidden="true"></i>${Math.round(q.loot)} in its strongbox, but its people fight, and once you raid it no village or town on this coast will deal with you.</p>`;
     }
     return html;
   }
@@ -2595,7 +2602,7 @@ function coinAboard() { return goldIn(profile?.inventory?.layout?.cargo); }
 function drawBase() {
   const b = profile.base, other = b?.other, raid = profile.raid;
   const cargo = Math.round(profile.ship.cargo), room = Math.round(profile.ship.holdMax - profile.ship.cargo);
-  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.faction,
+  const key = ['base', profile.atBase, b?.warehouse, profile.vault, cargo, profile.ship.holdMax, other?.stores, other?.cool, raid?.left, Math.round(profile.ship.hull / 10), profile.repairCost, Math.round((profile.ship.sailHealth ?? 1) * 20), profile.faction,
     profile.gold, JSON.stringify(b?.lv), b?.build?.id, b?.build?.left, b?.max, profile.vaultMax,
     profile.inside, inside?.panelKey(), JSON.stringify(b?.layout)].join(':');
   if (key === harbourState) return;

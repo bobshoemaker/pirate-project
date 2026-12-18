@@ -912,6 +912,7 @@ function performCommand(world, p, msg, say) {
   if (!p.inside) return say('Return to your hideout to manage the stash and equipment');
 
   if (msg.action === 'service') return world.serviceVessel(p, say);
+  if (msg.action === 'repair') return world.repairVessel(p, say);
   if (['buy','sell','ship','claim','show'].includes(msg.action)) return traderCommand(world,p,msg,say);
   if (msg.action === 'selectShip') return world.selectVessel(p, msg.item, say);
   if (msg.action === 'sellShip') return world.sellVessel(p, msg.item, say);

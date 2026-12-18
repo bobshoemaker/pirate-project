@@ -367,8 +367,12 @@ export class Yard {
     let html = '<h2>Your hideout</h2><p>Choose a building or your ship.</p>';
     html += '<button data-place="ship">Ship loadout</button><button data-place="store" class="alt">Storehouse</button>';
     if (b && (profile.ship.hull < b.patch || profile.ship.sailHealth < 1 || b.patch === 100 && profile.repair > 0)) {
-      html += btn(profile.ship.hull < b.patch ? `Patch hull to ${b.patch}%` : 'Patch ship', { c: 'patch' });
+      html += btn(profile.ship.hull < b.patch ? `Patch hull to ${b.patch}% · free` : 'Patch ship · free', { c: 'patch' });
     }
+    // past what her own carpenters can do: the yard makes her whole, for a fee
+    const cost = profile.repairCost || 0;
+    if (cost > 0) html += btn(`Repair to 100% · ${cost} gold`, { c: 'inventory', action: 'repair' }, '', cost > profile.gold)
+      + (cost > profile.gold ? `<p class="hint">Need ${cost - profile.gold} more gold</p>` : '');
     html += `<details class="yard-traders"><summary>Traders</summary><div class="places">${merchants}</div></details>`;
     const sides = PLACES.filter((p) => p.kind === 'side' || p.kind === 'tally').map((p) =>
       `<button data-place="${p.id}" class="place"><b>${esc(title(p))}</b><small>${esc(sub(p))}</small></button>`).join('');

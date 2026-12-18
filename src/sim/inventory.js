@@ -848,7 +848,9 @@ function performCommand(world, p, msg, say) {
       // the last thing out of a crate adrift: it is gone, as when taken (a wreck's crate and a ship's hold stay, empty)
       if (crate && msg.bag === 'loot' && !Object.keys(crate.items).length && !crate.ship && !crate.wreck) world.crates.delete(crate.id);
     }
-    return say(`${n} put in`);
+    // (and what stays behind is said: a lot only holds so many)
+    const d = item(entryId(b)), rest = entryLeft(a) - n, what = isGold(entryId(b)) ? 'a pile' : 'a lot';
+    return say(rest > 0 ? `${n} put in: ${what} holds ${d.count} ${d.unit}, so ${rest} stay${rest === 1 ? 's' : ''} where ${rest === 1 ? 'it was' : 'they were'}` : `${n} put in`);
   }
   if (msg.action === 'split') {
     // split some off a lot into a smaller one, in the first clear space

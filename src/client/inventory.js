@@ -122,7 +122,7 @@ function coolRing(cool, why) {
 export class Inventory {
   constructor(send, guns) {
     this.send = send; this.guns = guns; this.open = false; this.key = '';
-    this.selected = null; this.dragSource = null; this.tab = 'stash'; this.page = 0; this.notice = '';
+    this.selected = null; this.dragSource = null; this.tab = 'stash'; this.page = 0;
     this.root = document.createElement('section'); this.root.id = 'inventory'; this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Ship inventory'); this.root.setAttribute('role', 'dialog');
     // the ledger is laid on parchment in a gilt frame: the frame is a canvas of its own, the pages are redrawn inside it
@@ -162,18 +162,24 @@ export class Inventory {
       if (e.repeat && e.key==='Enter' && e.target.closest('.stock-tile')) e.preventDefault();
     });
     this.root.addEventListener('focusout', e => { if (e.target===this.popFor) this.hidePop(); });
-    this.root.addEventListener('pointerleave', () => this.lookAt(null));
+    this.root.addEventListener('pointerleave', () => { this.lookAt(null); this.droppedAt = null; });
     // Over a thing, a card tells you about it (popItem), its top left corner at the pointer and following it; it goes
     // when the pointer leaves, presses or starts to drag.
-    this.root.addEventListener('pointerover', (e) => {
+    // (Not where something was just dropped, though: the pointer rests on what it dropped on, and a card there would
+    // cover what the drop says. It comes once the pointer moves on.)
+    const hover = (e) => {
       const el = e.target.closest?.('.item-cell[data-item], .fitting[data-item], .stock-tile, [data-tip]');
       if (el === this.popFor) return;
       this.hidePop();
-      if (!el || this.dragSource || e.pointerType === 'touch' || el.matches('.selected') || this.dialog?.open) return;
+      if (!el || this.dragSource || this.droppedAt || e.pointerType === 'touch' || el.matches('.selected') || this.dialog?.open) return;
       this.popFor = el; this.popAt = [e.clientX, e.clientY]; this.popAbove = false;
       this.popTimer = setTimeout(() => this.showTip(el), 120);
+    };
+    this.root.addEventListener('pointerover', hover);
+    this.root.addEventListener('pointermove', (e) => {
+      if (this.droppedAt && Math.hypot(e.clientX - this.droppedAt[0], e.clientY - this.droppedAt[1]) > 10) { this.droppedAt = null; hover(e); }
+      if (this.popFor && !this.dragSource) { this.popAt = [e.clientX, e.clientY]; this.placePop(); }
     });
-    this.root.addEventListener('pointermove', (e) => { if (this.popFor && !this.dragSource) { this.popAt = [e.clientX, e.clientY]; this.placePop(); } });
     this.root.addEventListener('pointerout', (e) => { if (this.popFor && !this.popFor.contains(e.relatedTarget)) this.hidePop(); });
     this.root.addEventListener('pointerdown', () => this.hidePop());
     this.root.addEventListener('wheel', () => this.hidePop(), { passive: true });
@@ -208,7 +214,7 @@ export class Inventory {
         const target = this.dropAt(e.clientX, e.clientY);
         // marked red where it would go: it won't, and the knock says so now rather than when the server refuses
         if (e.type === 'pointerup' && target && this.root.querySelector('.drop-ghost.blocked')) this.onSound?.('deny');
-        if (e.type === 'pointerup' && target) this.drop(this.dragSource, target);
+        if (e.type === 'pointerup' && target) { this.drop(this.dragSource, target); this.droppedAt = [e.clientX, e.clientY]; }
         this.suppressClick = true;      // the click that ends a drag is not a click; a drag that ends in none must not eat the next
         setTimeout(() => { this.suppressClick = false; }, 0);
       }
@@ -586,11 +592,8 @@ export class Inventory {
     }
     return computeStats(next, this.guns(next.cls)).problems?.[0] || null;
   }
-  /** Something the server said, while the ledger is open: in its footer, where it is seen (the toast is under it). */
-  tell(text) {
-    if (!this.open || !text) return;
-    this.notice = text; this.key = ''; this.update(this.profile);
-  }
+  /** Something to tell the captain about what she just did in the ledger: in the toast at the foot of the screen, over the ledger. */
+  tell(text) { if (text) this.onTell?.(text); }
   /**
    * A lot dropped on another of its line that has room for more: as much as fits goes into it, the rest stays where it
    * was. Within the hold, the stash or the loot box, or between the hold and the stash (at home) or the box.
@@ -628,25 +631,27 @@ export class Inventory {
       return reviewOrder(this,order);
     }
     if (target?.target === 'quick') {     // onto the quick bar: its key uses one of these; nothing moves
-      if (!this.onQuick?.(Number(target.index), source.item)) { this.onSound?.('deny'); this.notice = 'Only things to use go on the quick bar.'; this.key = ''; }
+      if (!this.onQuick?.(Number(target.index), source.item)) { this.onSound?.('deny'); this.tell('Only things to use go on the quick bar.'); }
+      this.selected = null;     // (picked up to drag, not chosen: its card is not wanted after)
       return;
     }
     target = this.pieceUnder(source, target);
     if (this.partDrop(source, target)) {
       const why = !this.profile?.inside && (source.source !== 'cargo' || target.target !== 'cargo') ? 'At sea, parts are fitted in the hold' : fitWhy(target.item, source.item);
-      if (why) { this.onSound?.('deny'); this.notice = why; this.key = ''; this.update(this.profile); return; }
+      if (why) { this.onSound?.('deny'); this.tell(why); this.update(this.profile); return; }
       this.command({ action: 'fitPart', bag: target.target, index: Number(target.index), part: source.item, partBag: source.source, partIndex: source.index });
-      this.selected = { item: target.item, source: target.target, index: Number(target.index), keep: true }; this.notice = ''; this.key = '';
+      this.selected = { item: target.item, source: target.target, index: Number(target.index), keep: true }; this.key = '';
       return;
     }
     if (this.mergeTarget(source, target)) {
       const loot = source.source === 'loot' || target.target === 'loot';
       this.command({ action: 'merge', bag: source.source, into: target.target, from: source.index, to: Number(target.index), ...(loot ? { crate: this.crate } : {}) });
+      this.selected = null; this.key = '';
       return;
     }
-    if (!this.accepts(source, target)) { this.onSound?.('deny'); this.notice = 'That item does not fit here.'; this.key = ''; return; }
+    if (!this.accepts(source, target)) { this.onSound?.('deny'); this.tell('That item does not fit here.'); return; }
     const why = this.fitProblem(source, target);
-    if (why) { this.onSound?.('deny'); this.notice = why; this.key = ''; this.update(this.profile); return; }
+    if (why) { this.onSound?.('deny'); this.tell(why); this.update(this.profile); return; }
     if (source.source === 'loot' && target.target === 'loot') {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'arrange', crate: this.crate, from: source.index, to: Number(target.index), turned: !!turned });
@@ -667,7 +672,7 @@ export class Inventory {
       const turned = this.dragSource === source ? this.dragTurned : source.turned;
       this.command({ action: 'move', source: source.source, destination: target.target, from: source.index, to: Number(target.index), turned: !!turned });
     }
-    this.selected = null; this.notice = ''; this.key = '';
+    this.selected = null; this.key = '';
   }
   command(cmd) { this.send({ c: 'inventory', ...cmd }); }
   click(e) {
@@ -744,7 +749,7 @@ export class Inventory {
     const again = this.selected && d.item === this.selected.item && d.source === this.selected.source && (d.source === 'equipped' || Number(d.index) === this.selected.index);
     // Every item can be inspected, even when no action is currently possible.
     this.selected = d.item && !again ? this.source(d) : null;
-    this.notice = ''; this.key = ''; this.update(this.profile);
+    this.key = ''; this.update(this.profile);
   }
   /** Open the ledger on a crate's box: a search just done, or a searched crate clicked on the water. */
   showLoot(id, p = this.profile) {
@@ -1053,7 +1058,7 @@ export class Inventory {
       const now = entryId(from?.[picked.index]);
       if (picked.keep && now && plainItem(now) === plainItem(picked.item)) picked.item = now; else this.selected = null;
     }
-    const key = JSON.stringify([inv, p.fleet, this.confirmSale, p.traders, p.rares, this.category, this.destination, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, this.notice, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
+    const key = JSON.stringify([inv, p.fleet, this.confirmSale, p.traders, p.rares, this.category, this.destination, this.trader, this.traderSection, home, p.gold, s.ammo, s.sailHealth, s.rigHp, s.itemCargoWeight, s.cargo, s.crew, s.crewMax, s.spares, s.loadout, Math.ceil(s.hull), Math.ceil(s.boostLeft), Math.ceil(s.repairCooldown), ...['grogLeft', 'smokeLeft', 'douseLeft', 'mendCooldown', 'tallowLeft', 'kegCooldown'].map((k) => Math.ceil(s[k] || 0)), s.wounded, Object.keys(CONSUMABLES).map((id) => useBlocked(id, s, home)), p.atBase, this.tab, this.page, this.selected, home ? null : [this.crate, Math.abs(s.speed || 0) <= LOOT_SPEED, (p.nearbyLoot || []).map((c) => [c.id, c.source, c.searched, c.items, c.box, c.left != null])]]);
     if (key === this.key) return; this.key = key;
     this.hidePop();         // what it was about may be redrawn or gone
     const active = document.activeElement?.closest('#inventory button');
@@ -1172,7 +1177,7 @@ export class Inventory {
       if (focusIndex >= 0) summaries(P.inspector)[focusIndex]?.focus({preventScroll:true});
       if (scroll) P.inspector.firstElementChild.scrollTop = scroll;
     }
-    P.footer.innerHTML = `<span role="status" class="${this.notice ? 'notice' : ''}">${this.notice ? esc(this.notice) : home ? 'Only fitted equipment and cargo leave with you.' : 'Reach an open exit to bring your cargo home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
+    P.footer.innerHTML = `<span>${home ? 'Only fitted equipment and cargo leave with you.' : 'Reach an open exit to bring your cargo home.'}</span>${home ? button('Choose a voyage', 'launch', 'class="primary"') : ''}`;
     this.matchLootCells();
     standItems(this.root);
     this.fitSlots();

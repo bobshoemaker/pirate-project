@@ -653,7 +653,7 @@ function onEvent(ev) {
   if (ev.t === 'feed' || ev.t === 'toast') sound.message(ev);
   if (ev.t === 'feed') feedPush(ev.us, ev.text, ev.big, ev.n);
   else if (ev.t === 'toast') {
-    toast(ev.text); inventory?.tell(ev.text);
+    toast(ev.text);
     const pack = voyagePicker.querySelector('[data-pack]:disabled');
     if (voyagePicker.open && pack && ['Not enough cargo space', 'Not enough items', 'Unknown item'].includes(ev.text)) {
       pack.disabled = false; voyagePicker.querySelector('[data-sail]').disabled = false;
@@ -2861,6 +2861,7 @@ async function boot() {
   inventory = new Inventory((cmd) => net?.send({ t: 'cmd', ...cmd }), (cls) => manifest[CLASSES[cls].art].hull.guns.length);
   inventory.onLaunch = () => toggleVoyages();
   inventory.onSound = (what, id) => sound.loot[what]?.(id);     // 'lift' (an item id) and 'deny': what can't wait for the server's word
+  inventory.onTell = (text) => toast(text);                     // what the ledger has to say: at the foot of the screen, over it
   quick = new QuickBar({ use: (item) => net?.send({ t: 'cmd', c: 'inventory', action: 'use', item }), say: toast, sound: (what, id) => sound.loot[what]?.(id),
     pop: (el, x, y, again) => inventory?.hoverItem(el, x, y, again) });
   inventory.onQuick = (i, id) => quick.assign(i, id);           // a consumable dragged from the ledger onto a socket

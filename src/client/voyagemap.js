@@ -156,12 +156,14 @@ function paintChart() {
     for (let x = B; x < W - B; x++) if (x % 4 < 2) rule(x, y, C.red, 0.45);
   }
   { const y = yAt(0); for (let x = B; x < W - B; x++) { rule(x, y, C.ink, 0.55); if (x % 6 < 3) rule(x, y + 1, C.ink, 0.55); } }
-  const clear = (x, y) => sea(x, y, 2);
-  // ---- a compass rose out in the Western Ocean, its rhumb lines over the sea
+  const clear = (x, y) => sea(x, y, 2), ashore = (x, y) => ruled(x, y) && d[y * W + x] < -1;
+  // ---- a compass rose out in the Western Ocean, its rhumb lines over sea and (fainter) land
   const cx = 35, cy = yAt(0);          // on the Line, so its east and west rhumbs lie along it
   for (let i = 0; i < 16; i++) {
     const a = Math.PI * i / 8;
-    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, clear);
+    const col = i % 4 ? C.faded : C.red, al = i % 4 ? 0.22 : 0.32, far = [cx + 520 * Math.cos(a), cy + 520 * Math.sin(a)];
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), ...far, col, al, clear);
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), ...far, col, al * 0.7, ashore);
   }
   Opening.prototype.paintRose(pix, cx, cy, 22, true);
   // ---- waves on the open sea

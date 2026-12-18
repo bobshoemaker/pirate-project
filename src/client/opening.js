@@ -328,9 +328,16 @@ export class Opening {
       if (best && Math.hypot(best[0] - x, best[1] - y) < R + 10) continue;
       for (const [j, row] of SPRITES.wave.entries()) for (let i = 0; i < row.length; i++) if (row[i] === 'k') pix.plot(x + i, y + j, C.faded, 0.75);
     }
-    // the name, on a slip of paper along the top
+    // the name, on a slip of paper along the top: at the left, or along to the right, clear of the arrows of the ways
+    // out (drawn over the chart by the map view, src/client/map.js wayMarks), else along the bottom
     const name = this.world.voyage.name.toUpperCase(), w = measure(name, 8, 2) + 14;
-    const x0 = Math.round(B + 6), y0 = Math.round(B + 6);
+    const arrows = this.wayMarks ? this.wayMarks((x, y) => this.at(x, y).map(Math.round)).map((m) => m.arrow) : [];
+    const clear = (x, y) => arrows.every((a) => x > a.x + a.w + 3 || a.x > x + w + 3 || y > a.y + a.h + 3 || a.y > y + 16 + 3);
+    let x0 = Math.round(B + 6), y0 = Math.round(B + 6);
+    found: for (const y of [y0, Math.round(H - B - 6 - 16)]) {
+      for (let x = Math.round(B + 6); x + w <= W - B - 6; x += 4) if (clear(x, y)) { x0 = x; y0 = y; break found; }
+    }
+    this.titleBox = { x: x0, y: y0, w, h: 16 };
     for (let y = y0; y <= y0 + 14; y++) for (let x = x0; x <= x0 + w; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
     pix.line(x0, y0, x0 + w, y0, C.ink); pix.line(x0, y0 + 14, x0 + w, y0 + 14, C.ink); pix.line(x0, y0, x0, y0 + 14, C.ink); pix.line(x0 + w, y0, x0 + w, y0 + 14, C.ink);
     text(pix, name, x0 + w / 2, y0 + 7, { spacing: 2, col: C.red, halo: null });

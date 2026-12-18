@@ -101,8 +101,10 @@ const TREASURE_NAMES = ['San Felipe', 'Santa Rosa', 'Concepción', 'San Mateo', 
 const TREASURE_EVERY = 1;       // seconds between word of where she is, to every captain
 // Late in the voyage the ways out close one by one, the navy lying across them, till one is left: the first a quarter of
 // the voyage from the end (CLOSE_FIRST, within 3 to 7 minutes), the last 8% from it (no sooner than a minute and a half),
-// each told to everyone CLOSE_WARN seconds before. Which ones close is drawn at random.
+// each told to everyone CLOSE_WARN seconds before. Which ones close is drawn at random. KEEP_OPEN of them never close,
+// so a captain at the far end of the chart from one still has another to make for.
 const CLOSE_FIRST = 0.25, CLOSE_LAST = 0.08, CLOSE_WARN = 60;
+export const KEEP_OPEN = 2;
 
 const r1 = (v) => Math.round(v * 10) / 10;
 /** What a bag of goods fetches at home. */
@@ -708,15 +710,15 @@ export class Voyage extends World {
   }
 
   /**
-   * When each way out but one closes: in seconds of the voyage (edge.shut), warned (edge.warned) and then shut
+   * When each way out but KEEP_OPEN closes: in seconds of the voyage (edge.shut), warned (edge.warned) and then shut
    * (edge.closed). Spread from CLOSE_FIRST of the voyage from its end to CLOSE_LAST from it, in a random order.
    */
   scheduleClosings(on) {
     for (const e of this.edges) { e.shut = Infinity; e.warned = false; e.closed = false; }
-    if (!on || this.edges.length < 2) return;
+    if (!on || this.edges.length <= KEEP_OPEN) return;
     const first = Math.min(420, Math.max(180, this.length * CLOSE_FIRST), this.length * 0.5);   // (a short test voyage: half of it)
     const last = Math.min(first, Math.max(Math.min(90, first), this.length * CLOSE_LAST));
-    const order = this.edges.slice().sort(() => Math.random() - 0.5).slice(0, this.edges.length - 1);
+    const order = this.edges.slice().sort(() => Math.random() - 0.5).slice(0, this.edges.length - KEEP_OPEN);
     order.forEach((e, k) => { e.shut = this.endsAt - (order.length > 1 ? first - k * (first - last) / (order.length - 1) : first); });
   }
 

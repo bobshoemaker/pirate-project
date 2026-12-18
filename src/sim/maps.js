@@ -121,6 +121,7 @@ export const MAPS = [
     edges: [
       { id: 'kattegat', name: 'The Kattegat', lon: 12.5, lat: 56.2 },
       { id: 'baltic', name: 'The Baltic', lon: 12.85, lat: 55.5 },
+      { id: 'koge', name: 'Køge Bay', lon: 12.38, lat: 55.5 },
     ],
     sites: [
       { id: 'kronborg', kind: 'castle', name: 'Kronborg', lon: 12.621, lat: 56.039 },

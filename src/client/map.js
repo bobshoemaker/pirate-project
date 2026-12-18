@@ -220,7 +220,8 @@ export class MapView extends Opening {
     for (const m of marks) this.wayMark(pix, m);
     // the key clear of the ways out and of her (a ringed ship 22 px round)
     const ship = me ? (([x, y]) => [{ x: x - 26, y: y - 26, w: 52, h: 52 }])(P(me.x, me.y)) : [];
-    this.voyageKey(pix, [...marks.map((m) => m.arrow), ...ship]);
+    const names = sites.filter((q) => q.kind !== 'tribe' || this.world.found?.has(q.id)).map((q) => { const [x, y] = P(q.fx, q.fy); return { x: x - 5, y: y - 8, w: measure(q.name.toUpperCase(), 8, 0) + 14, h: 22 }; });
+    this.voyageKey(pix, [...marks.map((m) => m.arrow), ...(this.titleBox ? [this.titleBox] : [])], names, marks.map((m) => ({ x: m.x - m.r, y: m.y - m.r, w: 2 * m.r, h: 2 * m.r })), ship);
     this.treasurePin(pix, P, edges);
     if (me) {
       const [x, y] = P(me.x, me.y);
@@ -286,22 +287,44 @@ export class MapView extends Opening {
   }
 
   /**
-   * The key to a voyage's chart, in a corner clear of the ways out (not the top left, where its title is): how a way
+   * The key to a voyage's chart, in a corner clear of the ways out and of its title, or wherever it hides least: how a way
    * out is marked and what getting out by one takes, and your ship and the trade routes.
    */
-  voyageKey(pix, keepOff) {
-    const rows = [['open', `WAY OUT: HOLD ${EXIT_TIME} S INSIDE`], ['closing', 'CLOSING SOON'], ['closed', 'CLOSED'], ['ship', 'YOUR SHIP'], ['route', 'TRADE ROUTE']];
-    const lh = 13, w = Math.max(...rows.map((r) => measure(r[1], 8, 0))) + 30, h = rows.length * lh + 6;
+  voyageKey(pix, keepOff, names = [], rings = [], her = []) {
+    // (what getting out takes on a line of its own under the first, faded, so the key stays narrow)
+    const rows = [['open', 'WAY OUT', `HOLD ${EXIT_TIME} S INSIDE`], ['closing', 'CLOSING SOON'], ['closed', 'CLOSED'], ['ship', 'YOUR SHIP'], ['route', 'TRADE ROUTE']];
+    const lh = 13, sub = 9, w = Math.max(...rows.flatMap((r) => r.slice(1).map((l) => measure(l, 8, 0)))) + 30;
+    const h = rows.length * lh + rows.filter((r) => r[2]).length * sub + 6;
     const { W, H, B } = this, m = B + 5;
     const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const spots = [[W - m - w, m], [W - m - w, H - m - h], [m, H - m - h]].map(([x, y]) => ({ x, y, w, h }));
-    const at = spots.find((b) => !keepOff.some((q) => over(b, q))) || spots[0];
+    // a corner clear of the arrows, the title, her, the names of places and the rings of the ways out; else wherever on
+    // the chart hides least: never an arrow or the title if it can help it, then as few names as it can, then rings,
+    // the rose and the chart's own names (this.taken), and over land rather than sea. That place is worked out once for
+    // the chart (her ship goes over the key, so she never hides under it), so the key does not wander as she sails
+    const corners = [[W - m - w, m], [W - m - w, H - m - h], [m, H - m - h]].map(([x, y]) => ({ x, y, w, h }));
+    const hides = (b) => (keepOff.some((q) => over(b, q)) ? 1000 : 0) + names.filter((q) => over(b, q)).length * 10 + rings.filter((q) => over(b, q)).length * 5;
+    let at = corners.find((b) => !hides(b) && !her.some((q) => over(b, q)));
+    const fit = `${W}x${H}:${names.length}`;
+    if (!at && this.keyAt?.fit === fit) at = this.keyAt.at;
+    if (!at) {
+      const { dm } = this, drawn = this.taken || [];
+      const wet = (b) => { let n = 0, k = 0; for (let y = b.y; y <= b.y + h; y += 6) for (let x = b.x; x <= b.x + w; x += 6) { k++; if (dm[y * W + x] > 0) n++; } return n / k; };
+      let best = Infinity;
+      for (let y = m; y <= H - m - h; y += 6) for (let x = m; x <= W - m - w; x += 6) {
+        const b = { x, y, w, h }, c = hides(b) + drawn.filter((q) => over(b, q)).length * 10 + wet(b) * 4;
+        if (c < best) { best = c; at = b; }
+      }
+      at ||= corners[0];
+      this.keyAt = { fit, at };
+    }
     const x0 = at.x, y0 = at.y, x1 = x0 + w, y1 = y0 + h;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pix.plot(x, y, (x + y) % 9 === 0 ? C.paper : C.paperHi);
     pix.line(x0, y0, x1, y0, C.ink); pix.line(x0, y1, x1, y1, C.ink); pix.line(x0, y0, x0, y1, C.ink); pix.line(x1, y0, x1, y1, C.ink);
     pix.line(x0 + 1, y1 + 1, x1 + 1, y1 + 1, C.edge); pix.line(x1 + 1, y0 + 1, x1 + 1, y1 + 1, C.edge);
-    rows.forEach(([kind, label], i) => {
-      const cy = y0 + 9 + i * lh, ix = x0 + 11;
+    let cy = y0 + 9 - lh;
+    rows.forEach(([kind, label, more]) => {
+      cy += lh;
+      const ix = x0 + 11;
       if (kind === 'open' || kind === 'closing' || kind === 'closed') {
         this.wayArrow(pix, ix + 6, cy, 1, 0, kind === 'closed' ? C.red : kind === 'closing' ? C.none : C.green, kind === 'closed', 11, 4);
       } else if (kind === 'ship') {
@@ -309,6 +332,7 @@ export class MapView extends Opening {
         if (top) this.shipFrom(pix, top, ix + 1, cy, 1, 0, 15 / top.h); else this.pointer(pix, ix, cy, 1, 0);
       } else for (let d = -6; d <= 6; d += 3) pix.plot(ix + d, cy, ROUTE);
       text(pix, label, x0 + 23, cy, { align: 'left', col: C.ink, halo: null });
+      if (more) { cy += sub; text(pix, more, x0 + 23, cy, { align: 'left', col: C.faded, halo: null }); }
     });
   }
 

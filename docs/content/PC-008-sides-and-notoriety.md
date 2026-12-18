@@ -1,6 +1,8 @@
 # PC-008: Sides, standing and notoriety
 
-**Status:** plan, December 17, 2026. The owner has answered its open questions (see "Decisions" at the end).
+**Status:** built, December 18, 2026, on `claude/sides-notoriety` (rules in `src/sim/sides.js`, the Tally in
+`server/tally.js`). The owner answered every open question (see "Decisions" at the end). Where the build differs
+from the plan below, the section says so under **As built**.
 Nothing here is built yet. All numbers are starting guesses for playtesting.
 
 ## Why
@@ -103,7 +105,27 @@ Every voyage moves your standing with both sides. Guesses:
 Notoriety (0–100) is how much the Crown wants you dead. It's separate from Brethren standing: you can be well liked
 by the pirates and not yet hunted.
 
-**How it rises.** It goes up at once, when the crime is witnessed: attacking merchants, the navy, forts or towns,
+**As built: slow, and banked only on getting home** (owner, December 18: "notoriety should be very hard to gain and
+should be accumulated over many games"). The rules below this box were the first plan; these replace them.
+
+- A voyage's crimes are counted as points: a merchantman sunk or carried 1, a navy ship 2, a treasure ship 2, a
+  town raided 2, a fort raided 3. Only up to 4 points count from one voyage.
+- They are added only if she gets home. The gain is `min(4, points) × (1 − notoriety / 175)`, so each point is
+  worth less the more notorious she already is.
+- Sunk: −2 (her crimes on that voyage are lost too). Home from a voyage with no crime: −1. Her bounty claimed by
+  another captain: −10, and no bounty on her for her next 3 voyages.
+- A pardon from the Crown's agent: 10 gold a point, up to half off with Crown standing.
+- Notoriety is never more than 100.
+
+How long it takes, simulated (scratchpad model; escaping 75%, 65%, 55% and 45% of voyages at each tier):
+
+| Play | Noticed (25) | Wanted (50) | Most Wanted (75) |
+|---|---|---|---|
+| Every voyage a full 4 points, never sunk (the floor) | 7 | 15 | 25 |
+| Heavy crime, median captain (fastest 10%) | ≈10 (7) | ≈28 (20) | ≈68 (46) |
+| A crime or two a voyage, median | ≈15 | ≈42 | ≈129 |
+
+**The first plan.** It went up at once, when the crime was witnessed: attacking merchants, the navy, forts or towns,
 or Crown captains. A Crown privateer only gains it as an outlaw.
 
 **How it falls.**
@@ -138,6 +160,12 @@ The response follows the wanted captain. Other captains' voyages aren't changed.
   take one down for its loot.
 
 ### The bounty: a warrant you must bring home
+
+**As built:** the bounty is paid as **coin in the hold** of the captain who sank her (`payBounty` in
+`src/sim/voyage.js`; what does not fit floats in a crate beside her), not as a warrant item. It is just as much at
+risk until she gets home, and needs no new item art. The bounty is fixed by tier: 300 gold for Wanted, 600 for Most
+Wanted, none for Noticed. Crown privateers get it all, Unaligned captains half, Brethren nothing (they still knock
+10 off her notoriety). A Crown privateer who sinks a raider gets 40 gold the same way.
 
 - **A wanted captain carries a bounty** that grows with their notoriety (guess: 4 × notoriety gold, so 200–400 for
   Wanted).
@@ -298,11 +326,12 @@ show; it appears after your name in the top bar, on your ship card at sea and on
 6. **There will be a public Tally** of the top captains of each side, and titles unlocked by side and standing
    (December 18). See step 5.
 
-Still open:
-- Should a captain get no warrant for sinking someone they queued with? This plan suggests that one exception, to
-  stop friends laundering bounties (step 4).
-- Should the rolls rank this season's standing (suggested, four weeks) or all-time standing?
-- Should captains be able to keep their name off the public web page, while still appearing in the cove?
+7. **Notoriety is the work of many voyages (December 18):** banked only on getting home, at most 4 points a voyage,
+   slower as it rises. See step 3, **As built**.
+8. **The open questions, accepted as suggested (December 18):** no bounty for sinking a captain one queued with
+   (checked on `voyage.party`, which nothing sets yet, since queuing together isn't built); the rolls rank this
+   season's standing, seasons of four weeks; and a captain can keep their name off the public web page and still
+   appear on the board in the cove.
 
 ## Not in this plan
 

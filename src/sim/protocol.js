@@ -24,11 +24,11 @@ export const VIEW = 1300;                 // art px each way a captain can see s
 export const HEAR = 1600;                 // art px each way she hears about shots, splashes and the like
 
 const CLS = Object.keys(CLASSES);
-const FAC = ['none', 'crown', 'pirate', 'trade'];
+const FAC = ['none', 'crown', 'pirate', 'trade', 'garrison'];
 
 const F_SINKING = 1, F_LOST_S = 16, F_LOST_P = 32, F_ANCHORED = 64, F_BOWER_P = 128,
   F_ANCHOR_AT = 256, F_CLUB = 512, F_WRECK = 1024, F_WRECK_P = 2048, F_OUTLAW = 4096, F_PLAYER = 8192, F_EXPLODED = 16384, F_PRIZE = 32768,
-  F_STRUCK = 65536, F_SMOKE = 131072, F_GROG = 262144, F_TALLOW = 524288, F_DOUSE = 1048576, F_BOOST = 2097152;
+  F_STRUCK = 65536, F_SMOKE = 131072, F_GROG = 262144, F_TALLOW = 524288, F_DOUSE = 1048576, F_BOOST = 2097152, F_WANTED = 4194304;
 const SHIP_BYTES = 54, ANCHOR_BYTES = 8, CRATE_BYTES = 12;
 
 const u8 = (v) => Math.max(0, Math.min(255, Math.round(v)));
@@ -65,6 +65,7 @@ export function encodeSnapshot(t, ships, crates) {
     if (s.tallowLeft > 0) flags |= F_TALLOW;
     if (s.douseLeft > 0) flags |= F_DOUSE;
     if (s.boostLeft > 0) flags |= F_BOOST;
+    if (s.bounty > 0) flags |= F_WANTED;                           // a captain with a price on her head (src/sim/sides.js)
     v.setUint32(o, s.id); o += 4;
     v.setUint32(o, flags); o += 4;
     v.setUint8(o, CLS.indexOf(s.cls)); o += 1;
@@ -158,6 +159,7 @@ export function decodeSnapshot(buf) {
     s.exploded = !!(flags & F_EXPLODED);
     s.prize = !!(flags & F_PRIZE);
     s.struck = !!(flags & F_STRUCK);
+    s.wanted = !!(flags & F_WANTED);
     s.smoke = !!(flags & F_SMOKE);
     s.grog = !!(flags & F_GROG); s.tallow = !!(flags & F_TALLOW); s.douse = !!(flags & F_DOUSE); s.boost = !!(flags & F_BOOST);
     s.anchorAt = null;

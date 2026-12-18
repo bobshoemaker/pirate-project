@@ -6,8 +6,8 @@
  *   - pirate: the Brethren of the Coast, who answer to no flag
  * Besides them sail:
  *   - trade:  merchantmen, who belong to no side and fight only when attacked
- *   - garrison: on a voyage (src/sim/voyage.js), the warships of whoever holds
- *             those waters, who fire on any captain's ship and on pirates
+ *   - garrison: on a voyage (src/sim/voyage.js), the warships and forts that hold those waters for the
+ *             Crown: they fire on pirates and on every captain but a Crown privateer who is no outlaw
  *   - none:   captains who have not yet chosen a side
  *
  * Each port leans one way or the other (`control`, -100 all pirate .. +100 all
@@ -37,7 +37,8 @@ export const isOutlaw = (ship, t) => ship.outlawUntil > t;
 /** Will a ship of a's side open fire on b unprovoked? */
 export function hostile(a, b, t) {
   if (a === b || b.sinking) return false;
-  if (a.faction === 'garrison') return !!b.owner || !!b.prizeOf || b.faction === 'pirate';
+  // the garrison of a voyage stands for the Crown: it lets a Crown privateer and her prizes alone, unless she is an outlaw
+  if (a.faction === 'garrison') return b.faction === 'crown' ? isOutlaw(b, t) : !!b.owner || !!b.prizeOf || b.faction === 'pirate';
   if (a.faction === 'crown') return b.faction === 'pirate' || isOutlaw(b, t);
   if (a.faction === 'pirate') return b.faction !== 'pirate' && b.faction !== 'garrison';
   return false;
@@ -48,6 +49,17 @@ export function fortHostile(owner, ship, t) {
   if (ship.sinking) return false;
   if (owner === 'crown') return ship.faction === 'pirate' || isOutlaw(ship, t);
   if (owner === 'pirate') return ship.faction === 'crown';
+  return false;
+}
+
+/**
+ * Is ship o on my side, for a captain's own aim and warnings (src/main.js)? me: her ship. A Crown privateer's side is the
+ * Crown's and its garrison's ships, unless either is an outlaw; one of the Brethren's, her fellow pirates.
+ */
+export function friendly(me, o) {
+  if (!me || !o || o.outlaw || me.outlaw) return false;
+  if (me.faction === 'crown') return o.faction === 'crown' || o.faction === 'garrison';
+  if (me.faction === 'pirate') return o.faction === 'pirate';
   return false;
 }
 

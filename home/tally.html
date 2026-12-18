@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pirate Project: the Tally</title>
+<meta name="description" content="The top captains of the Crown and the Brethren of the Coast this season, and the Crown's wanted list.">
+<meta name="theme-color" content="#0f3966">
+<link rel="icon" type="image/png" href="img/ship-frigate.png">
+<link rel="preload" href="silkscreen-1.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  /* The game's own look, as the home page has it (home/index.html): paper panels in a gilt molding, Silkscreen, the
+     chart-maker's inks. The sprites behind --parch and --plaque are painted by the script below (src/client/gilt.js). */
+  @font-face { font-family: "Silkscreen"; font-weight: 400; font-display: swap; src: url(silkscreen-0.woff2) format("woff2"); }
+  @font-face { font-family: "Silkscreen"; font-weight: 700; font-display: swap; src: url(silkscreen-1.woff2) format("woff2"); }
+  :root { --ink: #382616; --faded: #5a4026; --red: #a6301e; --val: #7a3c14; --paper: #e4d09c; --paperHi: #eee0b6; --paperLo: #d2b880;
+    --ochre: #deb254; --deep: #0f3966; --foam: #f3e9cf; --edge: clamp(16px, 3vw, 32px); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--deep); color: var(--ink); font: 400 16px/1.6 "Silkscreen", ui-monospace, "Courier New", monospace; padding: var(--edge); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(28px, 4vw, 44px); color: var(--foam); text-shadow: 3px 3px 0 #0b2a3c; line-height: 1.15; }
+  .lead { color: var(--foam); margin: 8px 0 20px; max-width: 46em; }
+  a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+  .lists { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+  .panel { background: var(--paper); background-clip: padding-box; border: 16px solid transparent; border-image: var(--parch) 8 fill repeat;
+    image-rendering: pixelated; filter: drop-shadow(3px 4px 0 rgba(12, 22, 36, 0.5)); padding: 6px 10px 10px; }
+  h2 { font-size: 22px; color: var(--val); }
+  .sub { color: var(--faded); font-size: 13px; margin: 2px 0 10px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 8px; padding: 4px 0; border-top: 2px solid var(--paperLo); align-items: baseline; }
+  li:first-child { border-top: 0; }
+  .rank { color: var(--faded); text-align: right; }
+  .who b { display: block; }
+  .who small { color: var(--faded); font-size: 12px; }
+  .num { color: var(--val); font-weight: 700; white-space: nowrap; }
+  .empty { color: var(--faded); }
+  .foot { color: var(--foam); margin-top: 24px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>The Tally</h1>
+<p class="lead" id="season">The top captains of each side this season, and the Crown's wanted list.</p>
+<div class="lists">
+  <section class="panel" aria-labelledby="h-crown"><h2 id="h-crown">The Crown's roll</h2><p class="sub">Privateers, by Crown standing earned this season</p><ol id="crown"></ol></section>
+  <section class="panel" aria-labelledby="h-pirate"><h2 id="h-pirate">The Brethren's roll</h2><p class="sub">Brethren of the Coast, by standing earned this season</p><ol id="pirate"></ol></section>
+  <section class="panel" aria-labelledby="h-wanted"><h2 id="h-wanted">Wanted by the Crown</h2><p class="sub">The most notorious captains now, and the bounty on each</p><ol id="wanted"></ol></section>
+</div>
+<p class="foot">Only captains with an account are ranked. <a href="/home/">Back to the home page</a></p>
+<script type="module">
+  import { giltURL, plaqueURL } from '../src/client/gilt.js';
+  for (const [name, url] of [['--parch', giltURL()], ['--plaque', plaqueURL()]]) document.documentElement.style.setProperty(name, `url(${url})`);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const side = { crown: 'Crown', pirate: 'Brethren', none: 'Unaligned' };
+  const row = (r, num) => {
+    const sub = [r.title, r.side && side[r.side]].filter(Boolean).join(' · ');
+    return `<li><span class="rank">${r.rank}</span><span class="who"><b>${esc(r.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${num}</span></li>`;
+  };
+  const fill = (id, list, num, none) => { document.getElementById(id).innerHTML = list.length ? list.map((r) => row(r, num(r))).join('') : `<li class="empty"><span></span><span>${none}</span><span></span></li>`; };
+  async function load() {
+    try {
+      const t = await (await fetch('/tally.json', { cache: 'no-store' })).json();
+      const days = Math.max(0, Math.ceil((t.ends - Date.now()) / 864e5));
+      document.getElementById('season').textContent = `Season ${t.season}, ${days} ${days === 1 ? 'day' : 'days'} left. The top captain of each roll at the season's end keeps its title for good.`;
+      fill('crown', t.crown, (r) => `${r.standing}`, 'No privateer has earned standing yet this season');
+      fill('pirate', t.pirate, (r) => `${r.standing}`, 'No one of the Brethren has earned standing yet this season');
+      fill('wanted', t.wanted, (r) => `${r.tier} · ${r.bounty ? r.bounty + ' gold' : 'claimed'}`, 'Nobody is wanted by the Crown');
+    } catch {
+      document.getElementById('season').textContent = 'The Tally is kept on the game server, and it could not be reached.';
+    }
+  }
+  load();
+  setInterval(load, 60000);
+</script>
+</body>
+</html>

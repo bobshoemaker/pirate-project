@@ -2982,7 +2982,7 @@ async function boot() {
     },
   }, chart, VOYAGE && { id: VOYAGE.id, polys: coast });
   net.send({ t: 'hello', ...(net.mode === 'online' && sessionSecret() ? { session: sessionSecret() } : {}), token: localStorage.getItem('pirate.token'), name, origin, voice, region, at });
-  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, get pin() { return pin; }, set pin(v) { pin = v; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); } };   // handy in the console
+  window.__game = { fx, sealife, batches, get aimHot() { return aimHot; }, get pin() { return pin; }, set pin(v) { pin = v; }, wind, get raids() { return raids; }, get me() { return me; }, get meView() { return meView; }, get profile() { return profile; }, views, ports, bases, cam, renderer, shipyard, actions, held, net, names, inside, sound, get rtt() { return rtt; }, voyage, flotsam, get fog() { return fogNow(); }, get serverNow() { return serverNow(); }, openSides };   // handy in the console
 }
 
 boot().catch((err) => {

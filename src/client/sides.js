@@ -23,7 +23,7 @@ export const SIDE_TERMS = Object.freeze({
   crown: [
     'The navy and the forts hold their fire.',
     `Raiders you sink or take pay ${RAIDER_BOUNTY} gold of prize money, in your hold.`,
-    'Attack a merchantman, the navy, a fort or a town and you are an outlaw for the rest of that voyage.',
+    'Attack a merchant ship, the navy, a fort or a town and you are an outlaw for the rest of that voyage.',
     'Raiders fire on you on sight.',
   ],
   pirate: [
@@ -74,6 +74,31 @@ function notorietyRule(sd) {
   return next ? `${rule}. ${next.at - sd.notoriety} more to ${next.name}.` : `${rule}.`;
 }
 
+/** What moves her standing with each side, in a line. */
+const STANDING_MOVES = Object.freeze({
+  crown: 'Goes up when you sink pirate ships or captains with a price on their head; down when you attack merchant ships, the navy, forts or towns.',
+  pirate: 'Goes up when you attack merchant ships, the navy, the treasure galleon, forts or towns; down when you sink pirate ships.',
+});
+
+/**
+ * How a side sees her, at its agent: her standing with it as a gauge to its next title. Standing is kept with both sides
+ * whether she has joined one or not (src/sim/sides.js STANDING), and a side she joins keeps what she had with it, so a
+ * captain who has not joined sees what she would start as.
+ */
+function standingBlock(id, sd, mine) {
+  const have = sd.standing[id] || 0, list = TITLES[id];
+  const i = list.findIndex(([at]) => at > have), next = i < 0 ? null : list[i];
+  const from = i > 0 ? list[i - 1][0] : i < 0 ? list[list.length - 1][0] : 0;
+  const now = have >= 0 ? (i < 0 ? list[list.length - 1] : list[i - 1]) : null;
+  const share = have < 0 ? 0 : next ? (have - from) / Math.max(1, next[0] - from) * 100 : 100;
+  const sees = id === 'crown' ? 'How the Crown sees you' : 'How the Brethren see you';
+  let where;
+  if (have < 0) where = `Below zero: ${id === 'crown' ? 'the Crown holds' : 'the Brethren hold'} what you have done against you. ${-have} more to reach zero.`;
+  else if (mine) where = next ? `${next[0] - have} more to ${next[1]}.` : 'You hold their highest title.';
+  else where = `Join now and you start as ${now[1]}${next ? `; ${next[0] - have} more to ${next[1]}` : ''}.`;
+  return `<h3>${sees}</h3><p class="kv"><span>Standing</span><b>${have}</b></p>${gauge(share, sees)}<p class="small">${esc(where)}</p><p class="small">${esc(STANDING_MOVES[id])} It counts whether or not you have joined.</p>`;
+}
+
 /** The card the badge shows: her side and title, her standing, her next title and her notoriety. */
 export function recordCard(profile) {
   const sd = profile?.sides;
@@ -97,19 +122,17 @@ export function sidePanel(id, profile, board) {
   if (id === 'board') return boardPanel(profile, board);
   const who = SIDE_PEOPLE[id], mine = sd.faction === id, other = sd.faction !== 'none' && !mine;
   let html = `<h2>${esc(who.name)}</h2><p class="hint">${esc(who.role)}</p>`;
-  html += `<h3>${mine ? 'You sail for ' + esc(sideName(id)) : 'What ' + esc(sideName(id)) + ' offers'}</h3><ul class="terms">${SIDE_TERMS[id].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  html += `<h3>${mine ? 'You sail for ' + esc(sideName(id)) : 'What ' + esc(sideName(id)) + (id === 'pirate' ? ' offer' : ' offers')}</h3><ul class="terms">${SIDE_TERMS[id].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  html += standingBlock(id, sd, mine);
   if (mine) {
-    const tp = titleProgress(sd);
-    html += `<p class="kv"><span>Your standing</span><b>${sd.standing[id]}</b></p>`;
-    if (tp) html += `<p class="small">${esc(tp.text)}</p>${gauge(tp.share, 'Progress to the next title')}`;
     html += `<p class="small">Titles: ${TITLES[id].map(([at, n]) => `${esc(n)} (${at})`).join(' · ')}</p>`;
     html += `<div class="acts">${btn(`Leave ${sideName(id)}`, { do: 'leave' }, 'alt')}</div><p class="small">Leaving costs nothing, but your standing with ${esc(sideName(id))} drops to nothing and its titles go with it.</p>`;
   } else {
     const letter = id === 'crown' && (profile.inventory?.stash?.[LETTER] || 0) > 0;
     const broke = profile.gold < JOIN_FEE ? `You have ${profile.gold} gold` : '';
     html += '<div class="acts">';
-    if (letter) html += btn('Hand over your letter of marque', { do: 'join', side: id, letter: true }, 'crown');
-    html += btn(`${id === 'crown' ? 'Take a letter of marque' : 'Sign the Articles'} · ${JOIN_FEE} gold`, { do: 'join', side: id }, id === 'crown' ? 'crown' : '', broke);
+    if (letter) html += btn('Join with the letter of marque you found', { do: 'join', side: id, letter: true }, 'crown');
+    html += btn(`Join ${id === 'crown' ? 'the Crown' : 'the Brethren'} · ${JOIN_FEE} gold`, { do: 'join', side: id }, id === 'crown' ? 'crown' : '', broke);
     html += '</div>';
     if (other) html += `<p class="small warn">You sail for ${esc(sideName(sd.faction))}. Joining ${esc(sideName(id))} ends that, and your standing with ${esc(sideName(sd.faction))} drops to nothing.</p>`;
     if (id === 'crown' && !letter) html += '<p class="small">A letter of marque found aboard a warship is taken in place of the fee.</p>';

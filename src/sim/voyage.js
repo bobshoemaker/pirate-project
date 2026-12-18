@@ -989,7 +989,7 @@ export class Voyage extends World {
     if (!s.sinking && !keep) this.ships.delete(s.id);       // (one left adrift stays on the sea: see leave())
     p.inputs.length = 0;
     this.emit({ t: 'voyageEnd', to: p.id, ...v.done });
-    const words = { escaped: `got out with ${haul} gold`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage', fled: 'fled a fight and gave up the voyage' };
+    const words = { escaped: `made it home with ${haul} gold`, sunk: 'went down with her haul', lost: 'was still on the chart when the time ran out', abandoned: 'gave up the voyage', fled: 'fled a fight and gave up the voyage' };
     this.news(`${prof.name} ${words[result]}`);
     this.results.push({ name: prof.name, result, haul });
   }
@@ -1462,14 +1462,14 @@ export class Voyage extends World {
     s.crew += join; q.people -= join;
     v.taken.push(q.id);
     deed(p, q.kind === 'castle' ? 'raid_castle' : q.kind === 'town' ? 'raid_town' : q.kind === 'village' ? 'raid_village' : 'raid_fort');
-    sideDeed(p, SITE_KINDS[q.kind].settled ? 'raid_town' : 'raid_fort', `${SITE_KINDS[q.kind].settled ? 'sacked' : 'stormed'} ${q.name}`);
+    sideDeed(p, SITE_KINDS[q.kind].settled ? 'raid_town' : 'raid_fort', `raided ${q.name}`);
     deed(p, 'recruit', join);
     if (SITE_KINDS[q.kind].settled) q.sacked = true;
     const who = SITE_KINDS[q.kind].settled ? `${join} ${join === 1 ? 'man signs' : 'men sign'} on` : `${join} freed ${join === 1 ? 'prisoner joins' : 'prisoners join'} the crew`;
     const left = q.loot >= 10 ? ` Your hold is full: ${Math.round(q.loot)} is left ashore.` : '';
     const goods = carried.length ? `${carried.join(', ')} and ` : '';
     this.emit({ t: 'toast', to: p.id, text: `Your people carry off ${goods}${Math.round(take)} gold${join ? `, and ${who}` : ''}.${left}` });
-    this.news(`${p.profile.name} sacked ${q.name}`);
+    this.news(`${p.profile.name} raided ${q.name}`);
     this.siteChanged(q);
   }
 

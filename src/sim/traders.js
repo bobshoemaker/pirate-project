@@ -14,7 +14,7 @@ export const TRADERS = {
  inez:{name:'Inez Salcedo',role:'Quartermaster',greeting:'Pack for the voyage you intend to survive.',offers:[...stock(1,'repair fire_buckets canvas_bolt round_shot_1 chain_shot_1 grapeshot_1 swivel_shot_1 mortar_shell_1 planks_1'),...stock(2,'boost grog tallow surgeon_chest planks_2'),...stock(3,'repair_large spare_spar smoke_pots powder_keg planks_3'),...partStock('inez')]},
  elias:{name:'Elias Rook',role:'Fleet broker',greeting:'Every hull has a future. Choose yours.',offers:[...stock(1,'sloop'),...stock(2,'brig'),...stock(3,'frigate')]},
  nessa:{name:'Nessa Bell',role:'Crew recruiter',greeting:'Good hands make the difference between wreck and return.',offers:[...fittings(1,'quarters carpenter'),...fittings(2,'gunners sailmaker surgeon bosun'),...fittings(3,'marines'),...partStock('nessa')]},
- tom:{name:'Old Tom',role:'Chandler & fence',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')]},
+ tom:{name:'Old Tom',role:'Supplies & black market',greeting:'Useful things. Unusual things. All have their price.',offers:[...fittings(1,'hold'),...fittings(2,'spars studding'),...fittings(3,'tight'),...partStock('tom')]},
 };
 export const trader = id => Object.hasOwn(TRADERS,id) ? TRADERS[id] : null;
 /**
@@ -51,43 +51,43 @@ export const ACTIVE = 2;
 const contract = (id, tier, name, text, deed, n, rep) => Object.freeze({ id, tier, name, text, deed, n, rep });
 export const CONTRACTS = Object.freeze({
  mara: [
-  contract('mara_salvage', 1, 'Timber from the wrecks', 'Salvage 2 derelict wrecks', 'salvage', 2, 30),
-  contract('mara_sound', 1, 'Bring her home whole', 'Get out of a voyage with her hull above half', 'escape_sound', 1, 25),
-  contract('mara_mod', 1, 'Try the new work', 'Fit 3 parts into your guns or fittings, each a kind of work that piece has not had before', 'mod', 3, 30),
-  contract('mara_fort', 2, 'Proof of the guns', 'Carry 2 forts or outposts', 'raid_fort', 2, 50),
+  contract('mara_salvage', 1, 'Timber from the wrecks', 'Salvage 2 shipwrecks', 'salvage', 2, 30),
+  contract('mara_sound', 1, 'Bring her home in one piece', 'Return home from a voyage with your hull above 50%', 'escape_sound', 1, 25),
+  contract('mara_mod', 1, 'Try something new', 'Fit 3 parts into your guns or equipment. Each must be a part and item pairing you have not fitted before', 'mod', 3, 30),
+  contract('mara_fort', 2, 'Test the guns', 'Raid 2 forts or outposts', 'raid_fort', 2, 50),
   contract('mara_navy', 2, 'Against the King’s ships', 'Sink 2 warships', 'sink_navy', 2, 60),
-  contract('mara_castle', 3, 'Breach the walls', 'Carry a castle', 'raid_castle', 1, 80),
+  contract('mara_castle', 3, 'Breach the walls', 'Raid a castle', 'raid_castle', 1, 80),
  ],
  inez: [
-  contract('inez_search', 1, 'Nothing left behind', 'Search 4 crates of sunk ships', 'search', 4, 25),
-  contract('inez_explore', 1, 'Fresh water and news', 'Explore 2 towns or villages', 'explore', 2, 25),
-  contract('inez_full', 1, 'A full hold', 'Get out of a voyage with the hold at least half full', 'escape_full', 1, 30),
-  contract('inez_escape', 2, 'Come back, and again', 'Get out of 3 voyages', 'escape', 3, 50),
-  contract('inez_village', 2, 'Stores from ashore', 'Raid 2 villages', 'raid_village', 2, 50),
-  contract('inez_rich', 3, 'A rich return', 'Get out of 2 voyages with 400 gold or more aboard', 'escape_rich', 2, 80),
+  contract('inez_search', 1, 'Nothing left behind', 'Search 4 cargo crates from sunken ships', 'search', 4, 25),
+  contract('inez_explore', 1, 'Fresh water and news', 'Go ashore and explore 2 towns or villages', 'explore', 2, 25),
+  contract('inez_full', 1, 'A full hold', 'Return home from a voyage with your hold at least half full', 'escape_full', 1, 30),
+  contract('inez_escape', 2, 'Back again and again', 'Return home safely from 3 voyages', 'escape', 3, 50),
+  contract('inez_village', 2, 'Supplies from ashore', 'Raid 2 villages', 'raid_village', 2, 50),
+  contract('inez_rich', 3, 'A rich return', 'Return home from 2 voyages with 400 gold or more aboard', 'escape_rich', 2, 80),
  ],
  elias: [
-  contract('elias_merchant', 1, 'Clear the competition', 'Sink 2 merchantmen', 'sink_merchant', 2, 30),
-  contract('elias_board', 1, 'Hulls for the yard', 'Carry a ship by boarding', 'board', 1, 30),
-  contract('elias_prize', 1, 'A prize to sell', 'Bring a prize home', 'prize_home', 1, 40),
-  contract('elias_prizes', 2, 'A fleet of prizes', 'Bring 2 prizes home', 'prize_home', 2, 60),
+  contract('elias_merchant', 1, 'Clear the competition', 'Sink 2 merchant ships', 'sink_merchant', 2, 30),
+  contract('elias_board', 1, 'Ships for the yard', 'Capture a ship by boarding it', 'board', 1, 30),
+  contract('elias_prize', 1, 'A prize to sell', 'Bring a captured ship home', 'prize_home', 1, 40),
+  contract('elias_prizes', 2, 'A fleet of prizes', 'Bring 2 captured ships home', 'prize_home', 2, 60),
   contract('elias_navy', 2, 'Fewer patrols', 'Sink 3 warships', 'sink_navy', 3, 60),
   contract('elias_treasure', 3, 'The galleon', 'Take or sink the treasure galleon', 'treasure', 1, 100),
  ],
  nessa: [
-  contract('nessa_board', 1, 'Steel for the boarders', 'Carry 2 ships by boarding', 'board', 2, 35),
-  contract('nessa_recruit', 1, 'New hands', 'Sign on 6 men at sea: castaways, a raid’s prisoners, islanders', 'recruit', 6, 30),
+  contract('nessa_board', 1, 'Steel for the boarders', 'Capture 2 ships by boarding them', 'board', 2, 35),
+  contract('nessa_recruit', 1, 'New hands', 'Recruit 6 crew at sea: castaways, prisoners freed in raids, or islanders', 'recruit', 6, 30),
   contract('nessa_village', 1, 'Hands from the villages', 'Raid a village', 'raid_village', 1, 25),
-  contract('nessa_town', 2, 'Press gang', 'Sack a town', 'raid_town', 1, 50),
+  contract('nessa_town', 2, 'Recruits from town', 'Raid a town', 'raid_town', 1, 50),
   contract('nessa_pirate', 2, 'Settle old scores', 'Sink 3 pirate ships', 'sink_pirate', 3, 55),
-  contract('nessa_veterans', 3, 'Veterans', 'Carry 4 ships by boarding', 'board', 4, 80),
+  contract('nessa_veterans', 3, 'Veterans', 'Capture 4 ships by boarding them', 'board', 4, 80),
  ],
  tom: [
-  contract('tom_rich', 1, 'Something for the fence', 'Get out of a voyage with 400 gold or more aboard', 'escape_rich', 1, 30),
+  contract('tom_rich', 1, 'Something to sell', 'Return home from a voyage with 400 gold or more aboard', 'escape_rich', 1, 30),
   contract('tom_pirate', 1, 'Rivals', 'Sink 2 pirate ships', 'sink_pirate', 2, 30),
-  contract('tom_fort', 1, 'The strongroom', 'Carry a fort or outpost', 'raid_fort', 1, 35),
-  contract('tom_town', 2, 'A quiet word in town', 'Sack a town', 'raid_town', 1, 50),
-  contract('tom_castle', 2, 'The governor’s silver', 'Carry a castle', 'raid_castle', 1, 70),
+  contract('tom_fort', 1, 'The strongroom', 'Raid a fort or outpost', 'raid_fort', 1, 35),
+  contract('tom_town', 2, 'A quiet word in town', 'Raid a town', 'raid_town', 1, 50),
+  contract('tom_castle', 2, 'The governor’s silver', 'Raid a castle', 'raid_castle', 1, 70),
   contract('tom_treasure', 3, 'Spanish silver', 'Take or sink the treasure galleon', 'treasure', 1, 100),
  ],
 });
@@ -228,7 +228,7 @@ export function traderCommand(world,p,msg,say) {
   const notes=profile.rares=rareNotes(profile.rares,Object.keys(TRADERS)),name=ITEMS[msg.item].name.toLowerCase();
   if(ownerOf(msg.item)===msg.trader){notes.known[msg.item]=msg.trader;delete notes.tried[msg.item];return say(`${t.name} looks the ${name} over: "I’ll give you ${sellPrice(msg.item,profile.traders,msg.trader,profile.faction)} gold for that."`);}
   if(!notes.known[msg.item]){const no=notes.tried[msg.item]||=[];if(!no.includes(msg.trader))no.push(msg.trader);}
-  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll fence it for ${sellPrice(msg.item,profile.traders,'tom',profile.faction)} gold.`:`${t.name} has no use for the ${name}.`);
+  return say(msg.trader==='tom'?`Old Tom has no use for the ${name} himself, but he’ll still buy it for ${sellPrice(msg.item,profile.traders,'tom',profile.faction)} gold.`:`${t.name} has no use for the ${name}.`);
  }
  if(msg.action==='sell') {
   if(!ITEMS[msg.item] || !buys(msg.trader,msg.item))return say('This trader does not buy that item');

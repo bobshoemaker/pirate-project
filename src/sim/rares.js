@@ -11,14 +11,14 @@
 
 /** Where rare finds come from, and how likely a find is there: the share of holds, raids or parties that turn one up. */
 export const RARE_PLACES = Object.freeze({
-  merchant: { name: 'merchantmen’s holds', chance: 0.12 },
+  merchant: { name: 'merchant ships’ holds', chance: 0.12 },
   warship: { name: 'warships’ holds', chance: 0.18 },
   pirate: { name: 'pirates’ holds', chance: 0.15 },
   galleon: { name: 'the treasure galleon', chance: 1 },
-  wreck: { name: 'derelict wrecks', chance: 0.22 },
+  wreck: { name: 'shipwrecks', chance: 0.22 },
   fort: { name: 'forts and outposts', chance: 0.35 },
   castle: { name: 'castles', chance: 0.5 },
-  town: { name: 'sacked towns', chance: 0.4 },
+  town: { name: 'raided towns', chance: 0.4 },
   village: { name: 'raided villages', chance: 0.35 },
   market: { name: 'parties exploring ashore', chance: 0.08 },
 });

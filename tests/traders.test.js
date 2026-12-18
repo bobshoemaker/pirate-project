@@ -38,7 +38,7 @@ test('PC003 all trader tiers unlock real stock without bypassing fleet capacity'
 test('PC003 recovered loot premium and the reputation it earns follow the tier of the trader who wants each good',()=>{
  const {w,p,cmd}=setup();p.profile.traders.tom=progress({completed:['tom_1']},'tom');p.profile.inventory.stash.jewels=1;
  cmd('sell','jewels','tom');assert.equal(p.profile.gold,464);assert.equal(p.profile.traders.tom.rep,124);assert.equal(sellPrice('repair',p.profile.traders),17);
- const view=w.me(p);assert.match(traderMenu(view,'tom','sell'),/earn no reputation/);assert.match(traderMenu(view,'tom','stock'),/1 reputation for every 10 gold/);
+ const view=w.me(p);assert.match(traderMenu(view,'tom','sell'),/only the ones he wants himself earn reputation/);assert.match(traderMenu(view,'tom','stock'),/1 reputation for every 10 gold/);
  assert.equal(sellPrice('jewels',{tom:{completed:['tom_1','tom_2']}}),288);
 });
 test('PC003 large repair heals55, caps100, shares cooldown in both orders, no-op conserves kits',()=>{

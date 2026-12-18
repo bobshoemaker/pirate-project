@@ -115,7 +115,8 @@ export function sidePanel(id, profile, board) {
     if (id === 'crown' && !letter) html += '<p class="small">A letter of marque found aboard a warship is taken in place of the fee.</p>';
   }
   if (id === 'crown') {
-    html += `<h3>Notoriety</h3><p class="kv"><span>Notoriety</span><b>${sd.notoriety} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}<p class="small">${esc(notorietyText(sd))}</p><p class="small">${esc(notorietyRule(sd))}</p>`;
+    // (on every captain, whatever side she sails for or none: it is the Crown that keeps it, and its agent who sells pardons)
+    html += `<h3>How wanted you are</h3><p class="small">The Crown keeps this count on every captain, whatever side you sail for. Its agent sells pardons to bring it down.</p><p class="kv"><span>Notoriety</span><b>${sd.notoriety} / ${NOTORIETY.max}</b></p>${gauge(sd.notoriety, 'Notoriety')}<p class="small">${esc(notorietyText(sd))}</p><p class="small">${esc(notorietyRule(sd))}</p>`;
     if (sd.notoriety > 0) {
       if (sd.faction === 'pirate') html += '<p class="small">The Crown pardons none of the Brethren.</p>';
       else {

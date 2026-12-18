@@ -2140,7 +2140,7 @@ function siteSection(q) {
       const tile = (side, id, price, count, note, cmd, all, off) => {
         const name = esc(ITEMS[id].name), what = off || (side === 'sell' ? `Sell one for ${price} gold` : `Buy one for ${price} gold`);
         const each = side === 'sell' ? `Sell all ${count}` : `Buy all ${count}, or as many as you can pay for`;
-        return `<div class="deal ${side}"><button class="main" data-cmd='${JSON.stringify(cmd)}' title="${esc(what)}"${off ? ' disabled' : ''}>`
+        return `<div class="deal ${side}${off ? ' off' : ''}"><button class="main" data-cmd='${JSON.stringify(cmd)}' title="${esc(what)}"${off ? ' disabled' : ''}>`
           + `<img src="assets/inventory/${iconFor(id)}.png" alt="" draggable="false">`
           + `<span class="name">${name}</span><span class="terms">${coin}<b>${side === 'sell' ? '+' : '−'}${price}</b> · ${note}</span></button>`
           + (count > 1 ? `<button class="all" data-cmd='${JSON.stringify(all)}' title="${esc(off || each)}"${off ? ' disabled' : ''}>All ${count}</button>` : '') + '</div>';

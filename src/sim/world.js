@@ -32,7 +32,7 @@ import { VIEW } from './protocol.js';
 import { collide, blowHarm } from './collide.js';
 import { startBoarding, updateBoarding, updateFleet, boardInfo, dismissFleet, prizesOf, prizeValue, prizeOrder, CLAIM_TIME } from './boarding.js';
 import { origin as originOf, voiceOf } from './origins.js';
-import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile } from './factions.js';
+import { FACTIONS, portOwner, fortHostile, welcome, isOutlaw, hostile, spared } from './factions.js';
 import { initSides, sideCommand, sidesSummary, tallyFor, markDebug } from './sides.js';
 /** A debug order (the debug panel's): a captain who gives one is never ranked on the Tally. */
 export const isDebugOrder = (c) => typeof c === 'string' && (c.startsWith('debug') || c === 'spawnEnemy');
@@ -965,7 +965,7 @@ export class World {
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     const condition = s.state();
     next.setState({...condition, crewMax:next.stats.crewMax, crew:Math.min(condition.crew,next.stats.crewMax)});
-    Object.assign(next, {owner:s.owner, name:s.name, outlawUntil:s.outlawUntil, warned:s.warned});
+    Object.assign(next, {owner:s.owner, name:s.name, outlawUntil:s.outlawUntil, provoked:s.provoked, warned:s.warned});
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].ship === s) this.pending.splice(i, 1);
     for (const b of this.balls) if (b.from === s) b.from = next;
     if (!p.inside) this.ships.set(s.id, next);
@@ -985,7 +985,7 @@ export class World {
     const s = p.ship;
     const next = new Ship(loadout, s.x, s.y, s.heading, s.id);
     Object.assign(next, {
-      owner: s.owner, faction: s.faction, name: s.name, cargo: Math.min(s.cargo, next.holdMax), outlawUntil: s.outlawUntil,
+      owner: s.owner, faction: s.faction, name: s.name, cargo: Math.min(s.cargo, next.holdMax), outlawUntil: s.outlawUntil, provoked: s.provoked,
       sail: s.sail, set: s.set.slice(), ammo: allowedAmmo(next.loadout.battery).includes(s.ammo) ? s.ammo : 'round', speed: Math.min(s.speed, 50 * next.maxSpeed),
       warned: s.warned, lastHit: s.lastHit,
     });
@@ -1692,7 +1692,19 @@ export class World {
       // a Crown captain who fires on merchantmen or the Crown's own ships (on a voyage, its garrison's navy) is a pirate
       // in all but name
       if (from.faction === 'crown' && (target.faction === 'trade' || (target.faction === 'garrison' && target.ai?.quarry !== from.id) || (target.faction === 'crown' && !isOutlaw(target, this.t)))) this.outlaw(from);
+      if (target.faction === 'garrison') this.provoke(from);
     }
+  }
+
+  /**
+   * A captain has fired on the garrison (a warship, a fort, a place ashore) or landed a party: from now till the voyage
+   * ends its ships and forts fire on her, even in the beginner boat (src/sim/factions.js spared). She is told, once.
+   */
+  provoke(s) {
+    if (!s?.owner || s.provoked) return;
+    const was = spared(s);
+    s.provoked = true;
+    if (was && this.map) this.emit({ t: 'toast', to: s.owner, text: 'You have fired on the garrison: its warships and forts will fire on you for the rest of the voyage' });
   }
 
   /**

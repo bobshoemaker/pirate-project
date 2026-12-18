@@ -9,6 +9,7 @@
  */
 import { BEST_UPWIND, DT, STORE_USE, clamp, wrap } from './ship.js';
 import { hostile } from './factions.js';
+import { allowedAmmo } from '../ships.js';
 import { portOwner } from './factions.js';
 
 const LOOK = [60, 130, 230];       // art px ahead the lookout watches for land
@@ -100,6 +101,19 @@ export function followRoute(ship, ai, env) {
 }
 
 /**
+ * The shot an NPC captain wants in her guns: grape when the enemy is close aboard (under 70 px, and she keeps it till
+ * she is past 90), chain now and then while her rigging is worth cutting (a fresh choice every CHAIN_THINK seconds), round
+ * otherwise. She loads it as a captain does (Ship.loadShot), so a change of shot costs her the same half a reload.
+ */
+const CHAIN_THINK = 15;
+function chooseShot(ship, target, d, world, ai, chain) {
+  if (!(ai.shotThink > world.t)) { ai.shotThink = world.t + CHAIN_THINK; ai.chain = Math.random() < chain; }
+  let want = d < 70 || (ship.ammo === 'grape' && d < 90) ? 'grape' : ai.chain && target.rigging > 0.6 ? 'chain' : 'round';
+  if (!allowedAmmo(ship.loadout.battery).includes(want)) want = 'round';
+  ship.loadShot(want);
+}
+
+/**
  * Close with an enemy and fight her: run down on her, then lie broadside on
  * at gunshot, firing as she comes abeam. Grape up close, otherwise round shot,
  * or chain now and then to cripple her rig.
@@ -127,10 +141,8 @@ export function engage(ship, target, env, world, ai) {
     h = b + ai.side * (Math.PI / 2 - bend);
   }
   steer(ship, avoid(ship, h, env, ai));
-  if (d < 165 * reach && Math.abs(al) < ship.half && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
-    ship.ammo = d < 75 ? 'grape' : (target.rigging > 0.6 && Math.random() < 0.3 ? 'chain' : 'round');
-    world.fireBroadsides(ship, [Math.sign(ac) || 1]);
-  }
+  if (d < 230 * reach) chooseShot(ship, target, d, world, ai, 0.3);
+  if (d < 165 * reach && Math.abs(al) < ship.half && ship.reloadOf(Math.sign(ac) || 1) <= 0) world.fireBroadsides(ship, [Math.sign(ac) || 1]);
 }
 
 /** Run from an enemy: off the wind and away from her, firing back when she comes abeam. */
@@ -145,10 +157,8 @@ export function flee(ship, foe, env, world, ai) {
   const fx = Math.cos(ship.heading), fy = Math.sin(ship.heading);
   const al = dx * fx + dy * fy, ac = -dx * fy + dy * fx;
   dropKegAstern(ship, foe, world, ai, d, al, ac);
-  if (d < 150 * (ship.stats.range || 1) && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) {
-    ship.ammo = d < 70 ? 'grape' : (foe.rigging > 0.6 && Math.random() < 0.35 ? 'chain' : 'round');
-    world.fireBroadsides(ship, [Math.sign(ac) || 1]);
-  }
+  if (d < 220 * (ship.stats.range || 1)) chooseShot(ship, foe, d, world, ai, 0.35);
+  if (d < 150 * (ship.stats.range || 1) && Math.abs(al) < ship.half - 3 && ship.reloadOf(Math.sign(ac) || 1) <= 0) world.fireBroadsides(ship, [Math.sign(ac) || 1]);
 }
 
 /**

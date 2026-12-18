@@ -68,8 +68,8 @@ test('enemy and loot ratings vary independently and review conceals map counts',
   const profile = world.me(p);
   profile.voyages = { made: 3, escaped: 2, best: 2000 };
   const html = departureReview(map, profile, String);
-  assert.ok(html.includes(`Loot value <strong>${info.loot}</strong>`));
-  assert.ok(html.includes(`Enemy presence <strong>${info.enemies}</strong>`));
+  assert.ok(html.includes(`Loot value</dt><dd><strong>${info.loot}</strong>`));
+  assert.ok(html.includes(`Enemy presence</dt><dd><strong>${info.enemies}</strong>`));
   assert.doesNotMatch(html, /gold ashore|\d+ (pirates|patrols|sites|traders|settlements|strongholds|camps)/);
   assert.match(html, /2 escapes in 3 voyages · Best haul 2,000 gold/);
   assert.doesNotMatch(html, /join a voyage in progress/);
@@ -79,5 +79,23 @@ test('short offline voyages show the same clock in both screens', () => {
   const { world, p } = home();
   const info = voyageDetails(MAPS[0], 3);
   assert.equal(info.duration, '3 min');
-  assert.match(departureReview(MAPS[0], world.me(p), String, info), /Solo · 3 min/);
+  const html = departureReview(MAPS[0], world.me(p), String, info);
+  assert.match(html, /Time limit<\/dt><dd><strong>3 min<\/strong>/);
+  assert.match(html, /Players<\/dt><dd><strong>Solo<\/strong>/);
+});
+
+test('the review keeps every section whatever is aboard, so packing shot moves nothing', () => {
+  const { world, p } = home();
+  const profile = world.me(p);
+  const sections = (html) => [...html.matchAll(/<h3>([^<]+)/g)].map((m) => m[1].trim());
+  const bare = departureReview(MAPS[0], profile, String);
+  const { item, index } = manifestFor(profile).pack;
+  world.command(p.id, { c: 'inventory', action: 'load', item, index });
+  const packed = departureReview(MAPS[0], world.me(p), String);
+  assert.deepEqual(sections(bare), sections(packed));
+  for (const html of [bare, packed]) {
+    assert.match(html, /class="dep-status/);                       // the line for the guns is there with or without shot
+    assert.match(html, /assets\/inventory\/[\w+-]+\.png/);          // stores are shown by their pictures
+    assert.equal((html.match(/class="bar thin"/g) || []).length, 5);  // two ratings, hull, crew and hold: all gauges
+  }
 });

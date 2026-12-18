@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { MAPS, SIZES } from '../src/sim/maps.js';
-import { manifestFor, departureReview, voyageDetails } from '../src/client/departure.js';
+import { manifestFor, departureReview, voyageDetails, company } from '../src/client/departure.js';
 
 const home = () => {
   const world = new World({ npcs: { trader: 0, navy: 0, raider: 0 } });
@@ -81,7 +81,7 @@ test('short offline voyages show the same clock in both screens', () => {
   assert.equal(info.duration, '3 min');
   const html = departureReview(MAPS[0], world.me(p), String, info);
   assert.match(html, /Time limit<\/dt><dd><strong>3 min<\/strong>/);
-  assert.match(html, /Players<\/dt><dd><strong>Solo<\/strong>/);
+  assert.match(html, /Players<\/dt><dd><strong><span class="players">Solo<\/span><\/strong>/);
 });
 
 test('the review keeps every section whatever is aboard, so packing shot moves nothing', () => {
@@ -98,4 +98,17 @@ test('the review keeps every section whatever is aboard, so packing shot moves n
     assert.match(html, /assets\/inventory\/[\w+-]+\.png/);          // stores are shown by their pictures
     assert.equal((html.match(/class="bar thin"/g) || []).length, 5);  // two ratings, hull, crew and hold: all gauges
   }
+});
+
+test('the voyage chart says who else sails: alone offline or as a guest, others signed in, beginners apart', () => {
+  const m = MAPS[0], room = SIZES[m.size].captains;
+  assert.equal(company(m, null).players, 'Solo');
+  assert.match(company(m, { shared: false }).line, /Log in to an account/);
+  assert.equal(company(m, { shared: true, pool: 'open', captains: 0 }).players, `Up to ${room} captains`);
+  assert.equal(company(m, { shared: true, pool: 'open', captains: 1, room }).players, `1 of ${room} captains`);
+  assert.equal(company(m, { shared: true, pool: 'beginner', captains: 3, room }).players, `3 of ${room} beginners`);
+  assert.match(company(m, { shared: true, pool: 'beginner' }).line, /beginner boats/);
+  assert.match(company(m, { shared: true, pool: 'open' }).line, /can attack you/);
+  // the review always has the line, so the risk below it never moves
+  assert.match(departureReview(m, home().world.me(home().p), String, voyageDetails(m, undefined, { shared: false })), /class="company">[^]*?<span>Solo, as a guest/);
 });

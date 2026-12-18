@@ -38,6 +38,8 @@ const WHY = {
   expired: 'That code has run out. Ask for a new one.',
   wait: 'A code was just sent. Wait a moment before asking for another.',
   busy: 'Too many tries. Wait a while and try again.',
+  throwaway: "Throwaway email addresses can't be used for an account. Use an address you keep.",
+  tooMany: 'Too many new accounts have been made from here today. Try again tomorrow, or log in to one you have.',
   mail: "The email couldn't be sent. Try again in a minute.",
   signedOut: 'You were logged out. Log in again.',
   offline: 'Accounts need the game server: they are not available here.',

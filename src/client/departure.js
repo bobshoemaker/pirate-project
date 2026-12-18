@@ -11,7 +11,25 @@ import { CONDITION_ICONS, REVIEW_ICONS } from './pixicons.js';
 // (180–520 in Voyage.spawnNpc). Random escorts and convoy rewards stay hidden.
 const rating = (value, medium, high) => value >= high ? 'High' : value >= medium ? 'Medium' : 'Low';
 
-export function voyageDetails(m, minutes) {
+/**
+ * Who else sails a voyage, for the captain choosing it. sea: the sitting they would join, as the server tells it
+ * (server.js voyageList: { shared, pool, captains, room }); { shared: false } for a guest, who sails alone; null
+ * offline, with no server.
+ */
+export function company(m, sea) {
+  if (!sea?.shared) return { players: 'Solo', line: sea === null ? 'Solo: no other captains on this voyage.'
+    : 'Solo, as a guest. Log in to an account (in the menu) to sail with other captains.' };
+  const room = sea.room || SIZES[m.size].captains, n = sea.captains || 0;
+  const who = sea.pool === 'beginner' ? 'beginners' : 'captains';
+  return {
+    players: n ? `${n} of ${room} ${who}` : `Up to ${room} ${who}`,      // out now, of the most it holds
+    line: sea.pool === 'beginner'
+      ? 'Shared with other captains in beginner boats. They can attack you and search your wreck, and you theirs.'
+      : 'Shared with other captains. They can attack you and search your wreck, and you theirs.',
+  };
+}
+
+export function voyageDetails(m, minutes, sea = null) {
   const { raiders, patrols, traders } = m.traffic;
   const stores = m.sites.reduce((sum, { kind }) => {
     const [min, max] = SITE_KINDS[kind].loot;
@@ -21,7 +39,7 @@ export function voyageDetails(m, minutes) {
     enemies: rating(raiders + patrols, 7, 10),
     loot: rating(stores + traders * 350, 8500, 12000),
     duration: `${minutes || SIZES[m.size].minutes} min`,
-    players: 'Solo',
+    ...company(m, sea),
   };
 }
 
@@ -81,7 +99,7 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
           ${fact('guns', 'Enemy presence', info.enemies, SHARE[info.enemies])}
           ${fact('weight', 'Loot value', info.loot, SHARE[info.loot])}
           ${fact('trim', 'Time limit', info.duration)}
-          ${fact('crew', 'Players', info.players)}
+          ${fact('crew', 'Players', `<span class="players">${esc(info.players)}</span>`)}
         </dl>
       </div>
       <button data-change>‹ Change map</button>
@@ -119,6 +137,7 @@ export function departureReview(m, profile, esc, info = voyageDetails(m)) {
     <div class="dep-foot">
       <div class="dep-rules">
         <p>${REVIEW_ICONS.exit}<span><strong>Extract</strong> · Find an open exit on the chart (M) and stay inside its ring for ${EXIT_TIME} seconds.</span></p>
+        <p class="company">${CONDITION_ICONS.crew}<span>${esc(info.line)}</span></p>
         <p class="risk">${REVIEW_ICONS.wreck}<span>Sink or run out of time and you lose this ship, its gear and cargo. Your stash and other ships stay safe.</span></p>
       </div>
       <footer><button data-loadout>Back to loadout</button><button data-sail>Set Sail${empty ? ' without ammo' : ''}</button></footer>

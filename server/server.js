@@ -10,15 +10,17 @@
  * (server/db.js): each captain is written the moment they are saved, the rest every half minute and on shutdown.
  * A copy of the database is kept each day in server/data/backups/ (the newest BACKUP_KEEP, 14 by default).
  *
- * Captains who sail out on a voyage (src/sim/voyage.js) connect to /ws?voyage=<map id> and
- * receive a private sitting: each sitting is its own World, run on the
- * same clock, and let go once it is over and empty. /voyages tells the picker what's open.
+ * Captains who sail out on a voyage (src/sim/voyage.js) connect to /ws?voyage=<map id> and are sent to a sitting
+ * (server/sittings.js): a captain logged in to an account joins the map's open one for their pool (beginners apart),
+ * a guest gets one of their own. Each sitting is its own World, run on the same clock, and let go once it is over
+ * and empty. /voyages tells the voyage chart who would sail with the captain asking.
  *
  * Environment: PORT (default 8080), DATA_DIR (default server/data), PRODUCTION=1 (a public server: the same as
  * NO_DEBUG=1, and the server says so as it starts), START_PORT (a port id where
  * every new captain starts, for testing; otherwise each starts at a free port at random),
  * NO_DEBUG=1 (refuse debug orders such as spawning an enemy ship), TRUST_PROXY=1 (the server is behind a proxy that
- * sets X-Forwarded-For, so count sign-up tries by the address in it).
+ * sets X-Forwarded-For, so count sign-up tries by the address in it), NEW_ACCOUNTS (new accounts one address may make
+ * in a day, 3 by default).
  *
  * It also serves the home page at /home/ (home/), whose form posts an email address to /signup; the addresses are
  * kept in the database (server/signups.js).
@@ -36,7 +38,7 @@ import { WebSocketServer } from 'ws';
 import { World } from '../src/sim/world.js';
 import { Host } from '../src/sim/host.js';
 import { Voyage } from '../src/sim/voyage.js';
-import { MAPS, MAP_BY_ID, mapFrame } from '../src/sim/maps.js';
+import { MAPS, MAP_BY_ID, SIZES, mapFrame } from '../src/sim/maps.js';
 import { Chart } from '../src/sim/chart.js';
 import { Signups, Throttle, parseBody } from './signups.js';
 import { Accounts } from './accounts.js';
@@ -44,6 +46,7 @@ import { mailer, codeMail } from './mail.js';
 import { buildTally, publicTally, boardFor, crownSeasons, giveHonors } from './tally.js';
 import { setTallySource } from '../src/sim/sides.js';
 import { Db, dailyBackup } from './db.js';
+import { Sittings } from './sittings.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'server', 'data'));
@@ -145,18 +148,25 @@ console.log(`World ready in ${Date.now() - t0} ms: ${world.ships.size} ships, ${
 // Voyages: a sitting of each map that captains are sent to while it has room
 // ---------------------------------------------------------------------------
 const MAP_POLYS = Object.fromEntries(await Promise.all(MAPS.map(async (m) => [m.id, (await import(`../assets/maps/${m.id}.js`)).default])));
-const voyages = new Map();         // id -> { id, map, world, host, empty }
-let nextVoyage = 1;
-
-/** Each deployment gets a fresh private sitting, sharing only the immutable chart. */
 const charts = new Map();      // map id -> its Chart
-function voyageFor(map, token) {
-  // a map's chart takes a moment to work out, so each is worked out once and shared by its sittings
+// each sitting shares only the immutable chart of its map; a map's chart takes a moment to work out, so it is worked out once
+const voyages = new Sittings((map) => {
   const chart = charts.get(map) || charts.set(map, new Chart(MAP_POLYS[map], mapFrame(MAP_BY_ID[map]))).get(map);
   const world = new Voyage(map, MAP_POLYS[map], { chart, debug: DEBUG });
-  const v = { id: nextVoyage++, token, map, world, host: new Host(world, store), empty: 0 };
-  voyages.set(v.id, v);
-  console.log(`Voyage ${v.id} to ${world.map.name} set out`);
+  return { world, host: new Host(world, store) };
+});
+
+/**
+ * Who a captain shares a voyage with (server/sittings.js). A guest (no account) sails alone: shared voyages need an
+ * account, so nobody can make throwaway captains to grief others. Signed in, a captain in the beginner boat sails
+ * with other beginners ('beginner'), and everyone else together ('open').
+ */
+const poolOf = (token, signedIn) => !signedIn ? null : (profiles[token]?.fleet?.activeId ?? 'starter') === 'starter' ? 'beginner' : 'open';
+
+/** Where a departure goes: the map's open sitting for the captain's pool, or a new one. */
+function voyageFor(map, token, signedIn) {
+  const { sitting: v, fresh } = voyages.join(map, poolOf(token, signedIn), token);
+  if (fresh) console.log(`Voyage ${v.id} to ${v.world.map.name} set out${v.pool ? ` (shared, ${v.pool})` : ' (private)'}`);
   return v;
 }
 
@@ -165,12 +175,20 @@ function heldFor(token) {
   return [...voyages.values()].find((v) => v.host.awayFor(token)) || null;
 }
 
-/** What the picker shows: each map, and how many captains are in its open sitting. */
-function voyageList() {
-  return MAPS.map((m) => {
-    const open = [...voyages.values()].find((v) => v.map === m.id && v.world.joinable());
-    return { id: m.id, captains: open ? open.host.sessions.size : 0, left: open ? Math.round(open.world.endsAt - open.world.t) : null };
-  });
+/**
+ * What the voyage chart shows, for the captain asking (token, or null for a guest): whether they would share the
+ * voyage and with whom (pool), and for each map how many captains are out in the sitting they would join (0 when a
+ * new one would open), how many it holds, and its seconds left.
+ */
+function voyageList(token) {
+  const pool = token ? poolOf(token, true) : null;
+  return {
+    shared: !!pool, pool,
+    maps: MAPS.map((m) => {
+      const open = voyages.open(m.id, pool, token);
+      return { id: m.id, captains: open ? Sittings.out(open) : 0, room: SIZES[m.size].captains, left: open ? Math.round(open.world.endsAt - open.world.t) : null };
+    }),
+  };
 }
 
 /** Everything in play, written as one transaction. */
@@ -191,6 +209,8 @@ const accounts = new Accounts(db.doc('accounts', {}), process.env.CODE_GAP_MS ? 
 const mail = mailer();
 const codeTries = new Throttle(10, 10 * 60 * 1000);      // codes asked for, from one address
 const accountTries = new Throttle(60, 10 * 60 * 1000);   // everything else, from one address
+// new accounts made from one address in a day (NEW_ACCOUNTS, 3 unless set): throwaway captains to grief others are slow to make
+const newAccounts = new Throttle(Number(process.env.NEW_ACCOUNTS) || 3, 24 * 3600 * 1000);
 const saveAccounts = () => db.putDoc('accounts', accounts.save());
 const TOKEN = /^[0-9a-f]{32}$/;
 /** What the menu shows of an account's captain, and whether there is one yet (a new account has none till it sails). */
@@ -237,12 +257,14 @@ function accountRoute(req, res, route) {
     const body = parseBody(text, 'application/json');
     const sendCode = async (email, purpose) => {
       const got = accounts.requestCode(email, purpose);
-      if (!got.ok) return reply(got.error === 'invalid' ? 400 : 429, got);
+      if (!got.ok) return reply(got.error === 'invalid' || got.error === 'throwaway' ? 400 : 429, got);
       const sent = await mail.send({ to: got.email, ...codeMail(got.code, purpose, got.known) });
       return sent ? reply(200, { ok: true }) : reply(502, { ok: false, error: 'mail' });
     };
     if (route === '/code') {
       if (!codeTries.allow(from)) return reply(429, { ok: false, error: 'busy' });
+      // no code for a new account once this address has made its day's worth (an account already made signs in as ever)
+      if (!accounts.find(body.email) && newAccounts.full(from)) return reply(429, { ok: false, error: 'tooMany' });
       return sendCode(body.email, 'signin');
     }
     if (route === '/verify') {
@@ -254,6 +276,7 @@ function accountRoute(req, res, route) {
         newToken: () => store.token(),
       });
       if (!r.ok) return reply(r.error === 'invalid' ? 400 : 401, r);
+      if (r.created) newAccounts.allow(from);
       db.tx(() => {
         if (!profiles[r.account.profile]) { profiles[r.account.profile] = {}; persist(r.account.profile); }
         saveAccounts();
@@ -328,7 +351,13 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, players: [...instances.values(), ...[...voyages.values()].map(v => v.host)].reduce((n, h) => n + h.sessions.size, 0), instances: instances.size, voyages: voyages.size })); return; }
   if (url.pathname === '/tally.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(publicTally(tally))); return; }
   if (url.pathname === '/tally' || url.pathname === '/tally/') { res.writeHead(302, { location: '/home/tally.html' }); res.end(); return; }
-  if (url.pathname === '/voyages') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(voyageList())); return; }
+  if (url.pathname === '/voyages') {
+    // a signed-in browser sends its session, as to /account, to hear about the sittings it would join
+    const account = accounts.bySession(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(voyageList(account?.profile || null)));
+    return;
+  }
   const file = path.resolve(ROOT, rel);
   rel = path.relative(ROOT, file).split(path.sep).join('/');
   if (!SERVED.some((p) => (p.endsWith('/') ? rel.startsWith(p) : rel === p)) || rel.includes('..')) { res.writeHead(404); res.end('Not found'); return; }
@@ -345,7 +374,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws, req) => {
   const map = new URL(req.url, 'http://x').searchParams.get('voyage');
-  let session = null, instanceToken = null, waiting = null;
+  let session = null, instanceToken = null, waiting = null, signedIn = false;
   const send = (data) => {
     if (ws.readyState !== ws.OPEN) return;
     // a browser too slow to keep up is dropped rather than buffered without end
@@ -363,7 +392,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     waiting = null;
-    session = (held ? held.host : map && MAP_BY_ID[map] ? voyageFor(map, instanceToken).host : instanceFor(instanceToken)).open(send);
+    session = (held ? held.host : map && MAP_BY_ID[map] ? voyageFor(map, instanceToken, signedIn).host : instanceFor(instanceToken)).open(send);
     session.receive(JSON.stringify({ ...msg, token: instanceToken }));
     persist(instanceToken);
   };
@@ -384,6 +413,7 @@ wss.on('connection', (ws, req) => {
       const account = accounts.bySession(msg.session);
       if (!account) { send(JSON.stringify({ t: 'signedOut' })); ws.close(); return; }
       instanceToken = account.profile;
+      signedIn = true;
     } else instanceToken = typeof msg.token === 'string' && TOKEN.test(msg.token) && profiles[msg.token] && !accounts.owns(msg.token) ? msg.token : store.token();
     if (!profiles[instanceToken]) { profiles[instanceToken] = {}; persist(instanceToken); }
     // A profile can have only one live captain, including across map transitions.

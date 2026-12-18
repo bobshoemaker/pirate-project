@@ -37,7 +37,7 @@ export const WATERS = {
 export const CLASSES = {
   starter: {
     name: 'Beginner boat', art: 'sloop', rig: 'foreaft',
-    blurb: 'Always available. A fragile boat with a small hold; fitted gear and cargo remain at risk.',
+    blurb: 'Always available. A fragile boat with a small hold; fitted gear and cargo remain at risk. The garrison’s warships and forts leave her alone until she fires on them or on a place ashore, or lands a party.',
     hull: 30, crew: 12, speed: 0.9, turn: 1.5, inertia: 0.45, reload: 2.4,
     cargoSlots: 12, hold: 10, tonnage: 6, value: 0,
     battery: 'light', slots: { hull: 1, rig: 1, guns: 1, crew: 1, hold: 1 },

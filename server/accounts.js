@@ -16,6 +16,7 @@
  */
 import crypto from 'node:crypto';
 import { cleanEmail } from './signups.js';
+import { throwaway } from './throwaway.js';
 
 export const CODE_LIFE = 10 * 60 * 1000;          // a code is good for ten minutes
 export const MAX_TRIES = 5;                       // wrong guesses before a code is thrown away
@@ -54,12 +55,13 @@ export class Accounts {
    * A fresh code for an address. purpose: 'signin' (signing up or in) or 'delete' (deleting the account, which must
    * exist). Returns { ok: true, code, email, known } for the server to send, or { ok: false, error }:
    * 'invalid' (not an address), 'wait' (one was sent moments ago), 'busy' (too many this hour), 'unknown' (no account
-   * to delete).
+   * to delete), 'throwaway' (a new account at a throwaway email service: server/throwaway.js).
    */
   requestCode(raw, purpose = 'signin') {
     const email = cleanEmail(raw), now = this.now();
     if (!email || !PURPOSES.has(purpose)) return { ok: false, error: 'invalid' };
     if (purpose === 'delete' && !this.byEmail.has(email)) return { ok: false, error: 'unknown' };
+    if (purpose === 'signin' && !this.byEmail.has(email) && throwaway(email)) return { ok: false, error: 'throwaway' };
     const times = (this.asked.get(email) || []).filter((t) => now - t < 3600 * 1000);
     if (times.length && now - times[times.length - 1] < this.codeGap) return { ok: false, error: 'wait', wait: Math.ceil((this.codeGap - (now - times[times.length - 1])) / 1000) };
     if (times.length >= CODE_HOUR) return { ok: false, error: 'busy' };

@@ -1,8 +1,11 @@
 # PC-009: Multiplayer, accounts and cosmetics
 
-**Status:** phase 1 under way, December 18, 2026. The owner answered the open questions (see "Decisions" at the
+**Status:** phases 1 and 2 under way, December 18, 2026. The owner answered the open questions (see "Decisions" at the
 end). Built so far: the database, production mode, daily backups and a container for hosting (phase 1, items 2, 4 and
-5, and the server side of item 1); see `docs/DEPLOY.md`. The owner's direction: build the multiplayer side
+5, and the server side of item 1); see `docs/DEPLOY.md`. Phase 2 so far: shared sittings for captains logged in
+to an account, beginners matched apart, guests alone, the counts on the voyage chart (items 1, 2 and 4), and two of the
+measures against throwaway accounts (throwaway email services refused, three new accounts a day from one address).
+Still to come in phase 2: parties, set hails, and reporting and banning a captain. The owner's direction: build the multiplayer side
 of the game (a real server, logins) and make money mainly from visual customization (cosmetics). Numbers are starting
 guesses.
 
@@ -37,7 +40,7 @@ shared voyages come before the shop.
 
 ### Phase 2: shared voyages (multiplayer)
 
-1. **Sittings that fill.** Departures to a map join its open sitting until it holds 6 to 8 captains or 40% of its time
+1. **Sittings that fill.** Departures to a map join its open sitting until it holds 4 to 8 captains or 40% of its time
    has gone, then a new one opens. This was the old rule (README, "Voyages"); the code for it is still there.
 2. **PvPvE by default.** Other captains are fair game, as in any extraction game: their haul floats when they sink. The
    "engaged" rule already stops a captain from slipping out mid-fight.

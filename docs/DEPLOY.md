@@ -28,6 +28,7 @@ world, and keeps everything in one SQLite database. The plan this belongs to is
 | `RESEND_API_KEY` | your Resend key | Sends the sign-in codes by email. Keep it in the host's secret settings, never in the repository. |
 | `MAIL_FROM` | `Pirate Project <captains@your-domain>` | The sender, on a domain verified with Resend. |
 | `BACKUP_KEEP` | `14` (the default) | How many daily copies to keep. |
+| `NEW_ACCOUNTS` | `3` (the default) | New accounts one address may make in a day, against throwaway captains. |
 
 Without `RESEND_API_KEY`, codes are printed in the server's log instead of emailed: fine for testing, not for
 players.

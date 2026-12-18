@@ -262,10 +262,15 @@
   #board.card .market h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 9px; font-weight: 700; margin: 8px 0 3px; padding-bottom: 1px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--val); border-bottom: 1px solid rgba(56, 38, 22, 0.3); }
   #board.card .market h3 em { font-style: normal; font-weight: 400; font-size: 8px; letter-spacing: 0.04em; text-transform: none; color: var(--faded); }
   #board.card .deals { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 4px; margin-bottom: 2px; }
-  #board.card .deal { display: flex; min-width: 0; background: var(--paperHi); box-shadow: inset 0 0 0 2px var(--ink); }
+  /* A tile is one pixel plate, like every other button (--plate): its lit and shaded edges are laid over the whole tile
+     (::after), so they stay on when a half is lit ochre under the pointer. A tile that can't be taken fades as a whole. */
+  #board.card .deal { position: relative; display: flex; min-width: 0; background: var(--paperHi); }
+  #board.card .deal::after { content: ''; position: absolute; inset: 0; box-shadow: var(--plate); pointer-events: none; }
+  #board.card .deal.off { opacity: 0.45; }
   #board.card .deal button { margin: 0; color: var(--ink); background: transparent; box-shadow: none; }
+  #board.card .deal button:disabled { opacity: 1; }
   #board.card .deal button:hover:enabled { background: var(--ochre); }
-  #board.card .deal .main { flex: 1; min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 5px; align-items: center; padding: 3px 5px 3px 3px; font-size: 9px; line-height: 1.35; }
+  #board.card .deal .main { flex: 1; min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 5px; align-items: center; padding: 5px 6px 5px 5px; font-size: 9px; line-height: 1.35; }
   #board.card .deal .main img { grid-row: 1 / 3; width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
   #board.card .deal .main:disabled img { filter: grayscale(1); }
   #board.card .market .coin { width: 10px; height: 10px; margin-right: 2px; vertical-align: -1px; }
@@ -275,7 +280,7 @@
   #board.card .deal.sell .terms b { color: var(--okInk); }   /* coin to you */
   #board.card .deal.buy .terms b { color: var(--red); }      /* coin from you */
   #board.card .deal .terms i { font-style: normal; color: var(--val); }
-  #board.card .deal .all { width: auto; flex: none; padding: 0 5px; font-size: 8px; text-align: center; border-left: 2px solid var(--ink); }
+  #board.card .deal .all { width: auto; flex: none; padding: 0 7px 0 6px; font-size: 8px; text-align: center; border-left: 1px solid rgba(56, 38, 22, 0.35); }
   #board.card .fill { margin: 1px 0 5px; }
   #board.card .raid { margin: 4px 0; }
   #board button.close { position: absolute; top: -6px; right: 0; width: auto; margin: 0; padding: 0 5px; background: transparent; box-shadow: none; font-size: 14px; line-height: 1.2; }

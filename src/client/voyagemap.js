@@ -22,15 +22,15 @@ const xAt = (lon) => Math.round(project(lon, 0)[0] * width), yAt = (lat) => Math
 /**
  * The survey's errors. A chart of 1715 had its latitudes nearly right and its longitudes
  * poorly, each coast drawn from its own pilots' reckoning, and the places its makers
- * knew best (or wanted most) drawn too large. So the true coastline is bent before it
- * is inked: a slow drift, mostly east and west, a wobble of the pen, and a few lands
- * swollen as the old charts swell them. `drift(x, y)` is how far, in chart pixels, the
+ * knew best (or wanted most) drawn too large. So the coastline (already generalized to
+ * plain strokes by the build tool) is bent before it is inked: a slow drift, mostly east
+ * and west, a slight wobble of the pen, and a few lands swollen as the old charts swell them. `drift(x, y)` is how far, in chart pixels, the
  * true place of what is drawn at (x, y) lies from it.
  */
 const SWELL = [   // lon, lat, radius in degrees, how much larger (smaller if negative), [east-west only]
   [81, 7.5, 5, 0.55],        // Ceylon, the Taprobana of the ancients, always too large
-  [137, 36, 9, 0.32],        // Japan, known from the Jesuits' and the Dutch factors' reports
-  [102, 2, 9, 0.22],         // the Malay peninsula and Sumatra, where the spice ships went
+  [137, 36, 9, 0.12],        // Japan, known from the Jesuits' and the Dutch factors' reports (the build tool's brush broadens her too)
+  [102, 2, 9, 0.08],         // the Malay peninsula and Sumatra, where the spice ships went
   [47, -19, 8, 0.28],        // Madagascar
   [22, -22, 16, 0.12],       // the south of Africa, too broad
   [16, 64, 9, 0.2],          // Scandinavia
@@ -39,8 +39,8 @@ const SWELL = [   // lon, lat, radius in degrees, how much larger (smaller if ne
   [18, 37, 20, 0.13, true],  // the Mediterranean, drawn too long since Ptolemy
 ];
 function drift(x, y) {
-  let dx = (fbm(x / 60, y / 60, 3, 3) - 0.47) * 22 + (fbm(x / 17, y / 17, 5, 2) - 0.47) * 9;
-  let dy = (fbm(x / 60, y / 60, 9, 3) - 0.47) * 11 + (fbm(x / 17, y / 17, 13, 2) - 0.47) * 7;
+  let dx = (fbm(x / 60, y / 60, 3, 3) - 0.47) * 22 + (fbm(x / 17, y / 17, 5, 2) - 0.47) * 4;
+  let dy = (fbm(x / 60, y / 60, 9, 3) - 0.47) * 11 + (fbm(x / 17, y / 17, 13, 2) - 0.47) * 3;
   const px = width / (bounds.east - bounds.west), py = height / (bounds.north - bounds.south);
   for (const [lon, lat, r, k, flat] of SWELL) {
     const cx = (lon - bounds.west) * px, cy = (bounds.north - lat) * py;
@@ -121,7 +121,7 @@ function paintChart() {
       if (x < W - 1) t[i] = Math.min(t[i], t[i + 1] + 1);
       if (y < H - 1) t[i] = Math.min(t[i], t[i + W] + 1);
     }
-    for (let i = 0; i < W * H; i++) if (earth[i] !== wet) d[i] = wet ? -t[i] : t[i];
+    for (let i = 0; i < W * H; i++) if (earth[i] !== wet) d[i] = wet ? t[i] : -t[i];
   }
   const sea = (x, y, m = 1) => x >= B && y >= B && x < W - B && y < H - B && d[y * W + x] > m;
   // ---- the paper, the coasts and their colouring
@@ -135,9 +135,7 @@ function paintChart() {
     if (known === 2) {
       if (q === -1) col = C.ink;
       else if (q < 0 && (q > -4 || (q === -4 && th < 0.5))) col = washOf(lon, lat);
-      else if (q === 3) col = C.faded;                                         // the water-lining off the shore
-      else if (q === 5 && (x + y) & 1) col = C.faded;
-      else if (q === 8 && (x * 7 + y * 3) % 4 === 0) col = C.faded;
+      else if (q === 3 && (x + y) & 1) col = C.faded;                          // one fine dotted line off the shore
     } else if (known === 1 && q === -1 && (x + y) % 3 !== 0) col = C.faded;    // a coast only guessed at, dotted
     pix.plot(x, y, col);
   }
@@ -154,16 +152,17 @@ function paintChart() {
     const y = yAt(lat);
     for (let x = B; x < W - B; x++) if (x % 4 < 2 && sea(x, y, 2)) pix.plot(x, y, C.red, 0.45);
   }
-  { const y = yAt(0); for (let x = B; x < W - B; x++) if (sea(x, y, 2)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
+  const clear = (x, y) => sea(x, y, 2) && !(x > 246 && x < 279 && y > 142 && y < 169);   // not through the ship
+  { const y = yAt(0); for (let x = B; x < W - B; x++) if (clear(x, y)) { pix.plot(x, y, C.ink, 0.55); if (x % 6 < 3) pix.plot(x, y + 1, C.ink, 0.55); } }
   // ---- a compass rose out in the Western Ocean, its rhumb lines over the sea
-  const cx = 35, cy = 154;
+  const cx = 35, cy = yAt(0);          // on the Line, so its east and west rhumbs lie along it
   for (let i = 0; i < 16; i++) {
     const a = Math.PI * i / 8;
-    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, (x, y) => sea(x, y, 2));
+    pix.line(cx + 25 * Math.cos(a), cy + 25 * Math.sin(a), cx + 520 * Math.cos(a), cy + 520 * Math.sin(a), i % 4 ? C.faded : C.red, i % 4 ? 0.22 : 0.32, clear);
   }
   Opening.prototype.paintRose(pix, cx, cy, 22, true);
   // ---- molehill mountains inland, waves and a ship at sea
-  for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 3], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [128, -24, 3], [44, 39, 3]]) {
+  for (const [lon, lat, count] of [[-5, 29, 4], [14, 1, 3], [26, -27, 3], [39, 11, 3], [73, 37, 6], [85, 31, 4], [94, 50, 5], [60, 55, 3], [134, -17, 3], [44, 39, 3]]) {
     for (let i = 0; i < count; i++) {
       const [u, v] = drawnAt(lon, lat), x = Math.round(u * W) + i * 5, y = Math.round(v * H + 2 * Math.sin(i + lat));
       if (d[y * W + x] < -4 && d[(y + 3) * W + x + 6] < -4) pix.sprite('hill', x, y, i % 2);
@@ -171,7 +170,7 @@ function paintChart() {
   }
   for (let y = B + 6; y < H - B - 6; y += 11) for (let x = B + 6; x < W - B - 10; x += 13) {
     const wx = x + Math.floor(hash(x, y, 61) * 8), wy = y + Math.floor(hash(x, y, 67) * 6);
-    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32) continue;
+    if (hash(x, y, 71) < 0.86 || !sea(wx, wy, 9) || !sea(wx + 7, wy + 2, 9) || Math.hypot(wx - cx, wy - cy) < 32 || Math.abs(wy - cy) < 6) continue;   // clear of the rose and the Line
     pix.sprite('wave', wx, wy);
   }
   pix.sprite('ship', 250, 145, false, 2);
@@ -185,9 +184,9 @@ function paintChart() {
   name('ARABIA', 47.5, 22, { spacing: 0 });
   name('INDIA', 77, 28, { spacing: 1 });
   name('CHINA', 106, 33);
-  name('IAPONIA', 133.5, 41, { spacing: 1 });
-  name('NOVA', 126, -21.5, { col: C.ink, spacing: 2 });
-  name('HOLLANDIA', 126, -25.5, { col: C.ink, spacing: 1 });
+  name('IAPONIA', 134.5, 28.5, { spacing: 1 });
+  name('NOVA', 128, -21.5, { col: C.ink, spacing: 2 });
+  name('HOLLANDIA', 128, -25.5, { col: C.ink, spacing: 1 });
   name('MARE INDICUM', 86, -9.5, { col: C.ink, spacing: 2 });
   name('MARE CHINENSE', 122, 13.5, { spacing: 0 });
   name('AEQUATOR', 61, 1.8, { col: C.ink, spacing: 1 });

@@ -474,7 +474,8 @@
   #inventory .vessel-pane, #inventory .page-pane { border-right: 0; padding-right: 0; border-bottom: 6px double var(--rule); padding-bottom: 14px; }
   /* stacked, the left column takes the height of what is in it, and a trader's long stock scrolls in its own box */
   #inventory .page-pane > .fleet-list, #inventory .page-pane > .trader-room, #inventory .page-pane .trader-counter { flex: none; }
-  #inventory .page-pane .counter-scroll { max-height: 460px; }
+  /* one height for every tab and category, so the storehouse under it never moves when you switch */
+  #inventory .page-pane .counter-scroll { height: 460px; }
   #inventory .merchant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #inventory .trader-room { grid-template-columns: 190px 1fr; gap: 18px; }

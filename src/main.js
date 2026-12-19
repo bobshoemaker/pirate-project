@@ -2310,8 +2310,14 @@ function openSides(id) {
   sidesOpen = id; sidesKey = '';
   if (id === 'board') { tallyBoard = undefined; net?.send({ t: 'cmd', c: 'tally' }); }
   sidesPanel.hidden = false;
+  sidesPanel.style.margin = sidesPanel.style.maxHeight = '';
   if (!sidesPanel.open) sidesPanel.showModal();
   drawSides();
+  // it opens in the middle of the screen and then keeps its top there: joining or leaving a side changes the lines
+  // at its foot, without moving the lines above them
+  const top = Math.round(sidesPanel.getBoundingClientRect().top);
+  sidesPanel.style.margin = `${top}px auto auto`;
+  sidesPanel.style.maxHeight = `calc(100vh - ${top + 12}px)`;
   sidesPanel.querySelector('h2')?.focus();
 }
 function closeSides() {
@@ -2592,9 +2598,14 @@ function pointerOnShip(renderer, id) {
   }
   return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
 }
+// The card's buttons change into their opposite where they stand (Board her becomes Cut the lashings, Scuttle her becomes
+// Really scuttle her?), so the second click of a double click would undo or confirm what the first began: it is ignored.
+let cardClickAt = -1e9;
 hud.board.addEventListener('click', (e) => {
   const bt = e.target.closest('button:not(:disabled)');
   if (!bt) return;
+  if (performance.now() - cardClickAt < 500) return;
+  cardClickAt = performance.now();
   const d = bt.dataset;
   if (d.board !== undefined) actions.board();
   else if (d.close !== undefined) { pin = null; sound.ui('page', 0.5); }
@@ -2703,7 +2714,10 @@ function drawBase() {
     const raids = b.log?.filter((e) => e.by) || [];
     if (raids.length) html += '<p class="hint">' + raids.map((e) => `${e.by} took ${e.amount}, ${ago(e.at)}`).join('<br>') + '</p>';
   } else html = '';
+  // drawn again whenever her gold or her side changes: a section opened in the menu stays open, so nothing under it jumps
+  const opened = [...hud.harbour.querySelectorAll('details[open] > summary')].map((e) => e.textContent);
   hud.harbour.innerHTML = html;
+  for (const e of hud.harbour.querySelectorAll('details > summary')) if (opened.includes(e.textContent)) e.parentElement.open = true;
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 

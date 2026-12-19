@@ -9,6 +9,7 @@ import { initSides, sideCommand, bankNotoriety, claimBounty, titleOf, titlesOf, 
 import { sellPrice } from '../src/sim/traders.js';
 import { buildTally, publicTally, boardFor, crownSeasons, giveHonors, cleanName } from '../server/tally.js';
 import polys from '../assets/maps/strait.js';
+import { sidePanel } from '../src/client/sides.js';
 
 const quiet = { npcs: { trader: 1, navy: 1, raider: 1 } };
 const voyage = () => new Voyage('strait', polys, { ...quiet, debug: true });
@@ -217,4 +218,15 @@ test('a captain who gives a debug order is marked, and so never ranked', () => {
   w.command(p.id, { c: 'debugAmmo' });
   assert.equal(p.profile.sides.debug, true);
   assert.equal(LETTER, 'letter_marque');
+});
+
+test("a side's panel puts Leave at its foot, well away from where Join was", () => {
+  const sd = { faction: 'none', standing: { crown: 0, pirate: 0 }, notoriety: 0, honors: [] };
+  const out = sidePanel('crown', { gold: 500, sides: sd, inventory: { stash: {} } });
+  assert.ok(out.includes('"join"') && !out.includes('"leave"'));
+  const joined = sidePanel('crown', { gold: 200, sides: { ...sd, faction: 'crown' }, inventory: { stash: {} } });
+  assert.ok(!joined.includes('"join"'));
+  // the leave button is the panel's last thing, after the standing and notoriety blocks
+  assert.match(joined, /<h3>Leave the Crown<\/h3>[^]*data-side='\{"do":"leave"\}'[^<]*<\/button><\/div>$/);
+  assert.ok(joined.indexOf('Leave the Crown') > joined.indexOf('How wanted you are'));
 });

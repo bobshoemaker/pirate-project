@@ -61,7 +61,7 @@
   @keyframes late { 50% { opacity: 0.4; } }
   #voyTime[hidden], #latlon[hidden] { display: none; }
   /* a tag on the panel's lower edge: it takes no room, so nothing moves when a fight starts or is broken off */
-  #engaged { position: absolute; left: 50%; bottom: -23px; transform: translateX(-50%); white-space: nowrap; padding: 1px 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paperHi); background: var(--red); }
+  #engaged { position: absolute; left: 50%; bottom: calc(var(--rim, 16px) / -2 - 4px); transform: translate(-50%, 50%); white-space: nowrap; padding: 1px 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paperHi); background: var(--red); }
   #engaged b { font-weight: 400; }
   #engaged[hidden] { display: none; }
   #latlon { font-size: 11px; opacity: 0.7; }
@@ -76,7 +76,8 @@
   #searchBar i, #poiCard .search-bar i { width: 0; }
   #homeMark svg { width: 22px; height: 22px; display: block; }
   /* her anchor's state: a chip like the rest of the HUD's badges, with the anchor's picture */
-  #anchor { align-self: center; display: inline-flex; align-items: center; gap: 4px; }
+  /* a tag on the panel's upper edge (as Engaged is on its lower edge): it takes no room, so dropping or raising the anchor moves nothing */
+  #anchor { position: absolute; top: calc(var(--rim, 16px) / -2 - 4px); left: 50%; transform: translate(-50%, -50%); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
   #anchor svg { width: 8px; height: 8px; display: block; }
   #anchor:empty { display: none; }
   #damage { top: 12px; left: 12px; width: 292px; line-height: 1.5; }
@@ -224,11 +225,11 @@
   #harbour p { margin: 2px 0 6px; }
   #harbour .ctl { height: 7px; border: 2px solid var(--ink); position: relative; margin: 4px 0 8px; background: linear-gradient(90deg, var(--paperHi) 0 50%, var(--red) 50% 100%); }
   #harbour .ctl i { position: absolute; top: -4px; width: 3px; height: 11px; background: var(--ink); border: 2px solid var(--val); }
-  #board { bottom: calc(var(--quickTop, 52px) + 52px); left: 50%; transform: translateX(-50%); width: 300px; text-align: center; line-height: 1.6; pointer-events: auto; }
+  #board { bottom: calc(var(--quickTop, 52px) + 52px); left: 50%; transform: translateX(-50%); width: 320px; max-width: calc(100vw - 56px); text-align: center; line-height: 1.6; pointer-events: auto; }
   #board[hidden] { display: none; }
   #board h2 { font-size: 13px; margin: 0 0 2px; font-weight: 700; color: var(--val); }
   #board .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 4px 0; }
-  #board .vs b { font-weight: 400; }
+  #board .vs b { font-weight: 400; min-width: 7ch; text-align: center; }     /* room for 99 : 99, so the bars beside it hold still as men fall */
   /* the crew gauge: her hands at their posts in red, and after them in a paler red those lying wounded below (the color is the information) */
   .row[data-row="crew"] .gauge { display: flex; }
   .row[data-row="crew"] .gauge i { flex: none; }
@@ -419,6 +420,7 @@
   #keysToggle:hover { color: var(--val); }
   #keys.min > div, #keys:not(.min) > span { display: none; }
   #keys.min > span { display: block; }
+  #keys.min > #keyHint { min-height: 3.5em; }      /* room for two lines: a longer hint that wraps never pushes the box up */
   #keyHint { color: var(--val); }
   #keys:not(.min) > div:not([hidden]) { display: grid; grid-template-columns: 6.4em 1fr; }
   #inventory .inventory-ribbon .ribbon-right.live { display: block; font: 11px/1.5 Silkscreen, monospace; color: var(--ink); letter-spacing: normal; }
@@ -630,6 +632,7 @@
   @media (max-width: 640px) { .yard-body { grid-template-columns: 1fr; overflow: hidden auto; } .yard-left, .yard-right { overflow: visible; } }
   /* small screens: a smaller compass and wind dial, and the ship's panel without the plan and the explanations */
   @media (max-width: 900px) { #nav { padding: 4px; gap: 4px; } #compass { width: 96px; height: 96px; } #windVane { width: 78px; height: 39px; } #voyTime b, #speed { font-size: 13px; } }
+  @media (max-height: 640px) { #nav { --rim: 8px; } }     /* the panels' frame is thinner here (below): the tags on its edges follow it */
   @media (max-height: 640px) { #planBox, .row small, #advice, #debugBox { display: none !important; } .dbody { grid-template-columns: 1fr; } #damage { width: 200px; top: 12px; } #compass { width: 64px; height: 64px; } #windVane { width: 52px; height: 26px; } .panel { border-width: 8px; } }
   @media (pointer: coarse) {
     #touch { display: flex; }

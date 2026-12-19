@@ -126,7 +126,6 @@ export function sidePanel(id, profile, board) {
   html += standingBlock(id, sd, mine);
   if (mine) {
     html += `<p class="small">Titles: ${TITLES[id].map(([at, n]) => `${esc(n)} (${at})`).join(' · ')}</p>`;
-    html += `<div class="acts">${btn(`Leave ${sideName(id)}`, { do: 'leave' }, 'alt')}</div><p class="small">Leaving costs nothing, but your standing with ${esc(sideName(id))} drops to nothing and its titles go with it.</p>`;
   } else {
     const letter = id === 'crown' && (profile.inventory?.stash?.[LETTER] || 0) > 0;
     const broke = profile.gold < JOIN_FEE ? `You have ${profile.gold} gold` : '';
@@ -153,6 +152,8 @@ export function sidePanel(id, profile, board) {
       }
     }
   }
+  // Leaving is at the foot of the panel, well away from where Join was: a second click on Join never lands on it
+  if (mine) html += `<h3>Leave ${esc(sideName(id))}</h3><p class="small">Leaving costs nothing, but your standing with ${esc(sideName(id))} drops to nothing and its titles go with it.</p><div class="acts">${btn(`Leave ${sideName(id)}`, { do: 'leave' }, 'alt')}</div>`;
   return html;
 }
 
